@@ -25,6 +25,7 @@ export function useCustomerHome() {
     hasFilters: filter.query.trim() !== '' || filter.storeSlug !== null || filter.savedOnly,
     setQuery: (query: string) => change({ query }),
     setStore: (storeSlug: string | null) => change({ storeSlug }),
+    setCategory: (category: string | null) => change({ category }),
     toggleSavedOnly: () => change({ ...NO_FILTER, savedOnly: !filter.savedOnly }),
     reset: () => change(NO_FILTER),
   };

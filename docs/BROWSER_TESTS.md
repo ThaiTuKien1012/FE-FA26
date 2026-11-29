@@ -1,8 +1,10 @@
 # Browser tests
 
 `tests/*.browser.mjs` drive a real headless Chrome through the DevTools protocol against a local Vite server.
-All API traffic is intercepted with fixtures: no real backend, account, mining run or cart write is involved.
+The regular suites intercept API traffic with fixtures: no real backend, account, mining run or cart write is involved.
 Any request that a fixture does not know lands in `unexpected`, and every test fails on a non-empty `unexpected`.
+
+`tests/customer-layout.live.browser.mjs` and `tests/f07-f11.live.browser.mjs` are separate **live** checks; they do not intercept API requests and are not included in the fixture runner below. See [the customer layout verification report](testing/CUSTOMER_LAYOUT_2026-11-28.md). The customer layout script is read-only by default; `--cart` requires explicit QA credentials/configuration through stdin and writes only the designated QA account's cart.
 
 ## Run all of them on macOS
 

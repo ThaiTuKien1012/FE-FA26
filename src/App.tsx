@@ -317,6 +317,7 @@ export default function App() {
     if (currentScreen === 'customer-product') {
       return <CustomerProductDetailView key={`${customerStoreSlug}/${customerProductId}`}
         {...customerNavigation} storeSlug={customerStoreSlug} productId={customerProductId}
+        onProduct={id => openCustomerStore(customerStoreSlug, String(id))}
         onBack={() => openCustomerStore(customerStoreSlug)} />;
     }
     if (currentScreen === 'customer-home') {

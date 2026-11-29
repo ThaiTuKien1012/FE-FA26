@@ -1,8 +1,8 @@
 // Run with Vite serving locally: node --import tsx tests/customer-home.browser.mjs
 // The customer home (/customer-home), driven in a real (headless) browser. Every Store, product, price and
 // bundle on it comes from the public F09 API, answered here by the shared storefrontFixture():
-//   1. the restored design is shown with real data: header and navigation, hero carousel, product cards, Store cards;
-//   2. Store cards (icon/banner behaviour), hero banner fallback (art when the Store has no banner or it fails);
+//   1. the customer design is shown with real data: header, navigation, introduction, product cards, Store cards;
+//   2. Store cards (icon/banner behaviour), including unavailable media;
 //   3. navigation: Store card -> storefront, back to the home, product card -> product page, bundle -> its Store;
 //   4. search, Store-local category and saved filters; loading/empty/error/partial-failure states; bundles from the API;
 //   5. a 390 px wide screen has no horizontal overflow; a signed-in End-Customer keeps the home (no join banner).
@@ -56,7 +56,18 @@ class CDP {
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
 // `stores`, `productsStatus` and `bundle` bend the shared fixture for the empty/error/partial/bundle states only.
-const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false };
+const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false, allZones: false, extraStores: false, homeStatus: 200 };
+function allZoneFixtures() {
+  const product = (id, extra = {}) => ({ ...STOREFRONT_PRODUCT, productId: id, name: `Fixture product ${id}`, imageUrl: '/images/catalogue-2026/oat-milk.png', ...extra });
+  const placement = (type, blockNo, products, extra = {}) => ({ type, blockNo, startPosition: blockNo + 2, products, ...extra });
+  return [
+    { name: 'FBT', placements: [placement('FBT', 3, [product(901), product(902)])] },
+    { name: 'BANNER', placements: [placement('BANNER', 2, [product(903), product(904)])] },
+    { name: 'CROSS_SELL', placements: [placement('CROSS_SELL', 1, [product(905), product(906)])] },
+    { name: 'BUNDLE', placements: Array.from({ length: 6 }, (_, i) => placement('BUNDLE', i + 1,
+      i === 2 ? [] : [product(910 + i, i === 1 ? { availability: 'OUT_OF_STOCK' } : {})], i === 3 ? {} : { bundleKey: `fixture-key-${i}` })) },
+  ];
+}
 const pixelPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
 async function until(expression, label) {
   const end = Date.now() + 12000;
@@ -111,7 +122,18 @@ async function fixture({ requestId, request }) {
   else if ([STOREFRONT_WITH_BROKEN_IMAGES.iconUrl, STOREFRONT_WITH_BROKEN_IMAGES.bannerUrl].includes(url.pathname)) {
     responseCode = 404; body = { error: 'Missing image fixture' };
   }
+  else if (url.pathname === '/api/storefront/stores' && state.extraStores) body = [state.storefront, ...Array.from({ length: 7 }, (_, i) => ({ ...STOREFRONT_STORE, storeSlug: `extra-${i}`, name: `Extra Store ${i}` }))];
   else if (url.pathname === '/api/storefront/stores' && state.stores) ({ status: responseCode, body } = state.stores);
+  else if (/^\/api\/storefront\/extra-\d+\/(home|products)$/.test(url.pathname)) {
+    const slug = url.pathname.split('/')[3];
+    body = url.pathname.endsWith('/products') ? { items: [], page: 0, pageSize: 100, totalElements: 0 }
+      : { store: { ...STOREFRONT_STORE, storeSlug: slug, name: slug }, campaignName: 'Fixture final Store campaign', fallbackType: slug === 'extra-6' ? null : 'DEFAULT_CATALOG', zones: slug === 'extra-6' ? allZoneFixtures() : [], catalog: [] };
+  }
+  else if (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/home` && state.homeStatus !== 200) { responseCode = state.homeStatus; body = { error: 'Private layout capacity error must not reach shoppers' }; }
+  else if (state.allZones && /^\/api\/storefront\/[^/]+\/products\/9\d+$/.test(url.pathname)) {
+    body = allZoneFixtures().flatMap(z => z.placements).flatMap(p => p.products).find(p => p.productId === Number(url.pathname.split('/').at(-1)));
+    if (!body) { responseCode = 404; body = { error: 'Product not found' }; }
+  }
   else if (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/products` && state.productsStatus !== 200) {
     responseCode = state.productsStatus; body = { error: 'Fixture products failure' };
   }
@@ -127,6 +149,7 @@ async function fixture({ requestId, request }) {
         type: 'BUNDLE', blockNo: 1, startPosition: 1, bundleKey: 'bundle-key-1',
         products: [STOREFRONT_PRODUCT, { ...STOREFRONT_PRODUCT, productId: 502, name: 'Fixture granola', availability: 'OUT_OF_STOCK' }] }] }] };
     }
+    if (state.allZones && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/home`) body = { ...body, fallbackType: null, catalog: [], zones: allZoneFixtures() };
   }
   else { unexpected.push(request.method + ' ' + url.pathname + url.search); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
@@ -155,16 +178,16 @@ try {
   // 1. The restored design, fed by the F09 fixture.
   await openHome();
   await until('!!document.querySelector(".fm-product")', 'product card');
-  for (const [selector, label] of [['.fm-topbar', 'top bar'], ['.fm-header', 'header'], ['.fm-navbar', 'navigation bar'],
-    ['section[aria-roledescription="carousel"]', 'hero carousel'], ['#fm-products', 'product section'],
-    ['#fm-stores', 'Store section'], ['#fm-collections', 'collection tiles'], ['#fm-help', 'help section'], ['#fm-join', 'join banner'], ['#fm-footer', 'footer']]) {
+  for (const [selector, label] of [['.fm-topbar', 'top bar'], ['.fm-header', 'header'], ['.customer-navigation', 'navigation bar'],
+    ['.customer-hero', 'introduction'], ['#fm-products', 'product section'],
+    ['#fm-stores', 'Store section'], ['#fm-recommendations', 'campaign section'], ['.customer-footer', 'footer']]) {
     assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), true, 'Restored section: ' + label);
   }
   assert.equal(await page.evaluate('document.title'), 'RetailSpace | Stores, Brands & Everyday Favorites');
   const card = await page.evaluate('document.querySelector(".fm-product").innerText');
   for (const expected of [STOREFRONT_PRODUCT.name, 'Dairy', 'Bán tại Fixture Store', '32.001 ₫', 'Xem sản phẩm']) assert.ok(card.includes(expected), 'Product card shows ' + expected + ': ' + card);
   assert.equal(await page.evaluate('!document.querySelector(".fm-add-cart")'), true, 'The home has no add-to-cart: a cart belongs to one Store');
-  assert.equal(await page.evaluate("document.querySelector('#fm-stores h2')?.textContent"), 'Khám phá cửa hàng');
+  assert.equal(await page.evaluate("document.querySelector('#fm-stores h2')?.textContent"), 'Cửa hàng của bạn');
   assert.equal(await page.evaluate("!document.querySelector('#fm-categories,.fm-category-tabs') && (document.querySelector('#fm-stores').compareDocumentPosition(document.querySelector('#fm-products')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"), true);
   assert.ok(calls.some(call => call.method === 'GET' && call.path === '/api/storefront/stores'));
   assert.equal(await page.evaluate("[...document.querySelectorAll('.fm-header button')].filter(b=>b.innerText.trim()==='Đăng nhập').length"), 1);
@@ -176,7 +199,7 @@ try {
   // Mock leftovers of the old design must not come back.
   for (const forbidden of ['Bản xem thử', 'minh họa', 'Ưu đãi', 'Mới trên', 'Thảo Điền', 'Ba Đình', 'Hải Châu', 'Ninh Kiều']) assert.ok(!page1.includes(forbidden), 'No mock copy: ' + forbidden);
   assert.equal(await page.evaluate('!document.querySelector("#fm-bundles")'), true, 'No bundle section without a bundle placement');
-  assert.equal(await page.evaluate('[...document.images].every(i=>!i.src.includes("/images/customer-home/fresh/")||i.closest("#fm-collections,.fm-join"))'), true, 'No static mock product pictures');
+  assert.equal(await page.evaluate('[...document.querySelectorAll(".fm-product img")].every(i=>!i.src.includes("/images/customer-home/fresh/"))'), true, 'Product pictures come from API products');
   checks.push('Restored homepage design with Store, product and price data from the F09 fixture');
 
   // 2. Store card icon/banner behaviour and the hero banner fallback, for each Store image state.
@@ -189,15 +212,9 @@ try {
     await until('!!document.querySelector(".home-store-card")', 'Store card: ' + mode);
     if (mode === 'available') {
       await until(`${loaded(cardIcon)} && ${loaded(cardBanner)}`, 'Store card icon and banner decoded');
-      await until(`${bannerImage()}?.dataset.bannerSource === "store" && ${bannerImage()}.naturalWidth > 0`, 'Hero uses the Store banner');
-      assert.equal(await page.evaluate(`${bannerImage()}.getAttribute("alt")`), 'Ảnh bìa Fixture Store');
     } else {
       await until('!!document.querySelector(".home-store-card svg.lucide-store")', 'Default Store icon: ' + mode);
       await until(`!document.querySelector(${JSON.stringify('.home-store-card ' + cardBanner)})`, 'No Store card banner: ' + mode);
-      // Hero: decorative art, never a broken image, whether the Store has no banner or its banner is a 404.
-      await until(`${bannerImage()}?.dataset.bannerSource === "art" && ${bannerImage()}.naturalWidth > 0`, 'Hero falls back to the static art: ' + mode);
-      assert.match(await page.evaluate(`${bannerImage()}.getAttribute("src")`), /^\/images\/customer-home\/banners\/[a-z]+\.jpg$/);
-      assert.equal(await page.evaluate(`${bannerImage()}.getAttribute("alt")`), '', 'Decorative art has empty alt');
     }
     checks.push('Store images and hero banner: ' + mode);
   }
@@ -226,7 +243,7 @@ try {
   // 4a. Search, Store and saved filters on the home.
   await openHome();
   await until('!!document.querySelector(".fm-product")', 'product card');
-  await setSearch('OAT'); await has('Hiển thị 1/1 sản phẩm');
+  await setSearch('OAT'); await until('document.querySelectorAll("#fm-products .fm-product").length === 1', 'case-insensitive search');
   await setSearch('khong co'); await has('Không tìm thấy sản phẩm');
   assert.equal(await page.evaluate('document.querySelectorAll(".fm-product").length'), 0);
   await clickText('Xóa bộ lọc'); await until('document.querySelectorAll(".fm-product").length === 1', 'filters cleared');
@@ -243,7 +260,7 @@ try {
   state.stores = json([]);
   await openHome();
   await has('Chưa có cửa hàng đang hoạt động.'); await has('Chưa có sản phẩm để hiển thị');
-  assert.equal(await page.evaluate('document.querySelectorAll("section[aria-roledescription=carousel] [data-banner-id]").length'), 1, 'Only the decorative welcome slide');
+  assert.equal(await page.evaluate('document.querySelectorAll(".customer-recommendations").length'), 0, 'No invented campaign placements');
   state.stores = json({ error: 'down' }, 503);
   await openHome();
   await has('Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.');
@@ -252,7 +269,7 @@ try {
   await clickText('Thử lại'); await until('!!document.querySelector(".home-store-card")', 'retry recovers');
   state.productsStatus = 500;
   await openHome();
-  await has('Chưa tải đủ sản phẩm của 1/1 cửa hàng');
+  await has('Một số nội dung cửa hàng chưa tải được.');
   await until('!!document.querySelector(".home-store-card")', 'Store card despite product failure');
   state.productsStatus = 200;
   checks.push('Empty, error + retry and partial-failure states');
@@ -260,9 +277,9 @@ try {
   // 4c. Bundles come from the BUNDLE placements of the Store homepage and open their Store.
   state.bundle = true;
   await openHome();
-  await until('!!document.querySelector("#fm-bundles .home-bundle-card")', 'bundle card');
-  const bundleText = await page.evaluate('document.querySelector("#fm-bundles").innerText');
-  for (const expected of ['Gói sản phẩm', `${STOREFRONT_PRODUCT.name} + Fixture granola`, 'Bán tại Fixture Store', 'Một số sản phẩm hết hàng']) assert.ok(bundleText.includes(expected), 'Bundle card shows ' + expected);
+  await until('!!document.querySelector("#fm-recommendations .customer-placement-bundle")', 'bundle card');
+  const bundleText = await page.evaluate('document.querySelector("#fm-recommendations").innerText');
+  for (const expected of ['Gói sản phẩm', `${STOREFRONT_PRODUCT.name} + Fixture granola`, 'Fixture Store', 'Một số sản phẩm hết hàng']) assert.ok(bundleText.includes(expected), 'Bundle card shows ' + expected);
   await clickText('Xem gói tại cửa hàng');
   await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'bundle opens its Store');
   await until('[...document.querySelectorAll("button")].some(b=>b.innerText.includes("Thêm gói vào giỏ"))', 'bundle add stays on the Store page');
@@ -270,12 +287,41 @@ try {
   state.bundle = false;
   checks.push('Bundles open in their Store; campaign Store categories include unplaced products from later catalog pages');
 
+  // Complete layouts: >6 Stores, >4 bundles, empty blocks and every banner product.
+  state.allZones = true; state.extraStores = true;
+  await openHome();
+  await until('document.querySelectorAll(".customer-recommendations").length === 2', 'layouts include the eighth Store');
+  const projection = await page.evaluate(`(()=>{const root=document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"]');return [...root.querySelectorAll('[data-zone]')].map(zone=>({name:zone.dataset.zone,blocks:[...zone.querySelectorAll('[data-placement]')].map(block=>({type:block.dataset.type,no:Number(block.dataset.placement),position:Number(block.dataset.position),ids:[...block.querySelectorAll('[data-product-id]')].map(p=>Number(p.dataset.productId))}))}));})()`);
+  assert.deepEqual(projection, allZoneFixtures().map(zone => ({ name: zone.name, blocks: zone.placements.map(p => ({ type: p.type, no: p.blockNo, position: p.startPosition, ids: p.products.map(p => p.productId) })) })), 'Every zone/block/product follows server order');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-store=extra-6] .customer-placement-bundle").length'), 6, 'No four-bundle or six-Store cutoff');
+  await has('Hiện chưa có sản phẩm được hiển thị trong gói.');
+  await page.evaluate(`document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"] .customer-banner-image').click()`);
+  await until('location.pathname === "/product/903"', 'banner detail navigation');
+  await openHome(); await until('document.querySelectorAll(".customer-recommendations").length === 2', 'all zones loaded');
+  await page.evaluate(`document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"] .customer-placement-cross_sell .fm-view-product').click()`);
+  await until('location.pathname === "/product/905"', 'cross-sell detail navigation');
+  for (const width of [320, 390, 768, 1440]) {
+    await openHome(width); await until('document.querySelectorAll(".customer-recommendations").length === 2', 'all zones at ' + width);
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Complete layouts fit ${width}px`);
+  }
+  state.extraStores = false;
+  await page.call('Page.navigate', { url: origin + `/storefront?store=${STOREFRONT_SLUG}` });
+  await until('document.querySelectorAll(".customer-placement-bundle").length === 6', 'all Store bundle blocks');
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.customer-placement-bundle')].map(block=>({no:Number(block.dataset.placement),disabled:block.querySelector('.customer-bundle-footer button').disabled}))`), Array.from({length:6},(_,i)=>({no:i+1,disabled:[1,2,3].includes(i)})), 'Out-of-stock, empty and missing-key blocks stay visible with disabled actions');
+  assert.equal(await page.evaluate(`!![...document.querySelectorAll('[data-type=FBT] button,[data-type=CROSS_SELL] button')].find(b=>b.innerText.includes('Thêm gói'))`), false, 'FBT/CROSS_SELL never use whole-bundle API');
+  state.allZones = false; state.homeStatus = 503;
+  await openHome(); await has('Một số nội dung cửa hàng chưa tải được.');
+  await hasNot('Private layout capacity');
+  assert.equal(await page.evaluate('document.querySelectorAll(".customer-recommendations").length'), 0, 'No catalogue substituted as campaign recommendations');
+  state.homeStatus = 200; await clickText('Thử lại'); await has('Cửa hàng chưa có đề xuất đang hiển thị.');
+  checks.push('All four zones, eighth Store, six bundles, empty/missing-key blocks, banner/cross-sell detail links, 503 recovery, 320/390/768/1440px');
+
   // 5a. A narrow screen has no horizontal overflow.
   await openHome(390);
   await until('!!document.querySelector(".home-store-card")', 'mobile home');
   const overflow = await page.evaluate('document.documentElement.scrollWidth - window.innerWidth');
   assert.ok(overflow <= 0, 'No horizontal overflow at 390 px: ' + overflow);
-  await clickText('Mở menu'); await until('!!document.querySelector(".fm-navigation a[href=\\"#fm-stores\\"]")', 'mobile menu');
+  await clickText('Mở menu'); await until('document.querySelector(".customer-navigation").getClientRects().length > 0', 'mobile menu');
   checks.push('390 px width: no horizontal overflow, menu opens');
 
   // 5b. A signed-in End-Customer stays on the home; the join banner is gone.

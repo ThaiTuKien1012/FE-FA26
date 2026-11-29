@@ -8,6 +8,8 @@
 
 ## Screens and requests
 
+Customer homepage/Store/detail/cart were redesigned on 2026-11-28 to show every public layout zone and block, including BANNER, BUNDLE, CROSS_SELL and FBT, across all active Stores. The previous six-Store/four-bundle cutoffs are removed. See [design and live verification](testing/CUSTOMER_LAYOUT_2026-11-28.md) for current behaviour and checks; the baseline paragraph above records the earlier starting point.
+
 | Screen | Role | Data |
 | --- | --- | --- |
 | `/customer-home` | Public / End-Customer | F09 Store list, home and Product catalogue |

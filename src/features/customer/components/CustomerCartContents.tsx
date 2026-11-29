@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { formatCustomerMoney as money } from '../customerMoney';
 import type { useCustomerCart } from '../hooks/useCustomerCart';
+import { ProductImage } from './CustomerMedia';
+import { unitLabel } from '../data/customerLocale';
 
-export function CustomerCartContents({ state, onLogin }: {
+export function CustomerCartContents({ state, onLogin, showSubtotal = true }: {
   state: ReturnType<typeof useCustomerCart>;
   onLogin: () => void;
+  showSubtotal?: boolean;
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
   return (
@@ -22,10 +25,10 @@ export function CustomerCartContents({ state, onLogin }: {
             const name = line.name ?? 'Sản phẩm không còn bán';
             return <li key={line.itemId} className="flex flex-wrap items-center justify-between gap-3 py-3">
               <div className="flex min-w-0 flex-1 items-center gap-3">
-                {line.imageUrl && <img src={line.imageUrl} alt="" className="size-11 shrink-0 rounded-lg bg-[#f5f8f5] object-contain" />}
+                <span className="customer-cart-image"><ProductImage src={line.imageUrl} name={name} className="size-11 shrink-0 rounded-lg bg-[#f5f8f5] object-contain" /></span>
                 <div className="min-w-0">
                   <p className="break-words text-sm font-semibold">{name}</p>
-                  <p className="text-xs text-[#65796d]">{money(line.unitPrice)}{line.unit ? ` / ${line.unit}` : ''}</p>
+                  <p className="text-xs text-[#65796d]">{money(line.unitPrice)}{line.unit ? ` / ${unitLabel(line.unit)}` : ''}</p>
                   {line.addedFromBundle && <p className="mt-1 text-xs text-[#088178]">Thêm từ gói sản phẩm</p>}
                   {line.state !== 'AVAILABLE' && <p className="text-xs text-[#65796d]">{line.state === 'OUT_OF_STOCK' ? 'Hết hàng' : 'Không còn bán'}</p>}
                 </div>
@@ -55,7 +58,7 @@ export function CustomerCartContents({ state, onLogin }: {
               <button className="rounded-lg border border-[#dce6df] px-3 py-2 text-sm" onClick={() => setConfirmClear(false)}>Hủy</button>
             </div>}
         </div>}
-        {state.cart && <div className="mt-3 flex items-center justify-between border-t border-[#e7eeea] pt-4">
+        {showSubtotal && state.cart && <div className="mt-3 flex items-center justify-between border-t border-[#e7eeea] pt-4">
           <span className="text-sm">Tạm tính</span><strong className="text-lg text-[#088178]">{money(state.cart.subtotal)}</strong>
         </div>}
         {state.cart?.subtotal === null && <p className="mt-3 text-sm text-[#a04d35]">Có sản phẩm chưa có giá hoặc không còn bán. Hãy kiểm tra lại các dòng trong giỏ.</p>}

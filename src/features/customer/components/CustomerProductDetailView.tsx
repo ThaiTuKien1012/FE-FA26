@@ -1,8 +1,5 @@
 import { useCallback, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Heart, Minus, Package, Plus, ShoppingCart, Store } from 'lucide-react';
-import { APP_BRAND } from '../../../app/branding';
-import { AppLogo } from '../../../components/common/AppLogo';
-import { AvatarDropdown } from '../../../components/common/AvatarDropdown';
+import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingCart, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
@@ -10,16 +7,20 @@ import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
-import { containerClass } from './CustomerCommerce';
+import { CustomerHeader } from './CustomerHeader';
+import { CustomerRecommendations } from './CustomerRecommendations';
+import { ProductImage } from './CustomerMedia';
+import { containerClass, ProductCard } from './CustomerCommerce';
 import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';
 
 interface Props extends CustomerNavigation {
   storeSlug: string | null;
   productId: string | null;
+  onProduct: (id: number) => void;
 }
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
-  onLogin, onProfile, onLogout, onCart }: Props & { onBack: () => void }) {
+  onLogin, onProfile, onLogout, onCart, onProduct }: Props & { onBack: () => void }) {
   const id = /^\d+$/.test(productId ?? '') ? Number(productId) : 0;
   const valid = isStoreSlug(storeSlug) && id > 0 && id <= 2147483647;
   const loadProduct = useCallback((signal: AbortSignal) => valid && storeSlug
@@ -27,6 +28,8 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const stores = useCustomerResource(customerApi.stores);
   const result = useCustomerResource(loadProduct);
   const product = result.data;
+  const loadHome = useCallback((signal: AbortSignal) => product && storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [Boolean(product), storeSlug]);
+  const home = useCustomerResource(loadHome);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'Cửa hàng';
   const { saved, toggle } = useSavedCustomerProducts();
@@ -34,21 +37,11 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const [quantity, setQuantity] = useState(1);
   const dialog = useRef<HTMLDialogElement>(null);
   const openCart = () => { if (!user) onLogin(); else { void cart.load(); dialog.current?.showModal(); } };
-  return <div className="min-h-dvh bg-[#f7f9f7] text-[#212d27]" lang="vi">
-    <div className="border-b border-[#e7eeea] bg-white">
-      <div className={`${containerClass} flex min-h-19 items-center justify-between gap-4 max-[580px]:min-h-16`}>
-        <button onClick={onHome} className="flex items-center gap-2 text-xl font-bold tracking-tight text-[#088178] max-[580px]:text-lg"><AppLogo className="size-8 max-[580px]:size-7" />{APP_BRAND.name}</button>
-        <div className="flex items-center gap-3 max-[580px]:gap-2">
-          <button onClick={onBack} className="flex items-center gap-1 rounded-full border border-[#e2ebe5] px-3 py-2 text-xs text-[#4d6658] hover:bg-[#f4f8f5]"><ArrowLeft size={15} />Quay lại</button>
-          {product && <button onClick={openCart} aria-label={`Mở giỏ hàng (${cart.count})`} className="relative rounded-full border border-[#e2ebe5] p-2.5 text-[#088178] hover:bg-[#f4f8f5]">
-            <ShoppingCart size={19} />{cart.count > 0 && <span className="absolute -right-1 -top-1 grid size-4 place-items-center rounded-full bg-[#e85d4a] text-[9px] text-white">{cart.count}</span>}
-          </button>}
-          {user ? <AvatarDropdown user={user} onProfile={onProfile} onLogout={onLogout} />
-            : <button onClick={onLogin} className="rounded-full bg-[#e7f5ed] px-4 py-2 text-xs font-semibold text-[#087960]">Đăng nhập</button>}
-        </div>
-      </div>
-    </div>
+  return <div className="customer-shopping customer-product-detail bg-[#f7f9f7]" lang="vi">
+    <CustomerHeader query="" savedCount={saved.length} savedOnly={false} cartCount={cart.count} openCart={product ? openCart : onCart}
+      onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} showSignInLabel />
     <main className={`${containerClass} py-6 pb-16`}>
+      <button onClick={onBack} className="customer-text-button mb-4"><ArrowLeft size={15} />Quay lại</button>
       {result.loading && <p role="status">Đang tải sản phẩm…</p>}
       {result.error && <StoreMessage
         text={result.error.status === 404 ? 'Không tìm thấy sản phẩm tại cửa hàng này.' : result.error.message}
@@ -57,7 +50,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         <nav aria-label="Đường dẫn" className="mb-5 flex flex-wrap items-center gap-2 text-xs text-[#718378]">
           <button onClick={() => onStore(storeSlug)} className="hover:text-[#088178]">{storeName}</button><span>/</span><span>{product.name}</span>
         </nav>
-        <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="customer-detail-title mb-5 flex flex-wrap items-center justify-between gap-3">
           <div>{product.category?.name && <p className="text-xs font-medium text-[#088178]">{product.category.name}</p>}
             <h1 className="mt-1 text-3xl font-semibold tracking-tight max-[580px]:text-2xl">{product.name}</h1></div>
           <button onClick={() => toggle(savedKey)} aria-pressed={saved.includes(savedKey)} className="flex items-center gap-2 rounded-full border border-[#e2ebe5] bg-white px-4 py-2 text-xs text-[#657a6b]">
@@ -67,11 +60,10 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         <div className="grid grid-cols-[minmax(0,1.05fr)_minmax(330px,.95fr)] gap-5 max-[900px]:grid-cols-1">
           <section className="rounded-2xl border border-[#e8eeea] bg-white p-5 max-[580px]:p-3" aria-label="Ảnh sản phẩm">
             <div className="grid min-h-[465px] place-items-center rounded-xl bg-[#f6f8f6] p-10 max-[580px]:min-h-[320px] max-[580px]:p-6">
-              {product.imageUrl ? <img src={product.imageUrl} alt={product.name} className="max-h-[410px] w-full object-contain max-[580px]:max-h-[290px]" />
-                : <Package className="size-16 text-[#9daea5]" aria-label="Chưa có ảnh sản phẩm" />}
+              <ProductImage src={product.imageUrl} name={product.name} className="max-h-[410px] w-full object-contain max-[580px]:max-h-[290px]" />
             </div>
           </section>
-          <section className="space-y-4" aria-label="Thông tin mua hàng">
+          <section className="customer-detail-info space-y-4" aria-label="Thông tin mua hàng">
             <div className="rounded-2xl border border-[#e8eeea] bg-white p-6 max-[580px]:p-5">
               <div className="rounded-xl bg-[#fff3f0] p-5">
                 <strong className="text-4xl font-bold tracking-tight text-[#dd5947] max-[580px]:text-3xl">{money(product.sellingPrice)}</strong>
@@ -99,6 +91,14 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         {product.description && <section className="mt-8 rounded-2xl border border-[#e8eeea] bg-white p-6 max-[580px]:p-5" aria-labelledby="product-details-title">
           <h2 id="product-details-title" className="text-xl font-semibold">Thông tin sản phẩm</h2>
           <p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#65796d]">{product.description}</p>
+        </section>}
+        {home.error && <div className="mt-8"><StoreMessage text="Chưa tải được đề xuất từ cửa hàng." retry={home.reload} /></div>}
+        {home.data?.fallbackType === null && <section className="mt-10" aria-label="Đề xuất đang hiển thị tại cửa hàng">
+          <div className="customer-section-heading"><div><span className="customer-eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đề xuất từ {storeName}</h2></div></div>
+          <CustomerRecommendations home={home.data} onProduct={onProduct}
+            onStore={() => onStore(storeSlug)} card={item => <ProductCard key={item.productId} product={item} quantity={0}
+              saved={saved.includes(`${storeSlug}/${item.productId}`)} onSave={() => toggle(`${storeSlug}/${item.productId}`)}
+              onOpen={() => onProduct(item.productId)} />} />
         </section>}
         <CustomerCartDialog dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} />
       </>}

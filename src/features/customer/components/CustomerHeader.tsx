@@ -12,7 +12,7 @@ interface CustomerHeaderProps {
   savedCount: number;
   savedOnly: boolean;
   toggleSavedOnly?: () => void;
-  cartCount: number;
+  cartCount: number | null;
   openCart?: () => void;
   onLogin: () => void;
   showSignInLabel?: boolean;
@@ -35,7 +35,7 @@ export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnl
         </div>
       </div>
 
-      <header className={`fm-header ${containerClass} flex min-h-[88px] items-center gap-9 max-[1100px]:min-h-[82px] max-[1100px]:gap-6 max-[800px]:gap-[18px] max-[580px]:min-h-[122px] max-[580px]:flex-wrap max-[580px]:justify-between max-[580px]:gap-0 max-[580px]:py-4`}>
+      <header className={`fm-header ${setQuery ? '' : 'customer-header-compact'} ${containerClass} flex min-h-[88px] items-center gap-9 max-[1100px]:min-h-[82px] max-[1100px]:gap-6 max-[800px]:gap-[18px] max-[580px]:min-h-[122px] max-[580px]:flex-wrap max-[580px]:justify-between max-[580px]:gap-0 max-[580px]:py-4`}>
         <a href="/customer-home" onClick={event => { if (onHome) { event.preventDefault(); onHome(); } }} className="fm-logo inline-flex items-center gap-[9px] whitespace-nowrap text-[25px] tracking-[-1.2px] text-[#088178] max-[1100px]:gap-[7px] max-[1100px]:text-[23px] max-[800px]:text-[21px] max-[580px]:text-2xl max-[360px]:text-[21px]" aria-label={`${APP_BRAND.name} — Trang chủ`}>
           <AppLogo className="fm-brand-symbol size-8 shrink-0 max-[800px]:size-7 max-[580px]:size-[29px]" /><strong className="font-[750]">{APP_BRAND.name}</strong>
         </a>
@@ -45,13 +45,13 @@ export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnl
           <button className="flex items-center gap-3 rounded-full border-0 bg-[#088178] px-4 py-2 text-[10px] whitespace-nowrap text-white hover:bg-[#06685f] max-[800px]:gap-0 max-[800px]:p-2 max-[800px]:text-[0px] max-[580px]:gap-2 max-[580px]:px-[11px] max-[580px]:py-[6px] max-[580px]:text-[9px]" type="submit">Tìm kiếm <ArrowRight size={15} /></button>
         </form>}
         <div className={`fm-header-actions flex items-center gap-4 max-[1100px]:gap-3 max-[800px]:gap-2 ${setQuery ? "" : "ml-auto"}`}>
-          {toggleSavedOnly && <button className={`${iconButtonClass} ${savedOnly ? 'text-[#d25b53]' : ''}`} aria-label={`Sản phẩm đã lưu (${savedCount})`} aria-pressed={savedOnly} onClick={toggleSavedOnly}>
+          {toggleSavedOnly && <button className={`${iconButtonClass} fm-saved-trigger ${savedOnly ? 'text-[#d25b53]' : ''}`} aria-label={`Sản phẩm đã lưu (${savedCount})`} aria-pressed={savedOnly} onClick={toggleSavedOnly}>
             <Heart size={21} />{savedCount > 0 && <span className="absolute top-0 -right-px grid size-[15px] place-items-center rounded-full bg-[#e76b58] text-[8px] text-white">{savedCount}</span>}
           </button>}
-          {openCart && <button className={`${iconButtonClass} fm-cart-trigger`} aria-label={`Mở giỏ hàng (${cartCount})`} onClick={openCart}>
-            <ShoppingCart size={22} />{cartCount > 0 && <span className="absolute top-0 -right-px grid size-[15px] place-items-center rounded-full bg-[#e76b58] text-[8px] text-white">{cartCount}</span>}
+          {openCart && <button className={`${iconButtonClass} fm-cart-trigger`} aria-label={cartCount === null ? 'Chọn cửa hàng để xem giỏ hàng' : `Mở giỏ hàng (${cartCount})`} onClick={openCart}>
+            <ShoppingCart size={22} />{cartCount !== null && cartCount > 0 && <span className="absolute top-0 -right-px grid size-[15px] place-items-center rounded-full bg-[#e76b58] text-[8px] text-white">{cartCount}</span>}
           </button>}
-          {user ? <AvatarDropdown user={user} onProfile={onProfile || onLogin} onLogout={onLogout} /> : showSignInLabel ? <button type="button" onClick={onLogin} className="min-h-9 shrink-0 whitespace-nowrap rounded-full bg-[#088178] px-3 text-xs font-semibold text-white hover:bg-[#06685f]">Đăng nhập</button> : <button className="grid size-8 place-items-center rounded-full border border-[#d3e9df] bg-[#e3f0e6] text-[#088178] max-[580px]:size-7" onClick={onLogin} aria-label="Đăng nhập"><UserRound size={18} /></button>}
+          {user ? <AvatarDropdown user={user} onProfile={onProfile || onLogin} onLogout={onLogout} /> : showSignInLabel ? <button type="button" aria-label="Đăng nhập" onClick={onLogin} className="customer-sign-in min-h-9 shrink-0 whitespace-nowrap rounded-full bg-[#088178] px-3 text-xs font-semibold text-white hover:bg-[#06685f]"><span className="max-[580px]:sr-only">Đăng nhập</span><UserRound className="hidden max-[580px]:block" size={18} /></button> : <button className="grid size-8 place-items-center rounded-full border border-[#d3e9df] bg-[#e3f0e6] text-[#088178] max-[580px]:size-7" onClick={onLogin} aria-label="Đăng nhập"><UserRound size={18} /></button>}
           {onToggleMenu && <button className="hidden items-center justify-center border-0 bg-transparent p-[5px] max-[580px]:flex" aria-label={menuOpen ? 'Đóng menu' : 'Mở menu'} aria-expanded={menuOpen} onClick={() => onToggleMenu?.()}>{menuOpen ? <X size={22} /> : <Menu size={22} />}</button>}
         </div>
       </header>
