@@ -383,3 +383,11 @@ test('Product form renders Image URL and Description inputs with the Backend lim
   assert.match(html, /maxLength="2000"/);
   assert.match(html, />Fresh</);
 });
+
+test('uploaded image remains on product edit until explicitly replaced or removed', () => {
+  const currentImage = '/api/public/products/1/images/current.png';
+  const form = { ...emptyProductForm, name: 'Example', unit: 'Piece', currentImageUrl: currentImage };
+  assert.equal(productRequest(form, []).imageUrl, currentImage);
+  assert.equal(productRequest({ ...form, imageUrl: 'https://example.com/new.png' }, []).imageUrl, 'https://example.com/new.png');
+  assert.equal(productRequest({ ...form, currentImageUrl: null }, []).imageUrl, null);
+});

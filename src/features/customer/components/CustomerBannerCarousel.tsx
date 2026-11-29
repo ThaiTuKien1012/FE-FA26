@@ -1,3 +1,4 @@
+import { ProductImage } from './CustomerMedia';
 import { motion } from 'motion/react';
 import { useState, type ReactNode } from 'react';
 import { ArrowUpRight, ChevronLeft, ChevronRight, Leaf, Pause, Play } from 'lucide-react';
@@ -123,7 +124,7 @@ export function CustomerBannerCarousel({ slides, featuredProduct, onBrowseProduc
               </motion.div>
               {featuredProduct && <div className="fm-hero-product absolute right-8 bottom-[88px] z-3 w-[155px] -rotate-5 rounded-xl bg-white p-2.5 shadow-[0_14px_35px_#0f554d10] max-[1100px]:right-6 max-[1100px]:w-[132px] max-[800px]:right-4 max-[800px]:w-[110px] max-[580px]:right-4 max-[580px]:bottom-[84px] max-[580px]:w-[95px] max-[580px]:p-1.5">
                 <span className="mb-1.5 flex items-center justify-center gap-1 text-[7px] text-[#8a9491] max-[580px]:text-[5px]"><Leaf size={10} />Từ {featuredProduct.storeName}</span>
-                <img className="h-[130px] w-full rounded-lg bg-[#f5f5f5] object-contain max-[800px]:h-[95px] max-[580px]:h-[85px]" src={featuredProduct.imageUrl ?? undefined} alt={featuredProduct.name} />
+                <ProductImage className="h-[130px] w-full rounded-lg bg-[#f5f5f5] object-contain max-[800px]:h-[95px] max-[580px]:h-[85px]" src={featuredProduct.imageUrl} name={featuredProduct.name} />
                 <div className="pt-2 pr-4"><strong className="block text-[9px] leading-relaxed font-semibold max-[800px]:text-[7px] max-[580px]:text-[6px]">{featuredProduct.name}</strong><span className="mt-0.5 block text-[6px] text-[#929a97] max-[580px]:text-[5px]">{featuredProduct.category?.name ?? featuredProduct.storeName}</span></div>
                 <button aria-label={`Xem ${featuredProduct.name}`} onClick={() => onOpenProduct(featuredProduct)} className="absolute right-2 bottom-3 grid size-5 place-items-center rounded-full bg-[#e5f4ed] text-[#088178] max-[580px]:size-4"><ArrowUpRight size={13} /></button>
               </div>}

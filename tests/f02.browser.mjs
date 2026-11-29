@@ -126,14 +126,26 @@ const writes = () => calls.filter(c => !['GET', 'OPTIONS'].includes(c.method) &&
 async function fixture({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname, method = request.method;
   if (!path.startsWith('/api/')) return page.call(url.origin === origin && !path.startsWith('/videos/') ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId, ...(url.origin === origin && !path.startsWith('/videos/') ? {} : { errorReason: 'BlockedByClient' }) });
-  const payload = request.postData ? JSON.parse(request.postData) : undefined;
+  if (/^\/api\/public\/products\/\d+\/images\/fixture\.png$/.test(path)) {
+    return page.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }],
+      body: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==' });
+  }
+  const imageRequest = /^\/api\/products\/\d+\/image$/.test(path);
+  const payload = request.postData && !imageRequest ? JSON.parse(request.postData) : undefined;
   calls.push({ path, query: url.search, method, body: payload });
   let body, responseCode = 200, front;
   if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-only-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-only-csrf' };
   else if (path === '/api/auth/me') body = { userId: 12, name: 'F02 Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true };
   else if (method !== 'GET') {
     while (state.hold && !closing) await sleep(20);
-    if (state.writeError) { responseCode = 400; body = { error: state.writeError }; }
+    if (imageRequest) {
+      const row = products.find(product => product.id === Number(path.split('/')[3]));
+      if (method === 'POST') {
+        assert.match(Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1] || '', /^multipart\/form-data; boundary=/);
+        row.imageUrl = '/api/public/products/' + row.id + '/images/fixture.png';
+      } else { assert.equal(method, 'DELETE'); row.imageUrl = null; }
+      body = row;
+    } else if (state.writeError) { responseCode = 400; body = { error: state.writeError }; }
     else if (method === 'DELETE' && /^\/api\/products\/\d+$/.test(path)) {
       assert.equal(payload, undefined);
       if (state.deleteResponse) ({ responseCode, body } = state.deleteResponse);
@@ -145,7 +157,7 @@ async function fixture({ requestId, request }) {
     else if (path === '/api/products' || /^\/api\/products\/\d+$/.test(path)) {
       // F02 contract: the form always sends imageUrl and description (PUT replaces the whole product; null clears).
       assert.deepEqual(Object.keys(payload).filter(k=>k!=='confirmSimilarName').sort(), ['name', 'categoryId', 'unit', 'requiresExpiry', 'sellingPrice', 'costPrice', 'status', 'imageUrl', 'description'].sort());
-      assert.equal(payload.imageUrl, null); assert.equal(payload.description, null);
+      assert.equal(payload.imageUrl, state.expectedImageUrl ?? null); assert.equal(payload.description, null);
       if (state.productConflict === 'sku' || state.productConflict === 'other' || (state.productConflict === 'name' && !payload.confirmSimilarName)) {
         responseCode = 409;
         body = state.productConflict === 'name' ? { error: 'A similar product name exists', code: 'PRODUCT_NAME_CONFIRMATION_REQUIRED', confirmWith: 'confirmSimilarName=true' } : { error: state.productConflict === 'sku' ? 'SKU already exists in this Store' : 'Controlled unrelated conflict' };
@@ -427,6 +439,32 @@ try {
   await navigate('/store/inventory'); await has('Edited fixture product'); state.empty = true; await page.evaluate("document.querySelector('button[aria-label=\"Refresh products\"]').click()"); await has('This store has no products yet.'); state.empty = false;
   for (const path of ['/store/categories', '/store/inventory']) { await navigate(path); await has(path.endsWith('categories') ? 'Dairy edited' : 'Edited fixture product'); for (const width of [390, 820, 1440]) { await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 }); assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true, path + ' responsive ' + width); } }
   await capture('products-desktop');
+  await navigate('/store/edit-product?productId=1'); await has('Catalog information');
+  const chooseFile = async (name, type, content) => page.evaluate(`(()=>{const input=document.querySelector('input[aria-label="Choose image file"]');const transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(content)}),c=>c.charCodeAt(0))],${JSON.stringify(name)},{type:${JSON.stringify(type)}}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await chooseFile('bad.txt', 'text/plain', 'YWJj'); await has('Choose a PNG or JPEG image.');
+  await page.evaluate(`(()=>{const input=document.querySelector('input[aria-label="Choose image file"]');const data=new DataTransfer();data.items.add(new File([new Uint8Array(2097153)],'big.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await has('Maximum file size is 2 MiB.');
+  await chooseFile('sample.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==');
+  await until("!!document.querySelector('img[alt=\"Unsaved product image preview\"]')", 'selected image preview');
+  if (process.env.PASPM_IMAGE_EVIDENCE) {
+    const shot = await page.call('Page.captureScreenshot', { format: 'png' });
+    writeFileSync(join(process.env.PASPM_IMAGE_EVIDENCE, 'product-image-preview.png'), Buffer.from(shot.data, 'base64'));
+  }
+  await click('Upload'); await until("document.querySelector('input[aria-label=\"Image URL\"]').value==='' && document.querySelector('img[alt=\"Current product image\"]')?.getAttribute('src')==='/api/public/products/1/images/fixture.png'", 'uploaded image');
+  state.expectedImageUrl = '/api/public/products/1/images/fixture.png';
+  await click('Save changes'); await has('Product updated successfully.');
+  assert.equal(writes().at(-1).body.imageUrl, state.expectedImageUrl);
+  await input('Image URL', 'https://example.com/new.png'); state.expectedImageUrl = 'https://example.com/new.png';
+  const beforeExternal = writes().length; await click('Save changes'); await waitFor(() => writes().length > beforeExternal, 'external image saved');
+  assert.equal(writes().at(-1).body.imageUrl, state.expectedImageUrl);
+  await click('Remove image'); state.expectedImageUrl = null;
+  const beforeRemove = writes().length; await click('Save changes'); await waitFor(() => writes().length > beforeRemove, 'image removal saved'); assert.equal(writes().at(-1).body.imageUrl, null);
+  await chooseFile('sample.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==');
+  await until("!!document.querySelector('img[alt=\"Unsaved product image preview\"]')", 'preview again');
+  await click('Upload'); await until("!!document.querySelector('img[alt=\"Current product image\"]')", 'uploaded again');
+  await click('Remove image'); await until("!!document.querySelector('[aria-label=\"No product image\"]')", 'removed image');
+  assert.ok(calls.some(call => call.method === 'DELETE' && call.path === '/api/products/1/image'));
+  checks.push('Image validation, upload, PUT preserves relative image, external replacement and removal');
   await navigate('/store/edit-product'); await has('No product was selected.');
   products.find(p=>p.id===1).sku = 'FM26-DetailLegacy';
   await navigate('/store/edit-product?productId=1');

@@ -7,6 +7,7 @@ import { f03Api, type F03PushPage, type F03Scores } from '../f03.api';
 import { validDate } from '../f03.validation';
 import { utilityNumber } from '../f03.presentation';
 import { useUtilityProductNames } from '../f03.products';
+import { ProductImage } from '../../customer/components/CustomerMedia';
 import type { F02Product } from '../../store/store.api';
 import { MerchantProductCatalog } from './MerchantProductCatalog';
 import { SeasonDialog } from './SeasonDialog';
@@ -38,6 +39,7 @@ function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { produc
     return () => { live = false; };
   }, [product.id, revision]);
   return <div className="f03-product-dialog"><SeasonDialog title="Product Priority Details" subtitle={product.name + ' \u00b7 ' + product.sku} wide busy={false} returnFocus={opener} onClose={onClose} footer={<><Button disabled={loading} className={secondary} onClick={() => setRevision(value => value + 1)}>Refresh Weights</Button><Button className={secondary} onClick={onClose}>Close</Button></>}>
+    <ProductImage src={product.imageUrl} name={product.name} className="h-28 w-28 rounded-lg object-contain" />
     <div data-priority-product={product.id} aria-busy={loading}>
       <Notice error={error} />{error && <Button className={secondary + ' mt-3'} onClick={() => setRevision(value => value + 1)}>Retry Weights</Button>}
       {loading && <p role="status">Loading product priorities…</p>}
