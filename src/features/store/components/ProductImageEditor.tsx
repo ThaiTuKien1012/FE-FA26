@@ -64,13 +64,15 @@ export function ProductImageEditor({ product, form, onChange, onProduct, onBusyC
           disabled={!product || busy || disabled} onChange={event => { const selected = event.target.files?.[0]; event.target.value = ''; void choose(selected); }} />
       </label>
       {image && <button type="button" disabled={busy || disabled} className="rounded-lg border px-3 py-2 text-sm" onClick={() => {
-        if (form.currentImageUrl) void mutate('remove');
-        else { onChange({ ...form, imageUrl: '', currentImageUrl: null }); setFile(null); }
+        // A typed external link is only a form value: clear it first. Only an uploaded image (no link typed) is deleted on the server.
+        if (form.currentImageUrl && !form.imageUrl.trim()) void mutate('remove');
+        else { onChange({ ...form, imageUrl: '' , currentImageUrl: form.imageUrl.trim() ? form.currentImageUrl : null }); setFile(null); }
       }}>Remove image</button>}
     </div>
     {file && <div className="space-y-2 rounded-xl bg-[#f4f8f5] p-3">
       {preview && <img src={preview} alt="Unsaved product image preview" className="h-28 w-28 object-contain" />}
       <p className="break-all text-xs">{file.name}</p>
+      <p className="text-xs text-[#6d7974]">Not uploaded yet. Choose Upload to save this image; Save changes does not upload it.</p>
       <button type="button" disabled={busy || disabled} onClick={() => void mutate('upload')} className="rounded-lg bg-[#1e3a2f] px-3 py-2 text-sm text-white">Upload</button>
       <button type="button" disabled={busy} onClick={() => setFile(null)} className="ml-2 rounded-lg border px-3 py-2 text-sm">Discard preview</button>
     </div>}

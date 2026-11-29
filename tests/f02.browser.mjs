@@ -4,6 +4,7 @@
 import assert from 'node:assert/strict';
 import { batchView } from './f02.batch-fixtures.mjs';
 import { storefrontFixture } from './storefront.fixtures.ts';
+import { samplePngBase64 } from './image-fixtures.mjs';
 import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -45,7 +46,7 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], fulfilled = [], errors = [], unexpected = [], checks = [];
-const state = { role: 'STORE_ADMIN', hold: false, productConflict: '', writeError: '', readError: false, productError: false, empty: false, batchesEmpty: false, categoriesEmpty: false, pickerMany: false, unconfirmedStatus: false, heldSearches: new Set(), heldInventory: new Set(), inventoryErrors: new Set() };
+const state = { imageFail: '', role: 'STORE_ADMIN', hold: false, productConflict: '', writeError: '', readError: false, productError: false, empty: false, batchesEmpty: false, categoriesEmpty: false, pickerMany: false, unconfirmedStatus: false, heldSearches: new Set(), heldInventory: new Set(), inventoryErrors: new Set() };
 const categories = [{ id: 1, name: 'Dairy', status: 'ACTIVE' }];
 const products = Array.from({ length: 11 }, (_, i) => ({ id: i + 1, sku: 'SKU-' + (i + 1), name: 'Fixture product ' + (i + 1), unit: 'Bottle', requiresExpiry: i === 0, category: categories[0], sellingPrice: 12.75, costPrice: 10.25, status: 'ACTIVE', stockQuantity: 100 }));
 const batches = [{ id: 9, productId: 1, batchCode: 'BATCH-9', receivedAt: '2026-11-17T02:00:00Z', expiryDate: '2099-12-15', initialQuantity: 100, remainingQuantity: 80, status: 'ACTIVE', pushDay: '2020-12-10', createdAt: '2026-11-17T02:00:00Z', updatedAt: '2026-11-17T02:00:00Z' }];
@@ -128,7 +129,7 @@ async function fixture({ requestId, request }) {
   if (!path.startsWith('/api/')) return page.call(url.origin === origin && !path.startsWith('/videos/') ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId, ...(url.origin === origin && !path.startsWith('/videos/') ? {} : { errorReason: 'BlockedByClient' }) });
   if (/^\/api\/public\/products\/\d+\/images\/fixture\.png$/.test(path)) {
     return page.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }],
-      body: 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==' });
+      body: samplePngBase64 });
   }
   const imageRequest = /^\/api\/products\/\d+\/image$/.test(path);
   const payload = request.postData && !imageRequest ? JSON.parse(request.postData) : undefined;
@@ -138,7 +139,8 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/auth/me') body = { userId: 12, name: 'F02 Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true };
   else if (method !== 'GET') {
     while (state.hold && !closing) await sleep(20);
-    if (imageRequest) {
+    if (imageRequest && state.imageFail) { responseCode = 400; body = { error: state.imageFail }; }
+    else if (imageRequest) {
       const row = products.find(product => product.id === Number(path.split('/')[3]));
       if (method === 'POST') {
         assert.match(Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'content-type')?.[1] || '', /^multipart\/form-data; boundary=/);
@@ -444,7 +446,7 @@ try {
   await chooseFile('bad.txt', 'text/plain', 'YWJj'); await has('Choose a PNG or JPEG image.');
   await page.evaluate(`(()=>{const input=document.querySelector('input[aria-label="Choose image file"]');const data=new DataTransfer();data.items.add(new File([new Uint8Array(2097153)],'big.png',{type:'image/png'}));input.files=data.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await has('Maximum file size is 2 MiB.');
-  await chooseFile('sample.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==');
+  await chooseFile('sample.png', 'image/png', samplePngBase64);
   await until("!!document.querySelector('img[alt=\"Unsaved product image preview\"]')", 'selected image preview');
   if (process.env.PASPM_IMAGE_EVIDENCE) {
     const shot = await page.call('Page.captureScreenshot', { format: 'png' });
@@ -459,12 +461,34 @@ try {
   assert.equal(writes().at(-1).body.imageUrl, state.expectedImageUrl);
   await click('Remove image'); state.expectedImageUrl = null;
   const beforeRemove = writes().length; await click('Save changes'); await waitFor(() => writes().length > beforeRemove, 'image removal saved'); assert.equal(writes().at(-1).body.imageUrl, null);
-  await chooseFile('sample.png', 'image/png', 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==');
+  await chooseFile('sample.png', 'image/png', samplePngBase64);
   await until("!!document.querySelector('img[alt=\"Unsaved product image preview\"]')", 'preview again');
   await click('Upload'); await until("!!document.querySelector('img[alt=\"Current product image\"]')", 'uploaded again');
   await click('Remove image'); await until("!!document.querySelector('[aria-label=\"No product image\"]')", 'removed image');
   assert.ok(calls.some(call => call.method === 'DELETE' && call.path === '/api/products/1/image'));
   checks.push('Image validation, upload, PUT preserves relative image, external replacement and removal');
+  // Selected file is only a preview until Upload; a server rejection keeps the current image; a typed link is cleared before an uploaded image is deleted.
+  const deletes = () => calls.filter(call => call.method === 'DELETE' && call.path === '/api/products/1/image').length;
+  const imageSrc = () => page.evaluate("document.querySelector('img[alt=\"Current product image\"]')?.getAttribute('src')||null");
+  await chooseFile('sample.png', 'image/png', samplePngBase64);
+  await has('Not uploaded yet. Choose Upload to save this image; Save changes does not upload it.');
+  await click('Upload'); await until("document.querySelector('img[alt=\"Current product image\"]')?.getAttribute('src')==='/api/public/products/1/images/fixture.png'", 'uploaded before rejection');
+  state.imageFail = 'Image is not a valid PNG or JPEG';
+  await chooseFile('sample.png', 'image/png', samplePngBase64); await click('Upload');
+  await has('Image is not a valid PNG or JPEG'); assert.equal(await imageSrc(), '/api/public/products/1/images/fixture.png', 'a rejected upload keeps the current image');
+  await click('Discard preview'); state.imageFail = '';
+  const deletesBefore = deletes();
+  await input('Image URL', 'https://example.com/typed.png'); await click('Remove image');
+  assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Image URL\"]').value"), '', 'Remove image clears a typed link first');
+  assert.equal(deletes(), deletesBefore, 'a typed link is cleared locally, no DELETE'); assert.equal(await imageSrc(), '/api/public/products/1/images/fixture.png');
+  await click('Remove image'); await until("!!document.querySelector('[aria-label=\"No product image\"]')", 'uploaded image removed'); assert.equal(deletes(), deletesBefore + 1);
+  checks.push('Not-uploaded hint, rejected upload keeps the image, Remove clears a typed link before deleting an upload');
+  // The same editor is inside the inventory Edit dialog (Store Admin).
+  await navigate('/store/inventory'); await has('Edited fixture product'); await input('Search name or SKU', 'Edited fixture product'); await click('Edit');
+  await until("!!document.querySelector('dialog[open] input[aria-label=\"Choose image file\"]')", 'image editor in the Edit dialog');
+  assert.equal(await page.evaluate("document.querySelector('dialog[open]').innerText.includes('PNG or JPEG')"), true);
+  await click('Cancel');
+  checks.push('Image editor in the inventory Edit dialog');
   await navigate('/store/edit-product'); await has('No product was selected.');
   products.find(p=>p.id===1).sku = 'FM26-DetailLegacy';
   await navigate('/store/edit-product?productId=1');
