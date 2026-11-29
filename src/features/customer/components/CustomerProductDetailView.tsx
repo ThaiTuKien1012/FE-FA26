@@ -8,6 +8,7 @@ import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerHeader } from './CustomerHeader';
+import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerRecommendations } from './CustomerRecommendations';
 import { ProductImage } from './CustomerMedia';
 import { containerClass, ProductCard } from './CustomerCommerce';
@@ -41,7 +42,11 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
     <CustomerHeader query="" savedCount={saved.length} savedOnly={false} cartCount={cart.count} openCart={product ? openCart : onCart}
       onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} showSignInLabel />
     <main className={`${containerClass} py-6 pb-16`}>
-      <button onClick={onBack} className="customer-text-button mb-4"><ArrowLeft size={15} />Quay lại</button>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+        <button onClick={onBack} className="customer-text-button"><ArrowLeft size={15} />Quay lại</button>
+        <CustomerRefreshButton loading={result.loading || home.loading || stores.loading}
+          onRefresh={() => { result.reload(); home.reload(); stores.reload(); }} />
+      </div>
       {result.loading && <p role="status">Đang tải sản phẩm…</p>}
       {result.error && <StoreMessage
         text={result.error.status === 404 ? 'Không tìm thấy sản phẩm tại cửa hàng này.' : result.error.message}
@@ -79,7 +84,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
               </div>
               <div className="mt-6 grid grid-cols-[1fr_auto] gap-3 max-[580px]:grid-cols-1">
                 <button onClick={() => user ? void cart.mutate({ kind: 'add', productId: id, quantity }) : onLogin()}
-                  disabled={product.availability !== 'AVAILABLE' || cart.blocked}
+                  disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}
                   className="flex min-h-13 items-center justify-center gap-2 rounded-xl bg-[#088178] px-6 text-sm font-semibold text-white hover:bg-[#066c66] disabled:opacity-50"><ShoppingCart size={18} />Thêm vào giỏ</button>
                 <button onClick={openCart} className="flex min-h-13 items-center justify-center gap-2 rounded-xl border border-[#088178] px-5 text-sm font-semibold text-[#088178] hover:bg-[#f1faf6]">Xem giỏ <ArrowRight size={16} /></button>
               </div>

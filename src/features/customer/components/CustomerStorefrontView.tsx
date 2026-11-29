@@ -7,6 +7,7 @@ import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerHeader } from './CustomerHeader';
+import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { StoreImage } from './CustomerMedia';
@@ -113,7 +114,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, ...navigation }:
   const card = (product: StoreProduct) => <ProductCard key={product.productId} product={product}
     saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
-    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked} />;
+    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} />;
   const categoryOptions = new Map(home.data?.catalog.flatMap(group => group.categoryId === null ? [] : [[group.categoryId, group.name]]));
   catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
   for (const item of products.data?.items ?? []) if (item.category) categoryOptions.set(item.category.categoryId, item.category.name);
@@ -129,6 +130,8 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, ...navigation }:
     <main id="shop-main" className="pb-14">
       <div className={`${containerClass} flex items-center justify-between gap-3 py-5`}>
         <button onClick={() => onStore(null)} className="flex items-center gap-2 text-[#088178]"><ArrowLeft size={15} />Các cửa hàng</button>
+        <CustomerRefreshButton loading={home.loading || products.loading || catalogCategories.loading}
+          onRefresh={() => { home.reload(); products.reload(); catalogCategories.reload(); }} />
         {stores.length > 0 && <select aria-label="Chọn cửa hàng" value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
           onChange={event => onStore(event.target.value)}
           className="max-w-[190px] rounded-full border border-[#dce9e1] bg-[#f0f7f3] px-3 py-1.5 text-[#266b57]">

@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Search, Sparkles, Store, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
-import { homeCategories } from '../customerHomeModel';
 import type { StoreProduct } from '../customer.types';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { CustomerHeader } from './CustomerHeader';
+import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { CustomerRecommendations } from './CustomerRecommendations';
 import { StoreImage } from './CustomerMedia';
@@ -22,7 +22,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
   useEffect(() => { const previous = document.title; document.title = APP_BRAND.customerTitle; return () => { document.title = previous; }; }, []);
   const stores = model?.stores ?? [];
   const campaigns = model?.storefronts.filter(item => item.home?.fallbackType === null && item.home.zones.some(zone => zone.placements.length)) ?? [];
-  const categories = homeCategories(home.products);
   const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={product.productId}
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
     onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} />;
@@ -39,12 +38,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
       <span>Mỗi lựa chọn, một cửa hàng quen.</span>
     </nav></div>
     <main id="fm-main">
+      <div className={`${containerClass} flex justify-end`}><CustomerRefreshButton loading={home.loading} onRefresh={home.reload} /></div>
       <section className={`${containerClass} customer-hero`} aria-labelledby="home-title">
         <div className="customer-hero-copy"><span className="customer-eyebrow"><Sparkles size={14} /> LỰA CHỌN TỪ CỬA HÀNG</span>
           <h1 id="home-title">Khám phá hôm nay.<br /><em>Chọn điều bạn thích.</em></h1>
           <p>Gói sản phẩm, những món hợp nhau và các lựa chọn nổi bật từ những cửa hàng bạn yêu thích.</p>
-          <div className="customer-hero-actions"><button className="customer-button customer-button-light" onClick={() => scrollTo(campaigns.length ? 'fm-recommendations' : 'fm-products')}>Khám phá ngay<ArrowUpRight size={18} /></button>
-            <button className="customer-text-button" onClick={() => scrollTo('fm-stores')}>Tìm cửa hàng<ArrowRight size={16} /></button></div>
+          <div className="customer-hero-actions"><button className="customer-button customer-button-light" onClick={() => scrollTo('fm-stores')}>Xem cửa hàng<ArrowUpRight size={18} /></button>
+            <button className="customer-text-button" onClick={() => scrollTo(campaigns.length ? 'fm-recommendations' : 'fm-products')}>Khám phá sản phẩm<ArrowRight size={16} /></button></div>
           <div className="customer-hero-note"><span>01 — Khám phá</span><span>02 — Chọn món</span><span>03 — Thêm vào giỏ</span></div>
         </div>
         <div className="customer-hero-art" aria-hidden="true"><img src="/images/customer-home/fresh/grocery-basket.png" alt="" /><span className="customer-hero-stamp">Một nơi.<br />Nhiều lựa chọn.</span></div>
@@ -74,7 +74,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
         <section id="fm-products" className={`${containerClass} customer-products-section`} aria-labelledby="fm-products-title">
           <div className="customer-section-heading"><div><span className="customer-eyebrow">THÊM LỰA CHỌN CHO BẠN</span><h2 id="fm-products-title">{filter.savedOnly ? 'Sản phẩm đã lưu' : 'Sản phẩm từ các cửa hàng'}</h2></div><span>{filtered.length} sản phẩm</span></div>
           <div className="customer-filters"><label>Cửa hàng<select aria-label="Lọc cửa hàng" value={filter.storeSlug ?? ''} onChange={event => home.setStore(event.target.value || null)}><option value="">Tất cả cửa hàng</option>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
-            <label>Danh mục<select aria-label="Lọc danh mục" value={filter.category ?? ''} onChange={event => home.setCategory(event.target.value || null)}><option value="">Tất cả danh mục</option>{categories.map(category => <option key={category.name}>{category.name}</option>)}</select></label>
             <button className="customer-text-button" aria-pressed={filter.savedOnly} onClick={home.toggleSavedOnly}>{filter.savedOnly ? 'Xem mọi sản phẩm' : `Sản phẩm đã lưu (${saved.length})`}</button>
             {(home.hasFilters || filter.category) && <button className="customer-text-button" onClick={home.reset}><X size={15} />Xóa bộ lọc</button>}
           </div>

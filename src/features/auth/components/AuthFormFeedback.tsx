@@ -35,13 +35,13 @@ export function AuthBackLinks({ onNavigateLogin, onNavigateHome }: {
   onNavigateLogin: () => void;
   onNavigateHome: () => void;
 }) {
-  return <nav aria-label="Account navigation" className="mt-5 flex flex-wrap justify-center gap-x-5 gap-y-2 text-sm font-semibold text-[#1E3A2F]">
-    <a href="/login" className="underline-offset-4 hover:underline" onClick={event => {
+  return <nav aria-label="Account navigation" className="mt-5 flex flex-wrap justify-center gap-3 text-sm font-semibold text-[#1E3A2F]">
+    <a href="/login" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#1E3A2F] px-4 hover:bg-[#EEF5F1]" onClick={event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       onNavigateLogin();
     }}>Back to sign in</a>
-    <a href="/customer-home" className="underline-offset-4 hover:underline" onClick={event => {
+    <a href="/customer-home" className="inline-flex min-h-11 items-center justify-center rounded-xl border border-[#D8E8DF] px-4 hover:bg-[#EEF5F1]" onClick={event => {
       if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
       event.preventDefault();
       onNavigateHome();

@@ -316,6 +316,21 @@ try {
   state.homeStatus = 200; await clickText('Thử lại'); await has('Cửa hàng chưa có đề xuất đang hiển thị.');
   checks.push('All four zones, eighth Store, six bundles, empty/missing-key blocks, banner/cross-sell detail links, 503 recovery, 320/390/768/1440px');
 
+  // A campaign changes while the shopper remains on the page: manual refresh and
+  // tab return must re-read F09 and discard the previous campaign projection.
+  state.allZones = true;
+  await clickText('Cập nhật');
+  await until('document.querySelectorAll(".customer-recommendations").length === 1', 'manual refresh loads the new campaign');
+  await until(`!document.querySelector('button[aria-label="Cập nhật sản phẩm và đề xuất"]').disabled`, 'manual refresh completes');
+  await sleep(1100);
+  state.allZones = false;
+  const readsBeforeReturn = calls.filter(call => call.path === '/api/storefront/stores').length;
+  await page.evaluate("window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange'))");
+  await until('document.querySelectorAll(".customer-recommendations").length === 0', 'tab return removes the ended campaign');
+  await has('Cửa hàng chưa có đề xuất đang hiển thị.');
+  assert.equal(calls.filter(call => call.path === '/api/storefront/stores').length, readsBeforeReturn + 1, 'focus and visibility events trigger one reload');
+  checks.push('Manual refresh loads a changed campaign; returning to the tab removes an ended campaign without duplicate reads');
+
   // 5a. A narrow screen has no horizontal overflow.
   await openHome(390);
   await until('!!document.querySelector(".home-store-card")', 'mobile home');

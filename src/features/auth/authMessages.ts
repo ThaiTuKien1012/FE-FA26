@@ -9,7 +9,7 @@ export const authCopy = {
   passwordLength: 'Enter at least 12 characters.',
   passwordMismatch: 'Passwords do not match.',
   invalidLink: 'This verification link is invalid. Enter your email and verification code below.',
-  resetRequested: "If an account exists for this email, we've sent a verification code.",
+  resetRequested: 'If the account is eligible, a verification email will be sent',
   storeInactive: 'Your store is inactive. Contact your system administrator for help.',
 } as const;
 
@@ -17,7 +17,7 @@ export function authRequestMessage(action: AuthAction, status: number | null, co
   if (status === null) return authCopy.network;
   if (status >= 500) return authCopy.server;
   if (status === 403 && code === 'STORE_INACTIVE') return authCopy.storeInactive;
-  if (status === 401 && action === 'login') return 'Invalid email or password.';
+  if (status === 401 && action === 'login') return 'Invalid credentials or account unavailable.';
   if (status === 429) {
     if (action === 'login') return 'Too many sign-in attempts. Please wait a few minutes and try again.';
     if (action === 'resend' || action === 'reset-request') return 'Please wait before requesting another code.';
@@ -25,7 +25,7 @@ export function authRequestMessage(action: AuthAction, status: number | null, co
   }
   if (status === 400 && (action === 'verify' || action === 'activate')) {
     // F01 uses the same status for invalid, expired, consumed and exhausted challenges.
-    return 'This code could not be verified. Check it or request a new one.';
+    return 'The verification code is invalid or expired. Check the code or request a new one.';
   }
   if (status === 409 && action === 'register') return 'This email is already registered.';
   if (status === 403) return 'Access denied.';
