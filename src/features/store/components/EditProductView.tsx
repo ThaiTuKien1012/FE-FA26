@@ -3,7 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
 import type { ActiveNavScreen } from '../../../types/mining';
 import { canManageCatalog, f02ErrorMessage, storeApi, type F02Category, type F02Product } from '../store.api';
-import { emptyProductForm, productRequest } from '../f02.forms';
+import { emptyProductForm, money, productRequest } from '../f02.forms';
 import { productUnitScope, rememberProductUnit } from './ProductUnitInput';
 import { ProductFields, productForm } from './ProductInventoryView';
 import { StoreBatchesView } from './StoreBatchesView';
@@ -48,6 +48,10 @@ export const EditProductView: React.FC<Props> = ({ productId, onNavigate, onProd
       <div className="flex justify-end"><button type="button" disabled={saving}
         onClick={() => { setDeleteNotFound(false); setDeleteOpen(true); }}
         className="rounded-lg border border-red-200 px-4 py-2 text-sm font-semibold text-red-700">Xóa sản phẩm</button></div>
+      <dl aria-label="Saved prices" className="flex flex-wrap gap-x-8 gap-y-2 rounded-xl border border-[#e7e2d8] bg-white px-4 py-3 text-sm">
+        <div><dt className="text-[#6d7974]">Saved cost price</dt><dd className="font-semibold">{money(product.costPrice)}</dd></div>
+        <div><dt className="text-[#6d7974]">Saved selling price</dt><dd className="font-semibold">{money(product.sellingPrice)}</dd></div>
+      </dl>
       <form onSubmit={save} className="rounded-2xl border border-[#e7e2d8] bg-white p-6"><fieldset disabled={saving} className="space-y-4"><h2 className="text-xl font-semibold">Catalog information</h2><ProductFields form={form} categories={categories} onChange={setForm} product={product} /><div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="text-sm text-[#6d7974]">Total stock: <strong>{product.stockQuantity.toLocaleString('en-GB')}</strong> (includes blocked and expired batches)</span><button className="rounded-lg disabled:opacity-40 bg-[#1e3a2f] px-4 py-2 font-semibold text-white">{saving ? 'Saving…' : 'Save changes'}</button></div></fieldset></form>
       {deleteOpen && <ProductDeleteDialog product={product} onNotFound={() => setDeleteNotFound(true)}
         onClose={() => { setDeleteOpen(false); if (deleteNotFound) onNavigate('store-inventory'); }}

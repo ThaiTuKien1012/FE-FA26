@@ -63,9 +63,9 @@ test('ready and nonempty Preview required; missing Push Day and slow-moving warn
   const html = renderToStaticMarkup(createElement(Warnings, { warnings: ['MISSING_PUSH_DAY', 'SLOW_MOVING_NO_RECENT_SALES'] }));
   assert.match(html, /no Push Day/); assert.match(html, /No recent sales/);
 });
-test('five routes, retired expiry-window links and role permissions preserve isolation', () => {
+test('five current workspace routes and role permissions preserve isolation', () => {
   for (const screen of ['f03-configuration', 'f03-seasons', 'f03-product-scores', 'f03-preview', 'f03-snapshots'] as const) assert.equal(getScreenFromPathname(getPathForScreen(screen)), screen);
-  assert.equal(getScreenFromPathname('/f03/snapshot'), 'f03-snapshots'); assert.equal(getScreenFromPathname('/f03/expiry-window'), 'f03-product-scores');
+  assert.equal(getScreenFromPathname('/f03/snapshot'), 'f03-snapshots');
   assert.equal(getScreenFromPathname('/f03/snapshot/matrix'), 'f03-snapshot-matrix');
   for (const role of ['Merchandiser', 'Store Admin'] as const) assert.ok(ROLE_PERMISSIONS[role].allowedScreens.includes('f03-seasons'));
   for (const role of ['System Admin', 'End-Customer'] as const) assert.ok(!ROLE_PERMISSIONS[role].allowedScreens.includes('f03-seasons'));
@@ -138,4 +138,13 @@ test('push table displays negative days, nullable expiry and quantities without 
   for (const text of ['Days Remaining', 'expiryPushDays', 'pushRequired']) assert.equal(html.includes(text), false);
   assert.equal(JSON.stringify(page), before);
   page.items[0].daysToPush = 0; assert.match(renderToStaticMarkup(createElement(StoreExpiryTable, { result: page, names: new Map() })), /Due today/);
+});
+
+test('BB-013: retired F03 URLs and aliases resolve to no screen; Product Weights has its own URL', () => {
+  for (const path of ['/f03/expiry-window', '/f03-expiry-window', '/f03/product-scores', '/f03-product-scores']) {
+    assert.equal(getScreenFromPathname(path), null, path);
+    assert.equal(getScreenFromPathname(path + '/'), null, path + '/');
+  }
+  assert.equal(getPathForScreen('f03-product-scores'), '/f03/product-weights');
+  assert.equal(getScreenFromPathname('/f03/product-weights'), 'f03-product-scores');
 });

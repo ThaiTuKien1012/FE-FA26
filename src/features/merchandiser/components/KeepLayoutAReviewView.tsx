@@ -1,3 +1,4 @@
+import { formatWholeVnd } from '../../../utils/money';
 import React, { useState } from 'react';
 import { 
   ArrowLeft, 
@@ -174,8 +175,7 @@ export const KeepLayoutAReviewView: React.FC<KeepLayoutAReviewViewProps> = ({ on
                 <div className="pt-4 border-t border-[#E1D8D6]/60">
                   <span className="text-[11px] font-semibold tracking-wider uppercase text-[#89938F] block mb-1">Estimated bundle revenue</span>
                   <div className="flex items-baseline gap-1">
-                    <p className="text-2xl font-bold text-[#191C1B]">125.4M</p>
-                    <span className="text-xs font-semibold text-[#6D7974]">VND</span>
+                    <p className="text-2xl font-bold text-[#191C1B]">{formatWholeVnd(125400000)}</p>
                   </div>
                 </div>
                 <div className="pt-4 border-t border-[#E1D8D6]/60">

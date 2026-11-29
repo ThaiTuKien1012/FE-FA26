@@ -64,7 +64,7 @@ test('Product create/edit payloads select only V26 writable fields; decimal pric
   assert.deepEqual(f.calls.map(c => [c.path, c.init.method]), [['/api/products', 'POST'], ['/api/products/4', 'PUT']]);
   for (const call of f.calls) assert.deepEqual(call.body, request);
   assert.equal('expiryPushDays' in product, false);
-  assert.equal(money(12.75), '13 ₫'); assert.equal(money(1000.125), '1,000 ₫');
+  assert.equal(money(12.75), '13 ₫'); assert.equal(money(1000.125), '1.000 ₫');
 });
 test('Product category can be null or a valid inactive Store category; statuses are catalog-only', () => {
   assert.equal(productRequest({ ...productForm(), categoryId: '' }, categories).categoryId, null);
@@ -382,4 +382,11 @@ test('Product form renders Image URL and Description inputs with the Backend lim
   assert.match(html, /aria-label="Description"/);
   assert.match(html, /maxLength="2000"/);
   assert.match(html, />Fresh</);
+});
+
+test('BB-006: rounds VND half-up without changing stored decimal prices', () => {
+  assert.equal(money(21000.5), '21.001 ₫');
+  assert.equal(money(21000.49), '21.000 ₫');
+  assert.equal(money(32500), '32.500 ₫');
+  assert.equal(money(0), '0 ₫');
 });

@@ -58,7 +58,7 @@ function toApiFilters(selection: FilterSelection): TransactionFilters {
   return filters;
 }
 
-function formatMoney(value: number) { return formatWholeVnd(value, 'vi-VN', 'currency'); }
+function formatMoney(value: number) { return formatWholeVnd(value); }
 function formatDate(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : formatDateTime(value, TIME_ZONE);

@@ -64,7 +64,7 @@ describe('F09/F10 API adapter', () => {
     await expect(api.stores()).resolves.toEqual([STOREFRONT_STORE]);
   });
 
-  it.each([[0.5, '1 ₫'], [1234.4, '1,234 ₫'], [1234.5, '1,235 ₫']])(
+  it.each([[0.5, '1 ₫'], [1234.4, '1.234 ₫'], [1234.5, '1.235 ₫']])(
     'formats F02 VND %s without decimals and keeps the existing label', (value, expected) => {
       expect(money(value)).toBe(expected);
     },

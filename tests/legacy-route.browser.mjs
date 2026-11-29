@@ -9,6 +9,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { storefrontFixture } from './storefront.fixtures.ts';
 import { policy } from './f06.fixtures.ts';
 import { conversionRequestFixture, conversionRunFixture } from './f05.fixtures.ts';
 
@@ -60,6 +61,7 @@ async function until(expression, label) {
 }
 async function loginAs(role) {
   state.role = role;
+  state.storeId = ['MERCHANDISER', 'STORE_ADMIN'].includes(role) ? 1 : null;
   await page.evaluate('(async()=>{const auth=' + session + ';auth.endLocal();await auth.authenticate("/api/auth/login",{email:"fixture@example.invalid",password:"fixture-only"});})()');
 }
 // In-app navigation as the browser does it (history entry plus popstate), like the Back button or a link.
@@ -74,9 +76,15 @@ async function fixture({ requestId, request }) {
   });
   calls.push({ path: url.pathname, method: request.method });
   let responseCode = 200, body;
+  const storefront = storefrontFixture(url.pathname, request.method);
   const analysis = { ...conversionRequestFixture('WHOLE_UNIT_HALF_UP', 'FAILED', state.storeId), comparisonStatus: 'FAILED', requestId: 17 };
   if (['/api/auth/login', '/api/auth/refresh'].includes(url.pathname)) body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: state.role, storeId: state.storeId, status: 'ACTIVE', emailVerified: true };
+  else if (state.role === 'SYSTEM_ADMIN' && request.method === 'GET' && url.pathname === '/api/system/stores') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
+  else if (state.role === 'SYSTEM_ADMIN' && request.method === 'GET' && url.pathname === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
+  else if (url.pathname === '/api/products' && request.method === 'GET') body = { content: [], page: 0, pageSize: 20, totalElements: 0, totalPages: 0 };
+  else if (url.pathname === '/api/categories' && request.method === 'GET') body = [];
+  else if (storefront) { responseCode = storefront.status; body = storefront.body; }
   else if (url.pathname === '/api/recommendations/config') body = policy;
   else if (url.pathname === '/api/utility/config') body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.3, salesWindowDays: 30, version: 3, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { scoringVersion: 'W2_EXPIRY_SEASON_V1', lambdaMax: 0.5, version: 1 }, lambdaValid: true };
   // The F06 screen reads the analysis list and detail, the selected run, its recommendations and the expiry alerts (empty pages).
@@ -130,6 +138,23 @@ try {
     checks.push(label + ': /merchandiser/recommendations → /recommendations, no "Permission Required"');
     await navigate('/recommendations');
   }
+  // BB-013: both retired links replace the current history entry with the role's default.
+  for (const [role, home] of [['MERCHANDISER', '/f03/configuration'], ['STORE_ADMIN', '/store/inventory'],
+    ['SYSTEM_ADMIN', '/admin/overview'], ['END_CUSTOMER', '/customer-home']]) {
+    await loginAs(role);
+    await navigate('/profile');
+    await until("location.pathname === '/profile'", 'profile is the starting history entry for ' + role);
+    for (const path of ['/f03/expiry-window', '/f03/product-scores/']) {
+      await navigate(path);
+      await until(`location.pathname === ${JSON.stringify(home)}`, role + ' redirects from ' + path);
+      assert.equal(await page.evaluate("[...document.querySelectorAll('main h1')].some(h=>/^(Expiry Window|Product Weights|Product Weight Details)$/.test(h.textContent.trim()))"), false);
+      await page.evaluate('history.back()');
+      await until("location.pathname === '/profile'", 'retired path was replaced, not pushed again');
+    }
+  }
+  await page.call('Page.navigate', { url: origin + '/f03/expiry-window' });
+  await until("location.pathname === '/customer-home'", 'a direct retired URL for a guest goes to customer home');
+  checks.push('Both retired F03 links replace the history entry for every role; a guest deep link reaches customer home');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0 }, null, 2));
 } catch (error) {
