@@ -1,3 +1,4 @@
+import { ProductImageEditor } from './ProductImageEditor';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, RefreshCw } from 'lucide-react';
@@ -13,6 +14,7 @@ interface Props { productId?: string; onNavigate: (screen: ActiveNavScreen) => v
 export const EditProductView: React.FC<Props> = ({ productId, onNavigate, onProductUpdated, onProductDeleted }) => {
   const [product, setProduct] = useState<F02Product | null>(null), [categories, setCategories] = useState<F02Category[]>([]);
   const [form, setForm] = useState(emptyProductForm), [loading, setLoading] = useState(true), [error, setError] = useState(''), [success, setSuccess] = useState('');
+  const [imageBusy, setImageBusy] = useState(false);
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteNotFound, setDeleteNotFound] = useState(false);
   const version = useRef(0), canManage = canManageCatalog();
@@ -32,7 +34,7 @@ export const EditProductView: React.FC<Props> = ({ productId, onNavigate, onProd
     rememberProductUnit(updated.unit, unitScope);
     setProduct(updated); setForm(productForm(updated)); onProductUpdated?.(updated); setSuccess('Product updated successfully.');
   });
-  const saving = productSave.saving || Boolean(productSave.confirmation);
+  const saving = productSave.saving || Boolean(productSave.confirmation) || imageBusy;
   const save = async (e: React.FormEvent) => {
     e.preventDefault(); if (!product || saving || !canManage) return;
     setError(''); setSuccess(''); productSave.clearError();
@@ -52,7 +54,7 @@ export const EditProductView: React.FC<Props> = ({ productId, onNavigate, onProd
         <div><dt className="text-[#6d7974]">Saved cost price</dt><dd className="font-semibold">{money(product.costPrice)}</dd></div>
         <div><dt className="text-[#6d7974]">Saved selling price</dt><dd className="font-semibold">{money(product.sellingPrice)}</dd></div>
       </dl>
-      <form onSubmit={save} className="rounded-2xl border border-[#e7e2d8] bg-white p-6"><fieldset disabled={saving} className="space-y-4"><h2 className="text-xl font-semibold">Catalog information</h2><ProductFields form={form} categories={categories} onChange={setForm} product={product} /><div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="text-sm text-[#6d7974]">Total stock: <strong>{product.stockQuantity.toLocaleString('en-GB')}</strong> (includes blocked and expired batches)</span><button className="rounded-lg disabled:opacity-40 bg-[#1e3a2f] px-4 py-2 font-semibold text-white">{saving ? 'Saving…' : 'Save changes'}</button></div></fieldset></form>
+      <form onSubmit={save} className="rounded-2xl border border-[#e7e2d8] bg-white p-6"><fieldset disabled={saving} className="space-y-4"><h2 className="text-xl font-semibold">Catalog information</h2><ProductFields form={form} categories={categories} onChange={setForm} product={product} /><ProductImageEditor product={product} form={form} onChange={setForm} onProduct={updated => { setProduct(updated); onProductUpdated?.(updated); }} onBusyChange={setImageBusy} disabled={saving} /><div className="flex flex-wrap items-center justify-between gap-3 border-t pt-4"><span className="text-sm text-[#6d7974]">Total stock: <strong>{product.stockQuantity.toLocaleString('en-GB')}</strong> (includes blocked and expired batches)</span><button className="rounded-lg disabled:opacity-40 bg-[#1e3a2f] px-4 py-2 font-semibold text-white">{saving ? 'Saving…' : 'Save changes'}</button></div></fieldset></form>
       {deleteOpen && <ProductDeleteDialog product={product} onNotFound={() => setDeleteNotFound(true)}
         onClose={() => { setDeleteOpen(false); if (deleteNotFound) onNavigate('store-inventory'); }}
         onDeleted={() => { onProductDeleted?.(String(product.id)); onNavigate('store-inventory'); }} />}

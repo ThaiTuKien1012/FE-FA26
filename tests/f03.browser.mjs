@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { samplePngBase64 } from './image-fixtures.mjs';
 import { configView, scores, matrix, legacyMatrix, season, snapshot } from './f03.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -36,6 +37,14 @@ async function input(label, value) { await until("[...document.querySelectorAll(
 async function choose(id) { await input('Select product', 'SKU-' + id); await until("[...document.querySelectorAll('[role=option]')].some(e=>e.innerText.split('\\n')[0].trim().split(' ')[0]===" + JSON.stringify('SKU-' + id) + ')', 'Product SKU-' + id); await evaluate("[...document.querySelectorAll('[role=option]')].find(e=>e.innerText.split('\\n')[0].trim().split(' ')[0]===" + JSON.stringify('SKU-' + id) + ').click()'); }
 async function selectFilter(label, value) {
   await evaluate("(()=>{const e=document.querySelector('select[aria-label=" + JSON.stringify(label) + "]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e," + JSON.stringify(value) + ");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+}
+async function productImageReadOnly(name) {
+  const root = "document.querySelector(\"dialog[open][aria-label='Product Priority Details']\")";
+  const image = root + ".querySelector(\"img[alt='Product 001']\")";
+  await until('!!' + image + ' && ' + image + '.complete && ' + image + '.naturalWidth > 0', 'product image in the priority dialog');
+  assert.equal(await evaluate(image + ".getAttribute('src')"), '/api/public/products/1/images/fixture.png', name + ': the uploaded (relative) image is shown');
+  const controls = await evaluate("(()=>{const d=" + root + ";return [!!d.querySelector('input[type=file]'),[...d.querySelectorAll('button')].some(b=>/^(Upload|Remove image|Choose image)/.test(b.innerText.trim()))]})()");
+  assert.deepEqual(controls, [false, false], name + ': the image is read-only (no upload or remove control)');
 }
 async function openProduct(id) {
   await input('Search Name or SKU', 'Product ' + String(id).padStart(3, '0'));
@@ -89,7 +98,7 @@ async function merchantProductChecks() {
   assert.equal(calls.filter(c=>c.path==='/api/utility/expiry-push-batches').at(-1).query.includes('productId='),false);
   await click('Hide All Batches');
   const beforeOpenBatches=count('/api/utility/expiry-push-batches');
-  await openProduct(1); await has('Selected Season'); await has('Holiday');
+  await openProduct(1); await has('Selected Season'); await has('Holiday'); await productImageReadOnly('Merchandiser');
   assert.equal(scoreCalls(),initialScores+1); assert.equal(count('/api/utility/expiry-push-batches'),beforeOpenBatches,'Opening priorities does not automatically load batches');
   assert.equal(await evaluate(dialog + ".querySelectorAll('input,select,textarea').length"),0,'Priorities are read-only');
   assert.equal(await evaluate(dialog + ".innerText.includes('Clear Product')"),false);
@@ -147,7 +156,7 @@ async function storeAdminChecks() {
   assert.equal(await evaluate("[...document.querySelectorAll('input[aria-label=\"Select product\"]')].some(e=>e.getClientRects().length)"),false);
   assert.equal(await evaluate("document.querySelector('table[aria-label=\"Product priorities catalog\"]').tBodies[0].rows.length"),10);
   await aria('Sort by Stock');await pageNext('products');await has('Page 2 of 13');
-  await openProduct(1);await has('Readiness');
+  await openProduct(1);await has('Readiness');await productImageReadOnly('Store Admin');
   const priorities="document.querySelector('dialog[open][aria-label=\"Product Priority Details\"]')";
   assert.equal(await evaluate(priorities+".innerText.includes('Manage Seasons')"),false);
   assert.equal(await evaluate(priorities+".querySelectorAll('input,select,textarea,form').length"),0);
@@ -299,7 +308,7 @@ async function savedSnapshotUiChecks() {
   checks.push('Compact horizontal Snapshot cards: identity/period, right-aligned independent status plus amber 0/1/8 warnings and View Details; uniform row heights and gaps; Analysis Date and Total Weighted Utility in shared cards, Created At and full original warnings only in Details; keyboard/mouse routes, stable refresh, empty/single/multiple pages; desktop 1280/1366/1440/1920 and responsive 1024/820/640/390/320');
 }
 const categories = [{id:1,name:'Dairy',status:'ACTIVE'}, {id:2,name:'Seasonal',status:'INACTIVE'}];
-const product = id => ({ id, name: `Product ${String(id).padStart(3, '0')}`, sku: 'SKU-' + id, unit: 'EA', requiresExpiry: id % 2 === 1, category: categories[(id - 1) % 2], sellingPrice: 20, costPrice: 10, status: id % 3 === 0 ? 'INACTIVE' : 'ACTIVE', stockQuantity: id * 3 });
+const product = id => ({ id, name: `Product ${String(id).padStart(3, '0')}`, sku: 'SKU-' + id, unit: 'EA', requiresExpiry: id % 2 === 1, category: categories[(id - 1) % 2], sellingPrice: 20, costPrice: 10, status: id % 3 === 0 ? 'INACTIVE' : 'ACTIVE', stockQuantity: id * 3, imageUrl: id === 1 ? '/api/public/products/1/images/fixture.png' : null });
 Object.assign(state, { productError:false, categoryError:false, scoreError:false, wrongScore:false, productDelay:0 });
 async function paused({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -307,6 +316,7 @@ async function paused({ requestId, request }) {
   const page = Number(url.searchParams.get('page') || 0), size = Number(url.searchParams.get('pageSize') || 20), payload = request.postData ? JSON.parse(request.postData) : undefined;
   let body, code = 200, emptyBody = false;
   try {
+    if (path === '/api/public/products/1/images/fixture.png') { await cdp.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: samplePngBase64 }); return; }
     if (path === '/api/auth/refresh') body = { accessToken: 'browser-test-only-token', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
     else if (path === '/api/auth/me') body = { userId: fixtureRole === 'System Admin' ? 1 : 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: ({ 'System Admin': 'SYSTEM_ADMIN', 'Store Admin': 'STORE_ADMIN', Merchandiser: 'MERCHANDISER', 'End-Customer': 'END_CUSTOMER' })[fixtureRole], storeId: fixtureRole === 'System Admin' ? null : 1, status: 'ACTIVE', emailVerified: true };
     else if (path === '/api/utility/config') {
