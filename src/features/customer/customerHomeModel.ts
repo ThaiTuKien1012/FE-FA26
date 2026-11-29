@@ -1,20 +1,19 @@
-import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
+import type { StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
 import { placementProducts } from './customerPlacements';
 import { BANNER_ART, WELCOME_BANNER, type BannerArt } from './data/customerBanners';
 
-// How much of the public catalogue the home page samples. The Store list is always complete;
-// products and placements come from the first HOME_STORE_LIMIT Stores, with at most HOME_PRODUCTS_PER_STORE catalog products each.
-export const HOME_STORE_LIMIT = 6;
-export const HOME_PRODUCTS_PER_STORE = 12;
+// Catalogue requests are paginated; selected campaign layouts are read for EVERY public Store.
+// Three workers keep the number of simultaneous requests bounded without truncating layouts.
+export const HOME_LOAD_CONCURRENCY = 3;
+export const HOME_PRODUCTS_PER_STORE = 100;
 export const HOME_BANNER_STORES = 4;
 
 export type HomeProduct = StoreProduct & { storeSlug: string; storeName: string };
-export type HomeBundle = { key: string; storeSlug: string; storeName: string; products: StoreProduct[] };
 export type HomeStore = StoreSummary & { productCount: number | null };
 export type HomeModel = {
   stores: HomeStore[];
   products: HomeProduct[];
-  bundles: HomeBundle[];
+  storefronts: StoreData[];
   featured: HomeProduct[];
   /** Stores whose products were requested. */
   sampledStores: number;
@@ -28,20 +27,37 @@ export type StoreData = { store: StoreSummary; page?: StoreProductPage; home?: S
 type HomeApi = {
   stores: (signal?: AbortSignal) => Promise<StoreSummary[]>;
   home: (slug: string, signal?: AbortSignal) => Promise<StoreHome>;
-  products: (slug: string, filters: { pageSize?: number; sortBy?: 'name' | 'sellingPrice' }, signal?: AbortSignal) => Promise<StoreProductPage>;
+  products: (slug: string, filters: { page?: number; pageSize?: number; sortBy?: 'name' | 'sellingPrice' }, signal?: AbortSignal) => Promise<StoreProductPage>;
 };
 
-/** Reads the Store list, then the first products and the homepage placements of a few Stores. */
+async function readCatalogue(api: HomeApi, slug: string, signal?: AbortSignal): Promise<StoreProductPage> {
+  const items: StoreProduct[] = [];
+  for (let page = 0; ; page++) {
+    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const result = await api.products(slug, { page, pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, signal);
+    items.push(...result.items);
+    if ((page + 1) * result.pageSize >= result.totalElements || result.items.length === 0) return { ...result, items, page: 0, pageSize: items.length };
+  }
+}
+
+/** Reads all public Store layouts, preserving Store and server placement order. */
 export async function loadCustomerHome(api: HomeApi, signal?: AbortSignal): Promise<HomeModel> {
   const stores = await api.stores(signal);
-  const sampled = stores.slice(0, HOME_STORE_LIMIT);
-  const results = await Promise.all(sampled.map(async (store): Promise<StoreData> => {
-    const [page, home] = await Promise.allSettled([
-      api.products(store.storeSlug, { pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, signal),
-      api.home(store.storeSlug, signal),
-    ]);
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    return { store, page: page.status === 'fulfilled' ? page.value : undefined, home: home.status === 'fulfilled' ? home.value : undefined };
+  const results: StoreData[] = new Array(stores.length);
+  let next = 0;
+  await Promise.all(Array.from({ length: Math.min(HOME_LOAD_CONCURRENCY, stores.length) }, async () => {
+    while (next < stores.length) {
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      const index = next++;
+      const store = stores[index];
+      const [page, home] = await Promise.allSettled([
+        readCatalogue(api, store.storeSlug, signal),
+        api.home(store.storeSlug, signal),
+      ]);
+      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+      results[index] = { store, page: page.status === 'fulfilled' ? page.value : undefined,
+        home: home.status === 'fulfilled' ? home.value : undefined };
+    }
   }));
   return buildHomeModel(stores, results);
 }
@@ -57,15 +73,11 @@ function interleave<T>(lists: T[][]): T[] {
 
 export function buildHomeModel(stores: StoreSummary[], results: StoreData[]): HomeModel {
   const counts = new Map(results.flatMap(item => item.page ? [[item.store.storeSlug, item.page.totalElements] as const] : []));
-  const bundlesOf = (item: StoreData): HomeBundle[] => (item.home?.zones ?? []).flatMap(zone => zone.placements)
-    .filter((placement: Placement) => placement.type === 'BUNDLE' && Boolean(placement.bundleKey) && placement.products.length > 0)
-    .map(placement => ({ key: `${item.store.storeSlug}/${placement.blockNo}`, storeSlug: item.store.storeSlug,
-      storeName: item.store.name, products: placement.products }));
   return {
+    storefronts: results,
     stores: stores.map(store => ({ ...store, productCount: counts.get(store.storeSlug) ?? null })),
     products: interleave(results.map(item => (item.page?.items ?? []).map(product => ({
       ...product, storeSlug: item.store.storeSlug, storeName: item.store.name })))),
-    bundles: interleave(results.map(bundlesOf)),
     featured: results.flatMap(({ store, home }) => placementProducts(home, 'BANNER').map(product => ({
       ...product, storeSlug: store.storeSlug, storeName: store.name,
     }))),

@@ -191,13 +191,13 @@ try {
     await input(first, '#identifier', 'fixture@example.invalid'); await input(first, '#passcode', 'FixturePassword12');
     state.rejectLogin = true;
     await click(first, 'Sign in');
-    await until(first, "Array.from(document.querySelectorAll('[role=alert]')).map(el=>el.textContent.trim()).join()==='Invalid email or password.'", 'generic login error');
+    await until(first, "Array.from(document.querySelectorAll('[role=alert]')).map(el=>el.textContent.trim()).join()==='Invalid credentials or account unavailable.'", 'generic login error');
     assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled account-specific backend text'));
     await saveEvidence('after-login-error');
     state.rejectLogin = false;
     await click(first, 'Forgot password?'); await has(first, 'Enter your reset email'); await assertBackLinks();
     await input(first, '#reset-email', 'fixture@example.invalid'); await click(first, 'Continue');
-    await has(first, "If an account exists for this email, we've sent a verification code.");
+    await has(first, 'If the account is eligible, a verification email will be sent');
     assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled backend success payload'));
     await assertBackLinks(); await saveEvidence('after-password-reset');
     await first.evaluate("document.querySelector('a[href=\"/login\"]').click()");

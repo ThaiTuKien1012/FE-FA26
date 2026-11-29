@@ -1,8 +1,10 @@
 # Browser tests
 
 `tests/*.browser.mjs` drive a real headless Chrome through the DevTools protocol against a local Vite server.
-All API traffic is intercepted with fixtures: no real backend, account, mining run or cart write is involved.
+The regular suites intercept API traffic with fixtures: no real backend, account, mining run or cart write is involved.
 Any request that a fixture does not know lands in `unexpected`, and every test fails on a non-empty `unexpected`.
+
+`tests/customer-layout.live.browser.mjs` and `tests/f07-f11.live.browser.mjs` are separate **live** checks; they do not intercept API requests and are not included in the fixture runner below. See [the customer layout verification report](testing/CUSTOMER_LAYOUT_2026-11-28.md). The customer layout script is read-only by default; `--cart` requires explicit QA credentials/configuration through stdin and writes only the designated QA account's cart.
 
 ## Run all of them on macOS
 
@@ -48,6 +50,7 @@ C="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 export SESSION_TEST_CHROME="$C" DATE_TEST_CHROME="$C" F02_TEST_CHROME="$C" F03_TEST_CHROME="$C" F04_TEST_CHROME="$C" \
        F05_TEST_CHROME="$C" F06_TEST_CHROME="$C" F07_TEST_CHROME="$C" CUSTOMER_TEST_CHROME="$C" LEGACY_TEST_CHROME="$C"
 for f in tests/*.browser.mjs; do
+  [[ "$f" == *.live.browser.mjs ]] && continue
   node --import tsx "$f" > "/tmp/$(basename "$f" .mjs).log" 2>&1 &
   pid=$!
   ( sleep 240; kill "$pid" 2>/dev/null ) & watchdog=$!; disown "$watchdog"
@@ -97,6 +100,8 @@ With the original dropdown, CDP `keyDown` with
 plus `keyUp` selected `2` and emitted trusted `input` and `change`.
 
 The customer resume and F06 expiry suites share [DevTools readiness discovery](../tests/browser-devtools.mjs).
+The customer resume suite also covers the full F10 cart page, all six cart routes, partial bundle additions,
+clear confirmation/cancellation, and the cart sign-in return path. See [F10/F11 integration](F10_F11_INTEGRATION.md).
 It polls the port file and `/json/list` until a page target is available, with a
 bounded deadline and per-request timeout. The F06 expiry test also waits for the
 rules cards to render before checking their exact count. It sets the existing

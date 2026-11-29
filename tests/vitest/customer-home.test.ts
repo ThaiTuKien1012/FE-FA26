@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_STORE_LIMIT,
+  buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
   homeCategories, homeSavedKey, loadCustomerHome, normalizeSearch, promoProducts, type HomeProduct,
 } from '../../src/features/customer/customerHomeModel';
 import { BANNER_ART } from '../../src/features/customer/data/customerBanners';
@@ -45,26 +45,26 @@ describe('customer home data model', () => {
     expect(model.sampledStores).toBe(2);
   });
 
-  it('keeps only BUNDLE placements that have a bundle key and visible products', () => {
+  it('retains grouped layouts even when a bundle is empty or has no action key', () => {
     const a = store('a'); const b = store('b');
     const cross: Placement = { type: 'CROSS_SELL', blockNo: 3, startPosition: 1, products: [product(9)] };
     const model = buildHomeModel([a, b], [
       { store: a, page: page([]), home: homeOf(a, [bundle(1, [product(1), product(2)]), bundle(2, []), bundle(4, [product(5)], null), cross]) },
       { store: b, page: page([]), home: homeOf(b, [bundle(1, [product(7)])]) },
     ]);
-    expect(model.bundles.map(item => [item.key, item.storeSlug, item.products.map(p => p.productId)])).toEqual([
-      ['a/1', 'a', [1, 2]], ['b/1', 'b', [7]],
+    expect(model.storefronts[0].home?.zones[0].placements.map(p => [p.blockNo, p.products.map(p => p.productId)])).toEqual([
+      [1, [1, 2]], [2, []], [4, [5]], [3, [9]],
     ]);
   });
 
   it('never invents data: no Stores gives no products, bundles or banner slides but the welcome one', () => {
     const model = buildHomeModel([], []);
-    expect(model).toMatchObject({ stores: [], products: [], bundles: [], sampledStores: 0, failedStores: 0 });
+    expect(model).toMatchObject({ stores: [], products: [], storefronts: [], sampledStores: 0, failedStores: 0 });
     expect(buildBannerSlides([]).map(slide => slide.kind)).toEqual(['welcome']);
   });
 
-  it('reads only the first Stores, sends the documented product query, and survives one failing Store', async () => {
-    const stores = Array.from({ length: HOME_STORE_LIMIT + 2 }, (_, index) => store(`s${index}`));
+  it('reads every Store beyond the former six-Store cutoff and survives one failing catalogue', async () => {
+    const stores = Array.from({ length: 8 }, (_, index) => store(`s${index}`));
     const api = {
       stores: vi.fn(async () => stores),
       products: vi.fn(async (slug: string) => {
@@ -74,13 +74,46 @@ describe('customer home data model', () => {
       home: vi.fn(async (slug: string) => homeOf(stores.find(item => item.storeSlug === slug)!)),
     };
     const model = await loadCustomerHome(api);
-    expect(api.products).toHaveBeenCalledTimes(HOME_STORE_LIMIT);
-    expect(api.home).toHaveBeenCalledTimes(HOME_STORE_LIMIT);
-    expect(api.products).toHaveBeenCalledWith('s0', { pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, undefined);
-    expect(model.stores).toHaveLength(HOME_STORE_LIMIT + 2);
-    expect(model.sampledStores).toBe(HOME_STORE_LIMIT);
+    expect(api.products).toHaveBeenCalledTimes(8);
+    expect(api.home).toHaveBeenCalledTimes(8);
+    expect(api.products).toHaveBeenCalledWith('s0', { page: 0, pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, undefined);
+    expect(model.stores).toHaveLength(8);
+    expect(model.sampledStores).toBe(8);
+    expect(model.storefronts[7].store.storeSlug).toBe('s7');
     expect(model.failedStores).toBe(1);
     expect(model.products.map(item => item.storeSlug)).not.toContain('s1');
+  });
+
+  it('reads later catalogue pages so search and saved filters include products beyond the first page', async () => {
+    const a = store('a');
+    const products = vi.fn(async (_slug: string, query: { page?: number }) => ({ items: query.page === 0 ? Array.from({ length: 100 }, (_, i) => product(i + 1)) : [product(101)], page: query.page!, pageSize: 100, totalElements: 101 }));
+    const model = await loadCustomerHome({ stores: async () => [a], home: async () => homeOf(a), products });
+    expect(products).toHaveBeenCalledTimes(2);
+    expect(model.products).toHaveLength(101);
+    expect(model.products[100].productId).toBe(101);
+    expect(model.truncated).toBe(false);
+  });
+
+  it('bounds concurrent Store requests while retaining API order even when responses finish out of order', async () => {
+    const stores = Array.from({ length: 9 }, (_, i) => store(`s${i}`));
+    let current = 0; let peak = 0;
+    const read = async (slug: string) => { current++; peak = Math.max(current, peak); await new Promise(resolve => setTimeout(resolve, slug === 's0' ? 8 : 1)); current--; return homeOf(stores.find(s => s.storeSlug === slug)!); };
+    const model = await loadCustomerHome({ stores: async () => stores, products: async () => page([]), home: read });
+    expect(peak).toBeLessThanOrEqual(HOME_LOAD_CONCURRENCY);
+    expect(model.storefronts.map(s => s.store.storeSlug)).toEqual(stores.map(s => s.storeSlug));
+  });
+
+  it('keeps every zone, placement and product in API order, including empty bundles and more than four blocks', () => {
+    const a = store('a');
+    const home: StoreHome = { ...homeOf(a), fallbackType: null, zones: [
+      { name: 'FBT', placements: [{ type: 'FBT', blockNo: 9, startPosition: 3, products: [product(8), product(4)] }] },
+      { name: 'BANNER', placements: [{ type: 'BANNER', blockNo: 1, startPosition: 1, products: [product(20)] }] },
+      { name: 'CROSS_SELL', placements: [{ type: 'CROSS_SELL', blockNo: 2, startPosition: 5, products: [product(2)] }] },
+      { name: 'BUNDLE', placements: Array.from({ length: 6 }, (_, i) => bundle(i + 1, i === 4 ? [] : [product(i + 30)])) },
+    ] };
+    const model = buildHomeModel([a], [{ store: a, home, page: page([]) }]);
+    expect(model.storefronts[0].home).toEqual(home);
+    expect(model.storefronts[0].home?.zones[3].placements).toHaveLength(6);
   });
 
   it('fails as a whole only when the Store list itself fails', async () => {
@@ -96,7 +129,7 @@ describe('customer home data model', () => {
     expect(model.stores).toEqual([{ ...STOREFRONT_WITH_IMAGES, iconUrl: STOREFRONT_WITH_IMAGES.iconUrl, productCount: 1 }]);
     expect(model.products).toHaveLength(1);
     expect(model.products[0]).toMatchObject({ productId: STOREFRONT_PRODUCT.productId, storeSlug: STOREFRONT_STORE.storeSlug, sellingPrice: 32000.5 });
-    expect(model.bundles).toEqual([]);
+    expect(model.storefronts[0].home?.zones).toEqual([]);
   });
 });
 
