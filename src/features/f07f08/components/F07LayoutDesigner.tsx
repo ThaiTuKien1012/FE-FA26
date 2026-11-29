@@ -1,5 +1,8 @@
-import { useEffect, useState } from 'react';
-import { ArrowDown, ArrowUp, CheckCircle2, Eye, Gift, LayoutGrid, LockKeyhole, Package, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { ArrowDown, ArrowUp, CheckCircle2, Eye, Gift, LayoutGrid, LockKeyhole, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
+import { authService } from '../../../services/authService';
+import { readRecommendationProductNames } from '../../f06/f06.browse';
+import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
 import { addPlacements, draftErrors, editableZone, formatUtility, groupedPlacements, movePlacement, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
 import { formatPriorityCoverage } from '../f08.simulation';
@@ -8,8 +11,8 @@ import './F07Workspace.css';
 export const ZONE_COLORS: Record<string, string> = { BASELINE: 'slate', BANNER: 'amber', BUNDLE: 'purple', CROSS_SELL: 'blue', FBT: 'green' };
 export function LayoutStatus({ value }: { value: string }) { return <span className={`f07-status f07-status-${value.toLowerCase()}`}>{value.replaceAll('_', ' ')}</span>; }
 
-function ProductTile({ id, name, sku }: { id: number; name?: string; sku?: string }) {
-  return <div className="f07-product"><div className={`f07-pack f07-pack-${id % 4}`}><Package size={26} strokeWidth={1.4} aria-hidden="true" /></div><div><strong>{name || `Product #${id}`}</strong><small>{sku || `#${id}`}</small></div></div>;
+function ProductTile({ id, name, sku, imageUrl }: { id: number; name?: string; sku?: string; imageUrl?: string }) {
+  return <div className="f07-product"><div className="f07-pack"><F06ProductImage compactFallback id={id} name={name || `Product #${id}`} imageUrl={imageUrl} /></div><div><strong>{name || `Product #${id}`}</strong><small>{sku || `#${id}`}</small></div></div>;
 }
 
 interface Props {
@@ -19,6 +22,10 @@ interface Props {
 }
 
 export function F07LayoutDesigner({ a, b, policy, recommendations, placements, dirty, canEdit, busy, onChange, onSave, onPreview, onReady, onReset }: Props) {
+  const user = useSyncExternalStore(authService.subscribe, authService.getCurrentUser, authService.getCurrentUser);
+  const scope = JSON.stringify([authService.getSessionId(), user?.id, user?.storeId, user?.role, b.snapshotId, b.version]);
+  const cache = useMemo(() => ({ names: new Map<number, string | null>(), images: new Map<number, string>() }), [scope]);
+  const [presentation, setPresentation] = useState<{ scope: string; names: Record<number, string>; images: Record<number, string> }>();
   const [role, setRole] = useState<'A' | 'B'>('B');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<RecommendationType | 'ALL'>('ALL');
@@ -35,9 +42,20 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const errors = draftErrors(placements, policy);
   const edit = canEdit && role === 'B' && !busy;
   const products = new Map(results?.items.map(item => [item.productId, item]));
+  const details: { names: Record<number, string>; images: Record<number, string> } = presentation?.scope === scope ? presentation : { names: {}, images: {} };
+  const productKey = [...new Set([...a.placements.map(p => p.productId), ...placements.map(p => p.productId),
+    ...recommendations.flatMap(r => r.productIds), ...(results?.items.map(p => p.productId) ?? [])])].sort((x, y) => x - y).join(',');
+  useEffect(() => {
+    const controller = new AbortController();
+    const ids = productKey ? productKey.split(',').map(Number) : [];
+    void readRecommendationProductNames(ids, controller.signal, cache.names, cache.images).then(names => {
+      if (!controller.signal.aborted) setPresentation({ scope, names, images: Object.fromEntries(cache.images) });
+    }).catch(() => { /* Optional presentation: keep the layout usable if product metadata is unavailable. */ });
+    return () => controller.abort();
+  }, [productKey, scope, cache]);
   const placed = new Set(placements.map(row => row.productId));
   const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter)
-    && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
+    && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? details.names[id] ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
       .join(' ').toLowerCase().includes(query.toLowerCase()));
   const difference = b.weightedUtilityScore !== null && b.equalSizeBaselineScore !== null ? b.weightedUtilityScore - b.equalSizeBaselineScore : null;
 
@@ -97,7 +115,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
               <div className="f07-card-heading"><span className={`f07-type f07-tone-${ZONE_COLORS[source.type]}`}>{source.type.replaceAll('_', ' ')}</span><small>#{source.recommendationId}</small></div>
               <div className="f07-library-products">{source.productIds.map(id => {
                 const product = products.get(id);
-                return <div key={id}><ProductTile id={id} name={product?.productName} sku={product?.sku} />
+                return <div key={id}><ProductTile id={id} name={product?.productName ?? details.names[id]} sku={product?.sku} imageUrl={details.images[id]} />
                   <button className="f07-icon-button" aria-label={`Add product ${id} from recommendation ${source.recommendationId}`} disabled={!edit || !candidates.includes(id)} onClick={() => add(source.type, [id], source)}><Plus size={14} /></button>
                 </div>;
               })}</div>
@@ -117,7 +135,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
           {!results && !productError && <p role="status">Loading snapshot products…</p>}
           {results?.items.length === 0 && <p>No matching snapshot products.</p>}
           <div className="f07-library-list">{results?.items.map(product => <article className="f07-library-card" key={product.productId}>
-            <ProductTile id={product.productId} name={product.productName} sku={product.sku} />
+            <ProductTile id={product.productId} name={product.productName} sku={product.sku} imageUrl={details.images[product.productId]} />
             <small>Sellable: {product.sellableQuantity} · Utility: {formatUtility(product.snapshotWeightedUtility)}</small>
             {!product.eligible && <p className="f07-block-reason">{product.validationErrors.join(' ') || 'Not eligible for Layout B.'}</p>}
             <button className="f07-icon-button" aria-label={`Add manual product ${product.productId}`} disabled={!edit || !product.eligible || placed.has(product.productId) || !targetZone}
@@ -143,12 +161,12 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
             return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'}`} aria-label={`${zone.zone} zone`}
               onDragOver={event => { if (edit) event.preventDefault(); }} onDrop={event => { event.preventDefault(); drop(zone.zone); }}>
               <div className="f07-zone-heading"><div>{zone.zone === 'BUNDLE' ? <Gift size={18} /> : <LayoutGrid size={18} />}<h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{role === 'A' ? count : groups.length}{zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks · {count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} products</span></div>
-              {role === 'A' ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
+              {role === 'A' ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
                 : <div className="f07-zone-blocks">{groups.map(group => <article key={group.blockNo} className={`f07-canvas-block ${group.products.some(row => !row.valid) ? 'is-invalid' : ''}`}>
                   <div className="f07-block-heading"><strong>Block {group.blockNo}</strong></div>
                   <div className="f07-block-products">{group.products.map((row, index) => <div key={row.productId} draggable={edit}
                     onDragStart={event => { event.dataTransfer.setData('text/plain', String(row.productId)); setDraggedProduct(row.productId); }} onDragEnd={() => setDraggedProduct(null)}>
-                    <ProductTile id={row.productId} name={row.productName} sku={row.sku} />
+                    <ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
                     <small>Position {row.position} · {row.sourceRecommendationId === null ? 'Manual' : `F06 #${row.sourceRecommendationId}`}</small>
                     {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
                     {edit && <div className="f07-actions">

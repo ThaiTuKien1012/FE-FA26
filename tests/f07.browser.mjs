@@ -16,7 +16,8 @@ const pending = new Map(), errors = [], calls = [], unexpected = [], checks = []
 let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false;
 const reports = [];
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
-const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id });
+const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
+  imageUrl: id === 10 ? null : origin + '/images/customer-home/fresh/milk.webp' });
 const options = [
   { recommendationId: 101, type: 'BUNDLE', productIds: [1, 2] },
   { recommendationId: 102, type: 'CROSS_SELL', productIds: [3, 4] },
@@ -56,6 +57,7 @@ async function fixture({ requestId, request }) {
   if (['/api/auth/login', '/api/auth/refresh'].includes(path)) { body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' }; headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-csrf; Path=/; SameSite=Strict' }); }
   else if (path === '/api/auth/me') body = { userId: 12, name: 'Layout Designer', email: 'fixture@example.invalid', roleCode: role, storeId: 1, status: 'ACTIVE', emailVerified: true };
   else if (path === '/api/utility/config') body = { config: { alpha: 0.5, beta: 0.5, lambda: 0, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
+  else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
   else if (path === '/api/layouts/policy') body = policy;
   else if (path === '/api/campaigns/1') body = campaign;
   else if (path === '/api/campaigns') body = page([campaign]);
@@ -137,6 +139,10 @@ try {
   const select = async (label, value) => evaluate(`(()=>{const select=document.querySelector('[aria-label="'+${JSON.stringify(label)}+'"]');select.value=${JSON.stringify(value)};select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await select('Manual product zone', 'BANNER');
   await click('Add manual product 11');
+  await until(`document.querySelector('.f07-zone .f07-product img')?.naturalWidth > 0`, 'layout product image decoded');
+  await until(`document.querySelector('.f07-library-products .f07-product img')?.naturalWidth > 0`, 'F06 library product image decoded');
+  assert.ok(calls.some(c => c.path === '/api/products/1'), 'Images come from the authorized Product API');
+  checks.push('F06 source library and F07 placements share real Product images; missing images keep a fallback');
   await capture('f07-draft-desktop');
   await click('Save Layout B'); await until("document.body.innerText.includes('Layout B saved.')");
   const writes = () => calls.filter(item => item.path.endsWith('/placements'));

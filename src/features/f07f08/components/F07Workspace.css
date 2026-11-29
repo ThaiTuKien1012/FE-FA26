@@ -20,3 +20,6 @@
 .f07-modal{margin:auto;color:#243e34}
 .f07-modal:not([open]){display:none}
 @media(prefers-reduced-motion:reduce){.f07-workspace *{scroll-behavior:auto!important;transition:none!important}}
+.f07-pack{overflow:hidden;background:#fff}
+.f07-pack>div{width:100%;height:100%;border:0;border-radius:inherit}
+.f07-pack img{object-fit:contain;background:#fff;padding:3px}

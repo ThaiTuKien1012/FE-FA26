@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Heart, ShoppingCart } from 'lucide-react';
+import { ArrowUpRight, Heart } from 'lucide-react';
 import type { StoreProduct } from '../customer.types';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
@@ -57,7 +57,6 @@ export function ProductCard({ product, saved, quantity, onSave, onOpen, onAdd, b
             onOpen();
           }}>{product.name}</a> : <button className="text-left hover:text-[#088178]" onClick={onOpen}>{product.name}</button>}
         </h3>
-        {product.description && <p className="mb-2 line-clamp-2 text-xs text-[#65796d]">{product.description}</p>}
         <div className="fm-product-price mb-[11px] flex flex-wrap items-baseline gap-1">
           <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(product.sellingPrice)}</strong>
           <span className="text-[9px] text-[#65796d]">/ {unitLabel(product.unit)}</span>
@@ -65,10 +64,10 @@ export function ProductCard({ product, saved, quantity, onSave, onOpen, onAdd, b
         {showAvailability && <p className="mb-2 text-xs text-[#4d6658]">{unavailable ? 'Hết hàng' : 'Còn hàng'}</p>}
         {onAdd ? <button className="fm-add-cart flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full bg-[#088178] px-2 py-2 text-[10px] text-white hover:bg-[#06685f] disabled:cursor-not-allowed disabled:opacity-50"
           disabled={blocked || unavailable} onClick={onAdd} aria-label={showAvailability ? `Thêm ${product.name} vào giỏ` : undefined}>
-          <ShoppingCart size={14} />{unavailable && !showAvailability ? 'Hết hàng' : 'Thêm vào giỏ'}
+          {unavailable && !showAvailability ? 'Hết hàng' : 'Thêm vào giỏ'}
           {quantity > 0 && <span className="fm-in-cart grid size-4 place-items-center rounded-full bg-white/20 text-[8px]">{quantity}</span>}
         </button> : <button className="fm-view-product flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full border border-[#088178] bg-white px-2 py-2 text-[10px] font-medium text-[#08755d] hover:bg-[#ecf7f1]"
-          onClick={onOpen}>{unavailable ? 'Hết hàng · Xem sản phẩm' : 'Xem sản phẩm'}<ArrowUpRight size={14} /></button>}
+          onClick={onOpen}>{unavailable ? 'Hết hàng · Xem sản phẩm' : 'Xem sản phẩm'}</button>}
       </div>
     </article>
   );

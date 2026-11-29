@@ -149,8 +149,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, ...navigation }:
             <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Biểu tượng ${store.name}`}
               className="size-full object-cover" fallback={<Store size={24} aria-hidden="true" />} />
           </span>
-          <div><span className="customer-eyebrow">CHÀO MỪNG BẠN GHÉ THĂM</span><h1>{store.name}</h1>
-            <p>{home.data?.campaignName ?? 'Khám phá sản phẩm và chọn món bạn thích.'}</p></div></div>
+          <div><h1>{store.name}</h1></div></div>
           <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
             className="customer-store-banner" />
         </section>
@@ -165,7 +164,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, ...navigation }:
           {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Tải lại giỏ hàng</button>}
         </div>}
         {home.data && home.data.fallbackType === null && <section className={`${containerClass} customer-store-layout`}>
-          <div className="customer-section-heading"><div><span className="customer-eyebrow">KHÁM PHÁ HÔM NAY</span><h2>Đề xuất từ cửa hàng</h2></div></div>
+          <div className="customer-section-heading"><h2>Đề xuất từ cửa hàng</h2></div>
           <CustomerRecommendations home={home.data} card={card} onProduct={onProduct} onBundle={addBundle} blocked={cart.blocked || home.loading} />
           {!home.data.zones.some(zone => zone.placements.length) && <p className="customer-empty-note">Hiện chưa có đề xuất khả dụng. Bạn có thể xem sản phẩm bên dưới.</p>}
         </section>}

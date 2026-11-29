@@ -19,3 +19,28 @@
 @media(max-width:600px){.customer-bundle-image img{height:72px;max-height:72px;width:62px;max-width:62px}}
 @media(max-width:580px){.customer-shopping .fm-logo{font-size:20px;letter-spacing:-.8px;gap:7px}.customer-shopping .fm-brand-symbol{width:26px;height:26px}.customer-shopping .fm-saved-trigger{display:none}.customer-shopping .customer-sign-in{display:inline-flex;align-items:center;justify-content:center;width:auto;padding-inline:10px}.customer-shopping .customer-header-compact{min-height:80px}.customer-shopping .fm-search button{flex-shrink:0}}
 @media(prefers-reduced-motion:reduce){.customer-shopping *{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Shopper presentation: quiet surfaces, clear product images and short actions. */
+.customer-shopping .customer-zone-heading h3{margin:0;font-size:23px;letter-spacing:-.5px}
+.customer-shopping .customer-store-recommendations{border:0;background:transparent;border-radius:0;padding:0;margin-top:32px}
+.customer-shopping .customer-campaign-heading{padding-bottom:16px;margin-bottom:26px}
+.customer-shopping .customer-zone+.customer-zone{margin-top:40px}
+.customer-shopping .customer-placement-cross_sell,.customer-shopping .customer-placement-fbt{background:transparent;padding:0}
+.customer-shopping .customer-placement-bundle{background:#faf9f5;border-color:#e7e8e1;padding:20px}
+.customer-shopping .customer-bundle-products{margin:0 0 18px}
+.customer-shopping .customer-bundle-footer{border-color:#e2e5dd;color:#687c73}
+.customer-shopping .customer-bundle-product{border-color:#eceee8;background:white}
+.customer-shopping .customer-banner-copy{display:flex;flex-direction:column;align-items:flex-start;justify-content:center;gap:18px}
+.customer-shopping .customer-banner-copy h4,.customer-shopping .customer-banner-price{margin:0}
+.customer-shopping .fm-product{border-color:#e7ece7;transition:border-color .2s,box-shadow .2s}
+.customer-shopping .fm-product:hover{border-color:#b7cfc1;box-shadow:0 8px 24px #173b3208}
+.customer-shopping .fm-product h3{min-height:3em}
+.customer-shopping .customer-hero-copy{display:flex;flex-direction:column;justify-content:center}
+.customer-shopping .customer-text-button:disabled{cursor:wait;opacity:.55}
+@media(max-width:600px){
+  .customer-shopping .customer-zone-heading h3{font-size:21px}
+  .customer-shopping .customer-store-recommendations{padding:0;margin-top:24px}
+  .customer-shopping .customer-placement-bundle{padding:14px}
+  .customer-shopping .customer-zone+.customer-zone{margin-top:30px}
+  .customer-shopping .customer-hero-copy{padding-bottom:24px}
+}
