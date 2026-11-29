@@ -50,6 +50,7 @@ C="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome"
 export SESSION_TEST_CHROME="$C" DATE_TEST_CHROME="$C" F02_TEST_CHROME="$C" F03_TEST_CHROME="$C" F04_TEST_CHROME="$C" \
        F05_TEST_CHROME="$C" F06_TEST_CHROME="$C" F07_TEST_CHROME="$C" CUSTOMER_TEST_CHROME="$C" LEGACY_TEST_CHROME="$C"
 for f in tests/*.browser.mjs; do
+  [[ "$f" == *.live.browser.mjs ]] && continue
   node --import tsx "$f" > "/tmp/$(basename "$f" .mjs).log" 2>&1 &
   pid=$!
   ( sleep 240; kill "$pid" 2>/dev/null ) & watchdog=$!; disown "$watchdog"

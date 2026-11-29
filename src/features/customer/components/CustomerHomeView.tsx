@@ -2,13 +2,15 @@ import { useEffect, useState } from 'react';
 import { ArrowRight, ArrowUpRight, Search, Sparkles, Store, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import type { StoreProduct } from '../customer.types';
+import { homeSavedKey } from '../customerHomeModel';
+import { customerPath } from '../customerRoutes';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { CustomerRecommendations } from './CustomerRecommendations';
 import { StoreImage } from './CustomerMedia';
-import { containerClass, ProductCard } from './CustomerCommerce';
+import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';
 import '../customer-shopping.css';
 
@@ -63,6 +65,17 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
               onProduct={id => onProduct(store.storeSlug, id)} onStore={() => onStore(store.storeSlug)} />
           </div>)}
         </div></section>
+        {model && model.featured.length > 0 && <section id="fm-featured" className={`${containerClass} py-8`} aria-labelledby="fm-featured-title">
+          <SectionHeading id="fm-featured-title" title="Sản phẩm nổi bật" />
+          <div className="grid grid-cols-4 gap-4 max-[800px]:grid-cols-3 max-[580px]:grid-cols-2 max-[580px]:gap-2">
+            {model.featured.map(product => {
+              const key = homeSavedKey(product);
+              return <ProductCard key={key} product={product} storeLabel={product.storeName} quantity={0}
+                productHref={customerPath(product.storeSlug, String(product.productId))}
+                saved={saved.includes(key)} onSave={() => home.toggleSaved(key)} onOpen={() => onProduct(product.storeSlug, product.productId)} />;
+            })}
+          </div>
+        </section>}
         <section id="fm-stores" className={`${containerClass} customer-stores-section`} aria-labelledby="fm-stores-title">
           <div className="customer-section-heading"><div><span className="customer-eyebrow">GHÉ CỬA HÀNG</span><h2 id="fm-stores-title">Cửa hàng của bạn</h2></div><span>{stores.length} cửa hàng</span></div>
           {!stores.length && <p className="customer-empty-note">Chưa có cửa hàng đang hoạt động.</p>}

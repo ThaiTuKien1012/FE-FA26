@@ -1,6 +1,8 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingCart, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
+import { relatedPlacementProducts } from '../customerPlacements';
+import { customerPath } from '../customerRoutes';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -11,7 +13,7 @@ import { CustomerHeader } from './CustomerHeader';
 import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerRecommendations } from './CustomerRecommendations';
 import { ProductImage } from './CustomerMedia';
-import { containerClass, ProductCard } from './CustomerCommerce';
+import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';
 
 interface Props extends CustomerNavigation {
@@ -19,6 +21,11 @@ interface Props extends CustomerNavigation {
   productId: string | null;
   onProduct: (id: number) => void;
 }
+
+const RELATED_SECTIONS = [
+  { type: 'FBT', title: 'Thường được mua cùng', headingId: 'product-fbt-title' },
+  { type: 'CROSS_SELL', title: 'Có thể bạn cũng thích', headingId: 'product-cross-sell-title' },
+] as const;
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
   onLogin, onProfile, onLogout, onCart, onProduct }: Props & { onBack: () => void }) {
@@ -36,6 +43,15 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const { saved, toggle } = useSavedCustomerProducts();
   const savedKey = `${storeSlug}/${id}`;
   const [quantity, setQuantity] = useState(1);
+  const [feedbackSection, setFeedbackSection] = useState<string>();
+  const addToCart = (productId: number, quantity: number, section?: string) => {
+    if (!user) {
+      onLogin();
+      return;
+    }
+    setFeedbackSection(section);
+    void cart.mutate({ kind: 'add', productId, quantity });
+  };
   const dialog = useRef<HTMLDialogElement>(null);
   const openCart = () => { if (!user) onLogin(); else { void cart.load(); dialog.current?.showModal(); } };
   return <div className="customer-shopping customer-product-detail bg-[#f7f9f7]" lang="vi">
@@ -83,12 +99,12 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
                 </div>
               </div>
               <div className="mt-6 grid grid-cols-[1fr_auto] gap-3 max-[580px]:grid-cols-1">
-                <button onClick={() => user ? void cart.mutate({ kind: 'add', productId: id, quantity }) : onLogin()}
+                <button onClick={() => addToCart(id, quantity)}
                   disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}
                   className="flex min-h-13 items-center justify-center gap-2 rounded-xl bg-[#088178] px-6 text-sm font-semibold text-white hover:bg-[#066c66] disabled:opacity-50"><ShoppingCart size={18} />Thêm vào giỏ</button>
                 <button onClick={openCart} className="flex min-h-13 items-center justify-center gap-2 rounded-xl border border-[#088178] px-5 text-sm font-semibold text-[#088178] hover:bg-[#f1faf6]">Xem giỏ <ArrowRight size={16} /></button>
               </div>
-              {cart.message && <p className="mt-3 text-xs text-[#167c63]" role="status">{cart.message}</p>}
+              {!feedbackSection && cart.message && <p className="mt-3 text-xs text-[#167c63]" role="status">{cart.message}</p>}
             </div>
             <button onClick={() => onStore(storeSlug)} className="flex w-full items-center justify-center gap-2 rounded-xl border border-[#d6e7dd] py-3 text-sm font-medium text-[#088178] hover:bg-[#f2faf5]"><Store size={16} />Đến {storeName} <ArrowRight size={15} /></button>
           </section>
@@ -97,7 +113,30 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
           <h2 id="product-details-title" className="text-xl font-semibold">Thông tin sản phẩm</h2>
           <p className="mt-4 whitespace-pre-line text-sm leading-6 text-[#65796d]">{product.description}</p>
         </section>}
-        {home.error && <div className="mt-8"><StoreMessage text="Chưa tải được đề xuất từ cửa hàng." retry={home.reload} /></div>}
+        {home.loading && <p className="mt-8 text-sm text-[#65796d]" role="status">Đang tải gợi ý sản phẩm…</p>}
+        {home.error && <div className="mt-8"><StoreMessage text="Chưa tải được gợi ý sản phẩm." retry={home.reload} /></div>}
+        {RELATED_SECTIONS.map(({ type, title, headingId }) => {
+          const related = relatedPlacementProducts(home.data, type, id);
+          if (related.length === 0) return null;
+          return <section key={type} className="mt-8" aria-labelledby={headingId}>
+            <SectionHeading id={headingId} title={title} />
+            {feedbackSection === type && cart.message && <div role="status" className="mb-4 rounded-xl border border-[#e2ebe5] bg-white p-3 text-sm text-[#167c63]">
+              <p>{cart.message}</p>
+              {cart.signInRequired && <button onClick={onLogin} className="mt-2 underline">Đăng nhập</button>}
+              {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 underline">Tải lại giỏ hàng</button>}
+            </div>}
+            <div className="grid grid-cols-4 gap-4 max-[800px]:grid-cols-3 max-[580px]:grid-cols-2 max-[580px]:gap-2">
+              {related.map(item => {
+                const key = `${storeSlug}/${item.productId}`;
+                return <ProductCard key={key} product={item} showAvailability blocked={cart.blocked}
+                  productHref={customerPath(storeSlug, String(item.productId))} onOpen={() => onProduct(item.productId)}
+                  saved={saved.includes(key)} onSave={() => toggle(key)}
+                  quantity={cart.cart?.items.find(line => line.productId === item.productId)?.quantity ?? 0}
+                  onAdd={() => addToCart(item.productId, 1, type)} />;
+              })}
+            </div>
+          </section>;
+        })}
         {home.data?.fallbackType === null && <section className="mt-10" aria-label="Đề xuất đang hiển thị tại cửa hàng">
           <div className="customer-section-heading"><div><span className="customer-eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đề xuất từ {storeName}</h2></div></div>
           <CustomerRecommendations home={home.data} onProduct={onProduct}
