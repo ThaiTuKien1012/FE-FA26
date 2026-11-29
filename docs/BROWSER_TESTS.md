@@ -31,7 +31,7 @@ npx vite --port=3000 --host=127.0.0.1
 | `F05_TEST_CHROME` | `f05` |
 | `F06_TEST_CHROME` | `f06.browser`, `f06.browse`, `f06.complete`, `f06.expiry` |
 | `F07_TEST_CHROME` | `f07` |
-| `CUSTOMER_TEST_CHROME` | `customer-resume`, `customer-home` |
+| `CUSTOMER_TEST_CHROME` | `customer-resume`, `customer-home`, `customer-product-image` |
 | `LEGACY_TEST_CHROME` | `legacy-route` |
 
 **Origin.** The default is `http://127.0.0.1:3000`, except `f11`, which defaults to `3011`. Set `PASPM_TEST_ORIGIN=http://127.0.0.1:3000`
@@ -69,6 +69,7 @@ Each test prints a JSON result (`PASS …` or `FAIL` with `error`, `unexpected` 
   (`fixture-store`) and returns `undefined` for anything else, so the stray-request assertion stays strict.
 - A new browser test that renders a guest or customer screen must call `storefrontFixture(path, method)` in its fixture handler.
 - The F02 product form always sends `imageUrl` and `description` (`null` when empty); the tests assert both keys.
+- Product images: an uploaded image has a **relative** URL (`/api/public/products/{id}/images/{file}`); the F02 form keeps it apart from the "Image URL" link field and sends it back unchanged on save. Tests that upload a file build a real PNG with `makePng()` from [`tests/image-fixtures.mjs`](../tests/image-fixtures.mjs) (Chrome's `createImageBitmap` rejects some hand-minimised PNGs that `<img>` still shows). `customer-product-image.browser.mjs` checks the storefront screens (home, Store list, product, cart) with relative, missing, external and absent images.
 
 ## Test stability notes
 

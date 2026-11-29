@@ -9,6 +9,7 @@ import { canManageCatalog, F02ApiError, f02ErrorMessage, needsProductNameConfirm
 import { batchCreateRequest, batchPatchRequest, categoryRequest, emptyBatchForm, emptyProductForm, localDateTime, money, productRequest, storeDate, validatePushDay } from '../src/features/store/f02.forms';
 import { user } from './f05.fixtures';
 import { loadProductStats } from '../src/features/store/f02.product-stats';
+import { ProductImageEditor } from '../src/features/store/components/ProductImageEditor';
 
 test('Store product statistics use three unfiltered pageSize=1 queries and Backend totals, not page contents', async t => {
   const f = setup(t);
@@ -48,7 +49,7 @@ function setup(t: TestContext, role: AuthUser['role'] = 'Store Admin') {
   t.mock.method(authService, 'getCurrentUser', () => actor);
   t.mock.method(authService, 'getToken', () => 'fixture-only');
   t.mock.method(authService, 'request', async (path: string, init: RequestInit = {}) => {
-    calls.push({ path, init, body: init.body ? JSON.parse(String(init.body)) : undefined }); return respond();
+    calls.push({ path, init, body: init.body ? (init.body instanceof FormData ? init.body : JSON.parse(String(init.body))) : undefined }); return respond();
   });
   return { calls, role(value: AuthUser['role'] | null) { actor = value ? { ...user, role: value, storeId: 1 } : null; }, respond(fn: typeof respond) { respond = fn; } };
 }
@@ -382,4 +383,64 @@ test('Product form renders Image URL and Description inputs with the Backend lim
   assert.match(html, /aria-label="Description"/);
   assert.match(html, /maxLength="2000"/);
   assert.match(html, />Fresh</);
+});
+
+test('uploaded image remains on product edit until explicitly replaced or removed', () => {
+  const currentImage = '/api/public/products/1/images/current.png';
+  const form = { ...emptyProductForm, name: 'Example', unit: 'Piece', currentImageUrl: currentImage };
+  assert.equal(productRequest(form, []).imageUrl, currentImage);
+  assert.equal(productRequest({ ...form, imageUrl: 'https://example.com/new.png' }, []).imageUrl, 'https://example.com/new.png');
+  assert.equal(productRequest({ ...form, currentImageUrl: null }, []).imageUrl, null);
+});
+
+const relativeImage = '/api/public/products/4/images/abc.png';
+test('uploadImage sends one multipart "file" part (no JSON Content-Type) and removeImage sends DELETE, both for Store Admin only', async t => {
+  const f = setup(t);
+  const file = new File([new Uint8Array([137, 80, 78, 71])], 'photo.png', { type: 'image/png' });
+  await storeApi.uploadImage(4, file);
+  const upload = f.calls[0];
+  assert.equal(upload.path, '/api/products/4/image'); assert.equal(upload.init.method, 'POST');
+  assert.ok(upload.body instanceof FormData); assert.deepEqual([...(upload.body as FormData).keys()], ['file']);
+  assert.equal((upload.body as FormData).get('file') instanceof File, true);
+  assert.equal(Object.keys(upload.init.headers as Record<string, string>).some(key => key.toLowerCase() === 'content-type'), false, 'the browser must set the multipart boundary');
+  assert.equal((upload.init.headers as Record<string, string>).Authorization, 'Bearer fixture-only');
+  await storeApi.removeImage(4);
+  assert.equal(f.calls[1].path, '/api/products/4/image'); assert.equal(f.calls[1].init.method, 'DELETE'); assert.equal(f.calls[1].init.body, undefined);
+  const before = f.calls.length;
+  for (const role of ['Merchandiser', 'System Admin', 'End-Customer', null] as const) {
+    f.role(role);
+    await assert.rejects(storeApi.uploadImage(4, file), (e: F02ApiError) => e.status === (role ? 403 : 401));
+    await assert.rejects(storeApi.removeImage(4), (e: F02ApiError) => e.status === (role ? 403 : 401));
+  }
+  assert.equal(f.calls.length, before, 'denied before transport');
+});
+test('a 400 upload error from the server is shown with its message', async t => {
+  const f = setup(t); f.respond(async () => Response.json({ error: 'Image must be a PNG or JPEG' }, { status: 400 }));
+  await assert.rejects(storeApi.uploadImage(4, new File([new Uint8Array(1)], 'x.png', { type: 'image/png' })), (e: F02ApiError) => e.status === 400 && /PNG or JPEG/.test(f02ErrorMessage(e)));
+});
+test('product form keeps a managed (relative) image apart from the external link field', () => {
+  const base = { ...product };
+  const managed = productFormFromView({ ...base, imageUrl: relativeImage });
+  assert.equal(managed.imageUrl, ''); assert.equal(managed.currentImageUrl, relativeImage);
+  assert.equal(productRequest({ ...managed, name: 'Milk', unit: 'Bottle' }, categories).imageUrl, relativeImage, 'edit + save keeps the uploaded image');
+  const external = productFormFromView({ ...base, imageUrl: 'https://example.com/a.png' });
+  assert.equal(external.imageUrl, 'https://example.com/a.png'); assert.equal(external.currentImageUrl, null);
+  assert.equal(productRequest({ ...external, name: 'Milk', unit: 'Bottle' }, categories).imageUrl, 'https://example.com/a.png');
+  const none = productFormFromView({ ...base, imageUrl: null });
+  assert.equal(none.imageUrl, ''); assert.equal(none.currentImageUrl, null);
+  assert.equal(productRequest({ ...none, name: 'Milk', unit: 'Bottle' }, categories).imageUrl, null);
+});
+test('ProductImageEditor: placeholder, current relative image, and upload only after the product exists', () => {
+  const noop = () => undefined;
+  const render = (editor: Parameters<typeof ProductImageEditor>[0]) => renderToStaticMarkup(createElement(ProductImageEditor, editor));
+  const unsaved = render({ product: null, form: emptyProductForm, onChange: noop, onProduct: noop, onBusyChange: noop });
+  assert.match(unsaved, /Save the product before uploading an image/); assert.match(unsaved, /aria-label="No product image"/);
+  assert.match(unsaved, /<input[^>]*aria-label="Choose image file"[^>]*disabled/); assert.doesNotMatch(unsaved, /Remove image/);
+  assert.match(unsaved, /PNG or JPEG/); assert.match(unsaved, /2 MiB/);
+  const saved = render({ product: { ...product, imageUrl: relativeImage }, form: { ...emptyProductForm, currentImageUrl: relativeImage }, onChange: noop, onProduct: noop, onBusyChange: noop });
+  assert.match(saved, /<img src="\/api\/public\/products\/4\/images\/abc\.png"/); assert.match(saved, /Remove image/);
+  assert.doesNotMatch(saved, /<input[^>]*aria-label="Choose image file"[^>]*disabled/);
+  assert.match(saved, /accept="image\/png,image\/jpeg"/);
+  const external = render({ product, form: { ...emptyProductForm, imageUrl: 'https://example.com/a.png' }, onChange: noop, onProduct: noop, onBusyChange: noop });
+  assert.match(external, /<img src="https:\/\/example\.com\/a\.png"/); assert.match(external, /Remove image/);
 });
