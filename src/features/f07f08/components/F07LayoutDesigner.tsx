@@ -166,7 +166,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
                   <div className="f07-block-heading"><strong>Block {group.blockNo}</strong></div>
                   <div className="f07-block-products">{group.products.map((row, index) => <div key={row.productId} draggable={edit}
                     onDragStart={event => { event.dataTransfer.setData('text/plain', String(row.productId)); setDraggedProduct(row.productId); }} onDragEnd={() => setDraggedProduct(null)}>
-                    <ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
+                    <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
                     <small>Position {row.position} · {row.sourceRecommendationId === null ? 'Manual' : `F06 #${row.sourceRecommendationId}`}</small>
                     {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
                     {edit && <div className="f07-actions">
