@@ -77,6 +77,8 @@ Each test prints a JSON result (`PASS …` or `FAIL` with `error`, `unexpected` 
 |---|---|---|---|
 | KI-01 | `f05.browser.mjs`, "Native Store keyboard selection" | On macOS headless Chrome, CDP arrow keys reach a closed native `<select>` as trusted, uncancelled events. The browser does not change its value or emit `input`/`change`. The same behavior reproduces without React or the account modal. | **Harness fixed.** macOS uses CDP character input and native type-ahead against uniquely named fixture Stores. Other platforms still send ArrowDown/ArrowUp. Both paths require values 2 then 1 and preserve the invitation payload assertion. The headed macOS picker was not retested. |
 
+| KI-02 | `f11.browser.mjs`, "snapshot-specific API request" | The test finds the snapshot request through `performance.getEntriesByType('resource')`. Chrome keeps at most 250 Resource Timing entries by default, and Vite dev serves every module as one resource, so once the app loads about 250 modules the request is never recorded and the test times out (seen when the customer recommendation placements added three modules, 2026-12-01). | **Harness fixed.** The test raises the buffer with `performance.setResourceTimingBufferSize(5000)` in its new-document script. Other tests that read Resource Timing entries should do the same if they start timing out. |
+
 To reproduce the macOS diagnosis in a CDP page session, evaluate the setup below
 in an empty page. Then dispatch `Input.dispatchKeyEvent` with
 `{ type: 'keyDown', key: 'ArrowDown', code: 'ArrowDown', windowsVirtualKeyCode: 40 }`
