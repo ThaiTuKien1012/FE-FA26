@@ -350,6 +350,7 @@ export default function App() {
     }
     if (currentScreen === 'customer-storefront') {
       return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo}
+        onBundle={blockNo => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo)}
         onProduct={id => openCustomerStore(customerStoreSlug, String(id))} />;
     }
   }

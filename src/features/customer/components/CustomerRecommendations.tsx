@@ -57,9 +57,9 @@ export function CustomerRecommendations({ home, card, onProduct, onStore, onBund
   </div>;
 }
 
-export function CustomerDefaultCatalog({ home, card }: { home: StoreHome; card: (product: StoreProduct) => ReactNode }) {
+export function CustomerDefaultCatalog({ home, card, english = false }: { home: StoreHome; card: (product: StoreProduct) => ReactNode; english?: boolean }) {
   return <div className="customer-default-catalog">{home.catalog.map((group, index) => <section key={`${group.categoryId}/${index}`} className="customer-catalog-category" data-category={group.categoryId ?? 'uncategorized'}>
-    <div className="customer-zone-heading"><h3>{group.name}</h3><span>{group.products.length} sản phẩm</span></div>
+    <div className="customer-zone-heading"><h3>{group.name}</h3><span>{group.products.length} {english ? 'products' : 'sản phẩm'}</span></div>
     <div className="customer-recommendation-grid">{group.products.map(card)}</div>
   </section>)}</div>;
 }

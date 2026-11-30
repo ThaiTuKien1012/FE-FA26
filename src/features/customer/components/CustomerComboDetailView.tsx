@@ -6,17 +6,19 @@ import { formatCustomerMoney } from '../customerMoney';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { CustomerHeader } from './CustomerHeader';
+import { CustomerHomeBundles } from './CustomerHomeBundles';
 import { StoreImage } from './CustomerMedia';
 import { containerClass } from './CustomerCommerce';
 import '../customer-shopping.css';
 import '../customer-combo.css';
 
-type Props = CustomerNavigation & { storeSlug: string; blockNo: number; onProduct: (id: number) => void };
+type Props = CustomerNavigation & { storeSlug: string; blockNo: number; onProduct: (id: number) => void; onBundle: (blockNo: number) => void };
 
-export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
+export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
   const home = useCustomerResource(useCallback(signal => customerApi.home(storeSlug, signal), [storeSlug]));
   const cart = useCustomerCart(storeSlug, user);
   const placement = home.data?.zones.find(zone => zone.name === 'BUNDLE')?.placements.find(item => item.blockNo === blockNo);
+  const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && item.products.length >= 2) : []) ?? [];
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
   const total = products.reduce((sum, product) => sum + product.sellingPrice, 0);
@@ -55,6 +57,11 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onStore
             <button className="customer-combo-store-button" onClick={() => onStore(storeSlug)}>Explore {home.data?.store.name} <ArrowRight size={17} /></button>
           </div>
         </div>
+        {home.data && otherBundles.length > 0 && <section className="customer-combo-more" aria-labelledby="customer-combo-more-title">
+          <div className="customer-combo-more-heading"><div><span>KEEP EXPLORING</span><h2 id="customer-combo-more-title">More combos from this store</h2></div><button onClick={() => onStore(storeSlug)}>Explore store <ArrowRight size={17} /></button></div>
+          <CustomerHomeBundles bundles={[{ store: home.data.store, home: { ...home.data, zones: [{ name: 'BUNDLE', placements: otherBundles }] } }]}
+            onBundle={(_, nextBlockNo) => onBundle(nextBlockNo)} onProduct={(_, productId) => onProduct(productId)} />
+        </section>}
       </>}
     </main>
   </div>;

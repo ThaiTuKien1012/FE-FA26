@@ -33,5 +33,16 @@
 .customer-combo-unavailable{display:grid;justify-items:center;gap:12px;padding:75px 20px;text-align:center;color:#506d60}
 .customer-combo-unavailable h1{font-size:26px;color:#073d40}
 .customer-combo-unavailable button{width:auto;padding-inline:23px;margin-top:12px}
+.customer-combo-more{margin-top:72px;padding-top:32px;border-top:1px solid #dce9da}
+.customer-combo-more-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:24px}
+.customer-combo-more-heading span{font-size:11px;font-weight:800;letter-spacing:1.5px;color:#4c8d68}
+.customer-combo-more-heading h2{margin-top:6px;font-size:clamp(25px,2.8vw,36px);letter-spacing:-1px}
+.customer-combo-more-heading>button{display:inline-flex;align-items:center;gap:8px;border:0;background:transparent;color:#064f50;font-size:13px;font-weight:700;white-space:nowrap}
+.customer-combo-more .customer-home-bundle-card{border-radius:16px;box-shadow:none}
+.customer-combo-more .customer-home-bundle-media{min-height:220px;padding:12px}
+.customer-combo-more .customer-home-bundle-image{min-height:95px}
+.customer-combo-more .customer-home-bundle-cta{background:#064f50;color:#fff}
+.customer-combo-more .customer-home-bundle-cta:hover{background:#087367}
 @media(max-width:850px){.customer-combo-layout{grid-template-columns:1fr}.customer-combo-gallery-item{min-height:215px}.customer-combo-gallery-photo{flex-basis:150px;height:150px}.customer-combo-detail .customer-combo-gallery-photo img{max-height:150px!important}}
 @media(max-width:600px){.customer-combo-main{padding-block:22px 55px}.customer-combo-heading{text-align:left}.customer-combo-heading h1{font-size:28px}.customer-combo-layout{gap:18px}.customer-combo-gallery{gap:10px;padding:11px;border-radius:17px}.customer-combo-gallery-item{min-height:170px;padding:10px;border-radius:13px}.customer-combo-gallery-photo{flex-basis:115px;height:115px}.customer-combo-detail .customer-combo-gallery-photo img{max-height:115px!important}.customer-combo-gallery-item strong{font-size:12px}.customer-combo-info{padding:21px;border-radius:17px}.customer-combo-info h2{font-size:21px}.customer-combo-total strong{font-size:24px}}
+@media(max-width:600px){.customer-combo-more{margin-top:45px}.customer-combo-more-heading{align-items:start}.customer-combo-more-heading>button{font-size:11px}.customer-combo-more .customer-home-bundle-grid{grid-template-columns:1fr}}
