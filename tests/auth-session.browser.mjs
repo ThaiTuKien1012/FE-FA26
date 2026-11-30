@@ -213,7 +213,7 @@ try {
     await has(first, 'Sign in to the system');
     await click(first, 'Forgot password?'); await has(first, 'Enter your reset email');
     await first.evaluate("document.querySelector('a[href=\"/customer-home\"]').click()");
-    await until(first, "location.pathname==='/customer-home' && !!document.querySelector('.home-store-card')", 'back to guest home');
+    await until(first, "location.pathname==='/customer-home' && !!document.querySelector('.freshora-store-card')", 'back to guest home');
     await navigate(first, '/activate?email=fixture@example.invalid&code=invalid');
     await has(first, 'This verification link is invalid.'); await assertBackLinks();
     await saveEvidence('after-invalid-verification-link');
