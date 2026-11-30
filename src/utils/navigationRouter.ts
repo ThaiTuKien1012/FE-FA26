@@ -15,6 +15,7 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'customer-storefront': '/storefront',
   'customer-home': '/customer-home',
   'customer-cart': '/cart',
+  'customer-checkout': '/checkout',
   'customer-product': '/product',
 
   // Merchandiser Screens

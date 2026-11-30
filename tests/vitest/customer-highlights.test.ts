@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { highlightSections, homeHighlightSections, HIGHLIGHT_LIMIT, HIGHLIGHT_TITLES, HIGHLIGHT_TITLES_EN } from '../../src/features/customer/customerHighlights';
+import { highlightSections, homeHighlightSections, HIGHLIGHT_LIMIT, HIGHLIGHT_TITLES } from '../../src/features/customer/customerHighlights';
 import type { StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
@@ -17,9 +17,9 @@ describe('cold-start highlight sections of one Store', () => {
     expect(result.map(item => item.key)).toEqual(['PUSH_PRIORITY', 'SEASONAL', 'NEW_ARRIVALS']);
     expect(HIGHLIGHT_TITLES.PUSH_PRIORITY).toBe('Ưu tiên bán hôm nay');
   });
-  it('has an English title for every key (the home and the Store page are English)', () => {
-    expect(Object.keys(HIGHLIGHT_TITLES_EN).sort()).toEqual(Object.keys(HIGHLIGHT_TITLES).sort());
-    expect(HIGHLIGHT_TITLES_EN).toEqual({ PUSH_PRIORITY: 'Priority to sell today', SEASONAL: 'In season', NEW_ARRIVALS: 'New arrivals' });
+  it('has a Vietnamese title for every key (every customer page is Vietnamese, PO 2026-12-01)', () => {
+    expect(Object.keys(HIGHLIGHT_TITLES).sort()).toEqual(['NEW_ARRIVALS', 'PUSH_PRIORITY', 'SEASONAL']);
+    expect(HIGHLIGHT_TITLES).toEqual({ PUSH_PRIORITY: 'Ưu tiên bán hôm nay', SEASONAL: 'Theo mùa', NEW_ARRIVALS: 'Sản phẩm mới' });
   });
   it('treats a missing or malformed highlights field as no sections', () => {
     expect(highlightSections(undefined)).toEqual([]);

@@ -5,6 +5,13 @@ export function customerPath(slug: string | null, productId: string | null = nul
   return slug ? path + '?' + new URLSearchParams({ store: slug }) : path;
 }
 
+/** Checkout of one Store; with an order id it is the result page of that order. */
+export function customerCheckoutPath(slug: string, orderId: string | null = null): string {
+  const query = new URLSearchParams({ store: slug });
+  if (orderId) query.set('order', orderId);
+  return '/checkout?' + query;
+}
+
 export function customerCartPath(slug: string | null): string {
   return '/cart' + (isStoreSlug(slug) ? '?' + new URLSearchParams({ store: slug }) : '');
 }

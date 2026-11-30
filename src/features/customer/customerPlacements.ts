@@ -20,7 +20,3 @@ export function placementProducts(home: StoreHome | undefined, type: Placement['
 
   return products;
 }
-
-export function relatedPlacementProducts(home: StoreHome | undefined, type: 'FBT' | 'CROSS_SELL', productId: number): StoreProduct[] {
-  return placementProducts(home, type, productId).slice(0, 8);
-}

@@ -184,7 +184,7 @@ try {
     ['#fm-stores', 'Store section'], ['#fm-recommendations', 'campaign section'], ['.customer-footer', 'footer']]) {
     assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), true, 'Restored section: ' + label);
   }
-  assert.equal(await page.evaluate('document.title'), 'RetailSpace | Stores, Brands & Everyday Favorites');
+  assert.equal(await page.evaluate('document.title'), 'RetailSpace | Cửa hàng, thương hiệu và món quen mỗi ngày');
   const card = await page.evaluate('document.querySelector(".fm-product").innerText');
   for (const expected of [STOREFRONT_PRODUCT.name, 'Dairy', 'Bán tại Fixture Store', '32.001 ₫', 'Xem sản phẩm']) assert.ok(card.includes(expected), 'Product card shows ' + expected + ': ' + card);
   assert.equal(await page.evaluate('!document.querySelector(".fm-add-cart")'), true, 'The home has no add-to-cart: a cart belongs to one Store');

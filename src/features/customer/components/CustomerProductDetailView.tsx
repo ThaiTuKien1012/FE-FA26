@@ -1,9 +1,11 @@
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingCart, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
-import { relatedPlacementProducts } from '../customerPlacements';
+import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
+import type { Placement } from '../customer.types';
 import { customerPath } from '../customerRoutes';
-import { customerCompanions } from '../customerCompanions';
+import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
+import '../customer-recommendations.css';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -21,15 +23,17 @@ interface Props extends CustomerNavigation {
   storeSlug: string | null;
   productId: string | null;
   onProduct: (id: number) => void;
+  onBundle: (blockNo: number) => void;
 }
 
+// FBT items each have their own add button: there is no add-all contract for FBT (PATTERNS.md, open decision 1).
 const RELATED_SECTIONS = [
-  { type: 'FBT', title: 'Thường được mua cùng', headingId: 'product-fbt-title' },
-  { type: 'CROSS_SELL', title: 'Có thể bạn cũng thích', headingId: 'product-cross-sell-title' },
+  { type: 'FBT', title: 'Thường được mua cùng', headingId: 'product-fbt-title', select: productFbt },
+  { type: 'CROSS_SELL', title: 'Có thể bạn cũng thích', headingId: 'product-cross-sell-title', select: productCrossSell },
 ] as const;
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
-  onLogin, onProfile, onLogout, onCart, onProduct }: Props & { onBack: () => void }) {
+  onLogin, onProfile, onLogout, onCart, onProduct, onBundle }: Props & { onBack: () => void }) {
   const id = /^\d+$/.test(productId ?? '') ? Number(productId) : 0;
   const valid = isStoreSlug(storeSlug) && id > 0 && id <= 2147483647;
   const loadProduct = useCallback((signal: AbortSignal) => valid && storeSlug
@@ -39,14 +43,23 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const product = result.data;
   const loadHome = useCallback((signal: AbortSignal) => product && storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [Boolean(product), storeSlug]);
   const home = useCustomerResource(loadHome);
-  const companions = home.data ? customerCompanions(home.data, id) : undefined;
-  const hasCompanions = Boolean(companions?.zones.length);
+  const combos = productCombos(home.data, id);
+  const hasCompanions = combos.length > 0 || RELATED_SECTIONS.some(section => section.select(home.data, id).length > 0);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'Cửa hàng';
   const { saved, toggle } = useSavedCustomerProducts();
   const savedKey = `${storeSlug}/${id}`;
   const [quantity, setQuantity] = useState(1);
   const [feedbackSection, setFeedbackSection] = useState<string>();
+  const [feedbackCombo, setFeedbackCombo] = useState<Placement>();
+  const addCombo = (placement: Placement) => {
+    if (!user) { onLogin(); return; }
+    if (!placement.bundleKey) return;
+    setFeedbackSection('BUNDLE'); setFeedbackCombo(placement);
+    void cart.mutate({ kind: 'bundle', bundleKey: placement.bundleKey }).then(error => {
+      if (error?.code === 'BUNDLE_UNAVAILABLE') home.reload();
+    });
+  };
   const addToCart = (productId: number, quantity: number, section?: string) => {
     if (!user) {
       onLogin();
@@ -118,10 +131,10 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         </section>}
         {home.loading && <p className="mt-8 text-sm text-[#65796d]" role="status">Đang tải gợi ý sản phẩm…</p>}
         {home.error && <div className="mt-8"><StoreMessage text="Chưa tải được gợi ý sản phẩm." retry={home.reload} /></div>}
-        {RELATED_SECTIONS.map(({ type, title, headingId }) => {
-          const related = relatedPlacementProducts(home.data, type, id);
+        {RELATED_SECTIONS.map(({ type, title, headingId, select }) => {
+          const related = select(home.data, id);
           if (related.length === 0) return null;
-          return <section key={type} className="mt-8" aria-labelledby={headingId}>
+          return <section key={type} className="customer-related mt-8" aria-labelledby={headingId} data-module={type}>
             <SectionHeading id={headingId} title={title} />
             {feedbackSection === type && cart.message && <div role="status" className="mb-4 rounded-xl border border-[#e2ebe5] bg-white p-3 text-sm text-[#167c63]">
               <p>{cart.message}</p>
@@ -140,6 +153,20 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             </div>
           </section>;
         })}
+        {combos.length > 0 && <section className="customer-product-combos mt-8" aria-labelledby="product-combos-title" data-module="BUNDLE">
+          <SectionHeading id="product-combos-title" title="Combo liên quan" />
+          {feedbackSection === 'BUNDLE' && feedbackCombo && (cart.message || cart.pending) && <div role="status" className="customer-reco-feedback">
+            {cart.pending ? <p>Đang thêm combo…</p> : <>
+              <p>{cart.message}</p>
+              {cart.components && <CustomerBundleResult components={cart.components} products={feedbackCombo.products} />}
+              {cart.components?.every(item => item.added === 0) && <p>Không thể thêm món nào vào giỏ.</p>}
+              {cart.signInRequired && <button onClick={onLogin}>Đăng nhập</button>}
+              {cart.needsReload && !cart.signInRequired && <button onClick={() => void cart.load()}>Tải lại giỏ hàng</button>}
+            </>}
+          </div>}
+          <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug!} placement={placement}
+            signedIn={Boolean(user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
+        </section>}
         {home.data?.fallbackType === null && !hasCompanions && <section className="mt-10" aria-label="Đề xuất đang hiển thị tại cửa hàng">
           <div className="customer-section-heading"><h2>Đề xuất từ {storeName}</h2></div>
           <CustomerRecommendations home={home.data} onProduct={onProduct}

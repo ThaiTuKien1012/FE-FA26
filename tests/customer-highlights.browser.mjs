@@ -182,7 +182,7 @@ try {
     const screenshot = await page.call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(process.env.PASPM_PLACEMENT_EVIDENCE, name + '.png'), Buffer.from(screenshot.data, 'base64'));
   };
-  const titles = ['Priority to sell today', 'In season', 'New arrivals'];
+  const titles = ['Ưu tiên bán hôm nay', 'Theo mùa', 'Sản phẩm mới'];
 
   // 1a. The customer home.
   state.highlights = true;
@@ -228,7 +228,7 @@ try {
   await signOutLocally();
   await openAsGuest(`/storefront?store=${STOREFRONT_SLUG}`);
   await has('Fixture Store');
-  await clickText('Sign in');
+  await clickText('Đăng nhập');
   await until('location.pathname==="/login"', 'login page');
   await signInThroughForm('END_CUSTOMER');
   await until(`location.pathname + location.search === ${JSON.stringify(`/storefront?store=${STOREFRONT_SLUG}`)}`, 'back on the Store storefront');
