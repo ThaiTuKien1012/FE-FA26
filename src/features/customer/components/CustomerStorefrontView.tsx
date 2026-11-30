@@ -101,10 +101,12 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   }, [storeReady, hasFullCatalog, storeSlug]);
   const catalogCategories = useCustomerResource(loadCategoryOptions);
   const cart = useCustomerCart(isStoreSlug(storeSlug) ? storeSlug : '', navigation.user);
+  // The combo whose add result is shown in the combo section; any other cart action clears it.
+  const [comboFeedback, setComboFeedback] = useState<Placement | null>(null);
   const store = home.data?.store;
   const openCart = () => {
     if (!navigation.user) navigation.onLogin();
-    else { void cart.load(); dialog.current?.showModal(); }
+    else { setComboFeedback(null); void cart.load(); dialog.current?.showModal(); }
   };
   const add = (product: StoreProduct) => {
     if (product.availability !== 'AVAILABLE') return;
@@ -127,7 +129,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const featured = featuredBannerProducts(home.data);
   // BANNER and BUNDLE have their own sections; "Discover more" keeps the other placements.
   const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name !== 'BUNDLE' && zone.name !== 'BANNER') };
-  const [comboFeedback, setComboFeedback] = useState<Placement | null>(null);
   const addCombo = (placement: Placement) => {
     if (!navigation.user) { navigation.onLogin(); return; }
     if (!placement.bundleKey) return;
