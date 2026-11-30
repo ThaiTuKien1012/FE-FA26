@@ -4,7 +4,8 @@ import { NoTransactionDataOr, NoTransactionDataPanel } from '../../guidance/NoTr
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, LayoutGrid, Loader2, Plus, RefreshCw, Rocket, X } from 'lucide-react';
 import { authService } from '../../../services/authService';
-import { f07f08Api, type ActiveLayout, type CampaignReport, type CampaignView, type LayoutPolicy, type LayoutSnapshot, type LayoutView, type RecommendationOption } from '../f07f08.api';
+import { f07f08Api, type ActiveLayout, type AnalysisOption, type CampaignReport, type CampaignView, type LayoutPolicy, type LayoutSnapshot, type LayoutView, type RecommendationOption } from '../f07f08.api';
+import { analysisErrorMessage, analysisOptionLabel, campaignSourceLabel, isAnalysisSelectable, preselectedAnalysisId, recommendationScope, requestedAnalysisWarning, shouldReloadAnalyses } from '../f07.analysis';
 import { addPlacements, draftErrors, initialRecommendationIds, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
@@ -16,7 +17,7 @@ interface Bundle {
   campaign: CampaignView; a: LayoutView; b: LayoutView;
   recommendations: RecommendationOption[]; reports: CampaignReport[];
 }
-const message = (error: unknown) => merchandiserError(error, 'Unable to complete this action. Refresh to check the current state.');
+const message = (error: unknown, creating = false) => analysisErrorMessage(error, { creating }) ?? merchandiserError(error, 'Unable to complete this action. Refresh to check the current state.');
 
 export function F07F08WorkspaceView() {
   const sourceQuery = new URLSearchParams(window.location.search);
@@ -28,7 +29,9 @@ export function F07F08WorkspaceView() {
   const [policy, setPolicy] = useState<LayoutPolicy | null>(null);
   const [campaigns, setCampaigns] = useState<CampaignView[]>([]);
   const [snapshots, setSnapshots] = useState<LayoutSnapshot[]>([]);
-  const [snapshotError, setSnapshotError] = useState('');
+  const [analyses, setAnalyses] = useState<AnalysisOption[]>([]);
+  const [analysesLoaded, setAnalysesLoaded] = useState(false);
+  const [analysisError, setAnalysisError] = useState('');
   const [active, setActive] = useState<ActiveLayout | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -41,8 +44,8 @@ export function F07F08WorkspaceView() {
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
-  const [snapshotId, setSnapshotId] = useState('');
-  const [createRecommendations, setCreateRecommendations] = useState<{ snapshotId: number; items: RecommendationOption[] } | null>(null);
+  const [analysisId, setAnalysisId] = useState('');
+  const [createRecommendations, setCreateRecommendations] = useState<{ miningRunId: number; items: RecommendationOption[] } | null>(null);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState('');
   const detailRequest = useRef<AbortController | null>(null);
@@ -57,17 +60,33 @@ export function F07F08WorkspaceView() {
     const [nextPolicy, nextCampaigns, nextActive] = await Promise.all([f07f08Api.policy(signal), f07f08Api.campaigns(signal), f07f08Api.activeLayout(signal)]);
     if (!alive.current || signal?.aborted) return;
     setPolicy(nextPolicy); setCampaigns(nextCampaigns.items); setActive(nextActive);
-    setSelectedId(current => current && nextCampaigns.items.some(item => item.campaignId === current) ? current : nextCampaigns.items.find(item => item.snapshotId === requestedSnapshot)?.campaignId ?? nextCampaigns.items[0]?.campaignId ?? null);
-  }, [requestedSnapshot]);
+    setSelectedId(current => current && nextCampaigns.items.some(item => item.campaignId === current) ? current
+      : (sourceRun !== null ? nextCampaigns.items.find(item => item.miningRunId === sourceRun) : undefined)?.campaignId
+      ?? nextCampaigns.items.find(item => item.snapshotId === requestedSnapshot)?.campaignId ?? nextCampaigns.items[0]?.campaignId ?? null);
+  }, [requestedSnapshot, sourceRun]);
 
+  // Snapshot training ranges for the F08 simulation dates (a legacy campaign has no Analysis summary).
   const loadSnapshots = useCallback(async (signal?: AbortSignal) => {
     try {
       const result = await f07f08Api.snapshots(signal);
       if (!alive.current || signal?.aborted) return;
-      const ready = result.items.filter(item => item.status === 'READY');
-      setSnapshots(ready); setSnapshotId(current => current || (requestedSnapshot ? (ready.some(item => item.snapshotId === requestedSnapshot) ? String(requestedSnapshot) : '') : String(ready[0]?.snapshotId || ''))); setSnapshotError('');
-    } catch (e) { if (alive.current && !signal?.aborted) setSnapshotError(message(e)); }
-  }, [requestedSnapshot]);
+      setSnapshots(result.items.filter(item => item.status === 'READY'));
+    } catch { /* the simulation form still validates dates on the Backend */ }
+  }, []);
+
+  const loadAnalyses = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const result = await f07f08Api.analyses(signal);
+      if (!alive.current || signal?.aborted) return;
+      setAnalyses(result.items); setAnalysisError(''); setAnalysesLoaded(true);
+      setAnalysisId(current => {
+        const kept = result.items.find(item => String(item.miningRunId) === current);
+        if (kept && isAnalysisSelectable(kept)) return current;
+        const next = preselectedAnalysisId(result.items, sourceRun);
+        return next === null ? '' : String(next);
+      });
+    } catch (e) { if (alive.current && !signal?.aborted) { setAnalysisError(message(e)); setAnalysesLoaded(true); } }
+  }, [sourceRun]);
 
   const loadDetails = useCallback(async (id: number) => {
     detailRequest.current?.abort();
@@ -78,7 +97,7 @@ export function F07F08WorkspaceView() {
       const campaign = await f07f08Api.campaign(id, signal);
       const [a, b, recommendations, reports] = await Promise.all([
         f07f08Api.layout(campaign.layoutAId, signal), f07f08Api.layout(campaign.layoutBId, signal),
-        f07f08Api.recommendations(campaign.snapshotId, signal), f07f08Api.reports(id, signal)
+        f07f08Api.recommendations(recommendationScope(campaign), signal), f07f08Api.reports(id, signal)
       ]);
       signal.throwIfAborted();
       if (!alive.current) return;
@@ -97,8 +116,9 @@ export function F07F08WorkspaceView() {
     const controller = new AbortController();
     void overview(controller.signal).catch(e => { if (!controller.signal.aborted) setError(message(e)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     void loadSnapshots(controller.signal);
+    if (merchant) void loadAnalyses(controller.signal);
     return () => { alive.current = false; controller.abort(); detailRequest.current?.abort(); };
-  }, [overview, loadSnapshots]);
+  }, [overview, loadSnapshots, loadAnalyses, merchant]);
   useEffect(() => { if (selectedId !== null) void loadDetails(selectedId); }, [selectedId, loadDetails]);
   useEffect(() => {
     if (!dirty) return;
@@ -111,23 +131,32 @@ export function F07F08WorkspaceView() {
     else dialog.current?.close();
   }, [createOpen]);
   useEffect(() => {
-    if (!createOpen || !snapshotId) return;
+    if (!createOpen || !analysisId) return;
     const controller = new AbortController();
+    const miningRunId = Number(analysisId);
     setCreateRecommendations(null); setRecommendationsError(''); setRecommendationsLoading(true);
-    void f07f08Api.recommendations(Number(snapshotId), controller.signal)
-      .then(result => { if (!controller.signal.aborted) setCreateRecommendations({ snapshotId: Number(snapshotId), items: result.items }); })
-      .catch(error => { if (!controller.signal.aborted) setRecommendationsError(message(error)); })
+    void f07f08Api.recommendations({ miningRunId }, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setCreateRecommendations({ miningRunId, items: result.items }); })
+      .catch(error => {
+        if (controller.signal.aborted) return;
+        setRecommendationsError(message(error, true));
+        if (shouldReloadAnalyses(error)) void loadAnalyses();
+      })
       .finally(() => { if (!controller.signal.aborted) setRecommendationsLoading(false); });
     return () => controller.abort();
-  }, [createOpen, snapshotId]);
+  }, [createOpen, analysisId, loadAnalyses]);
 
-  const run = async (action: () => Promise<void>) => {
+  const run = async (action: () => Promise<void>, onError?: (error: unknown) => boolean) => {
     if (actionLock.current) return;
     actionLock.current = true; setBusy(true); setError(''); setNotice('');
     try { await action(); }
     catch (e) {
       if (!alive.current) return;
-      if ((e as { status?: number })?.status === 409 && selectedId !== null) {
+      if (onError?.(e)) return;
+      if ((e as { code?: string })?.code === 'RECOMMENDATION_NOT_FROM_ANALYSIS' && selectedId !== null) {
+        await loadDetails(selectedId);
+        if (alive.current) setError(message(e));
+      } else if ((e as { status?: number })?.status === 409 && selectedId !== null) {
         const loaded = await loadDetails(selectedId);
         if (alive.current) setError(message(e) + (loaded
           ? ' Latest saved state loaded. Review it and reapply your changes if needed.'
@@ -137,7 +166,7 @@ export function F07F08WorkspaceView() {
     finally { actionLock.current = false; if (alive.current) setBusy(false); }
   };
   const discardAllowed = () => !dirty || window.confirm('Discard unsaved Layout B changes?');
-  const refresh = () => { if (!discardAllowed()) return; void run(async () => { await overview(); await loadSnapshots(); if (selectedId !== null) await loadDetails(selectedId); }); };
+  const refresh = () => { if (!discardAllowed()) return; void run(async () => { await overview(); await loadSnapshots(); if (merchant) await loadAnalyses(); if (selectedId !== null) await loadDetails(selectedId); }); };
   const chooseCampaign = (id: number) => { if (!discardAllowed()) return; setError(''); setNotice(''); setSelectedId(id); };
   const reloadCampaign = async (id: number) => {
     const [loaded] = await Promise.all([loadDetails(id), overview()]);
@@ -182,21 +211,27 @@ export function F07F08WorkspaceView() {
   };
   const preview = () => { if (!bundle || dirty) return; void run(async () => {
     const b = await f07f08Api.preview(bundle.b.layoutId);
-    const options = await f07f08Api.recommendations(bundle.campaign.snapshotId);
+    const options = await f07f08Api.recommendations(recommendationScope(bundle.campaign));
     setBundle({ ...bundle, b, recommendations: options.items }); setPlacements(b.placements);
     setNotice(b.valid ? 'Saved layout is valid. Recommendations were rechecked.' : 'Validation found issues. Review the highlighted blocks.');
   }); };
   const create = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || !policy || !snapshots.some(item => item.snapshotId === Number(snapshotId))
-      || createRecommendations?.snapshotId !== Number(snapshotId)) return;
+    const analysis = analyses.find(item => String(item.miningRunId) === analysisId);
+    if (!name.trim() || !policy || !analysis || !isAnalysisSelectable(analysis)
+      || createRecommendations?.miningRunId !== analysis.miningRunId) return;
     const recommendationIds = initialRecommendationIds(createRecommendations.items, policy);
     void run(async () => {
-      const created = await f07f08Api.createCampaign(name.trim(), Number(snapshotId), recommendationIds);
+      const created = await f07f08Api.createCampaign(name.trim(), analysis.miningRunId, recommendationIds);
       setCreateOpen(false); setName(''); await overview(); setSelectedId(created.campaignId); setTab('layout');
       setNotice(recommendationIds.length
         ? `Campaign created with ${recommendationIds.length} approved recommendation ${recommendationIds.length === 1 ? 'group' : 'groups'} in Layout B. Review the arrangement before marking it ready.`
-        : 'Campaign created. No approved recommendations are available for this snapshot yet.');
+        : 'Campaign created. No approved recommendations of this Analysis fit Layout B yet.');
+    }, e => {
+      // Creation errors stay in the dialog; they never reload the selected campaign.
+      setError(message(e, true));
+      if (shouldReloadAnalyses(e)) void loadAnalyses();
+      return true;
     });
   };
   const decide = (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => {
@@ -230,27 +265,29 @@ export function F07F08WorkspaceView() {
     {error && <div role="alert" className="f07-alert"><AlertCircle size={17} /><span>{error}</span></div>}
     {notice && <div role="status" className="f07-success"><CheckCircle2 size={16} /><span>{notice}</span></div>}
     {loading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading your layouts…</p> : <>
-      <div className="f07-context"><div><label className="f07-context-label" htmlFor="f07-campaign">WORKING CAMPAIGN</label><select id="f07-campaign" aria-label="Working campaign" value={selectedId ?? ''} disabled={working || !campaigns.length} onChange={e => chooseCampaign(Number(e.target.value))}>{!campaigns.length && <option value="">No campaigns yet</option>}{campaigns.map(item => <option key={item.campaignId} value={item.campaignId}>{item.name} · #{item.campaignId}</option>)}</select></div><div className="f07-context-meta">{bundle && <><span>Snapshot #{bundle.campaign.snapshotId}</span>{!isMerchandiser() && <span>Campaign v{bundle.campaign.version}</span>}<LayoutStatus value={bundle.campaign.status} /></>}<span>{active?.defaultLayout ? 'Storefront: default layout' : 'Active: ' + (active?.campaign?.name || '—')}</span></div></div>
-      {requestedSnapshot && bundle && bundle.campaign.snapshotId !== requestedSnapshot && <div className="f07-source-hint" role="status">The F06 source uses Snapshot #{requestedSnapshot}. This campaign uses Snapshot #{bundle.campaign.snapshotId}. Select a matching campaign or create a new one.</div>}
+      <div className="f07-context"><div><label className="f07-context-label" htmlFor="f07-campaign">WORKING CAMPAIGN</label><select id="f07-campaign" aria-label="Working campaign" value={selectedId ?? ''} disabled={working || !campaigns.length} onChange={e => chooseCampaign(Number(e.target.value))}>{!campaigns.length && <option value="">No campaigns yet</option>}{campaigns.map(item => <option key={item.campaignId} value={item.campaignId}>{item.name} · #{item.campaignId}</option>)}</select></div><div className="f07-context-meta">{bundle && <><span data-campaign-source>{campaignSourceLabel(bundle.campaign)}</span><span>Snapshot #{bundle.campaign.snapshotId}</span>{!isMerchandiser() && <span>Campaign v{bundle.campaign.version}</span>}<LayoutStatus value={bundle.campaign.status} /></>}<span>{active?.defaultLayout ? 'Storefront: default layout' : 'Active: ' + (active?.campaign?.name || '—')}</span></div></div>
+      {sourceRun !== null && bundle && bundle.campaign.miningRunId !== sourceRun && <div className="f07-source-hint" role="status">The F06 source uses Analysis #{sourceRun}. This campaign uses {bundle.campaign.miningRunId == null ? 'no Analysis (legacy)' : `Analysis #${bundle.campaign.miningRunId}`}. Select a matching campaign or create a new one.</div>}
+      {sourceRun === null && requestedSnapshot && bundle && bundle.campaign.snapshotId !== requestedSnapshot && <div className="f07-source-hint" role="status">The F06 source uses Snapshot #{requestedSnapshot}. This campaign uses Snapshot #{bundle.campaign.snapshotId}. Select a matching campaign or create a new one.</div>}
       <nav className="f07-tabs" aria-label="Layout and campaign views"><button role="tab" aria-selected={tab === 'layout'} onClick={() => setTab('layout')}><LayoutGrid size={15} />F07 · Layout design</button><button role="tab" aria-selected={tab === 'campaign'} onClick={() => setTab('campaign')}><Rocket size={15} />F08 · Campaign & simulation</button></nav>
       {detailLoading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading this campaign…</p> : bundle && policy ? (tab === 'layout' ?
         <F07LayoutDesigner key={bundle.campaign.campaignId} a={bundle.a} b={bundle.b} policy={policy} recommendations={bundle.recommendations} placements={placements} dirty={dirty} canEdit={merchant && bundle.campaign.status === 'DRAFT'} busy={working} onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onAutoFill={autoFill} onReset={() => { if (discardAllowed()) setPlacements(bundle.b.placements); }} /> :
         <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} active={active} onDecide={decide} onAction={campaignAction} onSimulate={simulate} onDesign={() => setTab('layout')} />
-      ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Create a campaign from a ready snapshot. Baseline A is generated automatically, then you can build Layout B with approved F06 recommendations.' : 'A Merchandiser can create a campaign. Its A/B layouts will appear here for review.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
+      ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Create a campaign from a completed Analysis. Baseline A is generated automatically, then you can build Layout B with approved F06 recommendations.' : 'A Merchandiser can create a campaign. Its A/B layouts will appear here for review.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
     <dialog ref={dialog} className="f07-modal f07-panel" onCancel={event => { if (busy) event.preventDefault(); else setCreateOpen(false); }} onClose={() => { setCreateOpen(false); createFocus.current?.focus(); }}>
-      <form onSubmit={create}><div className="f07-panel-heading"><div><span className="f07-eyebrow">START A NEW ARRANGEMENT</span><h2>Create a campaign</h2></div><button type="button" className="f07-icon-button" aria-label="Close create campaign" disabled={busy} onClick={() => setCreateOpen(false)}><X size={18} /></button></div><p className="f07-muted">Choose the snapshot used by your approved recommendations. A and B always share the same source.</p>
+      <form onSubmit={create}><div className="f07-panel-heading"><div><span className="f07-eyebrow">START A NEW ARRANGEMENT</span><h2>Create a campaign</h2></div><button type="button" className="f07-icon-button" aria-label="Close create campaign" disabled={busy} onClick={() => setCreateOpen(false)}><X size={18} /></button></div><p className="f07-muted">Choose the completed Analysis whose approved recommendations build Layout B. A and B always share its snapshot.</p>
         {error && !isNoTransactionDataMessage(error) && <p role="alert" className="f07-alert">{error}</p>}
         {error && isNoTransactionDataMessage(error) && <NoTransactionDataPanel />}
         <label className="f07-field">Campaign name<input autoFocus required maxLength={150} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="e.g. Weekend essentials" /></label>
-        <label className="f07-field">Ready snapshot<select required aria-label="Ready snapshot" value={snapshotId} disabled={busy || !snapshots.length} onChange={e => setSnapshotId(e.target.value)}><option value="" disabled>Select a snapshot</option>{snapshots.map(item => <option key={item.snapshotId} value={item.snapshotId}>Snapshot #{item.snapshotId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>
+        <label className="f07-field">Analysis<select required aria-label="Analysis" value={analysisId} disabled={busy || !analyses.length} onChange={e => setAnalysisId(e.target.value)}><option value="" disabled>Select a completed Analysis</option>{analyses.map(item => <option key={item.miningRunId} value={item.miningRunId} disabled={!isAnalysisSelectable(item)}>{analysisOptionLabel(item)}</option>)}</select></label>
+        {analyses.length > 0 && !analyses.some(isAnalysisSelectable) && <p role="status" className="f07-warning">No Analysis has approved recommendations yet. Approve recommendations in F06 first.</p>}
         {recommendationsLoading && <p role="status" className="f07-muted">Checking approved recommendations…</p>}
         {recommendationsError && <p role="alert" className="f07-warning">Could not load recommendations: {recommendationsError}</p>}
-        {createRecommendations?.snapshotId === Number(snapshotId) && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, policy).length} approved recommendation groups will be added to Layout B automatically. You can adjust them after creating the campaign.</p>}
-        {snapshotError && <div role="alert" className="f07-warning">{snapshotError}<button type="button" className="f07-button" disabled={busy} onClick={() => void loadSnapshots()}>Retry</button></div>}
-        {requestedSnapshot && snapshots.length > 0 && !snapshots.some(item => item.snapshotId === requestedSnapshot) && <p role="alert" className="f07-warning">Snapshot #{requestedSnapshot} from F06 is no longer ready. Check the F06 source or choose another snapshot before creating a campaign.</p>}
-        {!snapshots.length && !snapshotError && <NoTransactionDataOr><p className="f07-warning">No ready snapshot is available. Create one in Utility Planner first.</p></NoTransactionDataOr>}
-        <div className="f07-actions"><button type="button" className="f07-button" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button className="f07-button f07-primary" disabled={busy || !name.trim() || !snapshotId || !snapshots.length || !policy || createRecommendations?.snapshotId !== Number(snapshotId)}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Create campaign</button></div>
+        {createRecommendations?.miningRunId === Number(analysisId) && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, policy).length} approved recommendation groups will be added to Layout B automatically. You can adjust them after creating the campaign.</p>}
+        {analysisError && <div role="alert" className="f07-warning">{analysisError}<button type="button" className="f07-button" disabled={busy} onClick={() => void loadAnalyses()}>Retry</button></div>}
+        {analysesLoaded && !analysisError && analyses.length > 0 && requestedAnalysisWarning(analyses, sourceRun) && <p role="alert" className="f07-warning">{requestedAnalysisWarning(analyses, sourceRun)}</p>}
+        {analysesLoaded && !analyses.length && !analysisError && <NoTransactionDataOr><p className="f07-warning">No completed Analysis is available. Run one in Product Combination Analysis and approve its recommendations first.</p></NoTransactionDataOr>}
+        <div className="f07-actions"><button type="button" className="f07-button" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button className="f07-button f07-primary" disabled={busy || !name.trim() || !analysisId || !policy || createRecommendations?.miningRunId !== Number(analysisId)}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Create campaign</button></div>
       </form>
     </dialog>
   </div>;
