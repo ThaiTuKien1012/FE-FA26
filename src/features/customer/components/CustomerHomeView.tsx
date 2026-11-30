@@ -35,7 +35,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
   const promoPicks = promoProducts((model?.products ?? []).filter(product => product.availability === 'AVAILABLE'));
   const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
-    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} english />;
+    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} />;
   const homeCard = (product: HomeProduct) => card(product.storeSlug, product.storeName, product);
   const highlights = homeHighlightSections(model?.storefronts ?? []);
 
@@ -44,7 +44,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
     <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} savedCount={saved.length}
       savedOnly={filter.savedOnly} toggleSavedOnly={() => { home.toggleSavedOnly(); scrollTo('fm-products'); }} cartCount={null}
       openCart={onCart} onLogin={onLogin} onHome={onHome} showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout}
-      menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} english />
+      menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} />
     <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
       <div className={`freshora-nav-links ${menuOpen ? 'is-open' : ''}`}>
         {[['Shop', 'fm-products'], ['Categories', 'fm-categories'], ['Fresh picks', 'fm-fresh'], ['Stores', 'fm-stores'], ...(bundles.length ? [['Shop together', 'fm-bundles']] : [])].map(([label, id]) =>
@@ -99,7 +99,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
             {promoPicks[1] && <StoreImage src={promoPicks[1].imageUrl} alt="" className="freshora-promo-product" />}
           </article>
         </section>
-        <CustomerHighlights id="fm-highlights" english sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
+        <CustomerHighlights id="fm-highlights" sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title">Best picks for you</h2><p>Explore real products and current prices from every store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
           <div className="freshora-category-tabs" role="group" aria-label="Filter products by category">

@@ -33,7 +33,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
   return <div className="customer-shopping customer-combo-detail" lang="en">
     <a className="customer-skip" href="#combo-main">Skip to combo</a>
     <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={cart.count} openCart={onCart} onLogin={onLogin} onHome={onHome}
-      showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout} english />
+      showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="combo-main" className={`${containerClass} customer-combo-main`}>
       <button className="customer-combo-back" onClick={() => onStore(storeSlug)}><ArrowLeft size={17} /> Back to {home.data?.store.name ?? 'store'}</button>
       {home.loading && <p role="status" className="customer-loading">Loading your combo…</p>}

@@ -45,7 +45,7 @@ export function CustomerStorefrontView(props: Props) {
   return <div className="customer-shopping customer-storefront" lang="en">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
-      <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
+      <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel {...props} />
       <main id="shop-main" className={`${containerClass} py-9`}>
         <SectionHeading id="shop-stores-title" title="Explore stores" />
         {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
@@ -117,7 +117,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const card = (product: StoreProduct) => <ProductCard key={product.productId} product={product}
     saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
-    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} english />;
+    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} />;
   const categoryOptions = new Map(home.data?.catalog.flatMap(group => group.categoryId === null ? [] : [[group.categoryId, group.name]]));
   catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
   for (const item of products.data?.items ?? []) if (item.category) categoryOptions.set(item.category.categoryId, item.category.name);
@@ -142,11 +142,11 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
       savedCount={saved.filter(item => item.startsWith(`${storeSlug}/`)).length} savedOnly={savedOnly}
       toggleSavedOnly={store ? () => { setSavedOnly(!savedOnly); document.getElementById('shop-products')?.scrollIntoView(); } : undefined}
-      cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
+      cartCount={cart.count} openCart={store ? openCart : undefined} showSignInLabel />
     <main id="shop-main" className="pb-14">
       <div className={`${containerClass} customer-store-topline`}>
         <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> All stores</button>
-        <CustomerRefreshButton english loading={home.loading || products.loading || catalogCategories.loading}
+        <CustomerRefreshButton loading={home.loading || products.loading || catalogCategories.loading}
           onRefresh={() => { home.reload(); products.reload(); catalogCategories.reload(); }} />
         {stores.length > 0 && <select aria-label="Choose store" value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
           onChange={event => onStore(event.target.value)}
@@ -195,9 +195,9 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
         </div></section>}
         {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section className={`${containerClass} customer-store-layout`}>
           <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Discover more</h2></div></div>
-          <CustomerRecommendations home={featuredHome} card={card} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
+          <CustomerRecommendations home={featuredHome} card={card} onProduct={onProduct} blocked={cart.blocked || home.loading} />
         </section>}
-        <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
+        <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
         <section id="shop-products" className="storefront-catalog">
           <div className={containerClass}>
             <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
@@ -221,7 +221,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
             {products.loading && <p role="status">Loading products…</p>}
             {products.error && <StoreMessage text={products.error.message} retry={products.reload} />}
             {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />No products found.</p>}
-            {showCategoryGroups && home.data ? <CustomerDefaultCatalog home={home.data} card={card} english />
+            {showCategoryGroups && home.data ? <CustomerDefaultCatalog home={home.data} card={card} />
               : <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>}
             {!showCategoryGroups && products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
               <nav aria-label="Product pages" className="customer-store-pagination">
