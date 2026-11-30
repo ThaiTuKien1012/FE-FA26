@@ -170,7 +170,7 @@ try {
   await setInput(customer, '#identifier', config.shopper.email); await setInput(customer, '#passcode', config.shopper.password);
   await customer.evaluate('document.querySelector("#passcode").form.requestSubmit()');
   await has(customer, name);
-  await until(customer, '!!document.querySelector(".storefront-bundle-card button:not(:disabled)")', 'server cart loaded');
+  await until(customer, '!!document.querySelector(".customer-placement-bundle button:not(:disabled)")', 'server cart loaded');
   const cartLabel = await customer.evaluate('document.querySelector(".fm-cart-trigger").getAttribute("aria-label")');
   if (!cartLabel.includes('(0)')) {
     await click(customer, cartLabel);
