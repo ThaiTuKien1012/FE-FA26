@@ -1,3 +1,4 @@
+import { useCallback } from 'react';
 import { ArrowLeft, ArrowRight, ShoppingBag, Store } from 'lucide-react';
 import { customerApi, isStoreSlug } from '../customer.api';
 import { customerCartPath } from '../customerRoutes';
@@ -8,13 +9,22 @@ import { CustomerCartContents } from './CustomerCartContents';
 import { containerClass } from './CustomerCommerce';
 import { StoreImage, StoreMessage, type CustomerNavigation } from './CustomerStorefrontView';
 import { formatCustomerMoney as money } from '../customerMoney';
+import { cartCrossSell, cartFbtSuggestion } from '../customerRecommendationPlacements';
+import type { StoreProduct } from '../customer.types';
+import { CustomerSuggestionItem, CustomerSuggestionRail } from './CustomerPlacementModules';
 
-export function CustomerCartView({ storeSlug, ...navigation }: CustomerNavigation & { storeSlug: string | null }) {
+export function CustomerCartView({ storeSlug, onProduct, ...navigation }: CustomerNavigation & { storeSlug: string | null; onProduct: (id: number) => void }) {
   const stores = useCustomerResource(customerApi.stores);
   const valid = isStoreSlug(storeSlug);
   const cart = useCustomerCart(valid ? storeSlug : '', navigation.user);
   const selected = stores.data?.find(store => store.storeSlug === storeSlug) ?? cart.cart?.store;
   const customer = navigation.user?.role === 'End-Customer';
+  // Suggestions read the same public home as the Store page (active Layout B placements only).
+  const home = useCustomerResource(useCallback((signal: AbortSignal) => valid && customer ? customerApi.home(storeSlug!, signal) : Promise.resolve(undefined), [valid, customer, storeSlug]));
+  const cartIds = cart.cart?.items.map(line => line.productId) ?? [];
+  const crossSell = cart.cart ? cartCrossSell(home.data, cartIds) : [];
+  const fbt = cart.cart ? cartFbtSuggestion(home.data, cartIds, crossSell.map(item => item.productId)) : null;
+  const addSuggestion = (product: StoreProduct) => { void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); };
   return <div className="customer-shopping customer-cart bg-[#f7f9f7]" lang="vi">
     <div className="bg-white"><CustomerHeader {...navigation} query="" savedCount={0} savedOnly={false} cartCount={valid ? cart.count : null} openCart={navigation.onCart} showSignInLabel /></div>
     <main className={`${containerClass} py-7 pb-16`}>
@@ -40,7 +50,16 @@ export function CustomerCartView({ storeSlug, ...navigation }: CustomerNavigatio
         <div><span>Tạm tính</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Đang tải…' : 'Chưa tải được'}</strong></div>
         <p className="customer-empty-note">Giá và số lượng theo giỏ hàng hiện tại của cửa hàng.</p>
         <button className="customer-button" onClick={() => navigation.onStore(storeSlug)}>Tiếp tục chọn sản phẩm<ArrowRight size={16} /></button>
-      </aside></div>}
+      </aside>
+      {(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">
+        <CustomerSuggestionRail id="cart-cross-sell-title" title="Có thể bạn cần thêm" storeSlug={storeSlug!} products={crossSell}
+          blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
+        {fbt && <section className="customer-cart-fbt" aria-labelledby="cart-fbt-title" lang="vi">
+          <h2 id="cart-fbt-title">Thường được mua cùng {fbt.trigger.name}</h2>
+          <CustomerSuggestionItem compact storeSlug={storeSlug!} product={fbt.product} blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
+        </section>}
+      </div>}
+      </div>}
     </main>
   </div>;
 }

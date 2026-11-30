@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHomeModel } from '../../src/features/customer/customerHomeModel';
-import { relatedPlacementProducts } from '../../src/features/customer/customerPlacements';
+import { productCrossSell, productFbt } from '../../src/features/customer/customerRecommendationPlacements';
 import type { Placement, StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
@@ -35,19 +35,19 @@ describe('public storefront placements', () => {
   it('matches only placements of the requested type containing the current product', () => {
     const view = home(placement('FBT', 1, 7, 8), placement('FBT', 2, 1, 4),
       placement('CROSS_SELL', 3, 3, 1), placement('BANNER', 4, 1, 9), placement('BUNDLE', 5, 1, 6));
-    expect(relatedPlacementProducts(view, 'FBT', 1).map(item => item.productId)).toEqual([4]);
-    expect(relatedPlacementProducts(view, 'CROSS_SELL', 1).map(item => item.productId)).toEqual([3]);
+    expect(productFbt(view, 1).map(item => item.productId)).toEqual([4]);
+    expect(productCrossSell(view, 1).map(item => item.productId)).toEqual([3]);
   });
 
   it('excludes the current product, deduplicates and keeps the first eight in response order', () => {
     const view = home(placement('FBT', 8, 1, 9, 3, 1), placement('FBT', 1, 3, 5, 1, 4, 8),
       placement('FBT', 2, 7, 6, 10, 11, 1));
-    expect(relatedPlacementProducts(view, 'FBT', 1).map(item => item.productId)).toEqual([9, 3, 5, 4, 8, 7, 6, 10]);
+    expect(productFbt(view, 1).map(item => item.productId)).toEqual([9, 3, 5, 4, 8, 7, 6, 10]);
   });
 
   it('returns no relations without a home, an eligible placement or another product', () => {
-    expect(relatedPlacementProducts(undefined, 'FBT', 1)).toEqual([]);
-    expect(relatedPlacementProducts(home(), 'FBT', 1)).toEqual([]);
-    expect(relatedPlacementProducts(home(placement('CROSS_SELL', 1, 1, 1)), 'CROSS_SELL', 1)).toEqual([]);
+    expect(productFbt(undefined, 1)).toEqual([]);
+    expect(productFbt(home(), 1)).toEqual([]);
+    expect(productCrossSell(home(placement('CROSS_SELL', 1, 1, 1)), 1)).toEqual([]);
   });
 });
