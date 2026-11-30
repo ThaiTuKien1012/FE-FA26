@@ -57,8 +57,10 @@ test('matrix shows names and exact values, with per-product warnings and a colla
   const source = matrix();
   const result = { ...source, totalElements: 1, items: [source.items[0]], warnings: ['Product 1: inactive Product', 'Unmatched warning'] };
   const html = renderToStaticMarkup(createElement(Matrix, { result, loadPage: () => {}, busy: false, names: { 1: 'Fresh milk' } }));
-  for (const text of ['Fresh milk', 'Needs Attention', 'View Issue', '2 warnings', 'View All', 'Technical Details', '11.54074']) assert.ok(html.includes(text));
+  for (const text of ['Fresh milk', 'Needs Attention', 'View Issue', '2 warnings', 'View All', '11.54074']) assert.ok(html.includes(text));
   assert.equal(html.includes('<details open'), false);
+  assert.equal(html.includes('Technical Details'), false);
+  assert.equal(html.includes('<pre'), false);
   assert.equal(html.includes('matrix rows pagination'), false);
 });
 test('warning summary keeps unlinked warnings and distinguishes warnings from request errors', () => {

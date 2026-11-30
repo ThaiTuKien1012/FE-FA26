@@ -1,3 +1,4 @@
+import { merchandiserMessage } from '../../../utils/merchandiserCopy';
 import { formatWholeVnd } from '../../../utils/money';
 import { isStoreAdmin, storeAdminCopy as copy, storeAdminMessage } from '../../../utils/storeAdminCopy';
 import { AppDatePicker } from '../../../components/common/AppDatePicker';
@@ -86,14 +87,14 @@ function eligibilityDescription(transaction: TransactionView): string {
 }
 
 function requestErrorMessage(error: unknown): string {
-  if (!(error instanceof F04ApiError)) return error instanceof Error ? storeAdminMessage(error.message) : 'The request could not be completed. Please try again.';
+  if (!(error instanceof F04ApiError)) return error instanceof Error ? merchandiserMessage(storeAdminMessage(error.message)) : 'The request could not be completed. Please try again.';
   if (error.status === null) return 'Connection error. Check your connection and try again.';
   const messages: Record<number, string> = {
     401: 'Your session is missing or has expired. Please sign in again.',
     403: 'Access denied. Use a Store Admin or Merchandiser account assigned to this store.',
     404: 'Transaction not found. It may no longer be available to your store.'
   };
-  if (isStoreAdmin()) return storeAdminMessage(messages[error.status] || error.message);
+  if (isStoreAdmin()) return merchandiserMessage(storeAdminMessage(messages[error.status] || error.message));
   return `HTTP ${error.status} · ${messages[error.status] || error.message}`;
 }
 

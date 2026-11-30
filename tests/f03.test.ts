@@ -63,8 +63,8 @@ test('ready and nonempty Preview required; missing Push Day and slow-moving warn
   const html = renderToStaticMarkup(createElement(Warnings, { warnings: ['MISSING_PUSH_DAY', 'SLOW_MOVING_NO_RECENT_SALES'] }));
   assert.match(html, /no Push Day/); assert.match(html, /No recent sales/);
 });
-test('five current workspace routes and role permissions preserve isolation', () => {
-  for (const screen of ['f03-configuration', 'f03-seasons', 'f03-product-scores', 'f03-preview', 'f03-snapshots'] as const) assert.equal(getScreenFromPathname(getPathForScreen(screen)), screen);
+test('four workspace tabs, legacy Preview bookmark and role permissions preserve isolation', () => {
+  for (const screen of ['f03-configuration', 'f03-seasons', 'f03-product-scores', 'f03-preview', 'f03-snapshots'] as const) assert.equal(getScreenFromPathname(getPathForScreen(screen)), screen === 'f03-preview' ? 'f03-snapshots' : screen);
   assert.equal(getScreenFromPathname('/f03/snapshot'), 'f03-snapshots');
   assert.equal(getScreenFromPathname('/f03/snapshot/matrix'), 'f03-snapshot-matrix');
   for (const role of ['Merchandiser', 'Store Admin'] as const) assert.ok(ROLE_PERMISSIONS[role].allowedScreens.includes('f03-seasons'));
@@ -123,11 +123,12 @@ test('W2 and both frozen legacy models render stored evidence, nulls and hashes 
   const f = setup(t);
   for (const result of [matrix(), legacyMatrix(), legacyMatrix('EXPIRY_PRODUCT_EARLIEST_BATCH_BINARY_V1')]) {
     const before = JSON.stringify(result); f.respond(async () => Response.json(result)); assert.deepEqual(await f03Api.getMatrix(21), result);
-    const html = renderToStaticMarkup(createElement(Matrix, { result, loadPage() {}, busy: false }));
+    const display = { ...result, items: result.items.map((row, index) => index === 0 ? { ...row, weightValue: null } : row) };
+    const html = renderToStaticMarkup(createElement(Matrix, { result: display, loadPage() {}, busy: false }));
     const frozen = renderToStaticMarkup(createElement(FrozenConfiguration, { configuration: result.configuration }));
     const metadata = renderToStaticMarkup(createElement(MatrixMetadata, { result }));
-    assert.match(html, /Unavailable/); assert.match(metadata, new RegExp(result.matrixHash));
-    if (result.configuration?.config.scoringVersion === 'W2_EXPIRY_SEASON_V1') { assert.match(html, /Expiry Risk/); assert.match(frozen, /Frozen Seasons/); } else { assert.match(frozen, /Historical scoring model/); assert.match(html, /expiryPushDays/); }
+    assert.match(html, /Unavailable/); assert.equal(metadata, ''); assert.doesNotMatch(html, /<pre|Technical Details/);
+    if (result.configuration?.config.scoringVersion === 'W2_EXPIRY_SEASON_V1') { assert.match(html, /Expiry Risk/); assert.match(frozen, /Saved Seasons/); } else { assert.match(frozen, /Historical scoring model/); assert.match(html, /Weighted Utility/); }
     assert.equal(JSON.stringify(result), before);
   }
 });

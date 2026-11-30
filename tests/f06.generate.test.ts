@@ -126,8 +126,13 @@ test('successful generation renders actual counts, unique IDs and all skipped re
   const f = setup(t); await select(f.workflow); await f.workflow.generate();
   assert.deepEqual(f.workflow.getSnapshot().result, generation);
   const html = renderToStaticMarkup(createElement(F06GenerationResult, { result: { ...generation, reusedCount: 3 }, types: ['BUNDLE'] }));
-  for (const text of ['Recommendations Created', 'New Suggestions', 'Reused Suggestions', 'Skipped Checks', '#62', '#83', 'This format needs at least two products.']) assert.ok(html.includes(text));
+  for (const text of ['Recommendations Created', 'New Suggestions', 'Reused Suggestions', 'Skipped Checks', 'This format needs at least two products.']) assert.ok(html.includes(text));
   assert.equal(/Technical reason|PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS/.test(html), false);
+  assert.doesNotMatch(html, /#62|#83|Rules version/);
+  f.change({ ...user, role: 'Store Admin', storeId: 1 });
+  const adminHtml = renderToStaticMarkup(createElement(F06GenerationResult, { result: { ...generation, reusedCount: 3 }, types: ['BUNDLE'] }));
+  for (const id of ['#62', '#83']) assert.ok(adminHtml.includes(id), 'Other roles keep the original references');
+
   assert.equal(html.includes('<button'), false);
 });
 test('zero candidates is a successful empty result, including zero-pattern runs with no skips', async t => {
@@ -147,7 +152,8 @@ test('reused-only results do not claim new recommendations and skipped reasons c
   assert.equal(html.includes('<details open'), false);
 });
 
-test('long recommendation references are collapsed without dropping IDs; browse action is a plain UI button', () => {
+test('Store Admin long recommendation references retain all IDs; browse action is a plain UI button', t => {
+  t.mock.method(authService, 'getCurrentUser', () => ({ ...user, role: 'Store Admin' as const }));
   const ids = Array.from({ length: 12 }, (_, index) => 100 + index);
   const html = renderToStaticMarkup(createElement(F06GenerationResult, { result: { ...generation, recommendationIds: ids }, types: ['BUNDLE'], onViewRecommendations: () => {} }));
   for (const id of ids) assert.ok(html.includes(`#${id}`));

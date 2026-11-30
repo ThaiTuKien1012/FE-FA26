@@ -79,7 +79,7 @@ export function SnapshotPicker({ canSubmit, locked, selected, onSelect, errorMes
       ) : data && data.items.length === 0 ? (
         <div className="mt-5"><NoTransactionDataOr><div className="rounded-xl border border-dashed border-[#E7E2D8] bg-[#FAF8F5] p-6 text-sm text-[#6D7974]">
           <p className="font-semibold text-[#191C1B]">No READY snapshots found</p>
-          {canCreateSnapshot ? <><p className="mt-2">Open F03 Utility Preview, review the utility matrix and create a snapshot before mining.</p><a href={getPathForScreen('f03-preview')} className="mt-3 inline-block font-semibold text-[#1E3A2F] underline underline-offset-4">Open F03 Utility Preview</a></> : <p className="mt-2">{copy("Ask this Store's Merchandiser to create a frozen snapshot in F03.",'Ask a Merchandiser to save analysis data for your store.')}</p>}
+          {canCreateSnapshot ? <><p className="mt-2">Open Snapshots and prepare your sales data before running an analysis.</p><a href={getPathForScreen('f03-snapshots')} className="mt-3 inline-block font-semibold text-[#1E3A2F] underline underline-offset-4">Open Snapshots</a></> : <p className="mt-2">{copy("Ask this Store's Merchandiser to create a frozen snapshot in F03.",'Ask a Merchandiser to save analysis data for your store.')}</p>}
         </div></NoTransactionDataOr></div>
       ) : data && !system ? <StoreSnapshotOptions items={data.items} selected={selected} locked={locked} canSubmit={canSubmit} onSelect={onSelect} /> : data && (
         <div role={canSubmit ? 'radiogroup' : 'region'} aria-label={canSubmit ? 'Snapshot selection' : 'Frozen snapshots'} tabIndex={canSubmit ? undefined : 0} className={`mt-5 grid max-h-[36rem] gap-4 overflow-y-auto pr-1 ${data.items.length>1?'lg:grid-cols-2':''}`}>

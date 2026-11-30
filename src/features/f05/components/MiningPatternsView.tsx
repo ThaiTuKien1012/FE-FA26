@@ -1,3 +1,4 @@
+import { isMerchandiser, merchandiserMessage } from '../../../utils/merchandiserCopy';
 import { formatMiningNumber } from '../f05.display';
 import { analysisErrorMessage, analysisFailure, analysisRoundingNote } from '../f05.presentation';
 import { AnalysisPages } from './AnalysisPages';
@@ -51,7 +52,7 @@ export function MiningPatternsView({ run, onReadError, showRoundingNote=true }: 
   const data=current?.data,note=analysisRoundingNote(run);
   return <section aria-labelledby="f05-patterns-title" className="mt-5 rounded-xl border border-[#E7E2D8] bg-white p-4 sm:p-5">
     <div className="flex flex-wrap items-start justify-between gap-3"><h4 id="f05-patterns-title" className="text-lg font-semibold">Product Combinations</h4><button type="button" className={miningButton} disabled={!current} onClick={()=>setRevision(value=>value+1)}>Refresh Results</button></div><p data-utility-note className="mt-2 text-sm text-[#6D7974]">Utility Score reflects weighted product value, not revenue, profit, or purchase frequency.</p>
-    {showRoundingNote&&note&&<p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{note}</p>}
+    {!isMerchandiser()&&showRoundingNote&&note&&<p className="mt-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{note}</p>}
     {!current?<p role="status" className="mt-4 text-sm text-[#6D7974]">Loading product combinations...</p>:current.error?<p role="alert" className="mt-4 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800">{current.error} Use Refresh Results to try again.</p>:data&&<>
       {data.items.length===0?<p className="mt-4 rounded-lg bg-[#FAF8F5] p-4 text-sm text-[#6D7974]">{data.totalElements===0?'This analysis completed with no product combinations. Zero product combinations is a valid result; System Admin can review Minimum Utility for future analyses.':'No product combinations were returned on this page. Refresh to check the results.'}</p>:<>
         <div className="mt-4 hidden rounded-lg border border-[#E7E2D8] md:block"><table className="f05-store-table" aria-label="Product combinations"><colgroup><col style={{width:'10%'}}/><col style={{width:'65%'}}/><col style={{width:'25%'}}/></colgroup><thead><tr>{['Rank','Products','Utility Score'].map(label=><th scope="col" key={label}>{label}</th>)}</tr></thead><tbody>{data.items.map((pattern,index)=><tr key={pattern.patternId}><td>{page*pageSize+index+1}</td><th scope="row">{products(pattern.productIds)}</th><td className="tabular-nums">{formatMiningNumber(pattern.utility)}</td></tr>)}</tbody></table></div>

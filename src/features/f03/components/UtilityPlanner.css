@@ -2,6 +2,8 @@
 .f03-season-dialog { position: fixed; inset: 0; margin: auto; width: calc(100% - 2rem); max-width: 36rem; max-height: 90dvh; padding: 0; overflow: hidden; border: 1px solid #e7e2d8; border-radius: 1rem; background: #fffdfb; color: #191c1b; box-shadow: 0 20px 60px #1e3a2f26; }
 .f03-season-dialog[open] { display: flex; flex-direction: column; }
 .f03-season-dialog-wide { max-width: 56rem; }
+.f03-season-dialog.f03-snapshot-dialog { max-width: 76rem; max-height: calc(100dvh - 2rem); }
+.f03-season-dialog.f03-snapshot-dialog .f03-season-dialog-body { min-height: 0; }
 .f03-season-dialog::backdrop { background: #1e3a2f66; }
 .f03-season-dialog footer button { padding-left: .75rem; padding-right: .75rem; }
 .f03-season-dialog-body { scrollbar-gutter: stable; }
@@ -59,7 +61,15 @@
 .f03-product-view { padding: .5rem .625rem; font-size: .75rem; white-space: nowrap; }
 .f03-product-dialog dialog header p { overflow-wrap: anywhere; }
 
-/* Compact snapshot rows group status, warnings and Details at the right. */
+/* Full-width history table on desktop; compact cards on smaller screens. */
+.f03-snapshot-desktop { display: none; }
+.f03-snapshot-table { table-layout: fixed; }
+.f03-merchant .f03-snapshot-table th, .f03-merchant .f03-snapshot-table td { padding: .875rem .625rem; vertical-align: middle; font-size: .8125rem; line-height: 1.5; }
+.f03-snapshot-table thead th { color: #52605a; font-weight: 600; }
+.f03-snapshot-table tbody th { background: transparent; color: #1e3a2f; border-top: 1px solid #eee7df; }
+.f03-snapshot-table th:first-child { padding-left: 1.5rem; }
+.f03-snapshot-table td:last-child, .f03-snapshot-table th:last-child { padding-right: 1.5rem; }
+.f03-snapshot-view { padding: .5rem .625rem; font-size: .75rem; }
 .f03-snapshot-list { display: grid; gap: .5rem; }
 .f03-snapshot-row { display: grid; grid-template-areas: 'identity' 'metrics' 'controls'; min-width: 0; align-items: center; gap: .5rem 1rem; padding: .625rem .875rem; border: 1px solid #e7e2d8; border-radius: .75rem; background: #fff; }
 .f03-snapshot-identity { grid-area: identity; min-width: 0; overflow-wrap: anywhere; }
@@ -79,6 +89,7 @@
 @media (min-width: 640px) and (max-width: 1279px) {
   .f03-snapshot-row { grid-template-areas: 'identity metrics' 'controls controls'; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr); }
 }
-@media (min-width: 1280px) {
-  .f03-snapshot-row { grid-template-areas: 'identity metrics controls'; grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto; }
+@media (min-width: 1024px) {
+  .f03-snapshot-desktop { display: block; }
+  .f03-snapshot-list { display: none; }
 }

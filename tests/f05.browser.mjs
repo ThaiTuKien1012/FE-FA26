@@ -254,6 +254,9 @@ try{
 
   await session('Merchandiser','/mining?view=setup');await textIncludes('Select Snapshot');await textIncludes('Snapshot #2');
   state.snapshotCount=0;await click('Refresh snapshots');await textIncludes('No READY snapshots');
+  await textIncludes('Open Snapshots');
+  assert.equal(await evaluate("document.querySelector('a[href=\"/f03/snapshots\"]')?.innerText"),'Open Snapshots');
+  assert.equal(await evaluate("document.querySelector('main').innerText.includes('Utility Preview')"),false,'Empty-state guidance uses the current Snapshots workflow');
   assert.equal(await evaluate("!document.querySelector('[data-guidance=no-transaction-data]')"),true,'no guidance while the Store has transactions');
   state.noTransactions=true;await click('Refresh snapshots');await until("!!document.querySelector('[data-guidance=no-transaction-data]')",'no-transaction guidance');
   assert.equal(await evaluate("document.querySelector('[data-guidance=no-transaction-data]').innerText.includes('This store has no transaction data yet. Import sales transactions to start.')"),true);
@@ -530,7 +533,7 @@ try{
         assert.equal(await evaluate('document.querySelector("dialog [data-result-card=combinations]").textContent.includes('+JSON.stringify(expected)+')'),true,'Actual per-run count remains visible for '+mode);
         assert.equal(state.calls.filter(call=>call.path.endsWith('/patterns')).length,beforePatterns);
         assert.equal(await evaluate("!!document.querySelector('main button[type=submit]')"),false);
-      }else{await noStoreDebug();if(mode==='WHOLE_UNIT_HALF_UP'){await textIncludes('rounded to whole');await textIncludes('Zero product combinations is a valid result');await textIncludes('saved snapshot is unchanged');}if(mode==='unknown')await textIncludes('not recorded for this historical analysis');}
+      }else{await noStoreDebug();if(mode==='WHOLE_UNIT_HALF_UP'){if(role==='Merchandiser')assert.equal(await evaluate("document.querySelector('main').innerText.includes('rounded to whole')"),false,'Merchandiser sees business guidance, not conversion internals');else await textIncludes('rounded to whole');await textIncludes('Zero product combinations is a valid result');await textIncludes('saved snapshot is unchanged');}if(mode==='unknown'&&role!=='Merchandiser')await textIncludes('not recorded for this historical analysis');}
       const completedReads=state.calls.filter(call=>call.path.endsWith('/progress')).length;await sleep(1650);assert.equal(state.calls.filter(call=>call.path.endsWith('/progress')).length,completedReads,'Terminal stops polling: '+role+' / '+mode);
       if(mode==='WHOLE_UNIT_HALF_UP') await evaluate("document.querySelectorAll('[aria-label=\"Analysis input conversion\"]').forEach(e=>{const details=e.closest('details');if(details)details.open=true})");
       if(mode==='WHOLE_UNIT_HALF_UP') for(const width of [1440,820,390]) {
@@ -557,8 +560,8 @@ try{
   await noSystemDetailsDebug();await textIncludes('Minimum Utility');await textIncludes('0.5%');
   assert.equal(postBodies.length,beforePrecisionPosts);precisionFixture=false;state.conversion='legacy';
   checks.push('Raw numeric precision: exact BigDecimal Pattern results, System summary with hidden int64 diagnostics, completed history and no Mining replay');
-  await session('Merchandiser','/f03/configuration');await textIncludes('Save Configuration');
-  assert.equal(await evaluate("[...document.querySelectorAll('main button')].find(b=>b.innerText.includes('Save Configuration')).disabled"),false);
+  await session('Merchandiser','/f03/configuration');await textIncludes('Save Settings');
+  assert.equal(await evaluate("[...document.querySelectorAll('main button')].find(b=>b.innerText.includes('Save Settings')).disabled"),false);
   const featureCalls=()=>state.calls.filter(c=>!c.path.startsWith('/api/auth/')).length;const beforeCustomer=featureCalls();await session('End-Customer');await textIncludes('Access Restricted');assert.equal(featureCalls(),beforeCustomer);
   await session('Store Admin','/admin/setup');await textIncludes('Access Restricted');
   await session('System Admin','/admin/api-connections');await expectRoute('/admin/overview','Mining Overview');

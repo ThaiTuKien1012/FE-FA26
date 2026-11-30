@@ -1,3 +1,4 @@
+import { merchandiserMessage } from '../../../utils/merchandiserCopy';
 import { isStoreAdmin, storeAdminCopy as copy, storeAdminMessage } from '../../../utils/storeAdminCopy';
 import { importFormat } from '../f04.files';
 import { formatDateTime } from '../../../utils/dateTime';
@@ -38,14 +39,14 @@ function formatDate(value: string | null) {
 }
 
 function errorMessage(error: unknown) {
-  if (!(error instanceof F04ApiError)) return error instanceof Error ? storeAdminMessage(error.message) : 'The request could not be completed. Please try again.';
+  if (!(error instanceof F04ApiError)) return error instanceof Error ? merchandiserMessage(storeAdminMessage(error.message)) : 'The request could not be completed. Please try again.';
   if (error.status === null) return 'Connection error. Check your connection and try again.';
   const help: Record<number, string> = {
     401: 'Your session has expired or is missing. Please sign in again.',
     403: 'Access denied. Use a Store Admin or Merchandiser account assigned to this store.',
     404: 'Import batch not found. It may no longer be available to your store.'
   };
-  if (isStoreAdmin()) return storeAdminMessage(help[error.status] || error.message);
+  if (isStoreAdmin()) return merchandiserMessage(storeAdminMessage(help[error.status] || error.message));
   return `HTTP ${error.status} · ${help[error.status] || error.message}`;
 }
 
@@ -105,10 +106,10 @@ function formatErrorDetails(details: string | null): string {
     if (Array.isArray(parsed) && parsed.length > 0 && parsed.every(entry =>
       entry && typeof entry === 'object' && typeof entry.message === 'string' && typeof entry.field === 'string'
     )) {
-      return parsed.map(entry => storeAdminMessage(`${entry.field}: ${entry.message}`)).join('\n');
+      return parsed.map(entry => merchandiserMessage(storeAdminMessage(`${entry.field}: ${entry.message}`))).join('\n');
     }
   } catch { /* Plain-text messages are also part of the backend contract. */ }
-  return storeAdminMessage(details);
+  return merchandiserMessage(storeAdminMessage(details));
 }
 
 function ImportErrors({ batchId }: { batchId: number }) {
@@ -175,7 +176,7 @@ function ImportDetails({ batchId, filename, onClose }: { batchId: number; filena
           <dl className="f04h-metadata"><div><dt>Batch ID</dt><dd>#{summary.importBatchId}</dd></div><div><dt>Started at</dt><dd><time dateTime={summary.startedAt}>{formatDate(summary.startedAt)}</time></dd></div><div><dt>Finished at</dt><dd>{summary.finishedAt ? <time dateTime={summary.finishedAt}>{formatDate(summary.finishedAt)}</time> : '—'}</dd></div></dl>
           <p className="f04h-time-note">Times shown in your local time zone.</p>
           <p className="f04h-time-note">{copy("Saved transactions may still be Not Eligible for utility calculation and mining. This is separate from import validation.","Imported sales may be excluded from analysis; this does not mean the import failed.")}</p>
-          {summary.errorSummary && <div className={`f04h-summary-note f04h-tone--${summary.status === 'FAILED' ? 'danger' : 'warning'}`}><AlertCircle size={17} aria-hidden="true" /><div><h4>Import issues</h4><p>{storeAdminMessage(summary.errorSummary)}</p></div></div>}
+          {summary.errorSummary && <div className={`f04h-summary-note f04h-tone--${summary.status === 'FAILED' ? 'danger' : 'warning'}`}><AlertCircle size={17} aria-hidden="true" /><div><h4>Import issues</h4><p>{merchandiserMessage(storeAdminMessage(summary.errorSummary))}</p></div></div>}
         </section>
         <Metrics title="Orders" description={copy("Orders are grouped by Order ID. Duplicates already exist and are skipped. Rejected orders did not pass validation. Conflicts have an existing Order ID with different contents; existing data is not overwritten.","Each order is counted once. Conflicting orders differ from saved data; the saved order is kept.")} values={[
           { label: 'Total orders', value: summary.totalOrderCount },

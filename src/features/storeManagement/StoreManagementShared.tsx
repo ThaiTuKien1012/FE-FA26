@@ -1,3 +1,4 @@
+import { merchandiserError, merchandiserMessage } from '../../utils/merchandiserCopy';
 import {useEffect,useId,useRef,type ReactNode} from 'react';
 import {Store,X} from 'lucide-react';
 import type {StoreStatus} from './storeManagement.api';
@@ -6,9 +7,9 @@ export const panel='rounded-2xl border border-[#E7E2D8] bg-white';
 export const primary='inline-flex items-center justify-center gap-2 rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#2D604A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:opacity-50';
 export const secondary='inline-flex items-center justify-center gap-2 rounded-xl border border-[#E7E2D8] bg-white px-4 py-2 text-sm font-semibold text-[#1E3A2F] hover:bg-[#EDF5F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:opacity-50';
 export const field='w-full rounded-xl border border-[#E7E2D8] bg-white px-3 py-2.5 text-sm font-normal text-[#191C1B] outline-none focus:border-[#356B54] focus:ring-2 focus:ring-[#356B54]/20 disabled:bg-[#F6F7F4]';
-export const errorMessage=(error:unknown)=>error instanceof Error?error.message:'Something went wrong. Please try again.';
+export const errorMessage=(error:unknown)=>merchandiserError(error,'Unable to load store information. Try again or contact your administrator.');
 export function ErrorNotice({message,retry}:{message:string;retry?:()=>void}){
- return <div role="alert" className="rounded-xl border border-[#FFDAD6] bg-[#FDF3F2] p-3 text-sm text-[#962626]">{message}{retry&&<button type="button" className="ml-3 rounded font-semibold underline focus-visible:outline-2" onClick={retry}>Retry</button>}</div>;
+ return <div role="alert" className="rounded-xl border border-[#FFDAD6] bg-[#FDF3F2] p-3 text-sm text-[#962626]">{merchandiserMessage(message)}{retry&&<button type="button" className="ml-3 rounded font-semibold underline focus-visible:outline-2" onClick={retry}>Retry</button>}</div>;
 }
 export function StoreStatusBadge({status}:{status:StoreStatus}){
  return <span className={'inline-flex shrink-0 rounded-full px-2.5 py-1 text-xs font-semibold '+(status==='ACTIVE'?'bg-[#E5F3EB] text-[#1E3A2F]':'bg-[#FBECE0] text-[#954A17]')}>{status==='ACTIVE'?'Active':'Inactive'}</span>;
