@@ -3,7 +3,21 @@ import { useEffect, useRef, useState } from 'react';
 import { f03Api, type F03ConfigView } from '../f03.api';
 import { configDraftDirty, importanceControls, tenthImportance, utilityNumber } from '../f03.presentation';
 import { complement, configErrors, draftFromConfig, enabledTotal, type ConfigDraft } from '../f03.validation';
-import { Button, errorMessage, field, Metrics, Notice, primary, secondary, Section, Technical } from './F03Shared';
+import { Button, errorMessage, field, Notice, primary, secondary, Section } from './F03Shared';
+
+export function ProductWeightExplanation() {
+  return <section aria-labelledby="f03-weight-formula" className="rounded-2xl border border-[#dce5dc] bg-[#f4f7f2] p-4 sm:p-5">
+    <h2 id="f03-weight-formula" className="text-base font-semibold text-[#254f3a]">How Product Weights Work</h2>
+    <p className="mt-4 flex flex-wrap items-center gap-x-1.5 gap-y-2 font-serif text-lg text-[#1e3a2f] sm:text-xl" aria-label="W(i) = 1 + λ × [α × U_expiry(i) + β × M(i)]">
+      <span><i>W</i>(i) = 1 + λ ×</span><span>[α × <i>U</i><sub className="text-xs">expiry</sub>(i) + β × <i>M</i>(i)]</span>
+    </p>
+    <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">{[
+      ['W(i)', 'Product Weight'], ['λ', 'Priority Strength'], ['α', 'Expiry Importance'],
+      ['β', 'Season Importance'], ['U_expiry(i)', 'Expiry Risk'], ['M(i)', 'Season Priority']
+    ].map(([symbol, label]) => <div key={symbol} className="flex items-baseline gap-2"><dt className="font-serif font-semibold text-[#254f3a]">{symbol === 'U_expiry(i)' ? <>U<sub>expiry</sub>(i)</> : symbol}</dt><dd className="text-[#52685a]">{label}</dd></div>)}</dl>
+    <p className="mt-4 text-sm leading-6 text-[#52685a]">A higher product weight gives the product greater priority during sales analysis.</p>
+  </section>;
+}
 
 export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onReadyState }: { readOnly: boolean; invalidate: (reason: string) => void; onDraftState?: (dirty: boolean) => void; onReadyState?: (ready: boolean) => void }) {
   const [view, setView] = useState<F03ConfigView | null>(null), [draft, setDraft] = useState<ConfigDraft | null>(null);
@@ -42,22 +56,19 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
   return <div className="space-y-5"><Notice error={error} notice={notice} />
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-[#6d7974]">{readOnly ? 'View only. A Merchandiser manages these settings.' : 'Adjust priorities for future calculations. Saved snapshots remain unchanged.'}</p><Button disabled={loading || saving || error.includes('Contact your administrator')} className={secondary} onClick={() => { invalidate('Configuration refreshed. Calculate a new Preview.'); void load(); }}>{copy('Refresh Settings','Refresh Settings')}</Button></div>
     {loading ? <p role="status">Loading Weight Settings…</p> : view && draft && <>
-      <Section title="Current Settings"><Metrics values={[["Allowed Priority Strength", `0 – ${view.lambdaPolicy.lambdaMax}`], ['Configuration Status', view.lambdaValid ? 'Valid' : 'Needs attention']]} />
-        {!view.lambdaValid && <p role="alert" className="mt-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">The current Priority Strength exceeds the system's allowed range. {readOnly ? 'Ask a Merchandiser to update Weight Settings before running an analysis.' : 'Update the configuration before calculating utility.'}</p>}
-
-      </Section>
       <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-5">
-        <Section title="Relative Importance" subtitle="Split 100% between expiry risk and seasons. For example, 0.6 and 0.4 give expiry 60% of the importance.">
+        <Section title="Relative Importance" subtitle="Split 100% between expiry risk and seasons.">
           <p className="mb-3 text-xs text-[#6d7974]">{readOnly ? "Read-only saved importance. Changes are managed by a Merchandiser." : preciseImportance ? "Saved importance uses finer precision. Controls show tenths; saved values are kept unless you adjust an importance control and save." : "Editing one importance updates the other. Changes are applied only when you save."}</p>{preciseImportance && <p className="mb-3 text-xs text-[#6d7974]">Saved allocation: Expiry {utilityNumber(view.config.alpha)}; Seasons {utilityNumber(view.config.beta)}.</p>}<fieldset disabled={readOnly || saving} className="grid gap-5 sm:grid-cols-2">{([['alpha', 'Expiry Importance', 'Prioritize stock at risk of expiry.'], ['beta', 'Season Importance', 'Prioritize products assigned to active seasons.']] as const).map(([key, label, help]) => <label key={key} className="text-sm font-medium">{label}<input aria-label={label} required type="number" min="0" max="1" step={readOnly ? "0.000001" : "0.1"} className={field} value={importanceInput?.key === key ? importanceInput.value : controls![key]} onFocus={() => !readOnly && setImportanceInput({ key, value: controls![key] })} onBlur={() => setImportanceInput(null)} onChange={event => change(key, event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">{help}</span></label>)}</fieldset>
           <p className="mt-4 text-sm font-medium">Total allocation: {Number(enabledTotal(draft)) / 10000}%</p>
         </Section>
         <Section title="Priority Strength & Sales Window"><fieldset disabled={readOnly || saving} className="grid gap-5 sm:grid-cols-2">
-          <label className="text-sm font-medium">Priority Strength<input aria-label="Priority Strength" required type="number" min="0" max={view.lambdaPolicy.lambdaMax} step="0.000001" className={field} value={draft.lambda} onChange={event => change('lambda', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">{readOnly ? 'Controls how much expiry and seasonal priorities affect the analysis score.' : <>Controls how strongly priorities influence utility. Allowed range: 0 – {view.lambdaPolicy.lambdaMax}.</>}</span></label>
-          <label className="text-sm font-medium">Sales Window<input aria-label="Sales Window" required type="number" min="1" max="365" step="1" className={field} value={draft.salesWindowDays} onChange={event => change('salesWindowDays', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">{copy('Recent sales days used to estimate how quickly products sell (1–365).','Number of recent sales days used to estimate how quickly a product sells (1–365).')}</span></label>
+          <label className="text-sm font-medium">Priority Strength<input aria-label="Priority Strength" required type="number" min="0" max={view.lambdaPolicy.lambdaMax} step="0.000001" className={field} value={draft.lambda} onChange={event => change('lambda', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">Controls how strongly priorities influence sales analysis.</span><span className="mt-1 block text-xs font-normal text-[#52685a]">Allowed Priority Strength: 0 – {utilityNumber(view.lambdaPolicy.lambdaMax)}.</span>{!view.lambdaValid && <span role="alert" className="mt-2 block rounded-lg bg-amber-50 p-3 text-xs font-normal text-amber-900">The saved Priority Strength exceeds the allowed range. {readOnly ? 'Ask a Merchandiser to update Weight Settings before running an analysis.' : 'Choose an allowed value and save Weight Settings before continuing.'}</span>}</label>
+          <label className="text-sm font-medium">Sales Window (days)<input aria-label="Sales Window" required type="number" min="1" max="365" step="1" className={field} value={draft.salesWindowDays} onChange={event => change('salesWindowDays', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">The number of recent days used to calculate average daily sales and estimate how much stock may remain unsold by its Push Day. Enter a value between 1 and 365 days.</span></label>
         </fieldset></Section>
         {errors.length > 0 && !readOnly && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{errors.map(message => <p key={message}>{message}</p>)}</div>}
         {!readOnly && <Button type="submit" disabled={saving || errors.length > 0 || importanceInput?.value === ''} className={primary}>{saving ? 'Saving…' : 'Save Settings'}</Button>}
       </form>
+      <ProductWeightExplanation />
     </>}
   </div>;
 }

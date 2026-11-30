@@ -6,6 +6,7 @@ import { f03Api, type F03MatrixPage } from '../f03.api';
 import type { F02Product } from '../../store/store.api';
 import { periodError, type SalesPeriod } from '../f03.validation';
 import { previewNotice, storeToday } from '../f03.presentation';
+import { currentAnalysisDate, nextStoreMidnight, salesPeriod } from '../f03.calendar';
 import { errorMessage, navigate } from './F03Shared';
 import { GlobalLambdaPolicy } from './GlobalLambdaPolicy';
 import { UtilityConfiguration } from './UtilityConfiguration';
@@ -25,7 +26,7 @@ const headings: Record<string, [string, string]> = {
   'f03-product-scores': ['Product Weight Details', 'See how expiry risk and seasonal priorities affect product utility.'],
   'f03-seasons': ['Season Management', 'Manage seasonal priorities and the products assigned to them.'],
   'f03-preview': ['Utility Preview', 'Review calculated utility before creating a snapshot for mining.'],
-  'f03-snapshots': ['Utility Snapshots', 'Save sales analysis for product recommendations and store planning.']
+  'f03-snapshots': ['Utility Snapshots', 'Prepare sales data for product analysis and recommendations.']
 };
 function Planner({ user, section }: { user: AuthUser; section: string }) {
   const [search, setSearch] = useState(window.location.search);
@@ -50,10 +51,8 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
   }, [section]);
   const [visited, setVisited] = useState<string[]>(details ? [] : [active]);
   useEffect(() => { if (!details) setVisited(previous => previous.includes(active) ? previous : [...previous, active]); }, [active, details]);
-  const [dates, updateDates] = useState<SalesPeriod>(() => {
-    const today = storeToday();
-    return { rangeStart: today, rangeEnd: today, asOfDate: today };
-  });
+  const [dates, updateDates] = useState<SalesPeriod>(() => salesPeriod());
+  const datesRef = useRef(dates);
   const [preview, setPreview] = useState<F03MatrixPage | null>(null);
   const [stale, setStale] = useState('');
   const [settingsDirty, setSettingsDirty] = useState(false);
@@ -76,6 +75,27 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
     setPreview(null); setStale(hasPreview.current ? reason : ''); hasPreview.current = false; setLoading(false); setError('');
   }, []);
   const invalidateSettings = useCallback(() => invalidate('Weight Settings changed. Calculate Preview again to use the saved settings.'), [invalidate]);
+  const refreshAnalysisDate = useCallback(() => {
+    const fresh = currentAnalysisDate(datesRef.current);
+    if (fresh.asOfDate !== datesRef.current.asOfDate) {
+      datesRef.current = fresh;
+      updateDates(fresh);
+      invalidate('A new day has started. Preview Results need to be updated.');
+    }
+    return fresh;
+  }, [invalidate]);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout>;
+    const check = () => {
+      refreshAnalysisDate();
+      clearTimeout(timer);
+      timer = setTimeout(check, nextStoreMidnight() + 20);
+    };
+    check();
+    window.addEventListener('focus', check);
+    document.addEventListener('visibilitychange', check);
+    return () => { clearTimeout(timer); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); };
+  }, [refreshAnalysisDate]);
   useEffect(() => {
     alive.current = true;
     const storageChanged = (event: StorageEvent) => {
@@ -89,25 +109,28 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
   }, [invalidate]);
   const calculate = async (page = 0) => {
     if (calculating.current || readOnly || settingsDirty || seasonDirty || !settingsReady) return;
-    const invalid = periodError(dates);
+    const fresh = refreshAnalysisDate();
+    if (fresh.asOfDate !== dates.asOfDate) page = 0;
+    const invalid = periodError(fresh);
     if (invalid) { invalidate(invalid); return; }
     calculating.current = true;
     const ticket = ++request.current;
     const version = revision.current;
     setLoading(true); setError(''); setStale('');
     try {
-      const result = await f03Api.preview({ ...dates, page, pageSize: 20 });
+      const result = await f03Api.preview({ ...fresh, page, pageSize: 20 });
       if (!alive.current || ticket !== request.current || version !== revision.current) return;
+      if (fresh.asOfDate !== storeToday()) { refreshAnalysisDate(); return; }
       hasPreview.current = true; setPreview(result); setStale('');
     } catch (e) {
       if (alive.current && ticket === request.current) { setPreview(null); setError(errorMessage(e, 'Unable to calculate Preview.')); }
     } finally { if (alive.current && ticket === request.current) { setLoading(false); calculating.current = false; } }
   };
-  const flow: PreviewFlow = { dates, setDates: next => { invalidate('Dates changed. Preview Results need to be updated.'); updateDates(next); }, preview, stale: previewNotice(stale, settingsDirty), loading, error, calculate, settingsBlocked: settingsDirty || seasonDirty || !settingsReady, settingsSection: seasonDirty ? 'f03-seasons' : 'f03-configuration', settingsNotice: seasonDirty ? 'Save or discard your changes in Seasons before continuing.' : settingsDirty ? 'Save your changes in Weight Settings before continuing.' : !settingsReady ? 'Review Weight Settings before continuing. Settings must be saved and valid.' : '' };
+  const flow: PreviewFlow = { dates, refreshAnalysisDate, setDates: next => { const fresh = currentAnalysisDate(next); datesRef.current = fresh; invalidate('Dates changed. Preview Results need to be updated.'); updateDates(fresh); }, preview, stale: previewNotice(stale, settingsDirty), loading, error, calculate, settingsBlocked: settingsDirty || seasonDirty || !settingsReady, settingsSection: seasonDirty ? 'f03-seasons' : 'f03-configuration', settingsNotice: seasonDirty ? 'Save or discard your changes in Seasons before continuing.' : settingsDirty ? 'Save your changes in Weight Settings before continuing.' : !settingsReady ? 'Review Weight Settings before continuing. Settings must be saved and valid.' : '' };
   const snapshotId = Number(new URLSearchParams(search).get('id'));
   const [baseTitle, baseSubtitle] = details ? [`Snapshot #${Number.isSafeInteger(snapshotId) && snapshotId > 0 ? snapshotId : '—'}`, 'Review the saved utility dataset and its frozen settings.'] : headings[active] ?? headings['f03-configuration'];
   const title = active === 'f03-product-scores' ? 'Product Weights' : active === 'f03-configuration' ? 'Weight Settings' : baseTitle;
-  const subtitle = readOnly ? ({'f03-configuration':'View how expiry and seasons influence product priorities.','f03-product-scores':'View product priorities based on stock, sales and seasons.','f03-snapshots':'View saved analysis data for your store.'}[active] ?? baseSubtitle) : active === 'f03-product-scores' ? 'Browse your store catalog and view each product’s calculated priorities.' : baseSubtitle;
+  const subtitle = readOnly ? ({'f03-configuration':'View how expiry and seasons influence product priorities.','f03-product-scores':'View product priorities based on stock, sales and seasons.','f03-snapshots':'Prepare sales data for product analysis and recommendations.'}[active] ?? baseSubtitle) : active === 'f03-product-scores' ? 'Browse your store catalog and view each product’s calculated priorities.' : baseSubtitle;
   const navigation = <nav aria-label="Utility Planner tabs" className={`grid grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-white p-1.5 shadow-sm sm:grid-cols-4`}>{allowed.map(([id, label], index) => <button type="button" key={id} aria-current={active === id ? 'page' : undefined} className={`rounded-lg px-3 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54] ${active === id ? 'bg-[#1e3a2f] text-white' : 'text-[#6d7974] hover:bg-[#faf8f5]'}`} onClick={() => navigate(id)} onKeyDown={event => {
       let next = index;
       if (event.key === 'ArrowRight') next = (index + 1) % allowed.length;

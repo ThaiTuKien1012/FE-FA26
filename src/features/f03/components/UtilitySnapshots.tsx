@@ -1,4 +1,3 @@
-import { storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
 import { formatDate, formatDateRange, formatUtcDateTime } from '../../../utils/dateTime';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CircleCheck } from 'lucide-react';
@@ -20,6 +19,7 @@ export function UtilitySnapshots({ flow, readOnly, invalidate, active = true, na
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [confirmation, setConfirmation] = useState<SalesPeriod | null>(null);
+  const [reconfirm, setReconfirm] = useState(false);
   const [uncertain, setUncertain] = useState(false);
   const [checked, setChecked] = useState(false);
   const [refresh, setRefresh] = useState(0);
@@ -28,7 +28,7 @@ export function UtilitySnapshots({ flow, readOnly, invalidate, active = true, na
   const alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const datesKey = JSON.stringify(flow.dates);
-  useEffect(() => { setConfirmation(null); }, [datesKey, flow.settingsBlocked, active]);
+  useEffect(() => { setConfirmation(null); setReconfirm(false); }, [flow.dates.rangeStart, flow.dates.rangeEnd, flow.settingsBlocked, active]);
   useEffect(() => { if (submission.current === 'idle') setError(''); }, [datesKey, flow.settingsBlocked]);
   const invalid = periodError(flow.dates);
   const blocked = readOnly || saving || flow.loading || Boolean(flow.settingsBlocked) || Boolean(invalid) || uncertain || Boolean(created);
@@ -36,7 +36,12 @@ export function UtilitySnapshots({ flow, readOnly, invalidate, active = true, na
     if (checkRequested.current === version && loadedPage === 0) setChecked(true);
   }, []);
   const create = async () => {
-    if (blocked || submission.current !== 'idle' || !confirmation || JSON.stringify(confirmation) !== datesKey) return;
+    if (blocked || submission.current !== 'idle' || !confirmation) return;
+    const fresh = flow.refreshAnalysisDate?.() ?? flow.dates;
+    if (confirmation.asOfDate !== fresh.asOfDate) {
+      setConfirmation({ ...fresh }); setReconfirm(true); return;
+    }
+    if (JSON.stringify(confirmation) !== JSON.stringify(fresh)) return;
     submission.current = 'sending'; setSaving(true); setError('');
     const dates = { ...confirmation };
     invalidate('');
@@ -60,17 +65,16 @@ export function UtilitySnapshots({ flow, readOnly, invalidate, active = true, na
   };
   return <div className="space-y-5">
     {!readOnly && <>
-      <Section title="Create Snapshot" subtitle="Save a sales analysis for product recommendations and store planning.">
+      <Section title="Create Snapshot" subtitle="Choose the sales data you want to use for your next analysis.">
         <div data-create-snapshot data-state={created ? 'created' : saving ? 'creating' : uncertain ? 'uncertain' : blocked ? 'needs-attention' : 'ready'} aria-busy={saving} className="space-y-5">
           <Notice error={error || flow.error} />
           {flow.settingsNotice && !created && <p role="status" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{flow.settingsNotice} <button className="font-semibold underline" onClick={() => navigate(flow.settingsSection ?? 'f03-configuration')}>{flow.settingsSection === 'f03-seasons' ? 'Review Seasons' : 'Review Weight Settings'}</button></p>}
-          <form onSubmit={event => { event.preventDefault(); if (!blocked && submission.current === 'idle') setConfirmation({ ...flow.dates }); }}>
+          <form onSubmit={event => { event.preventDefault(); if (!blocked && submission.current === 'idle') { const fresh = flow.refreshAnalysisDate?.() ?? flow.dates; if (!periodError(fresh)) { setReconfirm(false); setConfirmation({ ...fresh }); } } }}>
             <SnapshotDates flow={flow} disabled={saving || flow.loading || Boolean(created) || uncertain} />
-            <p className="mt-3 text-xs text-[#6d7974]">Choose the sales period. Analysis Date determines which expiry risks and seasons apply.</p>
             {invalid && <p role="alert" className="mt-3 text-sm text-amber-900">{invalid}</p>}
-            {!created && !uncertain && <div className="mt-5 flex flex-wrap gap-3">
-              <Button type="submit" disabled={blocked} className={primary}>{saving ? 'Creating...' : 'Create Snapshot'}</Button>
+            {!created && !uncertain && <div className="mt-5 flex flex-wrap justify-end gap-3">
               <Button disabled={blocked} className={secondary} onClick={event => { if (event.currentTarget.closest('form')?.reportValidity()) { setError(''); flow.calculate(); } }}>{flow.loading ? 'Calculating...' : 'Preview Results'}</Button>
+              <Button type="submit" disabled={blocked} className={primary}>{saving ? 'Creating...' : 'Create Snapshot'}</Button>
             </div>}
           </form>
           {saving && <p role="status" className="text-sm text-[#356b54]">Creating your snapshot. Please wait...</p>}
@@ -95,7 +99,7 @@ export function UtilitySnapshots({ flow, readOnly, invalidate, active = true, na
       {active && confirmation && <SeasonDialog title="Create Snapshot?" subtitle="Save the sales analysis using your current saved settings." busy={saving} onClose={() => { if (!saving) setConfirmation(null); }} footer={<>
         <Button disabled={saving} className={secondary} onClick={() => setConfirmation(null)}>Cancel</Button>
         <Button disabled={blocked} className={primary} onClick={() => void create()}>{saving ? 'Creating...' : 'Confirm Create Snapshot'}</Button>
-      </>}><Metrics values={[
+      </>}>{(reconfirm || confirmation.asOfDate !== flow.dates.asOfDate) && <p role="alert" className="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">A new day has started. Review today's Analysis Date and confirm again before creating the snapshot.</p>}<Metrics values={[
         ['Sales Period', formatDateRange(confirmation.rangeStart, confirmation.rangeEnd)], ['Analysis Date', formatDate(confirmation.asOfDate)]
       ]} /><p className="mt-4 text-sm text-[#6d7974]">The saved snapshot stays unchanged when stock, sales or settings change later.</p></SeasonDialog>}
     </>}
@@ -122,7 +126,7 @@ export function SnapshotHistory({ refresh, readOnly, active = true, onLoaded }: 
     return () => { live = false; };
   }, [page, reload, refresh, onLoaded]);
   return <>
-    <Section title="Saved Snapshots" subtitle={copy('Saved READY datasets, newest first. Warnings do not mean the snapshot failed.','Saved analysis data, newest first. READY snapshots can still have warnings.')} action={<Button disabled={loading} className={secondary} onClick={() => setReload(x => x + 1)}>Refresh Snapshots</Button>}>
+    <Section title="Saved Snapshots" subtitle="View your previously prepared data for mining." action={<Button disabled={loading} className={secondary} onClick={() => setReload(x => x + 1)}>Refresh Snapshots</Button>}>
       <Notice error={error} />{loading && <p role="status">Loading saved snapshots...</p>}
       {result && <div aria-busy={loading} className={loading ? 'pointer-events-none opacity-60' : ''}>
         <MerchantSnapshotList items={result.items} busy={loading} readOnly={readOnly} onView={readOnly ? (snapshot, opener) => setSelected({ snapshot, opener }) : undefined} />

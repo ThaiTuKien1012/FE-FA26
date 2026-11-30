@@ -29,13 +29,15 @@ test('Preview notice distinguishes unsaved settings from saved invalidation and 
   assert.equal(previewNotice('', false), '');
   assert.equal(previewNotice('', true), '', 'a successful calculation does not retain an old warning');
 });
-test('snapshot date fields preserve the exact editable sales and analysis dates', () => {
+test('snapshot dates keep editable sales dates and display Analysis Date without an input', () => {
   const flow: PreviewFlow = { dates: { rangeStart: '2026-11-05', rangeEnd: '2026-11-16', asOfDate: '2026-11-17' }, setDates: () => {}, preview: null, stale: '', loading: false, error: '', calculate: () => {} };
   const before = JSON.stringify(flow.dates);
   const html = renderToStaticMarkup(createElement(SnapshotDates, { flow, disabled: false }));
   for (const label of ['Start Date', 'End Date', 'Analysis Date', '05/11/2026', '16/11/2026', '17/11/2026']) assert.ok(html.includes(label), label);
   assert.equal(JSON.stringify(flow.dates), before);
-  assert.equal((html.match(/data-app-date-kind/g) ?? []).length, 3);
+  assert.equal((html.match(/data-app-date-kind/g) ?? []).length, 2);
+  assert.doesNotMatch(html, /input[^>]*aria-label="Analysis Date"/);
+  for(const label of ['Today','Last 7 days','Last 30 days','Last month']) assert.ok(html.includes(label));
 });
 
 test('exact duplicate warnings are grouped with counts while original evidence stays intact', () => {
@@ -80,23 +82,24 @@ test('Snapshot list shows saved analysis date and utility without exposing techn
   const items = [saved, { ...snapshot(5), status: 'PROCESSING' }];
   const before = JSON.stringify(items);
   const html = renderToStaticMarkup(createElement(MerchantSnapshotList, { items, busy: false }));
-  for (const label of ['Saved snapshots', 'Sales period', 'Analysis date', 'Total weighted utility', '1,234,567.123456', '05/11/2026', 'Status:', 'READY', 'PROCESSING']) assert.ok(html.includes(label), label);
+  for (const label of ['Saved snapshots', 'Sales period', 'Analysis date', 'Total weighted utility', '1,234,567.123456', '05/11/2026', 'Status:', 'READY', 'Processing']) assert.ok(html.includes(label), label);
   for (const hidden of ['Created at', 'Scoring Version', '05/11/2026 02:00 UTC']) assert.equal(html.includes(hidden), false, hidden + ' belongs in Details');
   assert.equal((html.match(/<li\b/g) ?? []).length, 2);
   assert.equal((html.match(/<h3\b/g) ?? []).length, 2);
-  assert.equal((html.match(/<button\b/g) ?? []).length, 2);
+  assert.equal((html.match(/<button\b/g) ?? []).length, 4, 'one action per snapshot in each responsive presentation');
   assert.ok(html.indexOf('Snapshot #6</h3>') < html.indexOf('Snapshot #5</h3>'));
   assert.ok(html.includes('Snapshot #6')); assert.ok(html.includes('01/10/2026'));
-  assert.equal(html.includes('<table'), false);
+  assert.equal(html.includes('<table'), true);
+  for(const label of ['Snapshot','Sales Period','Analysis Date','Total Weighted Utility','Status','Actions']) assert.ok(html.includes('scope="col">'+label+'</th>'));
   assert.equal(html.includes('<details'), false, 'warning details stay in View Details');
   assert.equal(JSON.stringify(items), before);
   const busy = renderToStaticMarkup(createElement(MerchantSnapshotList, { items, busy: true }));
-  assert.equal((busy.match(/disabled=""/g) ?? []).length, 2, 'refresh disables every Details action');
+  assert.equal((busy.match(/disabled=""/g) ?? []).length, 4, 'refresh disables every Details action');
 });
 
 test('empty Snapshot list offers a short next step without actions or warnings', () => {
   const html = renderToStaticMarkup(createElement(MerchantSnapshotList, { items: [], busy: false }));
   assert.ok(html.includes('No saved snapshots yet'));
-  assert.ok(html.includes('Calculate a Preview, then create a snapshot'));
+  assert.ok(html.includes('Choose a sales period and create a snapshot'));
   assert.equal(/<button|<table|<dialog|<ul|warning/i.test(html), false);
 });
