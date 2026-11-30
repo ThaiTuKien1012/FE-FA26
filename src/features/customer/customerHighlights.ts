@@ -7,6 +7,12 @@ export const HIGHLIGHT_TITLES: Record<HighlightKey, string> = {
   SEASONAL: 'Theo mùa',
   NEW_ARRIVALS: 'Sản phẩm mới',
 };
+/** Titles for the English customer pages (the Store page and the home are English since the F10-F11 integration). */
+export const HIGHLIGHT_TITLES_EN: Record<HighlightKey, string> = {
+  PUSH_PRIORITY: 'Priority to sell today',
+  SEASONAL: 'In season',
+  NEW_ARRIVALS: 'New arrivals',
+};
 export const HIGHLIGHT_LIMIT = 8;
 
 export type HighlightSection = { key: HighlightKey; title: string; products: StoreProduct[] };

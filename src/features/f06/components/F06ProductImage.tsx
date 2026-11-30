@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react';
 import { AlertTriangle, Package } from 'lucide-react';
 import { authService } from '../../../services/authService';
-import { recommendationProductImage } from '../f06.products';
+import { isPublicProductImagePath, recommendationProductImage } from '../f06.products';
 
 export function F06ProductImage({ id, name, imageUrl, compactFallback=false }: { id:number;name:string;imageUrl?:string;compactFallback?:boolean }) {
   const user=useSyncExternalStore(authService.subscribe,authService.getCurrentUser,authService.getCurrentUser);
@@ -14,7 +14,8 @@ export function F06ProductImage({ id, name, imageUrl, compactFallback=false }: {
     void(async()=>{
       try{
         const url=new URL(source,location.origin);
-        if(url.origin===location.origin&&url.pathname.startsWith('/api/')){
+        if(url.origin===location.origin&&isPublicProductImagePath(url.pathname,id)){if(!controller.signal.aborted)setLoaded({key,url:url.pathname});}
+        else if(url.origin===location.origin&&url.pathname.startsWith('/api/')){
           if(!url.pathname.startsWith('/api/products/'+id+'/'))return;
           const response=await authService.request(url.pathname+url.search,{signal:controller.signal});
           if(!response.ok)throw Error('Product image unavailable');

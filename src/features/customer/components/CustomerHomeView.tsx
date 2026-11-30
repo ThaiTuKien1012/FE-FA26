@@ -3,9 +3,11 @@ import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } f
 import { APP_BRAND } from '../../../app/branding';
 import type { StoreProduct } from '../customer.types';
 import { promoProducts, type HomeProduct } from '../customerHomeModel';
+import { homeHighlightSections } from '../customerHighlights';
 import { formatCustomerMoney } from '../customerMoney';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { CustomerHeader } from './CustomerHeader';
+import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { CustomerHomeBundles } from './CustomerHomeBundles';
 import { StoreImage } from './CustomerMedia';
@@ -35,6 +37,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
     onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} english />;
   const homeCard = (product: HomeProduct) => card(product.storeSlug, product.storeName, product);
+  const highlights = homeHighlightSections(model?.storefronts ?? []);
 
   return <div className="customer-shopping customer-home freshora-home" lang="en">
     <a className="customer-skip" href="#fm-main">Skip to main content</a>
@@ -96,6 +99,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
             {promoPicks[1] && <StoreImage src={promoPicks[1].imageUrl} alt="" className="freshora-promo-product" />}
           </article>
         </section>
+        <CustomerHighlights id="fm-highlights" english sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title">Best picks for you</h2><p>Explore real products and current prices from every store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
           <div className="freshora-category-tabs" role="group" aria-label="Filter products by category">

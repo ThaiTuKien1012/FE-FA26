@@ -6,7 +6,7 @@ import { setImmediate as flush } from 'node:timers/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { groupRecommendationPage, repeatedRecommendationIds } from '../src/features/f06/f06.groups';
-import { recommendationProductImage } from '../src/features/f06/f06.products';
+import { isPublicProductImagePath, recommendationProductImage } from '../src/features/f06/f06.products';
 import { F06RecommendationCards } from '../src/features/f06/components/F06RecommendationCards';
 import { F06RecommendationOptions } from '../src/features/f06/components/F06RecommendationGroupDetails';
 import { F06ProductImage } from '../src/features/f06/components/F06ProductImage';
@@ -104,6 +104,11 @@ test('optional advertised product media uses authorized product reads, caching a
   assert.deepEqual(await readRecommendationProductNames([31],signal,names,images),{31:'Milk'});
   for(const value of ['javascript:alert(1)','data:image/png;base64,aaa','//external.invalid/image','https://user:secret@external.invalid/image'])assert.equal(recommendationProductImage(value),null);
   const html=renderToStaticMarkup(createElement(F06ProductImage,{id:31,name:'Milk'}));assert.ok(html.includes('Image unavailable for Milk'));assert.equal(html.includes('<img'),false);
+});
+
+test('uploaded public Product images are shown directly, only for the same Product and exact route',()=>{
+  assert.equal(isPublicProductImagePath('/api/public/products/750/images/f797d4c5-9a32-4f1a-a636-e2f77a35e94d.png',750),true);
+  for(const [path,id] of [['/api/public/products/751/images/a.png',750],['/api/public/products/750/images/../x',750],['/api/public/products/750/images/a/b.png',750],['/api/products/750/image',750],['/api/public/products/7500/images/a.png',750]] as const)assert.equal(isPublicProductImagePath(path,id),false,path);
 });
 
 test('view generated results is a scoped ranked GET without generation, mining or review replay',async t=>{

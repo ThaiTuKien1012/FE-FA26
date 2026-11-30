@@ -11,6 +11,7 @@ import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { StoreImage } from './CustomerMedia';
+import { highlightSections } from '../customerHighlights';
 import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
 import { CustomerComboDetailView } from './CustomerComboDetailView';
@@ -120,6 +121,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const visible = products.data?.items.filter(item => !savedOnly || saved.includes(savedKey(item.productId))) ?? [];
   const showCategoryGroups = hasFullCatalog && !search && categoryId === undefined && sort === 'name' && !savedOnly && page === 0;
   const categories = [...categoryOptions];
+  const highlights = highlightSections(home.data);
   const bundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(placement => placement.products.length >= 2) : []) ?? [];
   const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name !== 'BUNDLE') };
   return <>
@@ -176,6 +178,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Discover more</h2></div></div>
           <CustomerRecommendations home={featuredHome} card={card} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
         </section>}
+        <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
         <section id="shop-products" className="storefront-catalog">
           <div className={containerClass}>
             <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>

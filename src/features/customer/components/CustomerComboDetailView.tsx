@@ -53,6 +53,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
             <div className="customer-combo-total"><span>Combined price</span><strong>{formatCustomerMoney(total)}</strong></div>
             <p className="customer-combo-stock">{available === products.length ? 'All items available' : `${available} of ${products.length} items available`}</p>
             {cart.message && <p className="customer-combo-message" role="status">{cart.message}</p>}
+            {cart.components && <ul className="customer-combo-message" aria-label="Combo items added">{cart.components.map(item => <li key={item.productId}>{products.find(product => product.productId === item.productId)?.name ?? 'Product in this combo'} · Added {item.added}/{item.requested}</li>)}</ul>}
             <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked} onClick={addCombo}><ShoppingBag size={18} />{!placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo'}</button>
             <button className="customer-combo-store-button" onClick={() => onStore(storeSlug)}>Explore {home.data?.store.name} <ArrowRight size={17} /></button>
           </div>

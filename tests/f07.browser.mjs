@@ -62,6 +62,8 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/campaigns/1') body = campaign;
   else if (path === '/api/campaigns' && request.method === 'POST' && rejectCreate) { code = 400; body = { error: 'A campaign requires a nonempty READY utility snapshot' }; }
   else if (path === '/api/campaigns') body = page([campaign]);
+  else if (path === '/api/transactions') body = { content: noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: noTransactions ? 0 : 5 };
+  else if (path === '/api/mining/snapshots' && noSnapshots) body = page([]);
   else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }, { snapshotId: 2, status: 'READY', rangeStart: '2026-11-11', rangeEnd: '2026-11-20', asOfDate: '2026-11-20' }]);
   else if (path === '/api/layouts/products') {
     assert.equal(url.searchParams.get('snapshotId'), '1');
@@ -150,8 +152,11 @@ try {
   await until('document.body.innerText.includes("approved recommendation groups were added")', 'automatic F06 fill saved');
   assert.deepEqual([...new Set(b.placements.map(row => row.sourceRecommendationId))], [101, 102, 103, 104, 106]);
   assert.equal(b.placements.length, 9);
+  const fillWrite = calls.filter(item => item.path.endsWith('/placements')).at(-1);
+  assert.equal(JSON.parse(fillWrite.body).expectedVersion, 1, 'the first save (the automatic fill) sends the version read from the Backend');
   checks.push('empty Layout B fills and saves approved F06 groups within zone limits');
-  b.placements = []; b.valid = false; b.validationErrors = ['Layout B requires at least one valid block'];
+  // Back to the initial empty draft of the fixture (same values as the declaration of b), but keep the version the fill returned.
+  b.placements = []; b.valid = false; b.validationErrors = ['Layout B requires at least one valid block']; b.weightedUtilityScore = 0; b.priorityCoverage = null; b.priorityCoverageDenominator = 0;
   await go('/layouts-campaigns');
   await until("Boolean(document.querySelector('[aria-label=\"Add recommendation 101\"]'))");
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
@@ -176,6 +181,7 @@ try {
   const writes = () => calls.filter(item => item.path.endsWith('/placements'));
   const first = JSON.parse(writes().at(-1).body);
   assert.equal(first.expectedVersion, manualVersion);
+  assert.equal(manualVersion, 2, 'the manual save follows the automatic fill save and carries the version it returned');
   assert.deepEqual(first.placements.find(row => row.productId === 1), { productId: 1, zone: 'BUNDLE', blockNo: 1, position: 1, sourceRecommendationId: 101 });
   assert.deepEqual(first.placements.find(row => row.productId === 11), { productId: 11, zone: 'BANNER', blockNo: 2, position: 2, sourceRecommendationId: null });
   assert.ok(!first.placements.some(row => row.productId === 2), 'removed recommendation member is not recreated');
