@@ -263,7 +263,7 @@ try {
   const storePath = `/storefront?store=${STOREFRONT_SLUG}`;
   await openAsGuest(storePath);
   await has('Fixture Store');
-  await clickText('Sign in');
+  await clickText('Đăng nhập');
   await until('location.pathname==="/login"', 'login page');
   assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}`, 'Login URL remembers the Store');
   await signInThroughForm('END_CUSTOMER');
@@ -272,9 +272,9 @@ try {
 
 
   // Full F10 page uses the same server cart, supports clear, and restores its URL after sign-in.
-  await clickText('Add to cart'); // the Store page is English since the F10-F11 integration
+  await clickText('Thêm vào giỏ'); // every customer page is Vietnamese (PO 2026-12-01)
   await until('!!document.querySelector(".fm-cart-trigger") && document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'cart badge after server add');
-  await clickText('Open cart (1)');
+  await clickText('Mở giỏ hàng (1)');
   await clickText('Mở trang giỏ hàng');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'full cart route');
   await has('21.001 ₫');
@@ -317,11 +317,11 @@ try {
   await until(`!!document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]')`, 'combo detail link');
   await page.evaluate(`document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]').click()`);
   await until(`location.pathname + location.search === ${JSON.stringify(storePath + '&bundle=1')}`, 'combo page');
-  await has('Everything in this combo');
-  await clickText('Add combo to cart');
-  await has('Fixture oat milk · Added 1/1');
-  await has('Fixture bread · Added 0/1');
-  await clickText('Open cart (1)');
+  await has('Sản phẩm trong combo');
+  await clickText('Thêm cả combo');
+  await has('Đã thêm: Fixture oat milk 1/1');
+  await has('Chưa thêm: Fixture bread 0/1');
+  await clickText('Mở giỏ hàng (1)');
   await has('Thêm từ gói sản phẩm');
   await clickText(`Xóa ${STOREFRONT_PRODUCT.name}`);
   await has('Giỏ hàng đang trống.');
@@ -330,10 +330,10 @@ try {
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');
 
   // A customer signs out to the public home, not the sign-in form.
-  await clickText('Account menu');
-  await clickText('Sign out');
+  await clickText('Menu tài khoản');
+  await clickText('Đăng xuất');
   await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after customer logout');
-  await until("!!document.querySelector('button[aria-label=\"Sign in\"]')", 'guest sign-in action');
+  await until("!!document.querySelector('button[aria-label=\"Đăng nhập\"]')", 'guest sign-in action');
   assert.equal(await page.evaluate('!!document.querySelector("#identifier")'), false, 'Customer logout does not show the sign-in form');
   assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
   checks.push('End-Customer logout returns to guest home and clears the signed-in header');
@@ -358,14 +358,14 @@ try {
   assert.notEqual((await where()).split('?')[0], '/recommendations', 'An End-Customer must not land on F06');
   checks.push('End-Customer signing in from a F06 returnTo does not land on F06');
 
-  await clickText('Account menu');
-  await clickText('Profile & Security');
+  await clickText('Menu tài khoản');
+  await clickText('Hồ sơ và bảo mật');
   await has('Account Profile & Security Settings');
   await clickText('Sign out all devices');
   await until('!!document.querySelector("dialog")', 'sign-out-all confirmation');
   await page.evaluate("[...document.querySelectorAll('dialog button')].find(button=>button.textContent.trim()==='Sign out all devices').click()");
   await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after sign-out-all');
-  await until("!!document.querySelector('button[aria-label=\"Sign in\"]')", 'guest home after all-device logout');
+  await until("!!document.querySelector('button[aria-label=\"Đăng nhập\"]')", 'guest home after all-device logout');
   assert.ok(calls.some(call => call.path === '/api/auth/logout-all' && call.method === 'POST'));
   checks.push('End-Customer sign-out-all also returns to guest home');
 
