@@ -13,7 +13,7 @@ const chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-defa
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let ws, serial = 0;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
-let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false;
+let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noSnapshots = false, noTransactions = false, rejectCreate = false;
 const reports = [];
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
@@ -60,6 +60,7 @@ async function fixture({ requestId, request }) {
   else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
   else if (path === '/api/layouts/policy') body = policy;
   else if (path === '/api/campaigns/1') body = campaign;
+  else if (path === '/api/campaigns' && request.method === 'POST' && rejectCreate) { code = 400; body = { error: 'A campaign requires a nonempty READY utility snapshot' }; }
   else if (path === '/api/campaigns') body = page([campaign]);
   else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }, { snapshotId: 2, status: 'READY', rangeStart: '2026-11-11', rangeEnd: '2026-11-20', asOfDate: '2026-11-20' }]);
   else if (path === '/api/layouts/products') {
@@ -154,6 +155,7 @@ try {
   await go('/layouts-campaigns');
   await until("Boolean(document.querySelector('[aria-label=\"Add recommendation 101\"]'))");
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
+  await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
   await click('Add recommendation 101');
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 1 from recommendation 105\"]').disabled"), true);
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 8 from recommendation 105\"]').disabled"), false);
@@ -197,6 +199,15 @@ try {
   await click('F08 · Campaign & simulation');
   await evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
   await click('Run offline simulation'); await until("document.body.innerText.includes('Offline simulation report saved')");
+  const checkReportUtility = async () => {
+    await until("document.querySelectorAll('.f07-report-layout').length === 2");
+    const metrics = await evaluate(`[...document.querySelectorAll('.f07-report-layout')].map(card => Object.fromEntries(
+      [...card.querySelectorAll('dt')].map(label => [label.textContent, label.nextElementSibling.textContent])))`);
+    const score = value => new Intl.NumberFormat('en-GB').format(value);
+    assert.deepEqual(metrics.map(item => item['Weighted utility (snapshot)']), [score(b.equalSizeBaselineScore), score(b.weightedUtilityScore)]);
+    assert.deepEqual(metrics.map(item => item['Captured utility']), ['50%', '50%']);
+  };
+  await checkReportUtility();
   await click('Choose Layout B'); await until("document.body.innerText.includes('Campaign decision saved')");
   await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
   await capture('f08-campaign'); await click('F07 · Layout design');
@@ -232,9 +243,26 @@ try {
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
-  await click('F08 · Campaign & simulation'); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await click('F08 · Campaign & simulation'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
   await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
   checks.push('Store Admin activation and rollback consume their correct response types');
+  // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.
+  role = 'MERCHANDISER'; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')");
+  const setValue = (selector, value) => evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});const proto=el.tagName==='SELECT'?HTMLSelectElement:HTMLInputElement;Object.getOwnPropertyDescriptor(proto.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);
+  const guidance = "document.querySelector('dialog [data-guidance=no-transaction-data]')?.innerText.includes('This store has no transaction data yet. Import sales transactions to start.')";
+  rejectCreate = true; await click('New campaign');
+  await setValue('dialog input', 'Guidance check'); await setValue('select[aria-label="Ready snapshot"]', '1'); await click('Create campaign');
+  await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('A campaign requires a nonempty READY utility snapshot')"), false, 'the raw backend text is replaced by the guidance');
+  assert.equal(await evaluate("document.querySelector('dialog [data-guidance=no-transaction-data]').innerText.includes('A Store Admin can import the transactions.')"), true, 'a Merchandiser cannot import: no button, a pointer to the Store Admin');
+  assert.equal(await evaluate("![...document.querySelectorAll('dialog button')].some(b => b.textContent.trim() === 'Import transactions')"), true);
+  rejectCreate = false; await click('Close create campaign');
+  noSnapshots = true; noTransactions = true; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
+  await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('No ready snapshot is available')"), false);
+  noTransactions = false; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
+  await until("document.querySelector('dialog').innerText.includes('No ready snapshot is available. Create one in Utility Planner first.')");
+  assert.equal(await evaluate("!document.querySelector('dialog [data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
+  noSnapshots = false;
+  checks.push('Create-campaign dialog: backend 400 and an empty snapshot list show the no-transaction guidance (no import button for a Merchandiser); with transactions the plain message stays');
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
   await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.body.innerText.includes('F06 #101')");
   checks.push('saved rows still render without a recommendation picker match and display server validation');

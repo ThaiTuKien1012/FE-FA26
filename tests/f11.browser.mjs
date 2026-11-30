@@ -46,7 +46,7 @@ class CDP {
 }
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
-const state = { empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
+const state = { noTransactions: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
 // Importing the bare path after an edit could instantiate a second, unrelated service.
@@ -122,6 +122,7 @@ async function fixture(page, { requestId, request }) {
     else if (path === '/api/campaigns') body = { items: [{ campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' }], page: 0, pageSize: 100, totalElements: 1 };
     else if (path === '/api/campaigns/42/reports') body = { items: [reportFixture], page: 0, pageSize: 100, totalElements: 1 };
     else if (path === '/api/campaign-reports/72') { code = state.reportStatus; body = code === 200 ? reportFixture : { error: 'Report not found' }; }
+    else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
     else { unexpected.push(path); code = 599; body = { error: 'Unconfigured fixture endpoint' }; }
   } catch (error) { errors.push(error.message); code = 599; body = { error: 'Fixture assertion failed' }; }
   await page.call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: headers, body: Buffer.from(JSON.stringify(body)).toString('base64') });
@@ -221,7 +222,18 @@ try {
   state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store dashboard'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
   state.snapshotStatus = 403; await reload(first); await has(first, 'do not have permission'); await has(first, '2026-11-24');
-  state.snapshotStatus = 200; state.empty = true; await click(first, 'Retry loading'); await has(first, 'No READY snapshots');
+  state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
+  // The Store has no transactions: the guidance panel replaces the message (English text and the F04 import button for a Store Admin).
+  await until(first, "!!document.querySelector('[data-guidance=no-transaction-data]')", 'no-transaction guidance');
+  assert.equal(await first.evaluate("document.querySelector('[data-guidance=no-transaction-data]').innerText.includes('This store has no transaction data yet. Import sales transactions to start.')"), true);
+  assert.equal(await first.evaluate("document.body.innerText.includes('No READY snapshots on this page.')"), false, 'the plain message is replaced');
+  await first.evaluate("window.__push = history.pushState; window.__pushed = []; history.pushState = (state, title, url) => { window.__pushed.push(url); }");
+  await click(first, 'Import transactions');
+  assert.deepEqual(await first.evaluate('window.__pushed'), ['/store/transactions/import'], 'the button opens the F04 import');
+  await first.evaluate('history.pushState = window.__push');
+  // The Store has sales data: the plain message stays and no guidance claims missing data.
+  state.noTransactions = false; await reload(first); await has(first, 'No READY snapshots');
+  assert.equal(await first.evaluate("!document.querySelector('[data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
   state.additionNetwork = true; await click(first, 'Apply filters'); await has(first, 'Check your connection');
   state.additionNetwork = false; await click(first, 'Retry loading'); await has(first, '2026-11-24');
   checks.push('Independent 403 permission state, empty snapshots, network failure and retry');

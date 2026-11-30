@@ -93,8 +93,8 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
 
   return <section className="f07-designer" aria-label="F07 Layout Simulator">
     <div className="f07-score-grid">
-      <div className="f07-score"><span>Layout A · baseline</span><strong>{formatUtility(a.weightedUtilityScore)}</strong><small>{a.placements.length} products · read-only</small><small>Priority coverage {formatPriorityCoverage(a.priorityCoverage)} · {a.priorityCoverageDenominator} products</small></div>
-      <div className="f07-score"><span>Layout B · weighted utility</span><strong>{dirty ? 'Unsaved changes' : formatUtility(b.weightedUtilityScore)}</strong><small>{placements.length} distinct products</small>{!dirty && <small>Priority coverage {formatPriorityCoverage(b.priorityCoverage)} · {b.priorityCoverageDenominator} products</small>}</div>
+      <div className="f07-score"><span>Layout A · baseline</span><strong>{formatUtility(a.weightedUtilityScore)}</strong><small>{a.placements.length} products · read-only</small><small>Priority coverage {formatPriorityCoverage(a.priorityCoverage, a.priorityCoverageDenominator)} · {a.priorityCoverageDenominator} products</small></div>
+      <div className="f07-score"><span>Layout B · weighted utility</span><strong>{dirty ? 'Unsaved changes' : formatUtility(b.weightedUtilityScore)}</strong><small>{placements.length} distinct products</small>{!dirty && <small>Priority coverage {formatPriorityCoverage(b.priorityCoverage, b.priorityCoverageDenominator)} · {b.priorityCoverageDenominator} products</small>}</div>
       <div className="f07-score f07-score-accent"><span>Difference vs equal-size A</span><strong>{dirty ? 'Save to compare' : `${difference !== null && difference > 0 ? '+' : ''}${formatUtility(difference)}`}</strong><small>{dirty ? 'Scores update after saving your layout.' : `Compared with A’s first ${b.equalSizeProductCount ?? '—'} products`}</small></div>
     </div>
     <p className="f07-score-note">Weighted utility comes from the shared snapshot. It is an analysis score, not sales revenue.</p>

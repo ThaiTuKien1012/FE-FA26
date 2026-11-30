@@ -6,7 +6,7 @@
 import React, { lazy, Suspense, useState, useEffect, useLayoutEffect, useRef } from 'react';
 import { Layers } from 'lucide-react';
 import { ActiveNavScreen } from './types/mining';
-import { getCustomerProductId, getPathForScreen, getScreenFromPathname, resolveLegacyScreen, syncBrowserUrl } from './utils/navigationRouter';
+import { getCustomerProductId, getPathForScreen, getScreenFromPathname, isRetiredF03Path, resolveLegacyScreen, syncBrowserUrl } from './utils/navigationRouter';
 import { AppLayout } from './components/layout/AppLayout';
 import { UsersRolesView } from './features/users/components/UsersRolesView';
 import { ApiConnectionsView } from './features/integrations/components/ApiConnectionsView';
@@ -108,7 +108,14 @@ export default function App() {
     else syncBrowserUrl(currentScreen, true);
 
     const handlePopState = () => {
-      const screenFromUrl = getScreenFromPathname(window.location.pathname);
+      const path = window.location.pathname;
+      if (isRetiredF03Path(path)) {
+        const fallback = authService.getCurrentUser()?.defaultScreen ?? 'customer-home';
+        syncBrowserUrl(fallback, true);
+        setCurrentScreen(fallback);
+        return;
+      }
+      const screenFromUrl = getScreenFromPathname(path);
       if (screenFromUrl) {
         setCustomerProductId(getCustomerProductId(window.location.pathname));
         setCustomerStoreSlug(new URLSearchParams(window.location.search).get('store'));

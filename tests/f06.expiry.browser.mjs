@@ -66,6 +66,7 @@ async function fixture({requestId,request}){
   }else if(path==='/api/categories'||path==='/api/system/stores')body=[];
   else if(path==='/api/system/mining/config')body={version:0,algorithm:null,minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null};
   else if(path==='/api/utility/config')body={config:{enableStock:true,enableExpiry:true,enableSeason:true,alpha:1,beta:1,gamma:1,lambda:0.1,expiryWindowDays:null,version:1,scoringVersion:'v1.2'},lambdaPolicy:{lambdaMin:0,lambdaMax:0.5,version:1},lambdaValid:true};
+  else if(path==='/api/transactions')body={content:[{transactionId:1}],page:0,pageSize:1,totalElements:5}; // the empty-analyses guidance asks F04 whether the Store has transactions
   else{unexpected.push(path);code=500;body={error:'Unexpected fixture API'};}
   return page.call('Fetch.fulfillRequest',{requestId,responseCode:code,responseHeaders:[{name:'Content-Type',value:contentType}],body:binary?body:Buffer.from(JSON.stringify(body)).toString('base64')});
 }

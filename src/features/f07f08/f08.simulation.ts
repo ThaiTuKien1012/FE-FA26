@@ -24,7 +24,8 @@ export function simulationUnavailableReason({ campaign, a, b, merchant, busy, di
 }
 
 /** Historical or unavailable coverage stays distinct from numeric zero. */
-export function formatPriorityCoverage(value: number | null | undefined): string {
+export function formatPriorityCoverage(value: number | null | undefined, denominator?: number | null): string {
+  if (denominator === 0) return 'N/A';
   if (value == null) return 'chưa có';
   return new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 2 }).format(value);
 }

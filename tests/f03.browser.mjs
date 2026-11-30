@@ -6,6 +6,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { samplePngBase64 } from './image-fixtures.mjs';
 import { configView, scores, matrix, legacyMatrix, season, snapshot } from './f03.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -16,7 +17,7 @@ let fixtureRole, cdp, initId;
 const calls = [], unexpected = [], errors = [], checks = [];
 let compactListApiMutations = 0;
 let precisionFixture = false;
-const state = { singleMatrix:false,catalogUnavailable:false,config: structuredClone(configView), seasons: [structuredClone(season)], memberships: new Map([[1, []]]), seasonConflict: false, seasonDelay: 0, duplicate: false, deleteConflict: false, assignError: false, assignExisting: false, scores: structuredClone(scores), scoreDelay: 0, expiryEmpty: false, expiryError: false, historyEmpty: false, historyError: false, created: false, empty: false, ready: true, warnings: [], previewDelay: 0, createDelay: 0, snapshotError: false, snapshotNetworkError: false, createId: 122, createdCount: 0, lastCreatedSnapshot: null, snapshotTotal: null, previewError: false, configError: false, forbiddenMatrix: false, matrixMode: 'W2', unsupported: false };
+const state = { emptyMatrix:false,noTransactions:false,noData:false,snapshotNoData:false,singleMatrix:false,catalogUnavailable:false,config: structuredClone(configView), seasons: [structuredClone(season)], memberships: new Map([[1, []]]), seasonConflict: false, seasonDelay: 0, duplicate: false, deleteConflict: false, assignError: false, assignExisting: false, scores: structuredClone(scores), scoreDelay: 0, expiryEmpty: false, expiryError: false, historyEmpty: false, historyError: false, created: false, empty: false, ready: true, warnings: [], previewDelay: 0, createDelay: 0, snapshotError: false, snapshotNetworkError: false, createId: 122, createdCount: 0, lastCreatedSnapshot: null, snapshotTotal: null, previewError: false, configError: false, forbiddenMatrix: false, matrixMode: 'W2', unsupported: false };
 class CDP {
   next = 0; pending = new Map(); listeners = new Map();
   constructor(ws) { this.ws = ws; ws.addEventListener('message', e => { const data = JSON.parse(e.data); if (data.id) { const p = this.pending.get(data.id); if (!p) return; this.pending.delete(data.id); data.error ? p.reject(new Error(data.error.message)) : p.resolve(data.result); } else for (const handler of this.listeners.get(data.method) || []) void handler(data.params); }); }
@@ -36,6 +37,14 @@ async function input(label, value) { await until("[...document.querySelectorAll(
 async function choose(id) { await input('Select product', 'SKU-' + id); await until("[...document.querySelectorAll('[role=option]')].some(e=>e.innerText.split('\\n')[0].trim().split(' ')[0]===" + JSON.stringify('SKU-' + id) + ')', 'Product SKU-' + id); await evaluate("[...document.querySelectorAll('[role=option]')].find(e=>e.innerText.split('\\n')[0].trim().split(' ')[0]===" + JSON.stringify('SKU-' + id) + ').click()'); }
 async function selectFilter(label, value) {
   await evaluate("(()=>{const e=document.querySelector('select[aria-label=" + JSON.stringify(label) + "]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e," + JSON.stringify(value) + ");e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+}
+async function productImageReadOnly(name) {
+  const root = "document.querySelector(\"dialog[open][aria-label='Product Priority Details']\")";
+  const image = root + ".querySelector(\"img[alt='Product 001']\")";
+  await until('!!' + image + ' && ' + image + '.complete && ' + image + '.naturalWidth > 0', 'product image in the priority dialog');
+  assert.equal(await evaluate(image + ".getAttribute('src')"), '/api/public/products/1/images/fixture.png', name + ': the uploaded (relative) image is shown');
+  const controls = await evaluate("(()=>{const d=" + root + ";return [!!d.querySelector('input[type=file]'),[...d.querySelectorAll('button')].some(b=>/^(Upload|Remove image|Choose image)/.test(b.innerText.trim()))]})()");
+  assert.deepEqual(controls, [false, false], name + ': the image is read-only (no upload or remove control)');
 }
 async function openProduct(id) {
   await input('Search Name or SKU', 'Product ' + String(id).padStart(3, '0'));
@@ -89,7 +98,7 @@ async function merchantProductChecks() {
   assert.equal(calls.filter(c=>c.path==='/api/utility/expiry-push-batches').at(-1).query.includes('productId='),false);
   await click('Hide All Batches');
   const beforeOpenBatches=count('/api/utility/expiry-push-batches');
-  await openProduct(1); await has('Selected Season'); await has('Holiday');
+  await openProduct(1); await has('Selected Season'); await has('Holiday'); await productImageReadOnly('Merchandiser');
   assert.equal(scoreCalls(),initialScores+1); assert.equal(count('/api/utility/expiry-push-batches'),beforeOpenBatches,'Opening priorities does not automatically load batches');
   assert.equal(await evaluate(dialog + ".querySelectorAll('input,select,textarea').length"),0,'Priorities are read-only');
   assert.equal(await evaluate(dialog + ".innerText.includes('Clear Product')"),false);
@@ -147,7 +156,7 @@ async function storeAdminChecks() {
   assert.equal(await evaluate("[...document.querySelectorAll('input[aria-label=\"Select product\"]')].some(e=>e.getClientRects().length)"),false);
   assert.equal(await evaluate("document.querySelector('table[aria-label=\"Product priorities catalog\"]').tBodies[0].rows.length"),10);
   await aria('Sort by Stock');await pageNext('products');await has('Page 2 of 13');
-  await openProduct(1);await has('Readiness');
+  await openProduct(1);await has('Readiness');await productImageReadOnly('Store Admin');
   const priorities="document.querySelector('dialog[open][aria-label=\"Product Priority Details\"]')";
   assert.equal(await evaluate(priorities+".innerText.includes('Manage Seasons')"),false);
   assert.equal(await evaluate(priorities+".querySelectorAll('input,select,textarea,form').length"),0);
@@ -299,7 +308,7 @@ async function savedSnapshotUiChecks() {
   checks.push('Compact horizontal Snapshot cards: identity/period, right-aligned independent status plus amber 0/1/8 warnings and View Details; uniform row heights and gaps; Analysis Date and Total Weighted Utility in shared cards, Created At and full original warnings only in Details; keyboard/mouse routes, stable refresh, empty/single/multiple pages; desktop 1280/1366/1440/1920 and responsive 1024/820/640/390/320');
 }
 const categories = [{id:1,name:'Dairy',status:'ACTIVE'}, {id:2,name:'Seasonal',status:'INACTIVE'}];
-const product = id => ({ id, name: `Product ${String(id).padStart(3, '0')}`, sku: 'SKU-' + id, unit: 'EA', requiresExpiry: id % 2 === 1, category: categories[(id - 1) % 2], sellingPrice: 20, costPrice: 10, status: id % 3 === 0 ? 'INACTIVE' : 'ACTIVE', stockQuantity: id * 3 });
+const product = id => ({ id, name: `Product ${String(id).padStart(3, '0')}`, sku: 'SKU-' + id, unit: 'EA', requiresExpiry: id % 2 === 1, category: categories[(id - 1) % 2], sellingPrice: 20, costPrice: 10, status: id % 3 === 0 ? 'INACTIVE' : 'ACTIVE', stockQuantity: id * 3, imageUrl: id === 1 ? '/api/public/products/1/images/fixture.png' : null });
 Object.assign(state, { productError:false, categoryError:false, scoreError:false, wrongScore:false, productDelay:0 });
 async function paused({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname, method = request.method;
@@ -307,6 +316,7 @@ async function paused({ requestId, request }) {
   const page = Number(url.searchParams.get('page') || 0), size = Number(url.searchParams.get('pageSize') || 20), payload = request.postData ? JSON.parse(request.postData) : undefined;
   let body, code = 200, emptyBody = false;
   try {
+    if (path === '/api/public/products/1/images/fixture.png') { await cdp.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: samplePngBase64 }); return; }
     if (path === '/api/auth/refresh') body = { accessToken: 'browser-test-only-token', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
     else if (path === '/api/auth/me') body = { userId: fixtureRole === 'System Admin' ? 1 : 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: ({ 'System Admin': 'SYSTEM_ADMIN', 'Store Admin': 'STORE_ADMIN', Merchandiser: 'MERCHANDISER', 'End-Customer': 'END_CUSTOMER' })[fixtureRole], storeId: fixtureRole === 'System Admin' ? null : 1, status: 'ACTIVE', emailVerified: true };
     else if (path === '/api/utility/config') {
@@ -349,9 +359,11 @@ async function paused({ requestId, request }) {
     } else if (path === '/api/utility/preview') {
       const result = { ...matrix(payload.page), ready: state.ready, warnings: [...state.warnings] };if(state.singleMatrix)Object.assign(result,{items:result.items.slice(0,2),page:0,totalElements:2,totalWeightedUtility:23.08148}); if (state.empty) Object.assign(result, { items: [], totalElements: 0, totalWeightedUtility: 0 });
       await sleep(state.previewDelay); body = result; if (state.previewError) { code = 409; body = { error: 'Priority Strength exceeds Lambda Policy' }; }
+      if (state.emptyMatrix) Object.assign(body, { items: [], totalElements: 0, totalWeightedUtility: 0 });
+      if (state.noData) { code = 400; body = { error: 'No eligible transaction items in the selected range' }; }
     } else if (path === '/api/utility/snapshots' && method === 'POST') {
       await sleep(state.createDelay);
-      if (state.snapshotError) { code = 503; body = { error: 'Fixture snapshot creation failed' }; } else { state.created = true; state.createdCount++; body = { ...snapshot(state.createId), ...payload, ...(state.snapshotTotal === null ? {} : { totalWeightedUtility: state.snapshotTotal }) }; state.lastCreatedSnapshot = body; code = 201; if (state.snapshotNetworkError) { await cdp.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' }); return; } }
+      if (state.snapshotNoData) { code = 400; body = { error: 'No eligible transaction items in the selected range' }; } else if (state.snapshotError) { code = 503; body = { error: 'Fixture snapshot creation failed' }; } else { state.created = true; state.createdCount++; body = { ...snapshot(state.createId), ...payload, ...(state.snapshotTotal === null ? {} : { totalWeightedUtility: state.snapshotTotal }) }; state.lastCreatedSnapshot = body; code = 201; if (state.snapshotNetworkError) { await cdp.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' }); return; } }
     } else if (path === '/api/mining/snapshots') {
       await sleep(state.historyDelay);
       if (state.historyError) { code = 503; body = { error: 'Fixture history unavailable' }; } else { const count = state.historyEmpty ? 0 : state.historyCount ?? 121 + state.createdCount; body = { items: Array.from({ length: Math.max(0, Math.min(size, count - page * size)) }, (_, i) => state.historyCount === null && state.created && page === 0 && i === 0 ? state.lastCreatedSnapshot : savedSnapshot(count - page * size - i)), page, pageSize: size, totalElements: count }; }
@@ -361,6 +373,7 @@ async function paused({ requestId, request }) {
     } else if (/^\/api\/utility\/snapshots\/\d+\/matrix$/.test(path)) { body = state.matrixMode === 'W2' ? matrix(page) : legacyMatrix(state.matrixMode); if (state.forbiddenMatrix) { code = 403; body = { error: 'Forbidden matrix fixture' }; } }
     else if (path === '/api/mining/requests') body = { items: [], page, pageSize: size, totalElements: 0 };
     else if (path === '/api/system/utility/lambda-policy') { if (method === 'PUT') { state.config.lambdaPolicy = { ...state.config.lambdaPolicy, ...payload, version: state.config.lambdaPolicy.version + 1 }; } body = state.config.lambdaPolicy; }
+    else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
     else { unexpected.push({ path, method }); code = 500; body = { error: 'Unexpected API blocked by fixtures' }; }
     await cdp.call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], ...(emptyBody ? {} : { body: Buffer.from(precisionFixture ? JSON.stringify(body).replace(/("totalWeightedUtility":)[-\d.eE+]+/g,'$1'+'12345678901.123456').replace(/("expiryRisk":)[-\d.eE+]+/g,'$1'+'0.333333333333333333') : JSON.stringify(body)).toString('base64') }) });
   } catch (e) { if (!/Invalid InterceptionId|Invalid Fetch|No resource|closed/.test(e.message)) { errors.push(e.stack); try { await cdp.call('Fetch.fulfillRequest', { requestId, responseCode: 500 }); } catch {} } }
@@ -516,6 +529,24 @@ try {
   await until("document.querySelector('.f03-data-table:not(.f03-catalog-table) tbody tr td').innerText==='#2'",'whole dataset sort');assert.equal(count('/api/utility/preview'),sortPosts,'sorting does not recalculate utility');
   state.singleMatrix=false;await click('Calculate Preview');await until("document.querySelector('.f03-data-table:not(.f03-catalog-table) tbody').rows.length===20",'paged matrix restored');
   checks.push('importance tenths preserve legacy precision; explicit all-Store push scope; product names; collapsed and exactly linked warnings; complete-dataset sort only, without Preview replay');
+  // A Store without transaction data: the 400 of Preview and of snapshot creation becomes the guidance panel (English text, import button).
+  const guidance = "document.querySelector('[data-guidance=no-transaction-data]')?.innerText.includes('This store has no transaction data yet. Import sales transactions to start.')";
+  state.noData = true; await click('Calculate Preview'); await until(guidance, 'Preview guidance');
+  assert.equal(await evaluate("document.body.innerText.includes('No eligible transaction items')"), false, 'the raw backend text is replaced');
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.innerText.trim() === 'Review Configuration')"), false, 'no configuration hint for a missing-data state');
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-guidance=no-transaction-data] button')].length"), 0, 'a Merchandiser cannot import: no button');
+  assert.equal(await evaluate("document.querySelector('[data-guidance=no-transaction-data]').innerText.includes('A Store Admin can import the transactions.')"), true);
+  state.noData = false; await click('Calculate Preview'); await has('Expiry Risk');
+  await tab('Snapshots'); state.snapshotNoData = true; await click('Create Snapshot'); await until(guidance, 'snapshot creation guidance');
+  assert.equal(await evaluate("document.body.innerText.includes('No eligible transaction items')"), false);
+  state.snapshotNoData = false; await tab('Preview');
+  // What the real backend does for a Store without transactions: the Preview is 200 with an empty matrix. The empty message becomes the guidance only when F04 confirms there are no transactions.
+  state.emptyMatrix = true; await click('Calculate Preview'); await has('No utility rows were returned for this page');
+  assert.equal(await evaluate("![...document.querySelectorAll('[data-guidance=no-transaction-data]')].some(e => e.getClientRects().length)"), true, 'no visible guidance while the Store has transactions');
+  state.noTransactions = true; await tab('Snapshots'); await tab('Preview'); await click('Calculate Preview'); await until("[...document.querySelectorAll('[data-guidance=no-transaction-data]')].some(e => e.getClientRects().length && e.innerText.includes('This store has no transaction data yet. Import sales transactions to start.'))", 'empty Preview guidance');
+  assert.equal(await evaluate("document.body.innerText.includes('No utility rows were returned for this page')"), false, 'the plain message is replaced');
+  state.emptyMatrix = false; state.noTransactions = false; await click('Calculate Preview'); await has('Expiry Risk');
+  checks.push('No transaction data: the Preview and snapshot-creation 400 show the English guidance (no import button for a Merchandiser), not the raw backend text');
   const beforeInvalidDate = count('/api/utility/preview'); await input('Start Date', '31/04/2026'); await click('Calculate Preview'); await has('Enter a valid date'); assert.equal(count('/api/utility/preview'), beforeInvalidDate);
   await tab('Snapshots'); assert.equal(await enabled('Create Snapshot'), false); await tab('Preview'); await input('Start Date', '2026-10-01');
   state.previewError = true; await click('Calculate Preview'); await has('Priority Strength exceeds Lambda Policy'); await has('Review Configuration'); state.previewError = false;
@@ -574,7 +605,8 @@ try {
   const featureCalls = () => calls.filter(c => !c.path.startsWith('/api/auth/')).length, beforeDenied = featureCalls();
   for (const [role, path] of [['Store Admin', '/f03/preview'], ['Store Admin', '/f03/snapshot/detail?id=21'], ['System Admin', '/f03/seasons'], ['End-Customer', '/f03/seasons']]) { await session(role, path); await has('Access Restricted'); }
   assert.equal(featureCalls(), beforeDenied);
-  await session('Store Admin', '/f03/expiry-window'); await has('Product Weights');
+  await session('Store Admin', '/f03/product-weights'); await has('Product Weights');
+  assert.equal(await evaluate('location.pathname'), '/f03/product-weights');
   await session('Merchandiser', '/f03/snapshot'); await has('Utility Snapshots'); assert.equal(await enabled('Create Snapshot'), false);
   await session('Merchandiser'); await has('Save Configuration');
   for (const width of [390, 820]) {

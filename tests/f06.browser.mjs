@@ -49,7 +49,7 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
-const state = { role: 'MERCHANDISER', storeId: 1, mode: 'normal', noRequests: false, holdWrite: false, holdHistory: false, runStatus: 'COMPLETED', savedEmpty:false, holdRun:null, multiRuns:false, patternTotal:25, holdAvailability:false, availabilityStatus:200, holdCounts:false };
+const state = { noTransactions: false, role: 'MERCHANDISER', storeId: 1, mode: 'normal', noRequests: false, holdWrite: false, holdHistory: false, runStatus: 'COMPLETED', savedEmpty:false, holdRun:null, multiRuns:false, patternTotal:25, holdAvailability:false, availabilityStatus:200, holdCounts:false };
 const session = "(await (window.fixtureAuth ??= import(performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === '/src/services/authService.ts').name))).authService";
 async function until(expression, label) {
   const end = Date.now() + 12000;
@@ -144,6 +144,7 @@ async function fixture({ requestId, request }) {
     else if(state.mode==='lost'){state.savedEmpty=false;return page.call('Fetch.failRequest',{requestId,errorReason:'Failed'});}
     else {body = state.mode === 'empty' ? { ...generation, createdCount: 0, reusedCount: 0, recommendationIds: [], skipped: [] } : state.mode==='reused'?{...generation,createdCount:0,reusedCount:1}:generation;state.savedEmpty=state.mode==='empty';}
   } else if (url.pathname === '/api/products') body = { content: [], page: 0, pageSize: 20, totalElements: 0, totalPages: 0 };
+  else if (url.pathname === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
   else if (url.pathname === '/api/categories' || url.pathname === '/api/system/stores') body = [];
   else if (url.pathname === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
   else if (url.pathname === '/api/utility/config') body = { config: { enableStock: true, enableExpiry: true, enableSeason: true, alpha: 1, beta: 1, gamma: 1, lambda: 0.1, expiryWindowDays: null, version: 1, scoringVersion: 'v1.2' }, lambdaPolicy: { lambdaMin: 0, lambdaMax: 0.5, version: 1 }, lambdaValid: true };
@@ -298,7 +299,12 @@ try {
   state.runStatus='RUNNING';await navigate('/mining?view=history&requestId=17');await has('Analysis Overview');
   assert.equal(await page.evaluate('[...document.querySelectorAll("button")].some(e=>e.textContent==="View Recommendations")'),false);state.runStatus='COMPLETED';
   for(const role of ['SYSTEM_ADMIN','END_CUSTOMER']){await login(role);await until('!document.querySelector("#f06-dashboard-title")','Restricted actor');assert.equal(await page.evaluate('[...document.querySelectorAll("nav[aria-label=\\"Main Navigation\\"] button")].some(e=>e.textContent.trim()==="Recommendations")'),false);}
-  state.noRequests=true;await login();await has('No saved analyses are available');state.noRequests=false;
+  state.noRequests=true;await login();await has('No saved analyses are available');
+  assert.equal(await page.evaluate('!document.querySelector("[data-guidance=no-transaction-data]")'),true,'no guidance while the Store has transactions');
+  state.noTransactions=true;await login();await until('!!document.querySelector("[data-guidance=no-transaction-data]")','no-transaction guidance');
+  assert.equal(await page.evaluate('document.querySelector("[data-guidance=no-transaction-data]").innerText.includes("This store has no transaction data yet. Import sales transactions to start.")'),true);
+  assert.equal(await page.evaluate('document.body.innerText.includes("No saved analyses are available")'),false,'the plain message is replaced');
+  state.noTransactions=false;state.noRequests=false;
   state.holdRun=42;await navigate('/recommendations?miningRunId=42');await has('Checking selected analysis');state.noRequests=true;await login('MERCHANDISER',2);state.holdRun=null;await has('No saved analyses are available');
   assert.equal(await page.evaluate('!!document.querySelector("[data-product-group]")'),false);state.noRequests=false;
   await navigate('/recommendations?miningRunId=42');await has('1 matching recommendations');await selectCompleted();

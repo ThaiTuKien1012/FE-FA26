@@ -57,7 +57,12 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       {report ? <>
         <div className="f07-actions"><span className="f07-status">{report.simulated ? 'SIMULATED' : 'REPORT'}</span><small className="f07-muted">{report.evaluationCount} evaluation transactions</small></div>
         {!currentReport && <p className="f07-warning">Historical report: A/B versions differ from the current layouts.</p>}
-        <F08ReportDetails report={report} />
+        <F08ReportDetails report={report} snapshotUtility={currentReport ? {
+          A: report.algorithmVersion === 'OFFLINE_REPLAY_V1' ? a.weightedUtilityScore
+            : report.assumptions.comparisonMode === 'EQUAL_SIZE_TOP_N_OF_A' || /^OFFLINE_REPLAY_V[234]$/.test(report.algorithmVersion)
+              ? b.equalSizeBaselineScore : null,
+          B: b.weightedUtilityScore,
+        } : undefined} />
       </> : <div className="f07-empty"><FlaskConical size={28} /><strong>No simulation reports yet</strong><p>{merchant ? 'Choose an evaluation period after training to compare the two ready layouts.' : 'Saved simulation reports from your Merchandiser will appear here.'}</p></div>}
     </div>
   </section>;

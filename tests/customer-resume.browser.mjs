@@ -56,7 +56,7 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
-const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, bundle: false, placements: false, cartVersion: 0, cartQuantity: 0 };
+const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, bundle: false, placements: false, highlights: false, cartVersion: 0, cartQuantity: 0 };
 let cartVersion = 0;
 let cartItems = [];
 const cartWrites = [];
@@ -103,7 +103,7 @@ async function fixture({ requestId, request }) {
   const ifMatch = write ? Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'if-match')?.[1] : undefined;
   const sent = write ? JSON.parse(request.postData || 'null') : undefined;
   calls.push({ path: url.pathname, method: request.method, ifMatch, sent });
-  if (!state.placements && (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart` || url.pathname.startsWith(`/api/storefront/${STOREFRONT_SLUG}/cart/items`) || url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart/bundles`)) {
+  if (!(state.placements || state.highlights) && (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart` || url.pathname.startsWith(`/api/storefront/${STOREFRONT_SLUG}/cart/items`) || url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart/bundles`)) {
     let code = 200;
     const bundle = url.pathname.endsWith('/bundles');
     if (request.method !== 'GET') {
@@ -133,7 +133,7 @@ async function fixture({ requestId, request }) {
   else if ([STOREFRONT_WITH_BROKEN_IMAGES.iconUrl, STOREFRONT_WITH_BROKEN_IMAGES.bannerUrl].includes(url.pathname)) {
     responseCode = 404; body = { error: 'Missing image fixture' };
   }
-  else if (write && state.placements && sent?.productId === RELATED_PRODUCT_ID && sent?.quantity === 1 && ifMatch === `"${state.cartVersion}"`) {
+  else if (write && (state.placements || state.highlights) && sent?.productId === RELATED_PRODUCT_ID && sent?.quantity === 1 && ifMatch === `"${state.cartVersion}"`) {
     if (state.cartVersion === 0) {
       state.cartVersion++;
       responseCode = 409;
@@ -144,9 +144,9 @@ async function fixture({ requestId, request }) {
       body = storefrontCartFixture(state.storefront, state.cartVersion, state.cartQuantity);
     }
   }
-  else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined)) {
+  else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined, state.highlights ? origin : undefined)) {
     responseCode = front.status;
-    body = state.placements && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart`
+    body = (state.placements || state.highlights) && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart`
       ? storefrontCartFixture(state.storefront, state.cartVersion, state.cartQuantity) : front.body;
     if (state.bundle && url.pathname.endsWith('/home')) body = { ...body, fallbackType: null, campaignName: 'Fixture campaign', zones: [{ name: 'BUNDLE', placements: [{ type: 'BUNDLE', blockNo: 1, startPosition: 0, bundleKey: 'fixture-opaque-bundle', products: [STOREFRONT_PRODUCT, { ...STOREFRONT_PRODUCT, productId: 502, name: 'Fixture bread', availability: 'OUT_OF_STOCK' }] }] }] };
   }
@@ -269,6 +269,7 @@ try {
   await signInThroughForm('END_CUSTOMER');
   await until(`location.pathname + location.search === ${JSON.stringify(storePath)}`, 'back on the Store storefront');
   checks.push('Guest Store storefront URL -> login -> End-Customer returns to the same Store');
+
 
   // Full F10 page uses the same server cart, supports clear, and restores its URL after sign-in.
   await clickText('Thêm vào giỏ');

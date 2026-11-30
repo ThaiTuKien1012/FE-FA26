@@ -98,6 +98,9 @@ async function fixture(page, { requestId, request }) {
     else if (path === '/api/auth/password-reset/request' && method === 'POST') {
       code = 202; body = { message: 'Controlled backend success payload' };
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
+    } else if (path === '/api/auth/password-reset/confirm' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456', password: 'FixturePassword12' });
+      code = 400; body = { error: 'Controlled raw OTP error' };
     } else if (path === '/api/auth/login' && state.rejectLogin) {
       code = 401; body = { error: 'Controlled account-specific backend text' };
     } else if (['/api/auth/login', '/api/auth/google', '/api/auth/refresh'].includes(path)) {
@@ -191,15 +194,21 @@ try {
     await input(first, '#identifier', 'fixture@example.invalid'); await input(first, '#passcode', 'FixturePassword12');
     state.rejectLogin = true;
     await click(first, 'Sign in');
-    await until(first, "Array.from(document.querySelectorAll('[role=alert]')).map(el=>el.textContent.trim()).join()==='Invalid credentials or account unavailable.'", 'generic login error');
+    await until(first, "Array.from(document.querySelectorAll('[role=alert]')).map(el=>el.textContent.trim()).join()==='Invalid email or password.'", 'generic login error');
     assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled account-specific backend text'));
     await saveEvidence('after-login-error');
     state.rejectLogin = false;
     await click(first, 'Forgot password?'); await has(first, 'Enter your reset email'); await assertBackLinks();
     await input(first, '#reset-email', 'fixture@example.invalid'); await click(first, 'Continue');
-    await has(first, 'If the account is eligible, a verification email will be sent');
+    await has(first, "If an account exists for this email, we've sent a verification code.");
     assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled backend success payload'));
     await assertBackLinks(); await saveEvidence('after-password-reset');
+    await input(first, '#reset-code', '123456');
+    await input(first, '#reset-password', 'FixturePassword12');
+    await input(first, '#reset-confirm', 'FixturePassword12');
+    await click(first, 'Reset password');
+    await has(first, 'This code could not be verified. Check it or request a new one.');
+    assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled raw OTP error'));
     await first.evaluate("document.querySelector('a[href=\"/login\"]').click()");
     await has(first, 'Sign in to the system');
     await click(first, 'Forgot password?'); await has(first, 'Enter your reset email');

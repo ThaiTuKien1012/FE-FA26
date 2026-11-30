@@ -1,3 +1,4 @@
+import { ProductImageEditor } from './ProductImageEditor';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Package, Plus, RefreshCw, X, type LucideIcon } from 'lucide-react';
@@ -14,7 +15,7 @@ import { useProductStats } from '../f02.product-stats';
 import { GeneratedCodeField } from './GeneratedCodeField';
 
 const inputClass = 'mt-1 w-full rounded-lg border border-[#e7e2d8] bg-white p-2 outline-none focus:border-[#1e3a2f]';
-export const productForm = (p: F02Product): ProductForm => ({ name: p.name, categoryId: p.category ? String(p.category.id) : '', unit: p.unit, requiresExpiry: p.requiresExpiry, sellingPrice: String(p.sellingPrice), costPrice: String(p.costPrice), status: p.status, imageUrl: p.imageUrl ?? '', description: p.description ?? '' });
+export const productForm = (p: F02Product): ProductForm => ({ name: p.name, categoryId: p.category ? String(p.category.id) : '', unit: p.unit, requiresExpiry: p.requiresExpiry, sellingPrice: String(p.sellingPrice), costPrice: String(p.costPrice), status: p.status, imageUrl: p.imageUrl?.startsWith('/api/public/products/') ? '' : p.imageUrl ?? '', currentImageUrl: p.imageUrl?.startsWith('/api/public/products/') ? p.imageUrl : null, description: p.description ?? '' });
 
 export function ProductFields({ form, categories, onChange, product }: { form: ProductForm; categories: F02Category[]; onChange: (form: ProductForm) => void; product?: F02Product | null }) {
   return <>
@@ -26,9 +27,9 @@ export function ProductFields({ form, categories, onChange, product }: { form: P
     <div className="grid gap-3 sm:grid-cols-2"><label>Cost price *<input aria-label="Cost price" type="number" min="0" step="any" required value={form.costPrice} onChange={e => onChange({ ...form, costPrice: e.target.value })} className={inputClass} /></label><label>Selling price *<input aria-label="Selling price" type="number" min="0" step="any" required value={form.sellingPrice} onChange={e => onChange({ ...form, sellingPrice: e.target.value })} className={inputClass} /></label></div>
     {form.sellingPrice.trim() && form.costPrice.trim() && Number(form.sellingPrice) < Number(form.costPrice) && <p className="text-sm text-[#6d7974]">The selling price is below the cost price. You can still save this product.</p>}
     <label title={form.requiresExpiry ? 'Expiry date required for every batch' : 'Expiry date optional for batches'} className="flex items-center gap-2"><input aria-label="Requires expiry tracking" type="checkbox" checked={form.requiresExpiry} onChange={e => onChange({ ...form, requiresExpiry: e.target.checked })} className="accent-[#1e3a2f]" /> Expiry tracking</label>
-    <label className="block">Image URL<input aria-label="Image URL" type="url" inputMode="url" maxLength={IMAGE_URL_MAX} placeholder="https://…" value={form.imageUrl} onChange={e => onChange({ ...form, imageUrl: e.target.value })} className={inputClass} /></label>
+    <label className="block">Image URL <span className="text-xs text-[#6d7974]">(or paste an image link)</span><input aria-label="Image URL" type="url" inputMode="url" maxLength={IMAGE_URL_MAX} placeholder="https://…" value={form.imageUrl} onChange={e => onChange({ ...form, imageUrl: e.target.value })} className={inputClass} /></label>
     <label className="block">Description<textarea aria-label="Description" maxLength={DESCRIPTION_MAX} rows={3} value={form.description} onChange={e => onChange({ ...form, description: e.target.value })} className={inputClass} /></label>
-    <p className="text-xs text-[#6d7974]">Image URL and description are shown on the public storefront. Use a full http(s) link; image upload is not supported. Leave empty to show none.</p>
+    <p className="text-xs text-[#6d7974]">Image URL and description are shown on the public storefront. Use a full http(s) link or upload an image after saving.</p>
     <p className="text-xs text-[#6d7974]">Stock is calculated from inventory batches and includes blocked and expired stock. Manage batches separately to adjust stock and Push Days.</p>
   </>;
 }
@@ -50,6 +51,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
   const [loading, setLoading] = useState(true), [statusBusy, setBusy] = useState(false), [loadError, setLoadError] = useState(''), [formError, setFormError] = useState('');
   const [notice, setNotice] = useState<{ type: 'error' | 'success'; text: string } | null>(null);
   const [form, setForm] = useState(emptyProductForm), [editing, setEditing] = useState<F02Product | null>(null), [showForm, setShowForm] = useState(false);
+  const [imageBusy, setImageBusy] = useState(false);
   const [deleting, setDeleting] = useState<F02Product | null>(null);
   const productSave = useProductSave(async (saved, wasEditing) => {
     rememberProductUnit(saved.unit, unitScope);
@@ -57,7 +59,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
     setNotice({ type: 'success', text: `${wasEditing ? 'Product updated' : 'Product created'} successfully. SKU: ${saved.sku} · ID ${saved.id}` });
     await Promise.all([load(), stats.refresh()]);
   });
-  const busy = statusBusy || productSave.saving;
+  const busy = statusBusy || productSave.saving || imageBusy;
   const load = async () => {
     const version = ++requestVersion.current;
     setLoading(true); setLoadError('');
@@ -138,7 +140,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
     {deleting && canManage && <ProductDeleteDialog product={deleting} onClose={() => setDeleting(null)}
       onDeleted={() => { refreshDeleted(deleting.id); setDeleting(null); setNotice({ type: 'success', text: 'Đã xóa sản phẩm.' }); }}
       onNotFound={() => { void Promise.all([load(), stats.refresh()]); }} />}
-    {showForm && canManage && <F02Dialog title={editing ? 'Edit product' : 'Add product'} busy={busy} onClose={() => setShowForm(false)}><form onSubmit={submit}><fieldset disabled={busy || Boolean(productSave.confirmation)} className="space-y-4">{(formError || productSave.error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{formError || productSave.error}</p>}<ProductFields form={form} categories={categories} onChange={setForm} product={editing} /><div className="flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-[#e7e2d8] px-4 py-2">Cancel</button><button className="rounded-lg bg-[#1e3a2f] px-4 py-2 font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : 'Save product'}</button></div></fieldset></form></F02Dialog>}
+    {showForm && canManage && <F02Dialog title={editing ? 'Edit product' : 'Add product'} busy={busy} onClose={() => setShowForm(false)}><form onSubmit={submit}><fieldset disabled={busy || Boolean(productSave.confirmation)} className="space-y-4">{(formError || productSave.error) && <p role="alert" className="rounded-lg bg-red-50 p-3 text-red-700">{formError || productSave.error}</p>}<ProductFields form={form} categories={categories} onChange={setForm} product={editing} /><ProductImageEditor product={editing} form={form} onChange={setForm} onProduct={setEditing} onBusyChange={setImageBusy} disabled={busy} /><div className="flex justify-end gap-2"><button type="button" onClick={() => setShowForm(false)} className="rounded-lg border border-[#e7e2d8] px-4 py-2">Cancel</button><button className="rounded-lg bg-[#1e3a2f] px-4 py-2 font-semibold text-white disabled:opacity-40">{busy ? 'Saving…' : 'Save product'}</button></div></fieldset></form></F02Dialog>}
     <ProductNameConfirmation save={productSave} />
   </div>;
 };
