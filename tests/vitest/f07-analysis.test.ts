@@ -96,7 +96,7 @@ describe('F07/F08 adapter', () => {
     vi.spyOn(authService, 'getCurrentUser').mockReturnValue({ id: 'fixture', storeId: 1, role: 'Merchandiser' } as never);
     vi.spyOn(authService, 'getSessionId').mockReturnValue('fixture-session');
     const calls: { path: string; init: RequestInit }[] = [];
-    vi.spyOn(authService, 'request').mockImplementation(async (path: string, init: RequestInit = {}) => { calls.push({ path, init }); return respond(path); });
+    vi.spyOn(authService, 'request').mockImplementation(async (input, init = {}) => { const path = String(input); calls.push({ path, init }); return respond(path); });
     return calls;
   };
   it('reads every Analysis page and recommendation scopes without a Store input', async () => {
