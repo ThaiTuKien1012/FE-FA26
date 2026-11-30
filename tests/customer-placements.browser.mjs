@@ -198,6 +198,9 @@ try {
   const combo2 = await page.evaluate('document.querySelector("[data-combo=\\"2\\"]").innerText');
   for (const expected of ['2/3 còn hàng', 'Tổng theo giá hiện tại', '128.000 ₫', 'Hết hàng', 'Đăng nhập để thêm combo', 'Xem chi tiết combo']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
+  const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
+  assert.ok(combo1.includes('47.001 ₫'), 'combo total is the sum of current selling prices');
+  for (const hidden of ['44.651', '2.350', '47.000 ₫']) assert.ok(!combo1.includes(hidden), 'a configured bundle promotion is not displayed: ' + hidden);
   for (const width of [390, 1440]) {
     await viewport(width);
     await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', `Store page ${width}`);
