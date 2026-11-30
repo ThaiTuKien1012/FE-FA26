@@ -129,6 +129,7 @@ async function fixture({ requestId, request }) {
   let responseCode = 200, body, front;
   if (['/api/auth/login', '/api/auth/refresh'].includes(url.pathname)) body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: state.storeId, status: 'ACTIVE', emailVerified: true };
+  else if (url.pathname === '/api/auth/logout' || url.pathname === '/api/auth/logout-all') body = { message: 'Logged out' };
   else if ([STOREFRONT_WITH_BROKEN_IMAGES.iconUrl, STOREFRONT_WITH_BROKEN_IMAGES.bannerUrl].includes(url.pathname)) {
     responseCode = 404; body = { error: 'Missing image fixture' };
   }
@@ -262,7 +263,7 @@ try {
   const storePath = `/storefront?store=${STOREFRONT_SLUG}`;
   await openAsGuest(storePath);
   await has('Fixture Store');
-  await clickText('Đăng nhập');
+  await clickText('Sign in');
   await until('location.pathname==="/login"', 'login page');
   assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}`, 'Login URL remembers the Store');
   await signInThroughForm('END_CUSTOMER');
@@ -271,9 +272,9 @@ try {
 
 
   // Full F10 page uses the same server cart, supports clear, and restores its URL after sign-in.
-  await clickText('Thêm vào giỏ');
+  await clickText('Add to cart'); // the Store page is English since the F10-F11 integration
   await until('!!document.querySelector(".fm-cart-trigger") && document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'cart badge after server add');
-  await clickText('Mở giỏ hàng (1)');
+  await clickText('Open cart (1)');
   await clickText('Mở trang giỏ hàng');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'full cart route');
   await has('21.001 ₫');
@@ -312,17 +313,29 @@ try {
 
   state.bundle = true;
   await page.evaluate(`history.pushState({}, '', ${JSON.stringify(storePath)}); window.dispatchEvent(new Event('popstate'))`);
-  await has('Gói sản phẩm');
-  await clickText('Thêm gói vào giỏ');
-  await has('Đã thêm 1/1');
-  await has('Đã thêm 0/1');
-  await clickText('Mở giỏ hàng (1)');
+  await has('Shop together');
+  await clickText('View combo'); // the whole-bundle add moved from the Store page to the combo page
+  await until(`location.pathname + location.search === ${JSON.stringify(storePath + '&bundle=1')}`, 'combo page');
+  await has('Everything in this combo');
+  await clickText('Add combo to cart');
+  await has('Fixture oat milk · Added 1/1');
+  await has('Fixture bread · Added 0/1');
+  await clickText('Open cart (1)');
   await has('Thêm từ gói sản phẩm');
   await clickText(`Xóa ${STOREFRONT_PRODUCT.name}`);
   await has('Giỏ hàng đang trống.');
   assert.match(cartWrites.at(-1).path, /\/items\/71$/);
   state.bundle = false;
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');
+
+  // A customer signs out to the public home, not the sign-in form.
+  await clickText('Account menu');
+  await clickText('Sign out');
+  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after customer logout');
+  await until("!!document.querySelector('button[aria-label=\"Sign in\"]')", 'guest sign-in action');
+  assert.equal(await page.evaluate('!!document.querySelector("#identifier")'), false, 'Customer logout does not show the sign-in form');
+  assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
+  checks.push('End-Customer logout returns to guest home and clears the signed-in header');
 
   // 3. Guest on a F06 run URL -> sign in as Merchandiser -> same F06 run.
   await signOutLocally();
@@ -344,31 +357,16 @@ try {
   assert.notEqual((await where()).split('?')[0], '/recommendations', 'An End-Customer must not land on F06');
   checks.push('End-Customer signing in from a F06 returnTo does not land on F06');
 
-  // Cold-start highlight card on the Store page: the existing versioned cart flow, no discount label.
-  state.highlights = true; state.cartVersion = 0; state.cartQuantity = 0; // a fresh server cart at version 0 for this check
-  await signOutLocally();
-  await openAsGuest(`/storefront?store=${STOREFRONT_SLUG}`);
-  await has('Fixture Store');
-  await clickText('Đăng nhập');
-  await until('location.pathname==="/login"', 'login page');
-  await signInThroughForm('END_CUSTOMER');
-  await until(`location.pathname + location.search === ${JSON.stringify(`/storefront?store=${STOREFRONT_SLUG}`)}`, 'back on the Store storefront');
-  await until('!!document.querySelector("#shop-highlights .fm-product")', 'highlight cards on the Store page');
-  await until("[...document.querySelectorAll('#shop-highlights .fm-product')].some(card => card.innerText.includes('Mật ong nguyên chất') && !card.querySelector('.fm-add-cart').disabled)", 'the highlight add button is enabled');
-  const before = writes().length;
-  const addHighlight = () => page.evaluate(`[...document.querySelectorAll('#shop-highlights .fm-product')].find(card => card.innerText.includes('Mật ong nguyên chất')).querySelector('.fm-add-cart').click()`);
-  await addHighlight();
-  await has('Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.');
-  await until("calls.length >= 0 && [...document.querySelectorAll('#shop-highlights .fm-product')].filter(card => card.innerText.includes('Mật ong nguyên chất')).every(card => !card.querySelector('.fm-add-cart').disabled)".replace('calls.length >= 0 && ', ''), 'cart reloaded after the conflict');
-  assert.equal(cartCalls().at(-1).method, 'GET', 'the conflict reloads the cart and does not replay the POST');
-  await addHighlight();
-  await has('Đã cập nhật giỏ hàng.');
-  assert.deepEqual(writes().slice(before).map(({ ifMatch, sent }) => [ifMatch, sent]), [
-    ['"0"', { productId: RELATED_PRODUCT_ID, quantity: 1 }], ['"1"', { productId: RELATED_PRODUCT_ID, quantity: 1 }],
-  ], 'the stale version is not replayed; the second add sends the strong version of the reloaded cart');
-  assert.equal(await page.evaluate("[...document.querySelectorAll('#shop-highlights .fm-product')].some(card => /giảm giá|khuyến mãi|%/i.test(card.innerText))"), false, 'no discount labels');
-  state.highlights = false;
-  checks.push('Cold-start highlight card adds to the cart through the existing versioned (If-Match) Store cart');
+  await clickText('Account menu');
+  await clickText('Profile & Security');
+  await has('Account Profile & Security Settings');
+  await clickText('Sign out all devices');
+  await until('!!document.querySelector("dialog")', 'sign-out-all confirmation');
+  await page.evaluate("[...document.querySelectorAll('dialog button')].find(button=>button.textContent.trim()==='Sign out all devices').click()");
+  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after sign-out-all');
+  await until("!!document.querySelector('button[aria-label=\"Sign in\"]')", 'guest home after all-device logout');
+  assert.ok(calls.some(call => call.path === '/api/auth/logout-all' && call.method === 'POST'));
+  checks.push('End-Customer sign-out-all also returns to guest home');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));

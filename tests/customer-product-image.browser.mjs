@@ -156,8 +156,10 @@ try {
   // 1. A relative uploaded URL is rendered unchanged and loads, on every customer screen that shows a product picture.
   await open('/customer-home');
   await until('!!document.querySelector(".fm-product")', 'home product card');
+  await page.evaluate('document.querySelector(".fm-product").scrollIntoView({block:"center"})'); // lazy-loaded below the fold since the home redesign
   await until(decoded('.fm-product img'), 'home product image decoded');
-  assert.deepEqual(await srcs('.fm-product img'), [managed(STOREFRONT_PRODUCT_ID)], 'Home card uses the relative URL unchanged');
+  const homeSrcs = await srcs('.fm-product img'); // the product can appear in more than one home section (Fresh picks, Best picks)
+  assert.ok(homeSrcs.length > 0 && homeSrcs.every(src => src === managed(STOREFRONT_PRODUCT_ID)), 'Home cards use the relative URL unchanged');
   await shot('storefront-home-product-image');
   checks.push('Customer home product card renders the relative upload URL');
 

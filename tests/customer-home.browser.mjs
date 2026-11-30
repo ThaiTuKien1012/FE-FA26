@@ -215,7 +215,7 @@ try {
     if (mode === 'available') {
       await until(`${loaded(cardIcon)} && ${loaded(cardBanner)}`, 'Store card icon and banner decoded');
     } else {
-      await until('!!document.querySelector(".home-store-card svg.lucide-store")', 'Default Store icon: ' + mode);
+      await until(`document.querySelector('.home-store-card .customer-store-copy > span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
       await until(`!document.querySelector(${JSON.stringify('.home-store-card ' + cardBanner)})`, 'No Store card banner: ' + mode);
     }
     checks.push('Store images and hero banner: ' + mode);
@@ -281,7 +281,7 @@ try {
   await openHome();
   await until('!!document.querySelector("#fm-recommendations .customer-placement-bundle")', 'bundle card');
   const bundleText = await page.evaluate('document.querySelector("#fm-recommendations").innerText');
-  for (const expected of ['Gói sản phẩm', `${STOREFRONT_PRODUCT.name} + Fixture granola`, 'Fixture Store', 'Một số sản phẩm hết hàng']) assert.ok(bundleText.includes(expected), 'Bundle card shows ' + expected);
+  for (const expected of ['Gói sản phẩm', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Fixture Store', 'Hết hàng', 'Chỉ thêm sản phẩm còn hàng.']) assert.ok(bundleText.includes(expected), 'Bundle card shows ' + expected);
   await clickText('Xem gói tại cửa hàng');
   await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'bundle opens its Store');
   await until('[...document.querySelectorAll("button")].some(b=>b.innerText.includes("Thêm gói vào giỏ"))', 'bundle add stays on the Store page');
@@ -296,7 +296,9 @@ try {
   const projection = await page.evaluate(`(()=>{const root=document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"]');return [...root.querySelectorAll('[data-zone]')].map(zone=>({name:zone.dataset.zone,blocks:[...zone.querySelectorAll('[data-placement]')].map(block=>({type:block.dataset.type,no:Number(block.dataset.placement),position:Number(block.dataset.position),ids:[...block.querySelectorAll('[data-product-id]')].map(p=>Number(p.dataset.productId))}))}));})()`);
   assert.deepEqual(projection, allZoneFixtures().map(zone => ({ name: zone.name, blocks: zone.placements.map(p => ({ type: p.type, no: p.blockNo, position: p.startPosition, ids: p.products.map(p => p.productId) })) })), 'Every zone/block/product follows server order');
   assert.equal(await page.evaluate('document.querySelectorAll("[data-store=extra-6] .customer-placement-bundle").length'), 6, 'No four-bundle or six-Store cutoff');
-  await has('Hiện chưa có sản phẩm được hiển thị trong gói.');
+  await has('Gói tạm hết hàng.');
+  await page.evaluate("document.querySelector('#fm-recommendations').scrollIntoView()");
+  await saveEvidence('after-clean-recommendations');
   await page.evaluate(`document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"] .customer-banner-image').click()`);
   await until('location.pathname === "/product/903"', 'banner detail navigation');
   await openHome(); await until('document.querySelectorAll(".customer-recommendations").length === 2', 'all zones loaded');
@@ -305,6 +307,10 @@ try {
   for (const width of [320, 390, 768, 1440]) {
     await openHome(width); await until('document.querySelectorAll(".customer-recommendations").length === 2', 'all zones at ' + width);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Complete layouts fit ${width}px`);
+    if (width === 390) {
+      await page.evaluate("document.querySelector('.customer-placement-bundle').scrollIntoView()");
+      await saveEvidence('after-clean-bundle-mobile');
+    }
   }
   state.extraStores = false;
   await page.call('Page.navigate', { url: origin + `/storefront?store=${STOREFRONT_SLUG}` });
