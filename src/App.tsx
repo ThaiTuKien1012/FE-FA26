@@ -76,6 +76,7 @@ export default function App() {
   const [storeProducts, setStoreProducts] = useState<ProductItem[]>([]);
   const [customerStoreSlug, setCustomerStoreSlug] = useState(() => customerResume?.slug ?? new URLSearchParams(window.location.search).get('store'));
   const [customerProductId, setCustomerProductId] = useState<string | null>(() => customerResume?.productId ?? getCustomerProductId(window.location.pathname));
+  const [customerBundleNo, setCustomerBundleNo] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('bundle')) || null);
   const [editingProductId, setEditingProductId] = useState(() => new URLSearchParams(window.location.search).get('productId') ?? '');
   const isMiningScreen = isSystemMiningScreen(currentScreen);
   const needsAdminSession=isMiningScreen||currentScreen.startsWith('f03-')||['users','lambda-policy','api-connections'].includes(currentScreen);
@@ -111,6 +112,7 @@ export default function App() {
       if (screenFromUrl) {
         setCustomerProductId(getCustomerProductId(window.location.pathname));
         setCustomerStoreSlug(new URLSearchParams(window.location.search).get('store'));
+        setCustomerBundleNo(Number(new URLSearchParams(window.location.search).get('bundle')) || null);
         if (screenFromUrl === 'store-edit-product') setEditingProductId(new URLSearchParams(window.location.search).get('productId') ?? '');
         setCurrentScreen(screenFromUrl);
       }
@@ -190,7 +192,18 @@ export default function App() {
     if (window.location.pathname + window.location.search !== url) window.history.pushState({ screen }, '', url);
     setCustomerStoreSlug(slug);
     setCustomerProductId(id);
+    setCustomerBundleNo(null);
     setCurrentScreen(screen);
+    window.scrollTo({ top: 0, behavior: 'auto' });
+  };
+
+  const openCustomerBundle = (slug: string, blockNo: number) => {
+    const url = customerPath(slug) + '&bundle=' + encodeURIComponent(String(blockNo));
+    window.history.pushState({ screen: 'customer-storefront' }, '', url);
+    setCustomerStoreSlug(slug);
+    setCustomerProductId(null);
+    setCustomerBundleNo(blockNo);
+    setCurrentScreen('customer-storefront');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
@@ -333,10 +346,10 @@ export default function App() {
         onBack={() => openCustomerStore(customerStoreSlug)} />;
     }
     if (currentScreen === 'customer-home') {
-      return <CustomerHomeView {...customerNavigation} onProduct={(slug, id) => openCustomerStore(slug, String(id))} />;
+      return <CustomerHomeView {...customerNavigation} onProduct={(slug, id) => openCustomerStore(slug, String(id))} onBundle={openCustomerBundle} />;
     }
     if (currentScreen === 'customer-storefront') {
-      return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug}
+      return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo}
         onProduct={id => openCustomerStore(customerStoreSlug, String(id))} />;
     }
   }

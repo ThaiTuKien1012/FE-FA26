@@ -12,6 +12,7 @@ import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { StoreImage } from './CustomerMedia';
 import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
+import { CustomerComboDetailView } from './CustomerComboDetailView';
 export { StoreImage } from './CustomerMedia';
 
 export interface CustomerNavigation {
@@ -27,11 +28,13 @@ export interface CustomerNavigation {
 
 interface Props extends CustomerNavigation {
   storeSlug: string | null;
+  bundleNo?: number | null;
   onProduct: (id: number) => void;
 }
 
 export function CustomerStorefrontView(props: Props) {
   const stores = useCustomerResource(customerApi.stores);
+  if (props.storeSlug && props.bundleNo) return <CustomerComboDetailView key={`${props.storeSlug}/${props.bundleNo}`} {...props} storeSlug={props.storeSlug} blockNo={props.bundleNo} />;
   return <div className="customer-shopping customer-storefront" lang="vi">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Chuyển đến nội dung chính</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
