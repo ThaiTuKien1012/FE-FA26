@@ -16,10 +16,19 @@ export function navigate(screen: ActiveNavScreen, id?: number) {
   window.dispatchEvent(new PopStateEvent('popstate'));
 }
 export function errorMessage(error: unknown, fallback: string): string {
-  if (error instanceof F03ApiError && error.code === 'UNSUPPORTED_SCORING_VERSION') return `${error.message} Contact your administrator; do not overwrite or convert the stored data.`;
-  if (error instanceof F03ApiError && error.status === 403) return 'Access denied (403). Your account does not have permission to read or change this data.';
+  if (error instanceof F03ApiError && /season with this name already exists/i.test(error.message)) return 'A season with this name already exists. Choose another name.';
+  if (error instanceof F03ApiError && /unassign every product before deleting/i.test(error.message)) return 'Unassign every product before deleting this season.';
+  if (error instanceof F03ApiError && /product is unavailable/i.test(error.message)) return 'Product is unavailable in this store. Choose another product.';
+  if (error instanceof F03ApiError && error.code === 'UNSUPPORTED_SCORING_VERSION') return 'This historical snapshot cannot be displayed. Contact your administrator; its saved data has not been changed.';
+  if (error instanceof F03ApiError && isNoTransactionDataMessage(error.message)) return 'No eligible transaction items in the selected range';
+  if (error instanceof F03ApiError && error.status === 403) return 'Access denied. Your account does not have permission to read or change this data.';
+  if (error instanceof F03ApiError && error.status === 401) return 'Your session changed or expired. Sign in again to continue.';
+  if (error instanceof F03ApiError && error.status === 404) return 'This item is no longer available in your store. Refresh the list.';
+  if (error instanceof F03ApiError && error.status === 409) return 'The saved information changed. Refresh and review the settings before trying again.';
+  if (error instanceof F03ApiError && error.status === 502) return 'This information could not be read accurately. Refresh or contact your administrator.';
+  if (error instanceof F03ApiError && error.status >= 500) return 'The service is temporarily unavailable. Try again later.';
   if (error instanceof TypeError) return 'Unable to reach the server. Check your connection and try again.';
-  return error instanceof Error ? error.message : fallback;
+  return fallback;
 }
 export function readable(value: string) { return value.toLowerCase().replaceAll('_', ' ').replace(/^\w/, c => c.toUpperCase()); }
 export const Button = ({ className = '', type = 'button', ...props }: React.ButtonHTMLAttributes<HTMLButtonElement>) => <button type={type} {...props} className={`inline-flex items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54] disabled:cursor-not-allowed disabled:opacity-50 ${className}`} />;
@@ -33,7 +42,7 @@ export function Notice({ error = '', notice = '' }: { error?: string; notice?: s
   if (isNoTransactionDataMessage(error)) return <NoTransactionDataPanel />;
   return <>{error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{storeAdminMessage(error)}</p>}{visible && <div role="status" className="f03-success-toast"><CircleCheck size={16} aria-hidden="true" /><span>{notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => setVisible(false)}><X size={16} /></button></div>}</>;
 }
-export function warningText(value: string) { return value.replaceAll('MISSING_PUSH_DAY', 'Some batches have no Push Day and are excluded from expiry-risk analysis. Store Admin can update them in Inventory Batches.').replaceAll('SLOW_MOVING_NO_RECENT_SALES', 'No recent sales in the Sales Window. The backend reports zero expiry risk; review slow-moving stock.').replaceAll('SLOW_MOVING', 'Sales are slow within the Sales Window. Review this stock; the backend determines its expiry risk.').replaceAll('PUSH_DAY_REACHED', 'The batch has reached its Push Day.'); }
+export function warningText(value: string) { return value.replaceAll('MISSING_PUSH_DAY', 'Some batches have no Push Day and are excluded from expiry-risk analysis. Store Admin can update them in Inventory Batches.').replaceAll('SLOW_MOVING_NO_RECENT_SALES', 'No recent sales in the Sales Window. Review slow-moving stock; expiry risk is currently zero.').replaceAll('SLOW_MOVING', 'Sales are slow within the Sales Window. Review this stock; check its expiry priority.').replaceAll('PUSH_DAY_REACHED', 'The batch has reached its Push Day.'); }
 export function Warnings({ warnings, compact = false, action = 'View All', dense = false }: { warnings?: string[]; compact?: boolean; action?: string; dense?: boolean }) {
   const unique = [...new Set(warnings)];
   const list = <ul className="mt-2 list-disc space-y-2 pl-5">{unique.map((warning, i) => <li key={i}>{warningText(warning)}</li>)}</ul>;

@@ -7,7 +7,7 @@ import { draftFromConfig } from '../src/features/f03/f03.validation';
 import { groupSnapshotWarnings, snapshotWarningExplanation, snapshotWarningProductId } from '../src/features/f03/f03.snapshot-warnings';
 import { SnapshotWarnings } from '../src/features/f03/components/SnapshotWarnings';
 import { MerchantSnapshotList } from '../src/features/f03/components/MerchantSnapshotList';
-import { UtilityPreview, type PreviewFlow } from '../src/features/f03/components/UtilityPreview';
+import { SnapshotDates, type PreviewFlow } from '../src/features/f03/components/UtilityPreview';
 import { configView, snapshot } from './f03.fixtures';
 
 test('draft notices compare saved values exactly and disappear on revert/save', () => {
@@ -29,15 +29,15 @@ test('Preview notice distinguishes unsaved settings from saved invalidation and 
   assert.equal(previewNotice('', false), '');
   assert.equal(previewNotice('', true), '', 'a successful calculation does not retain an old warning');
 });
-test('Preview notice is compact and precedes the Sales Period frame without changing dates', () => {
-  const flow: PreviewFlow = { dates: { rangeStart: '2026-11-05', rangeEnd: '2026-11-16', asOfDate: '2026-11-17' }, setDates: () => {}, preview: null, stale: 'Calculate Preview again.', loading: false, error: '', calculate: () => {} };
+test('snapshot date fields preserve the exact editable sales and analysis dates', () => {
+  const flow: PreviewFlow = { dates: { rangeStart: '2026-11-05', rangeEnd: '2026-11-16', asOfDate: '2026-11-17' }, setDates: () => {}, preview: null, stale: '', loading: false, error: '', calculate: () => {} };
   const before = JSON.stringify(flow.dates);
-  const html = renderToStaticMarkup(createElement(UtilityPreview, { flow, names: {} }));
-  assert.ok(html.indexOf('data-preview-notice') < html.indexOf('Select Sales Period'));
-  assert.equal((html.match(/data-preview-notice/g) ?? []).length, 1);
+  const html = renderToStaticMarkup(createElement(SnapshotDates, { flow, disabled: false }));
+  for (const label of ['Start Date', 'End Date', 'Analysis Date', '05/11/2026', '16/11/2026', '17/11/2026']) assert.ok(html.includes(label), label);
   assert.equal(JSON.stringify(flow.dates), before);
-  assert.equal(renderToStaticMarkup(createElement(UtilityPreview, { flow: { ...flow, stale: '' }, names: {} })).includes('data-preview-notice'), false);
+  assert.equal((html.match(/data-app-date-kind/g) ?? []).length, 3);
 });
+
 test('exact duplicate warnings are grouped with counts while original evidence stays intact', () => {
   const warnings = ['MISSING_PUSH_DAY', 'Product 1: MISSING_PUSH_DAY', 'MISSING_PUSH_DAY', 'Other warning'];
   const before = JSON.stringify(warnings);
@@ -69,7 +69,7 @@ test('Snapshot Details shows all warnings with originals and counts without a po
   const saved = { ...snapshot(6), warnings: ['MISSING_PUSH_DAY', 'MISSING_PUSH_DAY', 'Unmatched warning'] };
   const before = JSON.stringify(saved);
   const html = renderToStaticMarkup(createElement(SnapshotWarnings, { snapshot: saved }));
-  for (const text of ['Saved status: READY', '3 warnings', 'Repeated 2 times', 'no Push Day', 'Original warnings (saved)', 'Unmatched warning', 'separate from request errors']) assert.ok(html.includes(text), text);
+  for (const text of ['Saved status: READY', '3 warnings', 'Repeated 2 times', 'no Push Day', 'Unmatched warning', 'Warnings do not mean the snapshot failed']) assert.ok(html.includes(text), text);
   assert.equal(html.includes('<dialog'), false); assert.equal(html.includes('View Warnings'), false);
   assert.equal(JSON.stringify(saved), before);
   const empty = renderToStaticMarkup(createElement(SnapshotWarnings, { snapshot: snapshot(6) }));

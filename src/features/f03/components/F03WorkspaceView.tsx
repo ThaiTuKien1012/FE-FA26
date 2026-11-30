@@ -4,13 +4,13 @@ import { authService } from '../../../services/authService';
 import type { ActiveNavScreen } from '../../../types/mining';
 import { f03Api, type F03MatrixPage } from '../f03.api';
 import type { F02Product } from '../../store/store.api';
-import { periodError, previewEligible, type SalesPeriod } from '../f03.validation';
-import { previewNotice } from '../f03.presentation';
+import { periodError, type SalesPeriod } from '../f03.validation';
+import { previewNotice, storeToday } from '../f03.presentation';
 import { errorMessage, navigate } from './F03Shared';
 import { GlobalLambdaPolicy } from './GlobalLambdaPolicy';
 import { UtilityConfiguration } from './UtilityConfiguration';
 import { ProductScores } from './ProductScores';
-import { UtilityPreview, type PreviewFlow } from './UtilityPreview';
+import { type PreviewFlow } from './UtilityPreview';
 import { SnapshotDetails, UtilitySnapshots } from './UtilitySnapshots';
 import { Seasons } from './Seasons';
 import './UtilityPlanner.css';
@@ -18,36 +18,50 @@ import './UtilityPlanner.css';
 type Props = { currentUser: AuthUser | null; section?: string };
 const tabs: [ActiveNavScreen, string][] = [
   ['f03-configuration', 'Configuration'], ['f03-seasons', 'Seasons'], ['f03-product-scores', 'Product Weights'],
-  ['f03-preview', 'Preview'], ['f03-snapshots', 'Snapshots']
+  ['f03-snapshots', 'Snapshots']
 ];
 const headings: Record<string, [string, string]> = {
   'f03-configuration': ['Utility Configuration', 'Choose which product priorities matter most to your store.'],
   'f03-product-scores': ['Product Weight Details', 'See how expiry risk and seasonal priorities affect product utility.'],
   'f03-seasons': ['Season Management', 'Manage seasonal priorities and the products assigned to them.'],
   'f03-preview': ['Utility Preview', 'Review calculated utility before creating a snapshot for mining.'],
-  'f03-snapshots': ['Utility Snapshots', 'Create and review saved utility datasets for mining.']
+  'f03-snapshots': ['Utility Snapshots', 'Save sales analysis for product recommendations and store planning.']
 };
 function Planner({ user, section }: { user: AuthUser; section: string }) {
   const [search, setSearch] = useState(window.location.search);
   useEffect(() => {
-    const changed = () => setSearch(window.location.search);
+    const changed = () => {
+      if (window.location.pathname.replace(/\/$/, '') === '/f03/preview') window.history.replaceState({ screen: 'f03-snapshots' }, '', '/f03/snapshots');
+      setSearch(window.location.search);
+    };
+    changed();
     window.addEventListener('popstate', changed);
     return () => window.removeEventListener('popstate', changed);
   }, []);
   const readOnly = user.role === 'Store Admin';
   const details = section === 'f03-snapshot-detail' || section === 'f03-snapshot-matrix';
-  const active = details || section === 'f03-snapshot' ? 'f03-snapshots' : section === 'f03-utility' ? 'f03-configuration' : section;
-  const allowed = readOnly ? tabs.filter(([id]) => id !== 'f03-preview') : tabs;
+  const active = details || section === 'f03-snapshot' || section === 'f03-preview' ? 'f03-snapshots' : section === 'f03-utility' ? 'f03-configuration' : section;
+  const allowed = tabs;
+  useEffect(() => {
+    if (section === 'f03-preview' || window.location.pathname.replace(/\/$/, '') === '/f03/preview') {
+      window.history.replaceState({ screen: 'f03-snapshots' }, '', '/f03/snapshots');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    }
+  }, [section]);
   const [visited, setVisited] = useState<string[]>(details ? [] : [active]);
   useEffect(() => { if (!details) setVisited(previous => previous.includes(active) ? previous : [...previous, active]); }, [active, details]);
   const [dates, updateDates] = useState<SalesPeriod>(() => {
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date());
+    const today = storeToday();
     return { rangeStart: today, rangeEnd: today, asOfDate: today };
   });
   const [preview, setPreview] = useState<F03MatrixPage | null>(null);
   const [stale, setStale] = useState('');
   const [settingsDirty, setSettingsDirty] = useState(false);
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [seasonDirty, setSeasonDirty] = useState(false);
   const settingsDraftChanged = useCallback((dirty: boolean) => setSettingsDirty(dirty), []);
+  const settingsAvailabilityChanged = useCallback((ready: boolean) => setSettingsReady(ready), []);
+  const seasonDraftChanged = useCallback((dirty: boolean) => setSeasonDirty(dirty), []);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [names, setNames] = useState<Record<number, string>>({});
@@ -55,11 +69,11 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
   const revision = useRef(0);
   const request = useRef(0);
   const calculating = useRef(false);
-  const reviewing = useRef(false);
+  const hasPreview = useRef(false);
   const alive = useRef(true);
   const invalidate = useCallback((reason: string) => {
-    revision.current++; request.current++; reviewing.current = false; calculating.current = false;
-    setPreview(null); setStale(reason); setLoading(false); setError('');
+    revision.current++; request.current++; calculating.current = false;
+    setPreview(null); setStale(hasPreview.current ? reason : ''); hasPreview.current = false; setLoading(false); setError('');
   }, []);
   const invalidateSettings = useCallback(() => invalidate('Weight Settings changed. Calculate Preview again to use the saved settings.'), [invalidate]);
   useEffect(() => {
@@ -74,27 +88,27 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
     return () => { alive.current = false; request.current++; window.removeEventListener('storage', storageChanged); };
   }, [invalidate]);
   const calculate = async (page = 0) => {
-    if (calculating.current || readOnly) return;
+    if (calculating.current || readOnly || settingsDirty || seasonDirty || !settingsReady) return;
     const invalid = periodError(dates);
     if (invalid) { invalidate(invalid); return; }
     calculating.current = true;
     const ticket = ++request.current;
     const version = revision.current;
-    reviewing.current = false; setLoading(true); setError(''); setStale('');
+    setLoading(true); setError(''); setStale('');
     try {
       const result = await f03Api.preview({ ...dates, page, pageSize: 20 });
       if (!alive.current || ticket !== request.current || version !== revision.current) return;
-      setPreview(result); setStale(''); reviewing.current = previewEligible(result);
+      hasPreview.current = true; setPreview(result); setStale('');
     } catch (e) {
       if (alive.current && ticket === request.current) { setPreview(null); setError(errorMessage(e, 'Unable to calculate Preview.')); }
     } finally { if (alive.current && ticket === request.current) { setLoading(false); calculating.current = false; } }
   };
-  const flow: PreviewFlow = { dates, setDates: next => { invalidate('Sales period or Analysis Date changed. Calculate Preview again before creating a snapshot.'); updateDates(next); }, preview, stale: previewNotice(stale, settingsDirty), loading, error, calculate };
+  const flow: PreviewFlow = { dates, setDates: next => { invalidate('Dates changed. Preview Results need to be updated.'); updateDates(next); }, preview, stale: previewNotice(stale, settingsDirty), loading, error, calculate, settingsBlocked: settingsDirty || seasonDirty || !settingsReady, settingsSection: seasonDirty ? 'f03-seasons' : 'f03-configuration', settingsNotice: seasonDirty ? 'Save or discard your changes in Seasons before continuing.' : settingsDirty ? 'Save your changes in Weight Settings before continuing.' : !settingsReady ? 'Review Weight Settings before continuing. Settings must be saved and valid.' : '' };
   const snapshotId = Number(new URLSearchParams(search).get('id'));
   const [baseTitle, baseSubtitle] = details ? [`Snapshot #${Number.isSafeInteger(snapshotId) && snapshotId > 0 ? snapshotId : '—'}`, 'Review the saved utility dataset and its frozen settings.'] : headings[active] ?? headings['f03-configuration'];
   const title = active === 'f03-product-scores' ? 'Product Weights' : active === 'f03-configuration' ? 'Weight Settings' : baseTitle;
   const subtitle = readOnly ? ({'f03-configuration':'View how expiry and seasons influence product priorities.','f03-product-scores':'View product priorities based on stock, sales and seasons.','f03-snapshots':'View saved analysis data for your store.'}[active] ?? baseSubtitle) : active === 'f03-product-scores' ? 'Browse your store catalog and view each product’s calculated priorities.' : baseSubtitle;
-  const navigation = <nav aria-label="Utility Planner tabs" className={`grid grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-white p-1.5 shadow-sm ${readOnly ? 'sm:grid-cols-4' : 'sm:grid-cols-5'}`}>{allowed.map(([id, label], index) => <button type="button" key={id} aria-current={active === id ? 'page' : undefined} className={`rounded-lg px-3 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54] ${active === id ? 'bg-[#1e3a2f] text-white' : 'text-[#6d7974] hover:bg-[#faf8f5]'}`} onClick={() => navigate(id)} onKeyDown={event => {
+  const navigation = <nav aria-label="Utility Planner tabs" className={`grid grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-white p-1.5 shadow-sm sm:grid-cols-4`}>{allowed.map(([id, label], index) => <button type="button" key={id} aria-current={active === id ? 'page' : undefined} className={`rounded-lg px-3 py-2.5 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54] ${active === id ? 'bg-[#1e3a2f] text-white' : 'text-[#6d7974] hover:bg-[#faf8f5]'}`} onClick={() => navigate(id)} onKeyDown={event => {
       let next = index;
       if (event.key === 'ArrowRight') next = (index + 1) % allowed.length;
       else if (event.key === 'ArrowLeft') next = (index - 1 + allowed.length) % allowed.length;
@@ -106,11 +120,10 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
   return <div className="f03-planner f03-merchant mx-auto max-w-6xl space-y-5 text-[#191c1b]">
     {active !== 'f03-seasons' && <header><h1 className="text-2xl font-semibold sm:text-3xl">{title}</h1><p className="mt-2 text-sm text-[#6d7974] sm:text-base">{subtitle}</p></header>}
     {active !== 'f03-seasons' && navigation}
-    {visited.includes('f03-configuration') && <div hidden={details || active !== 'f03-configuration'}><UtilityConfiguration readOnly={readOnly} invalidate={readOnly ? invalidate : invalidateSettings} onDraftState={readOnly ? undefined : settingsDraftChanged} /></div>}
+    <div hidden={details || active !== 'f03-configuration'}><UtilityConfiguration readOnly={readOnly} invalidate={readOnly ? invalidate : invalidateSettings} onDraftState={readOnly ? undefined : settingsDraftChanged} onReadyState={readOnly ? undefined : settingsAvailabilityChanged} /></div>
     {visited.includes('f03-product-scores') && <div hidden={details || active !== 'f03-product-scores'}><ProductScores readOnly={readOnly} remember={remember} active={!details && active === 'f03-product-scores'} /></div>}
-    {visited.includes('f03-seasons') && <div hidden={details || active !== 'f03-seasons'}><Seasons readOnly={readOnly} invalidate={invalidate} active={!details && active === 'f03-seasons'} navigation={active === 'f03-seasons' ? navigation : null} /></div>}
-    {active === 'f03-preview' && !readOnly && <UtilityPreview flow={flow} names={names} />}
-    {visited.includes('f03-snapshots') && <div hidden={details || active !== 'f03-snapshots'}><UtilitySnapshots flow={flow} readOnly={readOnly} invalidate={invalidate} isCurrent={() => reviewing.current} active={!details && active === 'f03-snapshots'} /></div>}
+    {visited.includes('f03-seasons') && <div hidden={details || active !== 'f03-seasons'}><Seasons readOnly={readOnly} invalidate={invalidate} onDraftState={seasonDraftChanged} active={!details && active === 'f03-seasons'} navigation={active === 'f03-seasons' ? navigation : null} /></div>}
+    {visited.includes('f03-snapshots') && <div hidden={details || active !== 'f03-snapshots'}><UtilitySnapshots flow={flow} names={names} readOnly={readOnly} invalidate={invalidate} active={!details && active === 'f03-snapshots'} /></div>}
     {details && !readOnly && <SnapshotDetails key={snapshotId} id={snapshotId} names={names} />}
   </div>;
 }

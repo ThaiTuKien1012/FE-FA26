@@ -37,7 +37,7 @@ const policy = { utilityScoreLabel: 'Weighted utility (snapshot)', utilityScoreD
 const call = (method, params = {}) => new Promise((resolve, reject) => { const id = ++serial; const timer = setTimeout(() => { pending.delete(id); reject(new Error('CDP timeout: ' + method)); }, 15000); pending.set(id, { resolve: result => { clearTimeout(timer); resolve(result); }, reject }); ws.send(JSON.stringify({ id, method, params })); });
 async function evaluate(expression) { const result = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result?.value; }
 async function until(expression, label = expression) { for (let i = 0; i < 150; i++) { if (await evaluate(expression)) return; await sleep(80); } throw new Error('UI timeout: ' + label); }
-async function click(label) { const expr = '[...document.querySelectorAll("button")].find(b=>b.getClientRects().length&&!b.disabled&&(b.getAttribute("aria-label")===' + JSON.stringify(label) + '||b.textContent.trim()===' + JSON.stringify(label) + '))'; await until('Boolean(' + expr + ')', label); await evaluate(expr + '.click()'); }
+async function click(label) { const expr = '[...document.querySelectorAll("button")].find(b=>b.getClientRects().length&&!b.disabled&&(b.getAttribute("aria-label")===' + JSON.stringify(label) + '||b.textContent.trim()===' + JSON.stringify(label) + '))'; await until('(()=>{const button=' + expr + ';if(!button)return false;button.click();return true;})()', 'Click ' + label); }
 async function go(path) { await call('Page.navigate', { url: origin + path }); await sleep(500); }
 async function capture(name) { const shot = await call('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(artifacts, name + '.png'), Buffer.from(shot.data, 'base64')); }
 async function checkScoreDescriptions(viewport) {
@@ -156,7 +156,7 @@ try {
   await capture('f07-saved-desktop');
   await checkScoreDescriptions('desktop');
   await click('Remove product 3'); invalidSave = true; await click('Save Layout B');
-  await until("document.body.innerText.includes('Fixture validation rejected the placement')");
+  await until("document.body.innerText.includes('Unable to complete this action. Refresh to check the current state.')");
   assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))"), false, '400 preserves draft');
   conflict = true; await click('Save Layout B');
   await until("document.body.innerText.includes('Latest saved state loaded')");

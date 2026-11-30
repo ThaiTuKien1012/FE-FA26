@@ -1,3 +1,4 @@
+import { merchandiserMessage } from '../../../utils/merchandiserCopy';
 import { storeAdminCopy as copy, storeAdminMessage } from '../../../utils/storeAdminCopy';
 import { useEffect, useRef } from 'react';
 import { AlertCircle, Clock3, FileText, Loader2, RefreshCw } from 'lucide-react';
@@ -42,7 +43,7 @@ export function ImportProgressCard({ state, refresh, retryUpload, acknowledge, f
       </div>
       <div className="f04-progress-detail"><p>{progress && progress.totalCount !== null ? `${progress.processedCount.toLocaleString()} of ${progress.totalCount.toLocaleString()} rows processed` : progress ? `${progress.processedCount.toLocaleString()} rows processed · Total not yet available` : 'Waiting for the server to confirm your file.'}</p><p>{progress ? stage : 'Checking file and contents…'}</p></div>
     </div>}
-    {error && <div className="f04-progress-notice" role="alert"><AlertCircle size={17} aria-hidden="true" /><p>{storeAdminMessage(error)}{progress && (terminal ? ' Processing has ended. Refresh to load the final result.' : ' The import may continue in the background. Refresh to check its latest status.')}</p></div>}
+    {error && <div className="f04-progress-notice" role="alert"><AlertCircle size={17} aria-hidden="true" /><p>{merchandiserMessage(storeAdminMessage(error))}{progress && (terminal ? ' Processing has ended. Refresh to load the final result.' : ' The import may continue in the background. Refresh to check its latest status.')}</p></div>}
     <div className="f04-progress-footer">
       <p>{excel ? (uncertain ? 'Check Import History before uploading this workbook again.' : 'Keep this page open while awaiting the Excel result.') : progress ? 'You can leave this page while the import continues. Check Import History for updates.' : uncertain ? 'Check the latest imports to confirm whether your file was received.' : 'Your import will continue in the background once accepted.'}</p>
       <div className="f04-progress-actions">

@@ -138,3 +138,7 @@ export function resolveLegacyScreen(screen: ActiveNavScreen, role: string | null
   const target = LEGACY_SCREEN_REDIRECTS[screen];
   return target && role && LEGACY_REDIRECT_ROLES.includes(role) ? target : screen;
 }
+
+// Legacy bookmarks open the shared Snapshots screen; Preview is now optional there.
+PATH_TO_SCREEN['/f03/preview'] = 'f03-snapshots';
+PATH_TO_SCREEN['/f03/preview/'] = 'f03-snapshots';

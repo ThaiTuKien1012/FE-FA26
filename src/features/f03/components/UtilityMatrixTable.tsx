@@ -17,7 +17,7 @@ export function UtilityMatrixTable({ result, loadPage, busy, names: supplied = {
   const columns: [string, MatrixSortKey | null][] = [['Transaction', 'transactionId'], ['Product', 'productId'], ['Quantity', 'quantity'], ...(w2 ? [['Expiry Risk', 'expiryRisk'], ['Seasonal Priority', 'seasonWeight']] as [string, MatrixSortKey][] : []), ['Priority Multiplier', 'weightValue'], ['Weighted Utility', 'weightedUtility'], ['Attention', null]];
   const product = (row: F03MatrixItem) => <><span className="line-clamp-2 min-h-10 font-semibold" title={names[row.productId] ?? `Product #${row.productId}`}>{names[row.productId] ?? `Product #${row.productId}`}</span><small className="mt-1 block font-normal text-[#6d7974]">Product #{row.productId}</small></>;
   return <div aria-busy={busy} className={busy ? 'opacity-60' : ''}>
-    <p className="mb-3 text-xs leading-relaxed text-[#6d7974]">Weighted Utility is the saved priority-adjusted utility used for mining, not revenue or profit. Detailed evidence is available below.</p>
+    <p className="mb-3 text-xs leading-relaxed text-[#6d7974]">Weighted Utility is the saved priority-adjusted utility used for mining, not revenue or profit. Saved values remain unchanged.</p>
     <Warnings compact warnings={result.warnings} />
     {items.length ? <>
       {full && <label className="mb-3 block max-w-sm text-xs font-medium xl:hidden">Sort all rows<select aria-label="Sort all matrix rows" disabled={busy} className={field} value={sort ? `${sort.key}:${sort.direction}` : ''} onChange={event => { const [key, direction] = event.target.value.split(':'); setSort(key ? { key: key as MatrixSortKey, direction: direction as 'asc' | 'desc' } : null); }}><option value="">Saved order</option>{columns.flatMap(([label, key]) => key ? [<option key={`${key}:asc`} value={`${key}:asc`}>{label} · Ascending</option>, <option key={`${key}:desc`} value={`${key}:desc`}>{label} · Descending</option>] : [])}</select></label>}
@@ -30,8 +30,6 @@ export function UtilityMatrixTable({ result, loadPage, busy, names: supplied = {
       ]} /></div><div className="mt-3"><RowIssues issues={matrixRowWarnings(row, result.warnings)} /></div></li>)}</ul>
     </> : <NoTransactionDataOr><p className="py-4 text-sm text-[#6d7974]">No utility rows were returned for this page. Preview needs eligible F04 sales transactions in the selected period. Try another sales period or ask a Store Admin to review transaction imports.</p></NoTransactionDataOr>}
     <Pager hideSingle page={result} onChange={loadPage} label="matrix rows" busy={busy} />
-    {technical && <Technical><p>Original evidence is retained. Product names are current catalog labels; IDs identify the saved product. No utility is recalculated.</p>{items.map(row => <details key={`${row.transactionId}:${row.productId}`} className="rounded-lg border border-[#e7e2d8] p-3"><summary className="cursor-pointer">Transaction #{row.transactionId} / Product #{row.productId}</summary><div className="mt-3"><Metrics values={[
-      ['Base Utility', utilityNumber(row.baseUtility)], ['Transaction Utility', utilityNumber(row.transactionUtility)], ['Expiry Risk', row.expiryRisk], ['Seasonal Priority', row.seasonWeight], ['Algorithm Item ID', row.algorithmItemId], ['Stock Score (legacy)', row.stockScore], ['Expiry Score (legacy)', row.expiryScore], ['Seasonal Score (legacy)', row.seasonalScore], ['Selected Season', row.seasonId], ['Expiry Status', readable(row.expiryStatus)]
-    ]} /><pre className="mt-3 max-h-96 overflow-auto whitespace-pre-wrap break-all text-xs">{JSON.stringify(row.expiryEvidence, null, 2)}</pre></div></details>)}</Technical>}
+
   </div>;
 }

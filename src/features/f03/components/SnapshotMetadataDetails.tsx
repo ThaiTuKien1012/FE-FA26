@@ -19,7 +19,6 @@ export function SnapshotMetadataContent({ snapshot }: { snapshot: F03Snapshot })
       ['Snapshot ID', snapshot.snapshotId], ['Status', snapshot.status],
       ['Sales Period', formatDateRange(snapshot.rangeStart, snapshot.rangeEnd)], ['Analysis Date', formatDate(snapshot.asOfDate)],
       ['Total Weighted Utility', utilityNumber(snapshot.totalWeightedUtility)], ['Created At', formatUtcDateTime(snapshot.createdAt)],
-      ['Store', `Store #${snapshot.storeId}`], ['Created By', snapshot.createdBy == null ? undefined : `User #${snapshot.createdBy}`]
     ]} /></Section>
     <Section title="Saved Weight Settings" subtitle="These settings belong to this snapshot and remain unchanged.">
       {configuration ? <>
@@ -31,10 +30,7 @@ export function SnapshotMetadataContent({ snapshot }: { snapshot: F03Snapshot })
           ['Priority Strength', configuration.config.lambda], ['Expiry Window (days)', configuration.config.expiryWindowDays],
           ['Stock Priority Enabled', configuration.config.enableStock ? 'Yes' : 'No'], ['Expiry Priority Enabled', configuration.config.enableExpiry ? 'Yes' : 'No'], ['Season Priority Enabled', configuration.config.enableSeason ? 'Yes' : 'No']
         ]} />
-        <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium text-[#356b54]">Saved Settings Details</summary><div className="mt-3"><Metrics values={[
-          ['Scoring Version', configuration.config?.scoringVersion], ['Settings Version', configuration.config?.version],
-          ['Analysis Date', formatDate(configuration.analysisDate, 'Unavailable')], ['Time Zone', configuration.timeZone]
-        ]} />{'seasons' in configuration && configuration.seasons.length ? <ul className="mt-3 space-y-2">{configuration.seasons.map(season => <li key={season.seasonId}>{season.name} · {formatDateRange(season.startDate, season.endDate)} · Priority {utilityNumber(season.weight)}</li>)}</ul> : <p className="mt-3">Saved season details are not available for this snapshot.</p>}</div></details>
+        {'seasons' in configuration && configuration.seasons.length > 0 && <div className="mt-4 text-sm"><h3 className="font-semibold">Saved Seasons</h3><ul className="mt-3 space-y-2">{configuration.seasons.map(season => <li key={season.seasonId}>{season.name} &middot; {formatDateRange(season.startDate, season.endDate)} &middot; Priority {utilityNumber(season.weight)}</li>)}</ul></div>}
       </> : <p className="text-sm text-[#6d7974]">Saved settings are not available for this snapshot.</p>}
     </Section>
     <Section title="Snapshot Warnings"><SnapshotWarnings snapshot={snapshot} originals={false} /></Section>

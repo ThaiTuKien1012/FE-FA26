@@ -1,3 +1,4 @@
+import { isMerchandiser, merchandiserError, merchandiserCopy } from '../../utils/merchandiserCopy';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { f07f08Api, type CampaignView } from '../f07f08/f07f08.api';
@@ -28,7 +29,7 @@ function useResource<T>(load: (signal: AbortSignal) => Promise<T>) {
   return { ...current, retry: () => setAttempt(value => value + 1) };
 }
 function Failure({ error, retry }: { error: unknown; retry: () => void }) {
-  return <div className="f11-error" role="alert"><p>{dashboardError(error)}</p><button className="f07-button" onClick={retry}>Retry loading</button></div>;
+  return <div className="f11-error" role="alert"><p>{isMerchandiser() ? merchandiserError(error, dashboardError(error)) : dashboardError(error)}</p><button className="f07-button" onClick={retry}>Retry loading</button></div>;
 }
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <section className="f07-panel f11-panel" aria-label={title}><h2>{title}</h2>{children}</section>;
@@ -115,13 +116,13 @@ function ReportSelection({ campaignId, onMissing }: { campaignId: number; onMiss
 function ReportDetail({ id, onMissing }: { id: number; onMissing: () => void }) {
   const report = useResource(useCallback((signal: AbortSignal) => f11Api.report(id, signal), [id]));
   useEffect(() => { if ((report.error as { status?: number })?.status === 404) onMissing(); }, [report.error]);
-  return <>{report.loading && <p role="status">Loading report…</p>}{!!report.error && <Failure error={report.error} retry={report.retry} />}{report.data && <><p>{report.data.evaluationCount} evaluation transactions · {report.data.algorithmVersion}</p><p>{report.data.rangeStart} – {report.data.rangeEnd}</p>{report.data.assumptions.nExceedsBaseline === true && <p className="f07-warning">{comparisonLabel(report.data)}</p>}<F08ReportDetails report={report.data} /></>}</>;
+  return <>{report.loading && <p role="status">Loading report…</p>}{!!report.error && <Failure error={report.error} retry={report.retry} />}{report.data && <><p>{report.data.evaluationCount} evaluation transactions{!isMerchandiser() && ' \u00b7 ' + report.data.algorithmVersion}</p><p>{report.data.rangeStart} – {report.data.rangeEnd}</p>{report.data.assumptions.nExceedsBaseline === true && <p className="f07-warning">{comparisonLabel(report.data)}</p>}<F08ReportDetails report={report.data} /></>}</>;
 }
 function ReportsPanel({ campaigns }: { campaigns: CampaignResource }) {
   const [campaign, setCampaign] = useState('');
   const [missing, setMissing] = useState(false);
   return <Panel title="Layout A vs B · Mô phỏng">
-    <p className="f07-muted">Saved offline replay results. These are simulated metrics, not live customer conversion or revenue.</p>
+    <p className="f07-muted">{merchandiserCopy('Saved offline replay results. These are simulated metrics, not live customer conversion or revenue.', 'Saved simulation results. These metrics estimate layout performance; they are not actual customer purchases or revenue.')}</p>
     <CampaignPicker campaigns={campaigns} value={campaign} onChange={value => { setCampaign(value); setMissing(false); }} label="Report campaign" />
     {missing && <p role="alert">The selected campaign was not found. The Store campaign list has been refreshed.</p>}
     {campaign && <ReportSelection key={campaign} campaignId={Number(campaign)} onMissing={() => { setCampaign(''); setMissing(true); campaigns.retry(); }} />}

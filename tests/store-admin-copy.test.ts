@@ -37,7 +37,7 @@ test('Read-only product priorities retain precise scores and warnings without ra
   const value = { ...scores, expiryRisk: '0.123456789012345678' };
   const before = JSON.stringify(value);
   const html = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: value }));
-  assert.ok(html.includes('0.123456789012345678')); assert.ok(html.includes('Technical Details'));
+  assert.ok(html.includes('0.123456789012345678')); assert.ok(html.includes('Sales and stock'));
   assert.ok(html.includes('Priorities reflect current stock, recent sales and assigned seasons.'));
   assert.doesNotMatch(html, /<pre|Manage Seasons|<input|<form/);
   assert.equal(JSON.stringify(value), before);

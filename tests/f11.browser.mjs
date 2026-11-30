@@ -193,7 +193,9 @@ try {
   assert.equal(await first.evaluate('document.querySelector("input[type=number]").value'), '', 'A missing snapshot clears the selection and reloads the Store list');
   await select(first, 'Campaign filter', '42'); await click(first, 'Apply filters');
   await select(first, 'Report campaign', '42'); await has(first, 'Saved report'); await select(first, 'Saved report', '72');
-  await has(first, '12 evaluation transactions'); await has(first, 'A: 2 products, B: 3 products'); await has(first, 'chưa có');
+  await has(first, '12 evaluation transactions'); await has(first, 'A: 2 products, B: 3 products'); await has(first, 'Unavailable');
+  const coverage = await first.evaluate("[...document.querySelectorAll('.f07-report-layout')].map(row=>[...row.querySelectorAll('dt')].find(dt=>dt.textContent==='Priority coverage').nextElementSibling.textContent)");
+  assert.match(coverage[0], /^0%/); assert.equal(coverage[1], 'Unavailable');
   checks.push('Merchandiser route/nav, snapshot pagination/precision, ended campaign filter, saved F08 report/revisions/null/zero/nExceedsBaseline');
   for (const width of [1440,1024,768,390]) {
     await first.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
