@@ -9,8 +9,8 @@ import { SnapshotDates, UtilityPreview, type PreviewFlow } from './UtilityPrevie
 import { SeasonDialog } from './SeasonDialog';
 import { MerchantSnapshotList } from './MerchantSnapshotList';
 import { SnapshotWarnings } from './SnapshotWarnings';
-import { SnapshotMetadataDetails } from './SnapshotMetadataDetails';
-import { FrozenConfiguration, Matrix } from './UtilityMatrix';
+import { SnapshotDetailsHeader, SnapshotMetadataContent, SnapshotMetadataDetails } from './SnapshotMetadataDetails';
+import { Matrix } from './UtilityMatrix';
 
 export function UtilitySnapshots({ flow, readOnly, invalidate, active = true, names = {} }: {
   flow: PreviewFlow; readOnly: boolean; invalidate: (reason: string) => void; active?: boolean; names?: Record<number, string>;
@@ -137,7 +137,7 @@ export function SnapshotHistory({ refresh, readOnly, active = true, onLoaded }: 
   </>;
 }
 
-export function SnapshotDetails({ id, names }: { id: number; names: Record<number, string> }) {
+export function SnapshotDetails({ id, names, matrixOnly = false }: { id: number; names: Record<number, string>; matrixOnly?: boolean }) {
   const [snapshot, setSnapshot] = useState<F03Snapshot | null>(null);
   const [matrix, setMatrix] = useState<F03MatrixPage | null>(null);
   const [error, setError] = useState('');
@@ -153,23 +153,22 @@ export function SnapshotDetails({ id, names }: { id: number; names: Record<numbe
     return () => { live = false; };
   }, [id, refresh]);
   useEffect(() => {
-    if (!snapshot) return;
+    if (!snapshot || !matrixOnly) return;
     let live = true; setLoading(true); setMatrixError('');
     f03Api.getMatrix(snapshot.snapshotId, page, 20).then(value => { if (live) setMatrix(value); }).catch(e => { if (live) { setMatrix(null); setMatrixError(errorMessage(e, 'Unable to load snapshot matrix.')); } }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
-  }, [snapshot, page, matrixRefresh]);
-  return <div className="space-y-5"><BackToSnapshots /><Notice error={error} />
+  }, [snapshot, page, matrixRefresh, matrixOnly]);
+  const close = () => navigate('f03-snapshots');
+  const feedback = <><Notice error={error} />
     {error && !error.includes('Contact your administrator') && <Button className={secondary} onClick={() => setRefresh(x => x + 1)}>Retry Snapshot</Button>}
-    {!error && !snapshot && <p role="status">Loading snapshot…</p>}
+    {!error && !snapshot && <p role="status">Loading snapshot…</p>}</>;
+  if (!matrixOnly) return <SeasonDialog title={`Snapshot #${id} Details`} headerContent={<SnapshotDetailsHeader snapshot={snapshot} id={id} onClose={close} />} wide busy={false} onClose={close} footer={<Button className={secondary} onClick={close}>Close</Button>}>
+    {feedback}
+    {snapshot && <><SnapshotMetadataContent snapshot={snapshot} showHeader={false} /><div className="mt-5 border-t border-[#e7e2d8] pt-3"><button type="button" className="text-xs font-semibold text-[#356b54] underline underline-offset-4 focus-visible:outline-2 focus-visible:outline-offset-2" onClick={() => navigate('f03-snapshot-matrix', snapshot.snapshotId)}>View Snapshot Matrix</button></div></>}
+  </SeasonDialog>;
+  return <div className="space-y-5"><div className="flex flex-wrap items-center justify-between gap-3"><BackToSnapshots /><Button className={secondary} onClick={() => navigate('f03-snapshot-detail', id)}>Back to Snapshot Details</Button></div>{feedback}
     {snapshot && <>
-      <Section title="Summary"><Metrics values={[
-        ['Snapshot', '#' + snapshot.snapshotId], ['Created At', formatUtcDateTime(snapshot.createdAt)],
-        ['Created By', snapshot.createdBy != null ? `User #${snapshot.createdBy}` : undefined],
-        ['Sales Period', formatDateRange(snapshot.rangeStart, snapshot.rangeEnd)], ['Analysis Date', formatDate(snapshot.asOfDate)],
-        ['Total Weighted Utility', utilityNumber(snapshot.totalWeightedUtility)], ['Status', snapshot.status === 'READY' ? 'READY' : readable(snapshot.status)]
-      ]} /></Section>
-      <Section title="Snapshot Warnings"><SnapshotWarnings snapshot={snapshot} originals={false} /></Section>
-      <Section title="Frozen Configuration" subtitle="Read-only settings saved with this snapshot. Current Store settings do not change these values."><FrozenConfiguration configuration={snapshot.configuration} technical={false} /></Section>
+      <SnapshotMetadataContent snapshot={snapshot} />
       <Section title="Snapshot Matrix" subtitle="Immutable utility rows saved with this snapshot."><Notice error={matrixError} />{loading && <p role="status">Loading matrix…</p>}{matrixError && !matrixError.includes('Contact your administrator') && <Button className={secondary} onClick={() => setMatrixRefresh(x => x + 1)}>Retry Matrix</Button>}{matrix && <Matrix result={matrix} loadPage={setPage} busy={loading} names={names} technical={false} />}</Section>
     </>}
   </div>;

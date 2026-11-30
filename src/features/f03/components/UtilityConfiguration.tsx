@@ -53,7 +53,7 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
     catch (e) { if (ticket === version.current) setError(errorMessage(e, 'Unable to save configuration.')); }
     finally { invalidate('Configuration submission finished. Calculate Preview using the latest saved settings.'); busy.current = false; if (ticket === version.current) setSaving(false); }
   };
-  return <div className="space-y-5"><Notice error={error} notice={notice} />
+  return <div className="space-y-5"><ProductWeightExplanation /><Notice error={error} notice={notice} />
     <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-[#6d7974]">{readOnly ? 'View only. A Merchandiser manages these settings.' : 'Adjust priorities for future calculations. Saved snapshots remain unchanged.'}</p><Button disabled={loading || saving || error.includes('Contact your administrator')} className={secondary} onClick={() => { invalidate('Configuration refreshed. Calculate a new Preview.'); void load(); }}>{copy('Refresh Settings','Refresh Settings')}</Button></div>
     {loading ? <p role="status">Loading Weight Settings…</p> : view && draft && <>
       <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-5">
@@ -68,7 +68,6 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
         {errors.length > 0 && !readOnly && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{errors.map(message => <p key={message}>{message}</p>)}</div>}
         {!readOnly && <Button type="submit" disabled={saving || errors.length > 0 || importanceInput?.value === ''} className={primary}>{saving ? 'Saving…' : 'Save Settings'}</Button>}
       </form>
-      <ProductWeightExplanation />
     </>}
   </div>;
 }

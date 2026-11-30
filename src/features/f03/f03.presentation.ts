@@ -1,9 +1,11 @@
-import { compareDecimal, formatDecimal, type F03Decimal } from './f03.decimal';
+import { compareDecimal, decimalText, formatDecimal, type F03Decimal } from './f03.decimal';
 import type { F03Config, F03MatrixItem, F03MatrixPage } from './f03.api';
 import { isFefoEvidence } from './f03.api';
 import { decimalNumber, millionths, type ConfigDraft } from './f03.validation';
 
 export const utilityNumber = (value: F03Decimal | null | undefined) => value == null ? 'Unavailable' : formatDecimal(value);
+/** Shift the decimal point for display only; never convert saved coefficients to Number. */
+export const importancePercent = (value: F03Decimal | null | undefined) => value == null ? 'Unavailable' : formatDecimal(decimalText(value) + 'e2') + '%';
 export const storeToday = (now = new Date()) => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(now);
 export function configDraftDirty(draft: ConfigDraft, saved: F03Config): boolean {
   return (['alpha', 'beta', 'lambda'] as const).some(key => millionths(draft[key]) !== millionths(decimalNumber(saved[key])))

@@ -48,7 +48,7 @@ test('Saved snapshot labels retain historical coefficient meanings and exact val
   const legacy = { ...original, totalWeightedUtility: '12345678901.123456', configuration: { ...original.configuration!, config: { scoringVersion: 'F03_LINEAR_V1', alpha: '0.1', beta: '0.2', gamma: '0.7', lambda: '1.1', version: 4, enableStock: true, enableExpiry: true, enableSeason: false, expiryWindowDays: 7 }, lambdaPolicy: { lambdaMin: 0, lambdaMax: 1.5, version: 1 }, effectiveCoefficients: { alpha: '0.1', beta: '0.2', gamma: '0.7' } } };
   const before = JSON.stringify(legacy);
   const html = renderToStaticMarkup(createElement(SnapshotMetadataContent, { snapshot: legacy }));
-  for (const [label, number] of [['Stock Importance', '0.1'], ['Expiry Importance', '0.2'], ['Season Importance', '0.7']]) assert.ok(html.includes(`${label}</dt><dd class="mt-1 break-words font-semibold tabular-nums">${number}`));
+  for (const [label, number] of [['Stock Importance', '10%'], ['Expiry Importance', '20%'], ['Season Importance', '70%']]) assert.ok(html.includes(`${label}</dt><dd class="mt-1 break-words font-semibold tabular-nums">${number}`));
   assert.ok(html.includes('12,345,678,901.123456')); assert.doesNotMatch(html, /<pre|<form|Create Snapshot/);
   assert.equal(JSON.stringify(legacy), before);
 });

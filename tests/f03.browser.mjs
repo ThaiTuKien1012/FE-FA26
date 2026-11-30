@@ -138,6 +138,11 @@ async function merchantProductChecks() {
   assert.equal(calls.slice(before).filter(c=>c.path==='/api/products').every(c=>new URLSearchParams(c.query).get('pageSize')==='10'),true,'Only ten products fetched per page');
   checks.push('Merchandiser catalog: GET-only 10/page, combined search/category/status, backend global sort and pagination, empty/error/retry; no eager score/batch reads; modal refresh/error/mismatch/late-response isolation, native focus/Escape/restore, lazy scoped Push Day batches, all-store batches and 1280–1920 desktop/320–1024 responsive layout');
 }
+async function expandSnapshotWarnings() {
+  await until("Boolean(document.querySelector('[data-snapshot-warnings]'))", 'Snapshot warning summary');
+  assert.equal(await evaluate("document.querySelector('[data-snapshot-warnings]').open"),false,'Warnings are collapsed initially');
+  await evaluate("document.querySelector('[data-snapshot-warnings] > summary').click()");
+}
 async function openSeason(name) { await aria((fixtureRole === 'Store Admin' ? 'View ' : 'Edit ') + name); await has('Season Details'); }
 async function storeAdminChecks() {
   const before=calls.length;
@@ -181,8 +186,8 @@ async function storeAdminChecks() {
   assert.equal(await evaluate(metadata+".querySelectorAll('pre').length"),0,'Store Admin sees labeled saved settings without raw JSON');
   assert.equal(await evaluate(metadata+".textContent.includes('Expiry Importance')&&"+metadata+".textContent.includes('Saved Weight Settings')"),true);
   const savedSettings = snapshot(6).configuration.config;
-  assert.deepEqual(await evaluate('Object.fromEntries([...'+metadata+".querySelectorAll('dt')].filter(e=>['Expiry Importance','Season Importance','Priority Strength','Sales Window (days)'].includes(e.textContent)).map(e=>[e.textContent,e.nextElementSibling.textContent]))"),{'Expiry Importance':String(savedSettings.alpha),'Season Importance':String(savedSettings.beta),'Priority Strength':String(savedSettings.lambda),'Sales Window (days)':String(savedSettings.salesWindowDays)});
-  await has('Other original evidence');await has('Repeated 2 times');assert.deepEqual(state.historyWarnings[6],originals,'Saved warning evidence remains unchanged');
+  assert.deepEqual(await evaluate('Object.fromEntries([...'+metadata+".querySelectorAll('dt')].filter(e=>['Expiry Importance','Season Importance','Priority Strength','Sales Window (days)'].includes(e.textContent)).map(e=>[e.textContent,e.nextElementSibling.textContent]))"),{'Expiry Importance':String(savedSettings.alpha*100)+'%','Season Importance':String(savedSettings.beta*100)+'%','Priority Strength':String(savedSettings.lambda),'Sales Window (days)':String(savedSettings.salesWindowDays)});
+  await expandSnapshotWarnings();await has('Other original evidence');await has('Repeated 2 times');assert.deepEqual(state.historyWarnings[6],originals,'Saved warning evidence remains unchanged');
   await has('05/11/2026 02:00 UTC');
   assert.equal(calls.slice(beforeDetails).some(c=>/^\/api\/utility\/snapshots\//.test(c.path)),false,'Metadata Details never calls restricted endpoints');
   await evaluate(metadata+".querySelector('button[aria-label=\"Close dialog\"]').focus()");await key('Tab',8);assert.equal(await evaluate('document.activeElement.innerText'),'Close');await key('Tab');assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'),'Close dialog');
@@ -200,7 +205,7 @@ async function storeAdminChecks() {
   state.historyCount=1;state.historyOverrides={1:{configuration:null}};await click('Refresh Snapshots');await has('Snapshot #1');
   await until(list+'.children.length===1','Single saved metadata row');
   assert.equal(await evaluate(history+".querySelectorAll('nav').length"),0);
-  await aria('View Details for Snapshot #1');await has('Saved settings are not available');await has('No warnings were recorded');await click('Close');
+  await aria('View Details for Snapshot #1');await has('Saved settings are not available');assert.equal(await evaluate("Boolean(document.querySelector('dialog[open] [data-snapshot-warnings]'))"),false);await click('Close');
   state.historyOverrides={};state.historyCount=0;await click('Refresh Snapshots');await has('No saved snapshots yet');
   assert.equal(await evaluate(history+".innerText.includes('Calculate a Preview')"),false);
   state.historyCount=21;await click('Refresh Snapshots');await has('Snapshot #21');await pageNext('snapshots');await has('Page 2 of 2');await click('Refresh Snapshots');await has('Page 2 of 2');
@@ -289,19 +294,19 @@ async function savedSnapshotUiChecks() {
   await until("document.activeElement.getAttribute('aria-label')==='View Details for Snapshot #6'", 'Details keyboard focus');
   await cdp.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
   await cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
-  await has('Snapshot Warnings'); await has('Product 001'); await has('Repeated 3 times');
-  assert.deepEqual(await evaluate("Object.fromEntries([...([...document.querySelectorAll('section')].find(s=>s.querySelector('h2')?.innerText==='Summary')).querySelectorAll('dt')].filter(e=>['Analysis Date','Total Weighted Utility','Created At'].includes(e.innerText)).map(e=>[e.innerText,e.nextElementSibling.innerText]))"), {'Analysis Date':'05/11/2026','Total Weighted Utility':'242.35554','Created At':'05/11/2026 02:00 UTC'});
+  await has('Snapshot Warnings'); await expandSnapshotWarnings(); await has('Product 001'); await has('Repeated 3 times');
+  assert.deepEqual(await evaluate("Object.fromEntries([...document.querySelector('[data-snapshot-details]').querySelectorAll('dt')].filter(e=>['Analysis Date','Total Weighted Utility','Created At'].includes(e.innerText)).map(e=>[e.innerText,e.nextElementSibling.innerText]))"), {'Analysis Date':'05/11/2026','Total Weighted Utility':'242.35554','Created At':'05/11/2026 02:00 UTC'});
   assert.equal(await evaluate('location.search'), '?id=6');
-  const warnings = "[...document.querySelectorAll('section')].find(s=>s.querySelector('h2')?.innerText==='Snapshot Warnings')";
+  const warnings = "document.querySelector('[data-snapshot-warnings]')";
   assert.equal(await evaluate(warnings + ".querySelectorAll('pre').length"), 0, 'No raw warning JSON in Merchandiser details');
   assert.equal(await evaluate("/Technical Details|Matrix Hash|Source Hash|Original warnings/.test(document.querySelector('main').textContent)"), false, 'No technical dumps in Merchandiser Snapshot Details');
-  assert.equal(await evaluate(warnings + ".innerText.includes('Saved status: READY')"), true);
-  assert.equal(await evaluate("Boolean(document.querySelector('dialog[open]'))"), false);
-  await click('Back to Snapshots'); await has('Snapshot #6');
-  await aria('View Details for Snapshot #5'); await has('1 warning.');
-  await click('Back to Snapshots'); await has('Snapshot #4');
-  await aria('View Details for Snapshot #4'); await has('No warnings were recorded');
-  await click('Back to Snapshots'); await has('Snapshot #6');
+  assert.equal(await evaluate("document.querySelector('dialog[open] header').innerText.includes('READY')"),true,'Warnings never change the actual status');
+  assert.equal(await evaluate("Boolean(document.querySelector('dialog[open]'))"), true);
+  await click('Close'); await has('Snapshot #6');
+  await aria('View Details for Snapshot #5'); await has('1 warning');
+  await click('Close'); await has('Snapshot #4');
+  await aria('View Details for Snapshot #4'); await has('Saved Weight Settings');assert.equal(await evaluate("Boolean(document.querySelector('dialog[open] [data-snapshot-warnings]'))"),false,'No empty warning section');
+  await click('Close'); await has('Snapshot #6');
   state.historyCount = 0; await click('Refresh Snapshots'); await has('No saved snapshots yet');
   assert.equal(await evaluate(history + ".querySelectorAll('nav').length"), 0);
   state.historyCount = 21; await click('Refresh Snapshots'); await has('Snapshot #21'); await pageNext('snapshots'); await has('Page 2 of 2');
@@ -473,6 +478,7 @@ try {
   state.config.lambdaValid = true; state.config.config.lambda = 0.3; await click('Refresh Settings'); await until("document.querySelector('input[aria-label=\"Priority Strength\"]')?.value==='0.3'",'Valid saved strength reloaded');
   assert.equal(await evaluate(visible + ".includes('The saved Priority Strength exceeds the allowed range')"),false,'Irrelevant saved-config warning is removed');
   await has('How Product Weights Work');
+  assert.equal(await evaluate("document.querySelectorAll('#f03-weight-formula').length===1&&document.querySelector('#f03-weight-formula').getBoundingClientRect().top<document.querySelector('form').getBoundingClientRect().top"),true,'Formula is shown once above Relative Importance');
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').closest('label').innerText.includes('Allowed Priority Strength')"),true);
 
   await tab('Seasons'); await has('Holiday');
@@ -604,7 +610,7 @@ try {
   state.createDelay = 0;
   for(const width of [1440,390]) { await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Snapshot result fits '+width); }
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  await click('View Snapshot #936'); await has('Frozen Configuration'); await click('Back to Snapshots'); await has('Snapshot #936 created successfully');
+  await click('View Snapshot #936'); await has('Saved Weight Settings'); await click('Close'); await has('Snapshot #936 created successfully');
   await click('Create Another Snapshot'); state.snapshotTotal = null;
   state.snapshotNoData = true; before = count('/api/utility/snapshots','POST');
   await click('Create Snapshot'); await click('Confirm Create Snapshot'); await has('This store has no transaction data yet');
@@ -636,16 +642,38 @@ try {
   assert.equal(await evaluate('location.pathname'),'/f03/snapshots','Legacy Preview URL safely redirects');
   checks.push('Direct creation without Preview, exact request/response, confirmation/Escape, invalid displayed dates, saved settings, empty transactions, optional empty/unready Preview, pagination, stale in-flight result, duplicate clicks, lost response/503 recovery without replay, responsive result and legacy URL');
 
-  for (const version of ['W2', 'F03_LINEAR_V1', 'EXPIRY_PRODUCT_EARLIEST_BATCH_BINARY_V1']) { state.matrixMode = version; await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('Frozen Configuration'); await has(version === 'W2' ? 'Expiry Risk' : 'Historical scoring model'); await has('Snapshot Matrix'); await capture('snapshot-' + version); }
+  for (const version of ['W2', 'F03_LINEAR_V1', 'EXPIRY_PRODUCT_EARLIEST_BATCH_BINARY_V1']) {
+    state.matrixMode=version;
+    const matrixReads=()=>calls.filter(c=>/^\/api\/utility\/snapshots\/\d+\/matrix$/.test(c.path)).length;
+    const beforeMatrix=matrixReads();
+    await session('Merchandiser','/f03/snapshot/detail?id=21');await has('Saved Weight Settings');
+    assert.equal(matrixReads(),beforeMatrix,'Opening Details never requests Matrix for '+version);
+    assert.equal(await evaluate("document.querySelectorAll('dialog[open] table').length"),0);
+    assert.equal(await evaluate("/Created By|User #|sourceHash|matrixHash|scoringVersion|Technical Details/.test(document.querySelector('dialog[open]').innerText)"),false);
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('dialog[open] header')).backgroundColor"),'rgb(30, 58, 47)');
+    assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-snapshot-details] dl dd')).fontSize"),'30px');
+    for(const width of [1440,820,390,320]) {
+      await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
+      assert.equal(await evaluate("(()=>{const d=document.querySelector('dialog[open]'),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1})()"),true,'Snapshot details fit '+width);
+    }
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+    await click('View Snapshot Matrix');await has('Snapshot Matrix');
+    await has(version==='W2'?'Expiry Risk':'Stock Importance');
+    assert.equal(matrixReads(),beforeMatrix+1,'Explicit Matrix navigation preserves authorized historical access');
+    await click('Back to Snapshot Details');await has('Saved Weight Settings');
+    assert.equal(matrixReads(),beforeMatrix+1,'Returning to Details does not request Matrix again');
+    await key('Escape');await has('Utility Snapshots');
+    assert.equal(await evaluate('location.pathname'),'/f03/snapshots');
+  }
   state.matrixMode = 'W2'; state.unsupported = true; const beforeUnsupported = count('/api/utility/snapshots/21'); await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('Contact your administrator'); assert.equal(await enabled('Retry Snapshot'), false); await sleep(150); assert.equal(count('/api/utility/snapshots/21'), beforeUnsupported + 1); state.unsupported = false;
-  state.forbiddenMatrix = true; await session('Merchandiser', '/f03/snapshot/matrix?id=21'); await has('Access denied'); await has('Frozen Configuration'); state.forbiddenMatrix = false;
+  state.forbiddenMatrix = true; await session('Merchandiser', '/f03/snapshot/matrix?id=21'); await has('Access denied'); await has('Saved Weight Settings'); state.forbiddenMatrix = false;
   checks.push('W2 and both frozen legacy snapshots, unknown scoring version blocked without retry, matrix 403');
 
   await savedSnapshotUiChecks();
   await calendarWorkflowChecks();
   await storeAdminChecks();
   const featureCalls = () => calls.filter(c => !c.path.startsWith('/api/auth/')).length, beforeDenied = featureCalls();
-  for (const [role, path] of [['Store Admin', '/f03/snapshot/detail?id=21'], ['System Admin', '/f03/seasons'], ['End-Customer', '/f03/seasons']]) { await session(role, path); await has('Access Restricted'); }
+  for (const [role, path] of [['Store Admin', '/f03/snapshot/detail?id=21'], ['Store Admin', '/f03/snapshot/matrix?id=21'], ['System Admin', '/f03/seasons'], ['End-Customer', '/f03/seasons']]) { await session(role, path); await has('Access Restricted'); }
   assert.equal(featureCalls(), beforeDenied);
   await session('Store Admin', '/f03/product-weights'); await has('Product Weights');
   assert.equal(await evaluate('location.pathname'), '/f03/product-weights');
@@ -665,7 +693,7 @@ try {
   checks.push('Store Admin read-only across four tabs; role denial without feature requests; legacy links; System Admin lambdaMax-only policy; responsive 1440/820/390 without page overflow');
   precisionFixture = true; state.matrixMode = 'W2'; state.forbiddenMatrix = false; state.unsupported = false;
   const beforePrecisionWrites = calls.filter(c=>c.method !== 'GET' && !c.path.startsWith('/api/auth/')).length;
-  await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('12,345,678,901.123456'); await has('0.333333333333333333');
+  await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('12,345,678,901.123456'); await click('View Snapshot Matrix'); await has('0.333333333333333333');
   await session('Store Admin', '/f03/snapshots'); await has('12,345,678,901.123456');
   assert.equal(calls.filter(c=>c.method !== 'GET' && !c.path.startsWith('/api/auth/')).length,beforePrecisionWrites);
   checks.push('Raw numeric JSON: scale-6 utility and scale-18 risk retain exact digits in frozen Snapshot/Matrix and read-only history; no feature mutations');
