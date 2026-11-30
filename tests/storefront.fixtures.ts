@@ -81,7 +81,17 @@ export function storefrontCartFixture(store: StoreSummary, version = 0, quantity
 
 export type FixtureReply = { status: number; body: unknown };
 
-export function storefrontFixture(pathname: string, method = 'GET', store: StoreSummary = STOREFRONT_STORE, placementOrigin?: string): FixtureReply | undefined {
+/** Cold-start highlights of the default catalogue. Response order and repeats are deliberate: the page must reorder and deduplicate. */
+export function coldStartHighlights(origin: string) {
+  const [featured, related, unavailable, crossSell] = placementProducts(origin);
+  return [
+    { key: 'NEW_ARRIVALS', products: [related, featured, unavailable, crossSell] },
+    { key: 'SEASONAL', products: [STOREFRONT_PRODUCT, related] },
+    { key: 'PUSH_PRIORITY', products: [featured, STOREFRONT_PRODUCT] },
+  ];
+}
+
+export function storefrontFixture(pathname: string, method = 'GET', store: StoreSummary = STOREFRONT_STORE, placementOrigin?: string, highlightsOrigin?: string): FixtureReply | undefined {
   if (method !== 'GET') return undefined;
   if (pathname === '/api/storefront/stores') return { status: 200, body: [store] };
   const prefix = `/api/storefront/${STOREFRONT_SLUG}`;
@@ -92,14 +102,15 @@ export function storefrontFixture(pathname: string, method = 'GET', store: Store
     return { status: 200, body: {
       store, campaignName: null, fallbackType: 'DEFAULT_CATALOG', zones: [],
       catalog: [{ categoryId: 7, name: 'Dairy', products: [STOREFRONT_PRODUCT] }],
+      ...(highlightsOrigin ? { highlights: coldStartHighlights(highlightsOrigin) } : {}),
     } };
   }
   if (pathname === `${prefix}/products`) {
     return { status: 200, body: { items: [STOREFRONT_PRODUCT], page: 0, pageSize: 20, totalElements: 1 } };
   }
   if (pathname === `${prefix}/products/${STOREFRONT_PRODUCT_ID}`) return { status: 200, body: STOREFRONT_PRODUCT };
-  if (placementOrigin && pathname.startsWith(`${prefix}/products/`)) {
-    const product = placementProducts(placementOrigin).find(item => pathname === `${prefix}/products/${item.productId}`);
+  if ((placementOrigin || highlightsOrigin) && pathname.startsWith(`${prefix}/products/`)) {
+    const product = placementProducts(placementOrigin ?? highlightsOrigin!).find(item => pathname === `${prefix}/products/${item.productId}`);
     if (product) return { status: 200, body: product };
   }
   // The cart exists only for a signed-in End-Customer: a never-created cart is virtual (F10).

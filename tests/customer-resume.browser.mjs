@@ -56,7 +56,7 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
-const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, bundle: false, placements: false, cartVersion: 0, cartQuantity: 0 };
+const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, bundle: false, placements: false, highlights: false, cartVersion: 0, cartQuantity: 0 };
 let cartVersion = 0;
 let cartItems = [];
 const cartWrites = [];
@@ -103,7 +103,7 @@ async function fixture({ requestId, request }) {
   const ifMatch = write ? Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'if-match')?.[1] : undefined;
   const sent = write ? JSON.parse(request.postData || 'null') : undefined;
   calls.push({ path: url.pathname, method: request.method, ifMatch, sent });
-  if (!state.placements && (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart` || url.pathname.startsWith(`/api/storefront/${STOREFRONT_SLUG}/cart/items`) || url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart/bundles`)) {
+  if (!(state.placements || state.highlights) && (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart` || url.pathname.startsWith(`/api/storefront/${STOREFRONT_SLUG}/cart/items`) || url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart/bundles`)) {
     let code = 200;
     const bundle = url.pathname.endsWith('/bundles');
     if (request.method !== 'GET') {
@@ -132,7 +132,7 @@ async function fixture({ requestId, request }) {
   else if ([STOREFRONT_WITH_BROKEN_IMAGES.iconUrl, STOREFRONT_WITH_BROKEN_IMAGES.bannerUrl].includes(url.pathname)) {
     responseCode = 404; body = { error: 'Missing image fixture' };
   }
-  else if (write && state.placements && sent?.productId === RELATED_PRODUCT_ID && sent?.quantity === 1 && ifMatch === `"${state.cartVersion}"`) {
+  else if (write && (state.placements || state.highlights) && sent?.productId === RELATED_PRODUCT_ID && sent?.quantity === 1 && ifMatch === `"${state.cartVersion}"`) {
     if (state.cartVersion === 0) {
       state.cartVersion++;
       responseCode = 409;
@@ -143,9 +143,9 @@ async function fixture({ requestId, request }) {
       body = storefrontCartFixture(state.storefront, state.cartVersion, state.cartQuantity);
     }
   }
-  else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined)) {
+  else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined, state.highlights ? origin : undefined)) {
     responseCode = front.status;
-    body = state.placements && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart`
+    body = (state.placements || state.highlights) && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/cart`
       ? storefrontCartFixture(state.storefront, state.cartVersion, state.cartQuantity) : front.body;
     if (state.bundle && url.pathname.endsWith('/home')) body = { ...body, fallbackType: null, campaignName: 'Fixture campaign', zones: [{ name: 'BUNDLE', placements: [{ type: 'BUNDLE', blockNo: 1, startPosition: 0, bundleKey: 'fixture-opaque-bundle', products: [STOREFRONT_PRODUCT, { ...STOREFRONT_PRODUCT, productId: 502, name: 'Fixture bread', availability: 'OUT_OF_STOCK' }] }] }] };
   }
@@ -269,6 +269,7 @@ try {
   await until(`location.pathname + location.search === ${JSON.stringify(storePath)}`, 'back on the Store storefront');
   checks.push('Guest Store storefront URL -> login -> End-Customer returns to the same Store');
 
+
   // Full F10 page uses the same server cart, supports clear, and restores its URL after sign-in.
   await clickText('Thêm vào giỏ');
   await until('!!document.querySelector(".fm-cart-trigger") && document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'cart badge after server add');
@@ -342,6 +343,32 @@ try {
   await sleep(600);
   assert.notEqual((await where()).split('?')[0], '/recommendations', 'An End-Customer must not land on F06');
   checks.push('End-Customer signing in from a F06 returnTo does not land on F06');
+
+  // Cold-start highlight card on the Store page: the existing versioned cart flow, no discount label.
+  state.highlights = true; state.cartVersion = 0; state.cartQuantity = 0; // a fresh server cart at version 0 for this check
+  await signOutLocally();
+  await openAsGuest(`/storefront?store=${STOREFRONT_SLUG}`);
+  await has('Fixture Store');
+  await clickText('Đăng nhập');
+  await until('location.pathname==="/login"', 'login page');
+  await signInThroughForm('END_CUSTOMER');
+  await until(`location.pathname + location.search === ${JSON.stringify(`/storefront?store=${STOREFRONT_SLUG}`)}`, 'back on the Store storefront');
+  await until('!!document.querySelector("#shop-highlights .fm-product")', 'highlight cards on the Store page');
+  await until("[...document.querySelectorAll('#shop-highlights .fm-product')].some(card => card.innerText.includes('Mật ong nguyên chất') && !card.querySelector('.fm-add-cart').disabled)", 'the highlight add button is enabled');
+  const before = writes().length;
+  const addHighlight = () => page.evaluate(`[...document.querySelectorAll('#shop-highlights .fm-product')].find(card => card.innerText.includes('Mật ong nguyên chất')).querySelector('.fm-add-cart').click()`);
+  await addHighlight();
+  await has('Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.');
+  await until("calls.length >= 0 && [...document.querySelectorAll('#shop-highlights .fm-product')].filter(card => card.innerText.includes('Mật ong nguyên chất')).every(card => !card.querySelector('.fm-add-cart').disabled)".replace('calls.length >= 0 && ', ''), 'cart reloaded after the conflict');
+  assert.equal(cartCalls().at(-1).method, 'GET', 'the conflict reloads the cart and does not replay the POST');
+  await addHighlight();
+  await has('Đã cập nhật giỏ hàng.');
+  assert.deepEqual(writes().slice(before).map(({ ifMatch, sent }) => [ifMatch, sent]), [
+    ['"0"', { productId: RELATED_PRODUCT_ID, quantity: 1 }], ['"1"', { productId: RELATED_PRODUCT_ID, quantity: 1 }],
+  ], 'the stale version is not replayed; the second add sends the strong version of the reloaded cart');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('#shop-highlights .fm-product')].some(card => /giảm giá|khuyến mãi|%/i.test(card.innerText))"), false, 'no discount labels');
+  state.highlights = false;
+  checks.push('Cold-start highlight card adds to the cart through the existing versioned (If-Match) Store cart');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));

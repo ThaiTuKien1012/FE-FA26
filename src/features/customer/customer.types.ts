@@ -17,12 +17,16 @@ export type Placement = {
   products: StoreProduct[];
   bundleKey?: string;
 };
+export type HighlightKey = 'PUSH_PRIORITY' | 'SEASONAL' | 'NEW_ARRIVALS';
+export type Highlight = { key: HighlightKey; products: StoreProduct[] };
 export type StoreHome = {
   store: StoreSummary;
   campaignName: string | null;
   fallbackType: 'DEFAULT_CATALOG' | null;
   zones: { name: string; placements: Placement[] }[];
   catalog: { categoryId: number | null; name: string; products: StoreProduct[] }[];
+  /** Cold-start highlights (F09). Present only with the default catalogue; older backends omit it, so treat it as []. */
+  highlights?: Highlight[];
 };
 export type ProductQuery = {
   search?: string;

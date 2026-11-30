@@ -11,7 +11,9 @@ import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { StoreImage } from './CustomerMedia';
+import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
+import { highlightSections } from '../customerHighlights';
 export { StoreImage } from './CustomerMedia';
 
 export interface CustomerNavigation {
@@ -121,6 +123,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, ...navigation }:
   const visible = products.data?.items.filter(item => !savedOnly || saved.includes(savedKey(item.productId))) ?? [];
   const showCategoryGroups = hasFullCatalog && !search && categoryId === undefined && sort === 'name' && !savedOnly && page === 0;
   const categories = [...categoryOptions];
+  const highlights = highlightSections(home.data);
   return <>
     <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
@@ -169,6 +172,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, ...navigation }:
           <CustomerRecommendations home={home.data} card={card} onProduct={onProduct} onBundle={addBundle} blocked={cart.blocked || home.loading} />
           {!home.data.zones.some(zone => zone.placements.length) && <p className="customer-empty-note">Hiện chưa có đề xuất khả dụng. Bạn có thể xem sản phẩm bên dưới.</p>}
         </section>}
+        <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
         <section id="shop-products" className="storefront-catalog mt-8 bg-[#f5f5f5] py-8">
           <div className={containerClass}>
             <SectionHeading title={savedOnly ? 'Sản phẩm đã lưu trên trang này' : `Sản phẩm tại ${store.name}`} />

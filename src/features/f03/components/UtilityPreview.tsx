@@ -1,3 +1,4 @@
+import { isNoTransactionDataMessage } from '../../guidance/noTransactionData';
 import { AppDatePicker } from '../../../components/common/AppDatePicker';
 import type { F03MatrixPage } from '../f03.api';
 import { utilityNumber } from '../f03.presentation';
@@ -23,7 +24,7 @@ export function PreviewSummary({ preview }: { preview: F03MatrixPage }) {
 export function UtilityPreview({ flow, names }: { flow: PreviewFlow; names: Record<number, string> }) {
   const { dates, setDates, preview, loading, stale, error, calculate } = flow;
   const invalid = periodError(dates);
-  return <div className="space-y-5"><Notice error={error} />{error && <Button className={primary} onClick={() => navigate('f03-configuration')}>Review Configuration</Button>}
+  return <div className="space-y-5"><Notice error={error} />{error && !isNoTransactionDataMessage(error) && <Button className={primary} onClick={() => navigate('f03-configuration')}>Review Configuration</Button>}
     {stale && <p data-preview-notice role="status" className="rounded-lg border border-amber-200 bg-amber-50 px-4 py-2.5 text-sm leading-relaxed text-amber-900">{stale}</p>}
     <Section title="Select Sales Period" subtitle="Start and End Dates select sales transactions. Analysis Date is used by the backend for expiry risk and active seasons.">
       <form onSubmit={e => { e.preventDefault(); calculate(); }}><fieldset disabled={loading} className="grid gap-4 sm:grid-cols-3">{([['rangeStart', 'Start Date'], ['rangeEnd', 'End Date'], ['asOfDate', 'Analysis Date']] as const).map(([key, label]) => <label className="text-sm font-medium" key={key}>{label}<AppDatePicker aria-label={label} required className={field} value={dates[key]} onDraftChange={() => setDates({ ...dates })} onChange={value => setDates({ ...dates, [key]: value })} /></label>)}</fieldset>

@@ -13,7 +13,7 @@ const chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-defa
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let ws, serial = 0;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
-let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false;
+let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noSnapshots = false, noTransactions = false, rejectCreate = false;
 const reports = [];
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id });
@@ -58,7 +58,10 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/utility/config') body = { config: { alpha: 0.5, beta: 0.5, lambda: 0, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
   else if (path === '/api/layouts/policy') body = policy;
   else if (path === '/api/campaigns/1') body = campaign;
+  else if (path === '/api/campaigns' && request.method === 'POST' && rejectCreate) { code = 400; body = { error: 'A campaign requires a nonempty READY utility snapshot' }; }
   else if (path === '/api/campaigns') body = page([campaign]);
+  else if (path === '/api/transactions') body = { content: noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: noTransactions ? 0 : 5 };
+  else if (path === '/api/mining/snapshots' && noSnapshots) body = page([]);
   else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }]);
   else if (path === '/api/layouts/products') {
     assert.equal(url.searchParams.get('snapshotId'), '1');
@@ -210,6 +213,23 @@ try {
   await click('F08 · Campaign & simulation'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
   await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
   checks.push('Store Admin activation and rollback consume their correct response types');
+  // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.
+  role = 'MERCHANDISER'; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')");
+  const setValue = (selector, value) => evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});const proto=el.tagName==='SELECT'?HTMLSelectElement:HTMLInputElement;Object.getOwnPropertyDescriptor(proto.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);
+  const guidance = "document.querySelector('dialog [data-guidance=no-transaction-data]')?.innerText.includes('This store has no transaction data yet. Import sales transactions to start.')";
+  rejectCreate = true; await click('New campaign');
+  await setValue('dialog input', 'Guidance check'); await setValue('select[aria-label="Ready snapshot"]', '1'); await click('Create campaign');
+  await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('A campaign requires a nonempty READY utility snapshot')"), false, 'the raw backend text is replaced by the guidance');
+  assert.equal(await evaluate("document.querySelector('dialog [data-guidance=no-transaction-data]').innerText.includes('A Store Admin can import the transactions.')"), true, 'a Merchandiser cannot import: no button, a pointer to the Store Admin');
+  assert.equal(await evaluate("![...document.querySelectorAll('dialog button')].some(b => b.textContent.trim() === 'Import transactions')"), true);
+  rejectCreate = false; await click('Close create campaign');
+  noSnapshots = true; noTransactions = true; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
+  await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('No ready snapshot is available')"), false);
+  noTransactions = false; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
+  await until("document.querySelector('dialog').innerText.includes('No ready snapshot is available. Create one in Utility Planner first.')");
+  assert.equal(await evaluate("!document.querySelector('dialog [data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
+  noSnapshots = false;
+  checks.push('Create-campaign dialog: backend 400 and an empty snapshot list show the no-transaction guidance (no import button for a Merchandiser); with transactions the plain message stays');
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
   await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.body.innerText.includes('F06 #101')");
   checks.push('saved rows still render without a recommendation picker match and display server validation');

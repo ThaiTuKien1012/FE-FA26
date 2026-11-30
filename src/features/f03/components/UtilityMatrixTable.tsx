@@ -1,3 +1,4 @@
+import { NoTransactionDataOr } from '../../guidance/NoTransactionDataPanel';
 import { useEffect, useState } from 'react';
 import { isFrozenV2, type F03MatrixItem, type F03MatrixPage } from '../f03.api';
 import { completeMatrix, matrixRowWarnings, sortMatrix, utilityNumber, type MatrixSort, type MatrixSortKey } from '../f03.presentation';
@@ -27,7 +28,7 @@ export function UtilityMatrixTable({ result, loadPage, busy, names: supplied = {
       <ul aria-label="Utility matrix rows" className="grid gap-3 xl:hidden">{items.map(row => <li key={`${row.transactionId}:${row.productId}`} className="min-w-0 rounded-xl border border-[#e7e2d8] p-4 text-sm"><p className="break-words">{product(row)}</p><p className="mt-2 text-xs text-[#6d7974]">Transaction #{row.transactionId}</p><div className="mt-3"><Metrics values={[
         ['Quantity', utilityNumber(row.quantity)], ...(w2 ? [['Expiry Risk', utilityNumber(row.expiryRisk)], ['Seasonal Priority', utilityNumber(row.seasonWeight)]] as [string, string][] : []), ['Priority Multiplier', utilityNumber(row.weightValue)], ['Weighted Utility', utilityNumber(row.weightedUtility)]
       ]} /></div><div className="mt-3"><RowIssues issues={matrixRowWarnings(row, result.warnings)} /></div></li>)}</ul>
-    </> : <p className="py-4 text-sm text-[#6d7974]">No utility rows were returned for this page. Preview needs eligible F04 sales transactions in the selected period. Try another sales period or ask a Store Admin to review transaction imports.</p>}
+    </> : <NoTransactionDataOr><p className="py-4 text-sm text-[#6d7974]">No utility rows were returned for this page. Preview needs eligible F04 sales transactions in the selected period. Try another sales period or ask a Store Admin to review transaction imports.</p></NoTransactionDataOr>}
     <Pager hideSingle page={result} onChange={loadPage} label="matrix rows" busy={busy} />
     {technical && <Technical><p>Original evidence is retained. Product names are current catalog labels; IDs identify the saved product. No utility is recalculated.</p>{items.map(row => <details key={`${row.transactionId}:${row.productId}`} className="rounded-lg border border-[#e7e2d8] p-3"><summary className="cursor-pointer">Transaction #{row.transactionId} / Product #{row.productId}</summary><div className="mt-3"><Metrics values={[
       ['Base Utility', utilityNumber(row.baseUtility)], ['Transaction Utility', utilityNumber(row.transactionUtility)], ['Expiry Risk', row.expiryRisk], ['Seasonal Priority', row.seasonWeight], ['Algorithm Item ID', row.algorithmItemId], ['Stock Score (legacy)', row.stockScore], ['Expiry Score (legacy)', row.expiryScore], ['Seasonal Score (legacy)', row.seasonalScore], ['Selected Season', row.seasonId], ['Expiry Status', readable(row.expiryStatus)]
