@@ -17,6 +17,7 @@ import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecom
 import { CustomerComboDetailView } from './CustomerComboDetailView';
 import { CustomerBundleResult, CustomerComboCard, CustomerFeaturedBanners } from './CustomerPlacementModules';
 import { featuredBannerProducts, storeCombos } from '../customerRecommendationPlacements';
+import { CUSTOMER_COPY } from '../data/customerLocale';
 import '../customer-freshora.css';
 import '../customer-store.css';
 export { StoreImage } from './CustomerMedia';
@@ -42,12 +43,12 @@ interface Props extends CustomerNavigation {
 export function CustomerStorefrontView(props: Props) {
   const stores = useCustomerResource(customerApi.stores);
   if (props.storeSlug && props.bundleNo) return <CustomerComboDetailView key={`${props.storeSlug}/${props.bundleNo}`} {...props} storeSlug={props.storeSlug} blockNo={props.bundleNo} />;
-  return <div className="customer-shopping customer-storefront" lang="en">
-    <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
+  return <div className="customer-shopping customer-storefront" lang="vi">
+    <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">{CUSTOMER_COPY.skipToContent}</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
       <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel {...props} />
       <main id="shop-main" className={`${containerClass} py-9`}>
-        <SectionHeading id="shop-stores-title" title="Explore stores" />
+        <SectionHeading id="shop-stores-title" title={CUSTOMER_COPY.exploreStores} />
         {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
         {stores.error && <StoreMessage text={stores.error.message} retry={stores.reload} />}
         {stores.data?.length === 0 && <p role="status">Chưa có cửa hàng đang hoạt động.</p>}
@@ -127,7 +128,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const highlights = highlightSections(home.data);
   const combos = storeCombos(home.data);
   const featured = featuredBannerProducts(home.data);
-  // BANNER and BUNDLE have their own sections; "Discover more" keeps the other placements.
+  // BANNER and BUNDLE have their own sections; "Khám phá thêm" keeps the other placements.
   const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name !== 'BUNDLE' && zone.name !== 'BANNER') };
   const addCombo = (placement: Placement) => {
     if (!navigation.user) { navigation.onLogin(); return; }
@@ -145,33 +146,33 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
       cartCount={cart.count} openCart={store ? openCart : undefined} showSignInLabel />
     <main id="shop-main" className="pb-14">
       <div className={`${containerClass} customer-store-topline`}>
-        <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> All stores</button>
+        <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> {CUSTOMER_COPY.allStores}</button>
         <CustomerRefreshButton loading={home.loading || products.loading || catalogCategories.loading}
           onRefresh={() => { home.reload(); products.reload(); catalogCategories.reload(); }} />
-        {stores.length > 0 && <select aria-label="Choose store" value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
+        {stores.length > 0 && <select aria-label={CUSTOMER_COPY.chooseStore} value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
           onChange={event => onStore(event.target.value)}
           className="customer-store-switch">
-          <option value="" disabled>Choose store</option>
+          <option value="" disabled>{CUSTOMER_COPY.chooseStore}</option>
           {stores.map(item => <option key={item.storeSlug} value={item.storeSlug}>{item.name}</option>)}
         </select>}
       </div>
-      {home.loading && <p className={containerClass} role="status">Loading store…</p>}
+      {home.loading && <p className={containerClass} role="status">Đang tải cửa hàng…</p>}
       {home.error && <div className={containerClass}><StoreMessage
         text={home.error.status === 404 ? 'Cửa hàng không tồn tại hoặc đang ngừng hoạt động.' : home.error.message}
         retry={home.error.status === 404 ? undefined : home.reload} /></div>}
       {store && <>
         <section className={`${containerClass} customer-store-hero`}>
-          <div className="customer-store-hero-copy"><span className="customer-store-eyebrow">WELCOME TO THE STORE</span><span className="customer-store-logo">
+          <div className="customer-store-hero-copy"><span className="customer-store-eyebrow">CHÀO MỪNG ĐẾN CỬA HÀNG</span><span className="customer-store-logo">
             <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Biểu tượng ${store.name}`}
               className="size-full object-cover" fallback={<Store size={24} aria-hidden="true" />} />
           </span>
-          <div><h1>{store.name}</h1><p>Fresh finds, picked for you.</p></div>
-          <button className="customer-store-hero-cta" onClick={() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' })}>Shop all products <ArrowRight size={18} /></button></div>
+          <div><h1>{store.name}</h1><p>Sản phẩm tươi ngon, chọn sẵn cho bạn.</p></div>
+          <button className="customer-store-hero-cta" onClick={() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' })}>Xem tất cả sản phẩm <ArrowRight size={18} /></button></div>
           <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
             className="customer-store-banner" />
         </section>
-        {categories.length > 0 && <nav className={`${containerClass} customer-store-category-rail`} aria-label="Shop by category">
-          <span>Shop by category</span><div><button className={categoryId === undefined ? 'is-active' : ''} onClick={() => { setCategoryId(undefined); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>All products</button>
+        {categories.length > 0 && <nav className={`${containerClass} customer-store-category-rail`} aria-label={CUSTOMER_COPY.shopByCategory}>
+          <span>{CUSTOMER_COPY.shopByCategory}</span><div><button className={categoryId === undefined ? 'is-active' : ''} onClick={() => { setCategoryId(undefined); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>{CUSTOMER_COPY.allProducts}</button>
           {categories.map(([id, name]) => <button key={id} className={categoryId === id ? 'is-active' : ''} onClick={() => { setCategoryId(id); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>{name}</button>)}</div></nav>}
         {cart.message && !comboFeedback && <div role="status" className={`${containerClass} mt-4 rounded-xl bg-[#f5faf6] px-4 py-3 text-xs text-[#436858]`}>
           <p>{cart.message}</p>
@@ -194,41 +195,41 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
             signedIn={Boolean(navigation.user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </div></section>}
         {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section className={`${containerClass} customer-store-layout`}>
-          <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Discover more</h2></div></div>
+          <div className="customer-store-section-heading"><div><span>CHỌN RIÊNG CHO BẠN</span><h2>Khám phá thêm</h2></div></div>
           <CustomerRecommendations home={featuredHome} card={card} onProduct={onProduct} blocked={cart.blocked || home.loading} />
         </section>}
         <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
         <section id="shop-products" className="storefront-catalog">
           <div className={containerClass}>
-            <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
+            <div className="customer-store-section-heading"><div><span>KHÁM PHÁ QUẦY HÀNG</span><h2>{savedOnly ? CUSTOMER_COPY.savedProducts : CUSTOMER_COPY.allProducts}</h2><p>Mọi sản phẩm của {store.name}.</p></div><strong>{CUSTOMER_COPY.products(products.data?.totalElements ?? 0)}</strong></div>
             <div className="customer-store-filters">
-              <button aria-pressed={savedOnly} onClick={() => { setSavedOnly(!savedOnly); setPage(0); }} className={savedOnly ? 'is-active' : ''}>{savedOnly ? 'Show all products' : 'Saved products'}</button>
+              <button aria-pressed={savedOnly} onClick={() => { setSavedOnly(!savedOnly); setPage(0); }} className={savedOnly ? 'is-active' : ''}>{savedOnly ? 'Hiện tất cả sản phẩm' : CUSTOMER_COPY.savedProducts}</button>
               {catalogCategories.error && <StoreMessage text="Chưa tải được danh mục sản phẩm." retry={catalogCategories.reload} />}
-              {categories.length > 0 && <select aria-label="Product category" value={categoryId ?? ''}
+              {categories.length > 0 && <select aria-label="Danh mục sản phẩm" value={categoryId ?? ''}
                 onChange={event => { setCategoryId(event.target.value ? Number(event.target.value) : undefined); setPage(0); }}
                 className="customer-store-filter-select">
-                <option value="">All categories</option>
+                <option value="">{CUSTOMER_COPY.allCategories}</option>
                 {categories.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
               </select>}
-              <select aria-label="Sort products" value={sort}
+              <select aria-label="Sắp xếp sản phẩm" value={sort}
                 onChange={event => { setSort(event.target.value as typeof sort); setPage(0); }}
                 className="customer-store-filter-select">
-                <option value="name">Name A–Z</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
+                <option value="name">Tên A–Z</option><option value="price-asc">Giá: thấp đến cao</option><option value="price-desc">Giá: cao đến thấp</option>
               </select>
-              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Clear search</button>}
+              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Xóa tìm kiếm</button>}
             </div>
-            {search && <p className="customer-store-search-note">Results for “{search}”</p>}
-            {products.loading && <p role="status">Loading products…</p>}
+            {search && <p className="customer-store-search-note">Kết quả cho “{search}”</p>}
+            {products.loading && <p role="status">Đang tải sản phẩm…</p>}
             {products.error && <StoreMessage text={products.error.message} retry={products.reload} />}
-            {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />No products found.</p>}
+            {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />Không tìm thấy sản phẩm.</p>}
             {showCategoryGroups && home.data ? <CustomerDefaultCatalog home={home.data} card={card} />
               : <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>}
             {!showCategoryGroups && products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
-              <nav aria-label="Product pages" className="customer-store-pagination">
-                <button onClick={() => setPage(page - 1)} disabled={page === 0}>Previous</button>
-                <span>Page {page + 1} of {Math.ceil(products.data.totalElements / products.data.pageSize)}</span>
+              <nav aria-label={CUSTOMER_COPY.productPages} className="customer-store-pagination">
+                <button onClick={() => setPage(page - 1)} disabled={page === 0}>{CUSTOMER_COPY.previousPage}</button>
+                <span>{CUSTOMER_COPY.pageOf(page + 1, Math.ceil(products.data.totalElements / products.data.pageSize))}</span>
                 <button onClick={() => setPage(page + 1)} disabled={(page + 1) * products.data.pageSize >= products.data.totalElements}
-                  >Next</button>
+                  >{CUSTOMER_COPY.nextPage}</button>
               </nav>}
           </div>
         </section>
