@@ -12,8 +12,9 @@ import { formatCustomerMoney as money } from '../customerMoney';
 import { cartCrossSell, cartFbtSuggestion } from '../customerRecommendationPlacements';
 import type { StoreProduct } from '../customer.types';
 import { CustomerSuggestionItem, CustomerSuggestionRail } from './CustomerPlacementModules';
+import '../customer-checkout.css';
 
-export function CustomerCartView({ storeSlug, onProduct, ...navigation }: CustomerNavigation & { storeSlug: string | null; onProduct: (id: number) => void }) {
+export function CustomerCartView({ storeSlug, onProduct, onCheckout, ...navigation }: CustomerNavigation & { storeSlug: string | null; onProduct: (id: number) => void; onCheckout?: () => void }) {
   const stores = useCustomerResource(customerApi.stores);
   const valid = isStoreSlug(storeSlug);
   const cart = useCustomerCart(valid ? storeSlug : '', navigation.user);
@@ -24,6 +25,12 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const cartIds = cart.cart?.items.map(line => line.productId) ?? [];
   const crossSell = cart.cart ? cartCrossSell(home.data, cartIds) : [];
   const fbt = cart.cart ? cartFbtSuggestion(home.data, cartIds, crossSell.map(item => item.productId)) : null;
+  // Checkout needs a loaded, non-empty cart whose lines are all sellable with a price (F12 quote rules).
+  const checkoutBlocker = !cart.cart ? (cart.pending ? 'Đang tải giỏ hàng…' : 'Chưa tải được giỏ hàng.')
+    : cart.cart.items.length === 0 ? 'Giỏ hàng đang trống.'
+    : cart.cart.items.some(line => line.state !== 'AVAILABLE') || cart.cart.subtotal === null
+      ? 'Có sản phẩm hết hàng hoặc không còn bán. Hãy xoá hoặc điều chỉnh trước khi thanh toán.'
+    : cart.pending || cart.needsReload ? 'Đang cập nhật giỏ hàng…' : null;
   const addSuggestion = (product: StoreProduct) => { void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); };
   return <div className="customer-shopping customer-cart bg-[#f7f9f7]" lang="vi">
     <div className="bg-white"><CustomerHeader {...navigation} query="" savedCount={0} savedOnly={false} cartCount={valid ? cart.count : null} openCart={navigation.onCart} showSignInLabel /></div>
@@ -49,6 +56,11 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         <p>{selected?.name}</p><div><span>Số lượng sản phẩm</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
         <div><span>Tạm tính</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Đang tải…' : 'Chưa tải được'}</strong></div>
         <p className="customer-empty-note">Giá và số lượng theo giỏ hàng hiện tại của cửa hàng.</p>
+        {onCheckout && <>
+          <button className="customer-cart-checkout" disabled={checkoutBlocker !== null} onClick={onCheckout}
+            aria-describedby={checkoutBlocker ? 'cart-checkout-reason' : undefined}>Thanh toán</button>
+          {checkoutBlocker && <p id="cart-checkout-reason" className="customer-cart-checkout-reason">{checkoutBlocker}</p>}
+        </>}
         <button className="customer-button" onClick={() => navigation.onStore(storeSlug)}>Tiếp tục chọn sản phẩm<ArrowRight size={16} /></button>
       </aside>
       {(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">
