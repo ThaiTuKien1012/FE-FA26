@@ -57,6 +57,27 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
   return [...errors];
 }
 
+/** Pick whole approved F06 groups for a new Layout B without duplicate products or exceeded zone limits. */
+export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
+  const selected: number[] = [];
+  const products = new Set<number>();
+  const zoneCounts = new Map<string, { blocks: number; products: number }>();
+  const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
+  for (const option of ranked) {
+    const zone = policy.zones.find(item => item.zone === option.type);
+    const count = zoneCounts.get(option.type) ?? { blocks: 0, products: 0 };
+    const unique = new Set(option.productIds);
+    if (!zone || unique.size !== option.productIds.length || !unique.size
+      || option.productIds.some(id => products.has(id))
+      || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
+      || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
+    selected.push(option.recommendationId);
+    option.productIds.forEach(id => products.add(id));
+    zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });
+  }
+  return selected;
+}
+
 export function groupedPlacements(rows: DraftPlacement[], zone: string) {
   const groups = new Map<number, DraftPlacement[]>();
   const ordered = rows.filter(row => row.zone === zone).sort((a, b) => a.blockNo - b.blockNo || a.position - b.position);

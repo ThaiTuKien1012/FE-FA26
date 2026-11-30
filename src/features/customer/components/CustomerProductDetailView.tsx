@@ -3,6 +3,7 @@ import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingCart, Store } from '
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import { relatedPlacementProducts } from '../customerPlacements';
 import { customerPath } from '../customerRoutes';
+import { customerCompanions } from '../customerCompanions';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -38,6 +39,8 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const product = result.data;
   const loadHome = useCallback((signal: AbortSignal) => product && storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [Boolean(product), storeSlug]);
   const home = useCustomerResource(loadHome);
+  const companions = home.data ? customerCompanions(home.data, id) : undefined;
+  const hasCompanions = Boolean(companions?.zones.length);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'Cửa hàng';
   const { saved, toggle } = useSavedCustomerProducts();
@@ -137,8 +140,8 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             </div>
           </section>;
         })}
-        {home.data?.fallbackType === null && <section className="mt-10" aria-label="Đề xuất đang hiển thị tại cửa hàng">
-          <div className="customer-section-heading"><div><span className="customer-eyebrow">TIẾP TỤC KHÁM PHÁ</span><h2>Đề xuất từ {storeName}</h2></div></div>
+        {home.data?.fallbackType === null && !hasCompanions && <section className="mt-10" aria-label="Đề xuất đang hiển thị tại cửa hàng">
+          <div className="customer-section-heading"><h2>Đề xuất từ {storeName}</h2></div>
           <CustomerRecommendations home={home.data} onProduct={onProduct}
             onStore={() => onStore(storeSlug)} card={item => <ProductCard key={item.productId} product={item} quantity={0}
               saved={saved.includes(`${storeSlug}/${item.productId}`)} onSave={() => toggle(`${storeSlug}/${item.productId}`)}

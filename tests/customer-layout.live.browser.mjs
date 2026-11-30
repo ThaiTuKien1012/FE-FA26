@@ -70,6 +70,25 @@ try {
   const productId = qa.zones.flatMap(z => z.placements).flatMap(p => p.products)[0].productId;
   await navigate(`/product/${productId}?store=${qa.store.storeSlug}`, '.customer-recommendations');
   assert.deepEqual(await evaluate(domShape), [shape(qa)]); await responsive('detail');
+  if (process.env.PASPM_TEST_COMPANION_STORE && process.env.PASPM_TEST_COMPANION_PRODUCT) {
+    const selectedId = Number(process.env.PASPM_TEST_COMPANION_PRODUCT);
+    const selectedHome = homes.find(h => h.store.storeSlug === process.env.PASPM_TEST_COMPANION_STORE);
+    assert.ok(selectedHome, 'Companion Store exists');
+    const expected = { ...selectedHome, zones: selectedHome.zones.filter(z => ['CROSS_SELL', 'FBT'].includes(z.name))
+      .map(z => ({ ...z, placements: z.placements.filter(b => b.products.some(p => p.productId === selectedId))
+        .map(b => ({ ...b, products: b.products.filter(p => p.productId !== selectedId) })).filter(b => b.products.length) }))
+      .filter(z => z.placements.length) };
+    assert.ok(expected.zones.length, 'Companion group exists in real API');
+    await navigate(`/product/${selectedId}?store=${selectedHome.store.storeSlug}`, '#product-cross-sell-title, #product-fbt-title');
+    for (const zone of expected.zones) {
+      const headingId = zone.name === 'FBT' ? 'product-fbt-title' : 'product-cross-sell-title';
+      const expectedIds = [...new Set(zone.placements.flatMap(b => b.products.map(p => p.productId)))].slice(0, 8);
+      assert.deepEqual(await evaluate(`[...document.querySelectorAll('section[aria-labelledby="${headingId}"] [data-product-id]')].map(p=>Number(p.dataset.productId))`), expectedIds);
+    }
+    assert.equal(await evaluate('document.querySelectorAll(".customer-recommendations").length'), 0, 'Do not duplicate Store recommendations below the selected companions');
+    await responsive('product-companions');
+    checks.push('Selected product shows only its actual CROSS_SELL/FBT block companions, excluding itself');
+  }
   const fallback = homes.find(h => h.fallbackType === 'DEFAULT_CATALOG' && h.catalog.length);
   if (fallback) {
     await navigate('/storefront?store=' + fallback.store.storeSlug, '.customer-default-catalog');

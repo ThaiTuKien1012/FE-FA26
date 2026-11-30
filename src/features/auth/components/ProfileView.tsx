@@ -29,6 +29,7 @@ interface ProfileViewProps {
   currentUser: AuthUser | null;
   onNavigateBack: () => void;
   onLogout: () => void;
+  onLogoutAll: () => void;
 }
 
 interface MeData {
@@ -46,6 +47,7 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
   currentUser,
   onNavigateBack,
   onLogout,
+  onLogoutAll,
 }) => {
   const [me, setMe] = useState<MeData | null>(null);
   const [avatarSrc, setAvatarSrc] = useState<string | null>(null);
@@ -236,10 +238,10 @@ export const ProfileView: React.FC<ProfileViewProps> = ({
       {confirmLogoutAll && <SessionDialog title="Sign out all devices?" onCancel={signingOutAll ? undefined : () => setConfirmLogoutAll(false)}>
         <p>This will end your sessions on every device, including this one. Save any changes before continuing.</p>
         <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse">
-          <button disabled={signingOutAll} className={sessionPrimary} onClick={async () => {
+          <button disabled={signingOutAll} className={sessionPrimary} onClick={() => {
             if (signingOutAll) return;
             setSigningOutAll(true);
-            await authService.logout(true);
+            onLogoutAll();
           }}>{signingOutAll ? 'Signing out…' : 'Sign out all devices'}</button>
           <button autoFocus disabled={signingOutAll} className={sessionSecondary} onClick={() => setConfirmLogoutAll(false)}>Cancel</button>
         </div>

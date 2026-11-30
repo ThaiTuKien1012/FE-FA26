@@ -127,7 +127,17 @@ try {
   const [port, browserPath] = (await readFile(join(profile, 'DevToolsActivePort'), 'utf8')).trim().split(/\r?\n/);
   browser = await connect(`ws://127.0.0.1:${port}${browserPath}`);
   merchant = await newPage();
-  await login(merchant, config.merch, '/layouts-campaigns');
+  if (config.recommendationId) {
+    await login(merchant, config.merch, '/recommendations?miningRunId=' + config.miningRunId);
+    await has(merchant, 'Recommendations');
+    const source = await merchant.evaluate(`(async()=>{const {authService}=await import('/src/services/authService.ts');const r=await authService.request('/api/recommendations/${config.recommendationId}');if(!r.ok)throw Error('Source unavailable');return r.json();})()`);
+    assert.equal(source.reviewStatus, 'APPROVED'); assert.equal(source.readyForConsumption, true);
+    assert.equal(source.snapshotId, config.snapshotId);
+    assert.deepEqual([...source.productIds].sort(), config.products.map(p=>p.id).sort());
+    checks.push('F06 real approved/eligible source matches the selected mining run and snapshot');
+  }
+  if (config.recommendationId) await route(merchant, '/layouts-campaigns');
+  else await login(merchant, config.merch, '/layouts-campaigns');
   await has(merchant, 'Layout Simulator'); await click(merchant, 'New campaign');
   const name = 'QA browser F07-F11 ' + config.runId;
   await setInput(merchant, 'dialog input', name);
@@ -136,10 +146,21 @@ try {
   await has(merchant, 'Campaign created.');
   await until(merchant, `document.querySelector('#f07-campaign')?.selectedOptions[0]?.textContent.includes(${JSON.stringify(name)})`, 'new campaign selected');
   uiCampaignId = Number(await merchant.evaluate('document.querySelector("#f07-campaign").value'));
-  await click(merchant, `Add manual product ${config.products[0].id}`);
-  await click(merchant, `Add manual product ${config.products[1].id}`);
-  await select(merchant, `select[aria-label="Block for product ${config.products[1].id}"]`, 1);
+  if (config.recommendationId) {
+    await click(merchant, `Add recommendation ${config.recommendationId}`);
+    await until(merchant, `document.querySelectorAll('.f07-zone .f07-product img').length === ${config.products.length}`, 'source images in layout');
+  } else {
+    await click(merchant, `Add manual product ${config.products[0].id}`);
+    await click(merchant, `Add manual product ${config.products[1].id}`);
+    await select(merchant, `select[aria-label="Block for product ${config.products[1].id}"]`, 1);
+  }
   await click(merchant, 'Save Layout B'); await has(merchant, 'Layout B saved.');
+  if (config.recommendationId) {
+    const saved = await merchant.evaluate(`(async()=>{const {authService}=await import('/src/services/authService.ts');const c=await authService.request('/api/campaigns/${uiCampaignId}').then(r=>r.json());return authService.request('/api/layouts/'+c.layoutBId).then(r=>r.json());})()`);
+    assert.deepEqual(saved.placements.map(p=>p.productId).sort(), config.products.map(p=>p.id).sort());
+    assert.ok(saved.placements.every(p=>p.sourceRecommendationId === config.recommendationId));
+    checks.push('F06 -> F07 preserves exact product IDs, names/images and sourceRecommendationId in saved Layout B');
+  }
   await click(merchant, 'Mark ready'); await has(merchant, 'Layout B is ready');
   await responsive(merchant, 'f07-layout');
   await click(merchant, 'F08 · Campaign & simulation');
@@ -153,7 +174,7 @@ try {
   await click(merchant, 'Choose Layout B'); await has(merchant, 'Campaign decision saved.');
   await click(merchant, 'Publish campaign'); await has(merchant, 'Campaign publish completed.');
   await responsive(merchant, 'f08-campaign');
-  checks.push('F07/F08 real UI: create, group manual products, save, READY, simulate, decide, publish, withdraw, republish');
+  checks.push(`F07/F08 real UI: create, ${config.recommendationId ? 'add approved F06 source' : 'group manual products'}, save, READY, simulate, decide, publish, withdraw, republish`);
 
   owner = await newPage(); await login(owner, config.owner, '/layouts-campaigns');
   await has(owner, 'Layout Simulator'); await select(owner, '#f07-campaign', uiCampaignId);
@@ -163,14 +184,14 @@ try {
 
   customer = await newPage();
   await navigate(customer, '/storefront?store=' + config.slug);
-  await has(customer, name); await has(customer, config.products[0].name);
+  await has(customer, config.products[0].name);
   await responsive(customer, 'f09-storefront');
   await click(customer, 'Thêm gói vào giỏ');
   await until(customer, 'location.pathname === "/login"', 'guest sign-in redirect');
   await setInput(customer, '#identifier', config.shopper.email); await setInput(customer, '#passcode', config.shopper.password);
   await customer.evaluate('document.querySelector("#passcode").form.requestSubmit()');
-  await has(customer, name);
-  await until(customer, '!!document.querySelector(".customer-placement-bundle button:not(:disabled)")', 'server cart loaded');
+  await has(customer, config.products[0].name);
+  await until(customer, '!!document.querySelector(".customer-bundle-footer button:not(:disabled)")', 'server cart loaded');
   const cartLabel = await customer.evaluate('document.querySelector(".fm-cart-trigger").getAttribute("aria-label")');
   if (!cartLabel.includes('(0)')) {
     await click(customer, cartLabel);

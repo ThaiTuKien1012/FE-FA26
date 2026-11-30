@@ -1,105 +1,142 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Search, Sparkles, Store, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import type { StoreProduct } from '../customer.types';
-import { homeSavedKey } from '../customerHomeModel';
-import { customerPath } from '../customerRoutes';
+import { promoProducts, type HomeProduct } from '../customerHomeModel';
+import { formatCustomerMoney } from '../customerMoney';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
-import { CustomerHighlights } from './CustomerHighlights';
-import { CustomerRecommendations } from './CustomerRecommendations';
-import { homeHighlightSections } from '../customerHighlights';
+import { CustomerHomeBundles } from './CustomerHomeBundles';
 import { StoreImage } from './CustomerMedia';
-import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
-import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';
+import { containerClass, ProductCard } from './CustomerCommerce';
+import type { CustomerNavigation } from './CustomerStorefrontView';
 import '../customer-shopping.css';
+import '../customer-freshora.css';
 
-type Props = CustomerNavigation & { onProduct: (storeSlug: string, productId: number) => void };
+type Props = CustomerNavigation & { onProduct: (storeSlug: string, productId: number) => void; onBundle: (storeSlug: string, blockNo: number) => void };
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
 
-export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, onLogout, onProduct, onCart }: Props) {
+export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, onLogout, onProduct, onBundle, onCart }: Props) {
   const home = useCustomerHome();
   const { model, filter, saved, visible, filtered } = home;
   const [menuOpen, setMenuOpen] = useState(false);
+  const [bannerIndex, setBannerIndex] = useState(0);
   useEffect(() => { const previous = document.title; document.title = APP_BRAND.customerTitle; return () => { document.title = previous; }; }, []);
-  const stores = model?.stores ?? [];
-  const highlights = homeHighlightSections(model?.storefronts ?? []);
-  const campaigns = model?.storefronts.filter(item => item.home?.fallbackType === null && item.home.zones.some(zone => zone.placements.length)) ?? [];
-  const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={product.productId}
-    product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
-    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} />;
 
-  return <div className="customer-shopping customer-home" lang="vi">
-    <a className="customer-skip" href="#fm-main">Chuyển đến nội dung chính</a>
+  const stores = model?.stores ?? [];
+  const banners = model?.featured ?? [];
+  const activeBanner = banners.length ? banners[bannerIndex % banners.length] : null;
+  const bundles = model?.storefronts.filter(item => item.home?.fallbackType === null && item.home.zones.some(zone => zone.name === 'BUNDLE' && zone.placements.some(placement => placement.products.length >= 2))) ?? [];
+  const freshPicks = [...banners, ...(model?.products ?? [])].filter((product, index, all) =>
+    product.imageUrl && product.availability === 'AVAILABLE' && all.findIndex(item => item.storeSlug === product.storeSlug && item.productId === product.productId) === index).slice(0, 4);
+  const promoPicks = promoProducts((model?.products ?? []).filter(product => product.availability === 'AVAILABLE'));
+  const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
+    product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
+    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} english />;
+  const homeCard = (product: HomeProduct) => card(product.storeSlug, product.storeName, product);
+
+  return <div className="customer-shopping customer-home freshora-home" lang="en">
+    <a className="customer-skip" href="#fm-main">Skip to main content</a>
     <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} savedCount={saved.length}
       savedOnly={filter.savedOnly} toggleSavedOnly={() => { home.toggleSavedOnly(); scrollTo('fm-products'); }} cartCount={null}
       openCart={onCart} onLogin={onLogin} onHome={onHome} showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout}
-      menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} />
-    <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Điều hướng chính">
-      {[['Đề xuất từ cửa hàng', 'fm-recommendations'], ['Sản phẩm', 'fm-products'], ['Cửa hàng', 'fm-stores']].map(([label, id]) =>
-        <a key={id} href={`#${id}`} onClick={() => setMenuOpen(false)}>{label}</a>)}
-      <span>Mỗi lựa chọn, một cửa hàng quen.</span>
+      menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} english />
+    <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
+      <div className={`freshora-nav-links ${menuOpen ? 'is-open' : ''}`}>
+        {[['Shop', 'fm-products'], ['Categories', 'fm-categories'], ['Fresh picks', 'fm-fresh'], ['Stores', 'fm-stores'], ...(bundles.length ? [['Shop together', 'fm-bundles']] : [])].map(([label, id]) =>
+          <a key={id} href={`#${id}`} onClick={() => setMenuOpen(false)}>{label}</a>)}
+      </div>
+      <span className="freshora-nav-note">Fresh finds from stores you love</span>
     </nav></div>
     <main id="fm-main">
-      <div className={`${containerClass} flex justify-end`}><CustomerRefreshButton loading={home.loading} onRefresh={home.reload} /></div>
-      <section className={`${containerClass} customer-hero`} aria-labelledby="home-title">
-        <div className="customer-hero-copy"><span className="customer-eyebrow"><Sparkles size={14} /> LỰA CHỌN TỪ CỬA HÀNG</span>
-          <h1 id="home-title">Khám phá hôm nay.<br /><em>Chọn điều bạn thích.</em></h1>
-          <p>Gói sản phẩm, những món hợp nhau và các lựa chọn nổi bật từ những cửa hàng bạn yêu thích.</p>
-          <div className="customer-hero-actions"><button className="customer-button customer-button-light" onClick={() => scrollTo('fm-stores')}>Xem cửa hàng<ArrowUpRight size={18} /></button>
-            <button className="customer-text-button" onClick={() => scrollTo(campaigns.length ? 'fm-recommendations' : 'fm-products')}>Khám phá sản phẩm<ArrowRight size={16} /></button></div>
-          <div className="customer-hero-note"><span>01 — Khám phá</span><span>02 — Chọn món</span><span>03 — Thêm vào giỏ</span></div>
-        </div>
-        <div className="customer-hero-art" aria-hidden="true"><img src="/images/customer-home/fresh/grocery-basket.png" alt="" /><span className="customer-hero-stamp">Một nơi.<br />Nhiều lựa chọn.</span></div>
-      </section>
-      {home.loading && <div className={`${containerClass} customer-loading`} role="status">Đang tải cửa hàng và các lựa chọn dành cho bạn…</div>}
-      {home.error && <div className={containerClass}><StoreMessage text={home.error.message} retry={home.reload} /></div>}
-      {model && <>
-        <section id="fm-recommendations" className="customer-discover-section" aria-labelledby="fm-recommendations-title"><div className={containerClass}>
-          <div className="customer-section-heading"><div><span className="customer-eyebrow">ĐƯỢC CHỌN CHO BẠN</span><h2 id="fm-recommendations-title">Đề xuất từ cửa hàng</h2><p>Khám phá trọn vẹn những lựa chọn đang được cửa hàng giới thiệu.</p></div><Sparkles className="customer-heading-icon" size={32} /></div>
-          {model.failedStores > 0 && <div className="customer-notice" role="status">Một số nội dung cửa hàng chưa tải được. <button onClick={home.reload}>Thử lại</button></div>}
-          {!campaigns.length && <p className="customer-empty-note">Cửa hàng chưa có đề xuất đang hiển thị. Bạn vẫn có thể khám phá sản phẩm bên dưới.</p>}
-          {campaigns.map(({ store, home: storeHome }) => <div className="customer-store-recommendations" key={store.storeSlug}>
-            <div className="customer-campaign-heading"><CustomerStoreLogo store={storeHome!.store} className="size-11 rounded-xl" /><div><h2>{store.name}</h2><p>{storeHome!.campaignName ?? 'Lựa chọn từ cửa hàng'}</p></div>
-              <button className="customer-text-button" onClick={() => onStore(store.storeSlug)}>Vào cửa hàng<ArrowUpRight size={17} /></button></div>
-            <CustomerRecommendations home={storeHome!} card={product => card(store.storeSlug, store.name, product)}
-              onProduct={id => onProduct(store.storeSlug, id)} onStore={() => onStore(store.storeSlug)} />
-          </div>)}
-        </div></section>
-        {model && model.featured.length > 0 && <section id="fm-featured" className={`${containerClass} py-8`} aria-labelledby="fm-featured-title">
-          <SectionHeading id="fm-featured-title" title="Sản phẩm nổi bật" />
-          <div className="grid grid-cols-4 gap-4 max-[800px]:grid-cols-3 max-[580px]:grid-cols-2 max-[580px]:gap-2">
-            {model.featured.map(product => {
-              const key = homeSavedKey(product);
-              return <ProductCard key={key} product={product} storeLabel={product.storeName} quantity={0}
-                productHref={customerPath(product.storeSlug, String(product.productId))}
-                saved={saved.includes(key)} onSave={() => home.toggleSaved(key)} onOpen={() => onProduct(product.storeSlug, product.productId)} />;
-            })}
+      <section className={`${containerClass} freshora-shell freshora-hero`} aria-labelledby="home-title">
+        <div className="freshora-hero-copy">
+          <span className="freshora-hero-eyebrow">FRESH FINDS, EVERY DAY</span>
+          <h1 id="home-title">Fresh groceries<br />for <em>your everyday.</em></h1>
+          <p>Explore products from local stores, find a new favorite, and make every day a little fresher.</p>
+          <div className="freshora-hero-actions">
+            <button className="freshora-primary-button" onClick={() => scrollTo('fm-products')}>Shop now <ArrowRight size={18} aria-hidden="true" /></button>
+            <button className="freshora-hero-secondary" onClick={() => scrollTo('fm-stores')}>Explore stores <ArrowRight size={17} aria-hidden="true" /></button>
           </div>
+          {activeBanner && <button className="freshora-featured-product" onClick={() => onProduct(activeBanner.storeSlug, activeBanner.productId)}>
+            <span>FEATURED BY {activeBanner.storeName}</span>
+            <strong>{activeBanner.name}</strong>
+            <span>{formatCustomerMoney(activeBanner.sellingPrice)} <ArrowRight size={14} aria-hidden="true" /></span>
+          </button>}
+          {banners.length > 1 && <div className="freshora-banner-controls" aria-label="Featured products">
+            <button aria-label="Previous featured product" onClick={() => setBannerIndex(index => (index - 1 + banners.length) % banners.length)}><ArrowLeft size={17} /></button>
+            <span>{bannerIndex + 1} / {banners.length}</span>
+            <button aria-label="Next featured product" onClick={() => setBannerIndex(index => (index + 1) % banners.length)}><ArrowRight size={17} /></button>
+          </div>}
+        </div>
+        <div className="freshora-hero-art" aria-hidden="true"><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" /></div>
+      </section>
+      {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
+      {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
+      {model && <>
+        {home.categories.length > 0 && <section id="fm-categories" className={`${containerClass} freshora-shell freshora-categories`} aria-labelledby="fm-categories-title">
+          <h2 id="fm-categories-title" className="sr-only">Shop by category</h2>
+          <div className="freshora-category-track">{home.categories.map(category => <button key={category.name} className={`freshora-category-card ${filter.category === category.name ? 'is-active' : ''}`} aria-pressed={filter.category === category.name} onClick={() => { home.setCategory(category.name); scrollTo('fm-products'); }}>
+            <span className="freshora-category-image"><StoreImage src={category.imageUrl} alt="" className="size-full object-contain" fallback={<span aria-hidden="true">{category.name.slice(0, 1)}</span>} /></span>
+            <strong>{category.name}</strong>
+          </button>)}</div>
         </section>}
-        <section id="fm-stores" className={`${containerClass} customer-stores-section`} aria-labelledby="fm-stores-title">
-          <div className="customer-section-heading"><div><span className="customer-eyebrow">GHÉ CỬA HÀNG</span><h2 id="fm-stores-title">Cửa hàng của bạn</h2></div><span>{stores.length} cửa hàng</span></div>
-          {!stores.length && <p className="customer-empty-note">Chưa có cửa hàng đang hoạt động.</p>}
-          <div className="customer-store-grid">{stores.map(store => <button key={store.storeSlug} onClick={() => onStore(store.storeSlug)} className="home-store-card customer-store-card" aria-label={`Đến ${store.name}`}>
-            <div className="customer-store-cover"><StoreImage src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`} className="size-full object-cover" fallback={<Store size={34} />} /></div>
-            <div className="customer-store-copy"><CustomerStoreLogo store={store} className="size-12 rounded-xl" /><div><strong>{store.name}</strong><p>{store.productCount === null ? 'Khám phá cửa hàng' : `${store.productCount} sản phẩm`}</p></div><ArrowUpRight size={18} /></div>
+        {freshPicks.length > 0 && <section id="fm-fresh" className={`${containerClass} freshora-shell freshora-fresh`} aria-labelledby="fm-fresh-title">
+          <div className="freshora-section-heading"><div><span className="freshora-hot-label">FRESH PICKS</span><h2 id="fm-fresh-title">Today's Fresh Picks</h2></div><button onClick={() => scrollTo('fm-products')}>View all <ArrowRight size={17} /></button></div>
+          <div className="freshora-pick-grid">{freshPicks.map(homeCard)}</div>
+        </section>}
+        <section className={`${containerClass} freshora-shell freshora-promo-grid`} aria-label="Explore more groceries">
+          <article className="freshora-promo freshora-promo-lime">
+            <div><span>FRESH FINDS</span><h2>Find something<br />good today.</h2><p>Browse products from the stores around you.</p><button onClick={() => scrollTo('fm-products')}>Shop products <ArrowRight size={16} /></button></div>
+            <img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" />
+          </article>
+          <article className="freshora-promo freshora-promo-red">
+            <div><span>FROM LOCAL STORES</span><h2>Your favorites,<br />all in one place.</h2><p>{promoPicks[1] ? `Discover ${promoPicks[1].name} and more.` : 'Discover something new from every store.'}</p><button onClick={() => promoPicks[1] ? onProduct(promoPicks[1].storeSlug, promoPicks[1].productId) : scrollTo('fm-stores')}>Explore more <ArrowRight size={16} /></button></div>
+            {promoPicks[1] && <StoreImage src={promoPicks[1].imageUrl} alt="" className="freshora-promo-product" />}
+          </article>
+        </section>
+        <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
+          <div className="freshora-section-heading"><div><h2 id="fm-products-title">Best picks for you</h2><p>Explore real products and current prices from every store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
+          <div className="freshora-category-tabs" role="group" aria-label="Filter products by category">
+            <button aria-pressed={filter.category === null} className={filter.category === null ? 'is-active' : ''} onClick={() => home.setCategory(null)}>All products</button>
+            {home.categories.map(category => <button key={category.name} aria-pressed={filter.category === category.name} className={filter.category === category.name ? 'is-active' : ''} onClick={() => home.setCategory(category.name)}>{category.name}</button>)}
+          </div>
+          <div className="freshora-product-toolbar"><strong>{filter.savedOnly ? 'Saved products' : 'Shop all products'}</strong><span>{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
+            <label>Store <select aria-label="Filter by store" value={filter.storeSlug ?? ''} onChange={event => home.setStore(event.target.value || null)}><option value="">All stores</option>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
+            <button className={filter.savedOnly ? 'is-active' : ''} aria-pressed={filter.savedOnly} onClick={home.toggleSavedOnly}><Heart size={15} fill={filter.savedOnly ? 'currentColor' : 'none'} /> Saved</button>
+            {home.hasFilters && <button className="freshora-clear" onClick={home.reset}>Clear filters</button>}
+          </div>
+          <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
+          {!filtered.length && <div className="customer-empty-state"><h3>{home.products.length === 0 ? 'No products yet' : filter.savedOnly ? 'No saved products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
+          {home.totalPages > 1 && <nav className="customer-home-pagination" aria-label="Product pages">
+            <button disabled={home.page === 1} onClick={() => { home.setPage(home.page - 1); scrollTo('fm-products'); }} aria-label="Previous page"><ArrowLeft size={17} /> Previous</button>
+            <span>Page {home.page} of {home.totalPages}</span>
+            <button disabled={home.page === home.totalPages} onClick={() => { home.setPage(home.page + 1); scrollTo('fm-products'); }} aria-label="Next page">Next <ArrowRight size={17} /></button>
+          </nav>}
+        </section>
+        <section id="fm-stores" className={`${containerClass} freshora-shell freshora-stores`} aria-labelledby="fm-stores-title">
+          <div className="freshora-section-heading"><div><h2 id="fm-stores-title">Shop by store</h2><p>Find your favorites at the stores you know.</p></div><span>{stores.length} {stores.length === 1 ? 'store' : 'stores'}</span></div>
+          {!stores.length && <p className="customer-empty-note">No stores are open right now.</p>}
+          <div className="freshora-store-rail">{stores.map(store => <button key={store.storeSlug} onClick={() => onStore(store.storeSlug)} className="freshora-store-card" aria-label={`Visit ${store.name}`}>
+            <span className="freshora-store-cover"><StoreImage src={store.bannerUrl} alt="" className="size-full object-cover" /></span>
+            <span className="freshora-store-info"><CustomerStoreLogo store={store} className="size-12 rounded-xl" /><span><strong>{store.name}</strong><small>{store.productCount === null ? 'Explore store' : `${store.productCount} products`}</small></span><ArrowRight size={17} aria-hidden="true" /></span>
           </button>)}</div>
         </section>
-        <CustomerHighlights id="fm-highlights" sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
-        <section id="fm-products" className={`${containerClass} customer-products-section`} aria-labelledby="fm-products-title">
-          <div className="customer-section-heading"><div><span className="customer-eyebrow">THÊM LỰA CHỌN CHO BẠN</span><h2 id="fm-products-title">{filter.savedOnly ? 'Sản phẩm đã lưu' : 'Sản phẩm từ các cửa hàng'}</h2></div><span>{filtered.length} sản phẩm</span></div>
-          <div className="customer-filters"><label>Cửa hàng<select aria-label="Lọc cửa hàng" value={filter.storeSlug ?? ''} onChange={event => home.setStore(event.target.value || null)}><option value="">Tất cả cửa hàng</option>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
-            <button className="customer-text-button" aria-pressed={filter.savedOnly} onClick={home.toggleSavedOnly}>{filter.savedOnly ? 'Xem mọi sản phẩm' : `Sản phẩm đã lưu (${saved.length})`}</button>
-            {(home.hasFilters || filter.category) && <button className="customer-text-button" onClick={home.reset}><X size={15} />Xóa bộ lọc</button>}
+        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title"><div className={`${containerClass} freshora-shell`}>
+          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Shop together</h2><p>Products selected to go well together.</p></div></div>
+          <div className="freshora-combo-content"><div className="freshora-combo-intro"><span>BETTER TOGETHER</span><h3>Make more of every shop.</h3><p>Find product combinations from your favorite stores.</p><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" /></div>
+            <CustomerHomeBundles bundles={bundles} onBundle={onBundle} onProduct={onProduct} />
           </div>
-          <div className="fm-products-grid customer-product-grid">{visible.map(product => card(product.storeSlug, product.storeName, product))}</div>
-          {!filtered.length && <div className="customer-empty-state"><Search size={30} /><h3>{home.products.length === 0 ? 'Chưa có sản phẩm để hiển thị' : filter.savedOnly ? 'Chưa có sản phẩm đã lưu' : 'Không tìm thấy sản phẩm'}</h3><p>Thử từ khóa khác hoặc đổi bộ lọc.</p><button className="customer-button" onClick={home.reset}>Xem tất cả sản phẩm</button></div>}
-          {home.hasMore && <button className="customer-button customer-load-more" onClick={home.showMore}>Xem thêm sản phẩm<ArrowRight size={16} /></button>}
+        </div></section>}
+        <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">
+          <div><StoreIcon size={22} /><strong>Local stores</strong><p>Browse products from the stores around you.</p></div>
+          <div><Tag size={22} /><strong>Current prices</strong><p>See product prices from each store.</p></div>
+          <div><Heart size={22} /><strong>Save favorites</strong><p>Keep the products you love close by.</p></div>
+          <div><PackageCheck size={22} /><strong>Shop together</strong><p>Discover combinations picked by stores.</p></div>
         </section>
       </>}
     </main>
-    <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Khám phá cửa hàng. Chọn món bạn thích.</p><button onClick={onCart}>Đến giỏ hàng<ArrowUpRight size={16} /></button></div></footer>
+    <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={onCart}>View cart</button></div></footer>
   </div>;
 }

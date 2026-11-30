@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react';
 import { customerApi } from '../customer.api';
-import { filterHomeProducts, loadCustomerHome, promoProducts, type HomeFilter } from '../customerHomeModel';
+import { filterHomeProducts, homeCategories, loadCustomerHome, type HomeFilter } from '../customerHomeModel';
 import { useCustomerResource } from './useCustomerResource';
 import { useSavedCustomerProducts } from './useSavedCustomerProducts';
 
@@ -13,16 +13,21 @@ export function useCustomerHome() {
   const resource = useCustomerResource(load);
   const { saved, toggle } = useSavedCustomerProducts();
   const [filter, setFilter] = useState<HomeFilter>(NO_FILTER);
-  const [limit, setLimit] = useState(HOME_PAGE_SIZE);
+  const [requestedPage, setRequestedPage] = useState(1);
   const model = resource.data;
   const products = useMemo(() => model?.products ?? [], [model]);
-  const filtered = useMemo(() => filterHomeProducts(products, filter, saved), [products, filter, saved]);
-  const promos = useMemo(() => promoProducts(products), [products]);
-  const change = (patch: Partial<HomeFilter>) => { setFilter(current => ({ ...current, ...patch })); setLimit(HOME_PAGE_SIZE); };
+  const filtered = useMemo(() => filterHomeProducts(products, filter, saved)
+    .sort((a, b) => Number(a.availability !== 'AVAILABLE') - Number(b.availability !== 'AVAILABLE')),
+  [products, filter, saved]);
+  const categories = useMemo(() => homeCategories(products), [products]);
+  const totalPages = Math.max(1, Math.ceil(filtered.length / HOME_PAGE_SIZE));
+  const page = Math.min(requestedPage, totalPages);
+  const change = (patch: Partial<HomeFilter>) => { setFilter(current => ({ ...current, ...patch })); setRequestedPage(1); };
   return {
-    ...resource, model, products, filtered, promos, filter, saved, toggleSaved: toggle,
-    visible: filtered.slice(0, limit), hasMore: filtered.length > limit, showMore: () => setLimit(current => current + HOME_PAGE_SIZE),
-    hasFilters: filter.query.trim() !== '' || filter.storeSlug !== null || filter.savedOnly,
+    ...resource, model, products, filtered, categories, filter, saved, toggleSaved: toggle,
+    visible: filtered.slice((page - 1) * HOME_PAGE_SIZE, page * HOME_PAGE_SIZE), page, totalPages,
+    setPage: (nextPage: number) => setRequestedPage(Math.max(1, Math.min(nextPage, totalPages))),
+    hasFilters: filter.query.trim() !== '' || filter.storeSlug !== null || filter.category !== null || filter.savedOnly,
     setQuery: (query: string) => change({ query }),
     setStore: (storeSlug: string | null) => change({ storeSlug }),
     setCategory: (category: string | null) => change({ category }),
