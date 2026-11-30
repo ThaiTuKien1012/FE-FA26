@@ -35,3 +35,9 @@ export const CUSTOMER_COPY = {
   moreItems: (count: number) => ` + ${count} sản phẩm khác`,
   viewCart: 'Xem giỏ hàng',
 } as const;
+
+/** Account menu of the customer header (the shared AvatarDropdown keeps English for staff pages). */
+export const CUSTOMER_ACCOUNT_LABELS = {
+  menu: 'Menu tài khoản', actions: 'Thao tác tài khoản', profile: 'Hồ sơ và bảo mật', signOut: 'Đăng xuất',
+  avatar: 'Ảnh đại diện', fallbackName: 'Khách hàng', role: 'Khách hàng',
+};
