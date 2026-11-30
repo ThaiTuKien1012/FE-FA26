@@ -5,6 +5,8 @@ import { ArrowLeft, CircleCheck, X } from 'lucide-react';
 import { getPathForScreen } from '../../../utils/navigationRouter';
 import type { ActiveNavScreen } from '../../../types/mining';
 import { F03ApiError } from '../f03.api';
+import { isNoTransactionDataMessage } from '../../guidance/noTransactionData';
+import { NoTransactionDataPanel } from '../../guidance/NoTransactionDataPanel';
 
 export const field = 'mt-1 w-full rounded-xl border border-[#e7e2d8] bg-white px-3 py-2.5 outline-none focus:border-[#1e3a2f] focus:ring-2 focus:ring-[#1e3a2f]/20 disabled:bg-[#f4f1ec] disabled:text-[#6d7974]';
 export const primary = 'bg-[#1e3a2f] text-white hover:bg-[#2d604a]';
@@ -28,6 +30,7 @@ export function Section({ title, subtitle, children, action }: { title: string; 
 export function Notice({ error = '', notice = '' }: { error?: string; notice?: string }) {
   const [visible, setVisible] = useState(false);
   useEffect(() => { setVisible(Boolean(notice)); if (!notice) return; const timer = window.setTimeout(() => setVisible(false), 4000); return () => window.clearTimeout(timer); }, [notice]);
+  if (isNoTransactionDataMessage(error)) return <NoTransactionDataPanel />;
   return <>{error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{storeAdminMessage(error)}</p>}{visible && <div role="status" className="f03-success-toast"><CircleCheck size={16} aria-hidden="true" /><span>{notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => setVisible(false)}><X size={16} /></button></div>}</>;
 }
 export function warningText(value: string) { return value.replaceAll('MISSING_PUSH_DAY', 'Some batches have no Push Day and are excluded from expiry-risk analysis. Store Admin can update them in Inventory Batches.').replaceAll('SLOW_MOVING_NO_RECENT_SALES', 'No recent sales in the Sales Window. The backend reports zero expiry risk; review slow-moving stock.').replaceAll('SLOW_MOVING', 'Sales are slow within the Sales Window. Review this stock; the backend determines its expiry risk.').replaceAll('PUSH_DAY_REACHED', 'The batch has reached its Push Day.'); }

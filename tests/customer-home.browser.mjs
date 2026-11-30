@@ -56,7 +56,7 @@ class CDP {
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
 // `stores`, `productsStatus` and `bundle` bend the shared fixture for the empty/error/partial/bundle states only.
-const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false, allZones: false, extraStores: false, homeStatus: 200, placements: false };
+const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false, allZones: false, extraStores: false, homeStatus: 200, placements: false, highlights: false };
 function allZoneFixtures() {
   const product = (id, extra = {}) => ({ ...STOREFRONT_PRODUCT, productId: id, name: `Fixture product ${id}`, imageUrl: '/images/catalogue-2026/oat-milk.png', ...extra });
   const placement = (type, blockNo, products, extra = {}) => ({ type, blockNo, startPosition: blockNo + 2, products, ...extra });
@@ -137,7 +137,7 @@ async function fixture({ requestId, request }) {
   else if (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/products` && state.productsStatus !== 200) {
     responseCode = state.productsStatus; body = { error: 'Fixture products failure' };
   }
-  else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined)) {
+  else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined, state.highlights ? origin : undefined)) {
     responseCode = front.status; body = front.body;
     if (state.bundle && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/products` && url.searchParams.get('pageSize') === '100') {
       const page = Number(url.searchParams.get('page'));
@@ -355,6 +355,37 @@ try {
   await saveEvidence('homepage-featured-mobile');
   state.placements = false;
   checks.push('BANNER-only featured section, reused Store home read, localized heading and Store-scoped product link');
+
+  // 4d. Cold-start highlights: three sections above the catalogue, a product only in the first section it belongs to.
+  state.highlights = true;
+  await openHome();
+  await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
+  const section = key => `[...document.querySelectorAll('#fm-highlights [data-highlight="${key}"] h3 button')].map(a => a.textContent)`;
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), ['Ưu tiên bán hôm nay', 'Theo mùa', 'Sản phẩm mới']);
+  assert.deepEqual(await page.evaluate(section('PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
+  assert.deepEqual(await page.evaluate(section('SEASONAL')), ['Mật ong nguyên chất']);
+  assert.deepEqual(await page.evaluate(section('NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
+  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before the catalogue');
+  assert.equal(/giảm giá|khuyến mãi|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
+  await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
+  await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');
+  await saveEvidence('homepage-highlights');
+  await page.evaluate('document.querySelector("#fm-highlights [data-highlight=SEASONAL] h3 button").click()');
+  await until(`location.pathname + location.search === "/product/511?store=${STOREFRONT_SLUG}"`, 'a highlight card opens the product in its Store');
+  await openHome(); await until('!!document.querySelector(".home-store-card")', 'home again');
+  await page.evaluate('document.querySelector(".home-store-card").click()');
+  await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'Store page');
+  await until('!!document.querySelector("#shop-highlights")', 'cold-start highlights on the Store page');
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#shop-highlights h2')].map(h => h.textContent)"), ['Ưu tiên bán hôm nay', 'Theo mùa', 'Sản phẩm mới']);
+  assert.equal(await page.evaluate("document.querySelector('#shop-highlights').compareDocumentPosition(document.querySelector('#shop-products')) & 4"), 4, 'Store highlights come before the catalogue');
+  assert.equal(await page.evaluate("document.querySelectorAll('#shop-highlights .fm-product').length"), 5, 'five distinct products in the three sections');
+  await page.evaluate("document.querySelector('#shop-highlights').scrollIntoView()");
+  await until("[...document.querySelectorAll('#shop-highlights img')].every(img => img.naturalWidth > 0)", 'Store highlight images decoded');
+  await saveEvidence('store-highlights');
+  state.highlights = false;
+  await openHome(); await until('!!document.querySelector(".home-store-card")', 'home without highlights');
+  assert.equal(await page.evaluate('!document.querySelector("#fm-highlights,#shop-highlights")'), true, 'a home without the highlights field shows no section (missing means [])');
+  checks.push('Cold-start highlights: three sections above the catalogue on the home and the Store page, first-section deduplication, no discount labels, none when the field is missing');
 
   // 5a. A narrow screen has no horizontal overflow.
   await openHome(390);

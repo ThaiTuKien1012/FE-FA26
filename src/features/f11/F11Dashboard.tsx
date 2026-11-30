@@ -1,3 +1,4 @@
+import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { f07f08Api, type CampaignView } from '../f07f08/f07f08.api';
 import { comparisonLabel } from '../f07f08/f08.simulation';
@@ -57,7 +58,7 @@ function SnapshotPanel() {
     {resource.loading && <p role="status">Loading snapshots…</p>}
     {!!resource.error && <Failure error={resource.error} retry={() => { if ((resource.error as { status?: number }).status === 404 && snapshotId !== undefined) reset(); else resource.retry(); }} />}
     {resource.data && <>
-      {resource.data.items.length === 0 ? <p role="status">No READY snapshots on this page.</p> : <div className="f11-table-scroll" tabIndex={0} role="region" aria-label="Snapshot utility table"><table className="f11-table"><thead><tr><th scope="col">Snapshot</th><th scope="col">Window</th><th scope="col">Analysis date</th><th scope="col">Weighted utility</th></tr></thead><tbody>{resource.data.items.map(item => <tr key={item.snapshotId}><th scope="row">#{item.snapshotId}</th><td>{item.rangeStart} – {item.rangeEnd}</td><td>{item.analysisDate}</td><td>{formatScore(item.totalWeightedUtility)}</td></tr>)}</tbody></table></div>}
+      {resource.data.items.length === 0 ? (snapshotId === undefined && page === 0 ? <NoTransactionDataOr><p role="status">No READY snapshots on this page.</p></NoTransactionDataOr> : <p role="status">No READY snapshots on this page.</p>) : <div className="f11-table-scroll" tabIndex={0} role="region" aria-label="Snapshot utility table"><table className="f11-table"><thead><tr><th scope="col">Snapshot</th><th scope="col">Window</th><th scope="col">Analysis date</th><th scope="col">Weighted utility</th></tr></thead><tbody>{resource.data.items.map(item => <tr key={item.snapshotId}><th scope="row">#{item.snapshotId}</th><td>{item.rangeStart} – {item.rangeEnd}</td><td>{item.analysisDate}</td><td>{formatScore(item.totalWeightedUtility)}</td></tr>)}</tbody></table></div>}
     </>}
     <div className="f07-actions f11-pagination"><button className="f07-button" disabled={page === 0 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous page</button><span>Page {page + 1}{resource.data && ` · ${resource.data.totalElements} snapshots`}</span><button className="f07-button" disabled={!resource.data || resource.loading || (page + 1) * size >= resource.data.totalElements} onClick={() => setPage(value => value + 1)}>Next page</button></div>
   </Panel>;

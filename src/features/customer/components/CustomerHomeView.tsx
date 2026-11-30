@@ -8,7 +8,9 @@ import { useCustomerHome } from '../hooks/useCustomerHome';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
+import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerRecommendations } from './CustomerRecommendations';
+import { homeHighlightSections } from '../customerHighlights';
 import { StoreImage } from './CustomerMedia';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';
@@ -23,6 +25,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => { const previous = document.title; document.title = APP_BRAND.customerTitle; return () => { document.title = previous; }; }, []);
   const stores = model?.stores ?? [];
+  const highlights = homeHighlightSections(model?.storefronts ?? []);
   const campaigns = model?.storefronts.filter(item => item.home?.fallbackType === null && item.home.zones.some(zone => zone.placements.length)) ?? [];
   const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={product.productId}
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
@@ -84,6 +87,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
             <div className="customer-store-copy"><CustomerStoreLogo store={store} className="size-12 rounded-xl" /><div><strong>{store.name}</strong><p>{store.productCount === null ? 'Khám phá cửa hàng' : `${store.productCount} sản phẩm`}</p></div><ArrowUpRight size={18} /></div>
           </button>)}</div>
         </section>
+        <CustomerHighlights id="fm-highlights" sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
         <section id="fm-products" className={`${containerClass} customer-products-section`} aria-labelledby="fm-products-title">
           <div className="customer-section-heading"><div><span className="customer-eyebrow">THÊM LỰA CHỌN CHO BẠN</span><h2 id="fm-products-title">{filter.savedOnly ? 'Sản phẩm đã lưu' : 'Sản phẩm từ các cửa hàng'}</h2></div><span>{filtered.length} sản phẩm</span></div>
           <div className="customer-filters"><label>Cửa hàng<select aria-label="Lọc cửa hàng" value={filter.storeSlug ?? ''} onChange={event => home.setStore(event.target.value || null)}><option value="">Tất cả cửa hàng</option>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
