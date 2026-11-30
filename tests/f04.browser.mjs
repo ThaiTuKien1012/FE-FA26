@@ -237,13 +237,13 @@ try {
   checks.push('XLSX/XLS official bytes, boundary/file multipart, direct mixed and duplicate Summary, 400/413, lost response and reload without retry, no fake progress/polling, History/errors, template links and responsive desktop/mobile');
   await navigate('/store/transactions');await has('Can be analyzed');await has('Excluded from analysis');
   assert.equal(await page.evaluate("[...document.querySelectorAll('.f04s-details-button')].every(b=>b.textContent==='View Details'&&!b.querySelector('svg')&&b.getAttribute('aria-haspopup')==='dialog'&&getComputedStyle(b).justifyContent==='center'&&getComputedStyle(b).borderTopWidth==='1px')"),true,'Store Admin Sales Records keeps centered, bordered, accessible text-only details buttons');
-  assert.equal(await page.evaluate("document.querySelector('tbody .f04s-money').textContent"), '1.235\u00a0₫', 'Sales Records rounds VND totals HALF_UP');
+  assert.equal(await page.evaluate("document.querySelector('tbody .f04s-money').textContent"), '1.235 ₫', 'Sales Records rounds VND totals HALF_UP');
   for(const id of [1,2,3,4,5]) {
     await page.evaluate(`document.querySelector('[aria-label="View details for transaction ${id}"]').click()`);
     await has('SALE-00'+id);await has('FM26-0290');
     await has(id===1?'This sale is available for analysis; it has not necessarily been analyzed.':id===5?'selling price below their unit cost':({2:'Cancelled sales',3:'Refunded sales',4:'Partially refunded sales'})[id]);
     assert.equal(await page.evaluate(`document.querySelector('[aria-label="Transaction information"]').textContent.includes("utility calculation")`),false);
-    if (id === 1) assert.deepEqual(await page.evaluate("[...document.querySelectorAll('dialog tbody .f04s-money')].map(cell => cell.textContent)"), ['13\u00a0₫', '10\u00a0₫', '13\u00a0₫'], 'Sales details round unit price, unit cost and line total');
+    if (id === 1) assert.deepEqual(await page.evaluate("[...document.querySelectorAll('dialog tbody .f04s-money')].map(cell => cell.textContent)"), ['13 ₫', '10 ₫', '13 ₫'], 'Sales details round unit price, unit cost and line total');
     for(const width of [390,820,1440]) {await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('document.querySelector("dialog").getBoundingClientRect().width<=innerWidth'),true);}
     await page.evaluate(`document.querySelector('[aria-label="Close transaction details"]').click()`);
   }

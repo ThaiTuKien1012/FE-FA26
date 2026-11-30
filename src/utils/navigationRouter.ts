@@ -28,10 +28,9 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'merchandiser-compare-simulation': '/merchandiser/compare-simulation',
   'merchandiser-keep-layout-a': '/merchandiser/keep-layout-a',
   'f03-utility': '/f03/utility',
-  'f03-expiry-window': '/f03/expiry-window',
   'f03-configuration': '/f03/configuration',
   'f03-seasons': '/f03/seasons',
-  'f03-product-scores': '/f03/product-scores',
+  'f03-product-scores': '/f03/product-weights',
   'f03-preview': '/f03/preview',
   'f03-snapshots': '/f03/snapshots',
   'f03-snapshot-detail': '/f03/snapshot/detail',
@@ -78,8 +77,9 @@ for (const path of ['/store/layout', '/store/layout/', '/store-layout', '/store-
 PATH_TO_SCREEN['/f03/snapshot'] = 'f03-snapshots';
 PATH_TO_SCREEN['/f03/snapshot/'] = 'f03-snapshots';
 PATH_TO_SCREEN['/f03-snapshot'] = 'f03-snapshots';
-// The retired expiry-window editor now opens the live Product Weights workspace.
-for (const path of ['/f03/expiry-window', '/f03/expiry-window/', '/f03-expiry-window', '/f03-expiry-window/']) PATH_TO_SCREEN[path] = 'f03-product-scores';
+export function isRetiredF03Path(pathname: string): boolean {
+  return /^\/f03[/-](?:expiry-window|product-scores)\/?$/i.test(pathname.trim());
+}
 
 /**
  * Returns the URL path for a given screen ID
@@ -94,7 +94,7 @@ export function getPathForScreen(screen: ActiveNavScreen): string {
 export function getScreenFromPathname(pathname: string): ActiveNavScreen | null {
   const normalized = pathname.trim().toLowerCase();
   if (/^\/product\/[^/]+\/?$/.test(normalized)) return 'customer-product';
-  if (normalized === '' || normalized === '/') {
+  if (normalized === '' || normalized === '/' || isRetiredF03Path(normalized)) {
     return null;
   }
   return PATH_TO_SCREEN[normalized] || null;

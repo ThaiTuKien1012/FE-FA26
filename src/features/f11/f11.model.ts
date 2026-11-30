@@ -22,7 +22,7 @@ export function periodError(from: string, to: string): string | null {
 }
 // Intl's halfExpand is decimal HALF_UP (ties away from zero), including refunds.
 export function formatVnd(value: number): string {
-  return formatWholeVnd(value, 'vi-VN', 'currency');
+  return formatWholeVnd(value);
 }
 export const formatScore = (value: number) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 }).format(value);
 export const formatCount = (value: number) => new Intl.NumberFormat('vi-VN').format(value);

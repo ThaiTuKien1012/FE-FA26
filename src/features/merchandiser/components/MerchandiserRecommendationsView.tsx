@@ -520,7 +520,7 @@ export const MerchandiserRecommendationsView: React.FC<MerchandiserRecommendatio
 
                       <div className="text-right">
                         <div className="text-xs font-bold text-[#191C1B] font-mono">
-                          {formatWholeVnd(item.unitPrice, 'vi-VN')} đ
+                          {formatWholeVnd(item.unitPrice)}
                         </div>
                         <div className="text-[10px] text-[#10B981] font-medium">
                           +{item.utilityContribution} pts

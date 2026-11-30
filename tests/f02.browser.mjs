@@ -231,6 +231,17 @@ try {
   await page.call('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' }); await has('Sign in to the system'); await login(); await navigate('/store/inventory'); await has('Product Management'); await has('Fixture product 1');
+  products[0].costPrice = 21000.5; products[0].sellingPrice = 32500;
+  await ariaClick('Refresh products');
+  await has('21.001 ₫'); await has('32.500 ₫');
+  await navigate('/store/edit-product?productId=1');
+  await has('21.001 ₫'); await has('32.500 ₫');
+  assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Cost price\"]').value"), '21000.5');
+  await input('Cost price', '21000.49'); await click('Save changes'); await has('Product updated successfully.');
+  assert.equal(writes().at(-1).body.costPrice, 21000.49);
+  await has('21.000 ₫');
+  await navigate('/store/inventory'); await has('21.000 ₫');
+  checks.push('F02 list and detail show whole VND; request preserves decimal cost');
   await has('TOTAL PRODUCTS'); assert.equal(await page.evaluate("document.querySelector('main').innerText.includes('Push days')"), false);
   await click('Next'); await until("document.querySelector('.f02-pagination [aria-current=page]')?.textContent.trim()==='2'", 'Page 2 selected'); await click('Previous'); await until("document.querySelector('.f02-pagination [aria-current=page]')?.textContent.trim()==='1'", 'Page 1 selected');
   await input('Search name or SKU', 'does-not-exist'); await has('No matching products.'); await input('Search name or SKU', ''); await has('Fixture product 1');

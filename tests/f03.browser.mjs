@@ -584,7 +584,8 @@ try {
   const featureCalls = () => calls.filter(c => !c.path.startsWith('/api/auth/')).length, beforeDenied = featureCalls();
   for (const [role, path] of [['Store Admin', '/f03/preview'], ['Store Admin', '/f03/snapshot/detail?id=21'], ['System Admin', '/f03/seasons'], ['End-Customer', '/f03/seasons']]) { await session(role, path); await has('Access Restricted'); }
   assert.equal(featureCalls(), beforeDenied);
-  await session('Store Admin', '/f03/expiry-window'); await has('Product Weights');
+  await session('Store Admin', '/f03/product-weights'); await has('Product Weights');
+  assert.equal(await evaluate('location.pathname'), '/f03/product-weights');
   await session('Merchandiser', '/f03/snapshot'); await has('Utility Snapshots'); assert.equal(await enabled('Create Snapshot'), false);
   await session('Merchandiser'); await has('Save Configuration');
   for (const width of [390, 820]) {

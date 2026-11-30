@@ -159,7 +159,7 @@ export const UtilityProfileView: React.FC<UtilityProfileViewProps> = ({
                         <td className="py-3.5 px-3 text-right">
                           {hasPrice ? (
                             <span className="font-bold text-[#191C1B] tabular-nums font-mono">
-                              {unitUtility!.toLocaleString()}
+                              {formatWholeVnd(unitUtility!)}
                             </span>
                           ) : (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">

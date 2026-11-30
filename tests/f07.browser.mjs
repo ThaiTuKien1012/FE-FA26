@@ -127,6 +127,7 @@ try {
   await go('/layouts-campaigns');
   await until("Boolean(document.querySelector('[aria-label=\"Add recommendation 101\"]'))");
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
+  await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
   await click('Add recommendation 101');
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 1 from recommendation 105\"]').disabled"), true);
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 8 from recommendation 105\"]').disabled"), false);
@@ -164,6 +165,15 @@ try {
   await click('F08 · Campaign & simulation');
   await evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
   await click('Run offline simulation'); await until("document.body.innerText.includes('Offline simulation report saved')");
+  const checkReportUtility = async () => {
+    await until("document.querySelectorAll('.f07-report-layout').length === 2");
+    const metrics = await evaluate(`[...document.querySelectorAll('.f07-report-layout')].map(card => Object.fromEntries(
+      [...card.querySelectorAll('dt')].map(label => [label.textContent, label.nextElementSibling.textContent])))`);
+    const score = value => new Intl.NumberFormat('en-GB').format(value);
+    assert.deepEqual(metrics.map(item => item['Weighted utility (snapshot)']), [score(b.equalSizeBaselineScore), score(b.weightedUtilityScore)]);
+    assert.deepEqual(metrics.map(item => item['Captured utility']), ['50%', '50%']);
+  };
+  await checkReportUtility();
   await click('Choose Layout B'); await until("document.body.innerText.includes('Campaign decision saved')");
   await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
   await capture('f08-campaign'); await click('F07 · Layout design');
@@ -197,7 +207,7 @@ try {
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
-  await click('F08 · Campaign & simulation'); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await click('F08 · Campaign & simulation'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
   await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
   checks.push('Store Admin activation and rollback consume their correct response types');
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
