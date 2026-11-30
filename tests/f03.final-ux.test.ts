@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { configDraftDirty, previewNotice } from '../src/features/f03/f03.presentation';
+import { configDraftDirty } from '../src/features/f03/f03.presentation';
 import { draftFromConfig } from '../src/features/f03/f03.validation';
 import { groupSnapshotWarnings, snapshotWarningExplanation, snapshotWarningProductId } from '../src/features/f03/f03.snapshot-warnings';
 import { SnapshotWarnings } from '../src/features/f03/components/SnapshotWarnings';
 import { MerchantSnapshotList } from '../src/features/f03/components/MerchantSnapshotList';
-import { SnapshotDates, type PreviewFlow } from '../src/features/f03/components/UtilityPreview';
+import { SnapshotDates, type SnapshotFlow } from '../src/features/f03/components/SnapshotDates';
 import { configView, snapshot } from './f03.fixtures';
 
 test('draft notices compare saved values exactly and disappear on revert/save', () => {
@@ -20,17 +20,8 @@ test('draft notices compare saved values exactly and disappear on revert/save', 
   const large = { ...saved, lambda: 1e21 };
   assert.equal(configDraftDirty(draftFromConfig(large), large), false);
 });
-test('Preview notice distinguishes unsaved settings from saved invalidation and clears after calculation', () => {
-  const reason = 'Weight Settings changed. Calculate Preview again to use the saved settings.';
-  assert.match(previewNotice(reason, true), /unsaved changes.*Save them in Weight Settings/);
-  assert.equal(previewNotice(reason, false), reason);
-  const dates = 'Sales period or Analysis Date changed. Calculate Preview again before creating a snapshot.';
-  assert.equal(previewNotice(dates, false), dates);
-  assert.equal(previewNotice('', false), '');
-  assert.equal(previewNotice('', true), '', 'a successful calculation does not retain an old warning');
-});
 test('snapshot dates keep editable sales dates and display Analysis Date without an input', () => {
-  const flow: PreviewFlow = { dates: { rangeStart: '2026-11-05', rangeEnd: '2026-11-16', asOfDate: '2026-11-17' }, setDates: () => {}, preview: null, stale: '', loading: false, error: '', calculate: () => {} };
+  const flow: SnapshotFlow = { dates: { rangeStart: '2026-11-05', rangeEnd: '2026-11-16', asOfDate: '2026-11-17' }, setDates: () => {} };
   const before = JSON.stringify(flow.dates);
   const html = renderToStaticMarkup(createElement(SnapshotDates, { flow, disabled: false }));
   for (const label of ['Start Date', 'End Date', 'Analysis Date', '05/11/2026', '16/11/2026', '17/11/2026']) assert.ok(html.includes(label), label);
@@ -83,7 +74,7 @@ test('Snapshot list shows saved analysis date and utility without exposing techn
   const before = JSON.stringify(items);
   const html = renderToStaticMarkup(createElement(MerchantSnapshotList, { items, busy: false }));
   for (const label of ['Saved snapshots', 'Sales period', 'Analysis date', 'Total weighted utility', '1,234,567.123456', '05/11/2026', 'Status:', 'READY', 'Processing']) assert.ok(html.includes(label), label);
-  for (const hidden of ['Created at', 'Scoring Version', '05/11/2026 02:00 UTC']) assert.equal(html.includes(hidden), false, hidden + ' belongs in Details');
+  for (const hidden of ['Created at', 'Scoring Version', '05/11/2026 09:00']) assert.equal(html.includes(hidden), false, hidden + ' belongs in Details');
   assert.equal((html.match(/<li\b/g) ?? []).length, 2);
   assert.equal((html.match(/<h3\b/g) ?? []).length, 2);
   assert.equal((html.match(/<button\b/g) ?? []).length, 4, 'one action per snapshot in each responsive presentation');

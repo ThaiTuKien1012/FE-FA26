@@ -138,6 +138,161 @@ async function merchantProductChecks() {
   assert.equal(calls.slice(before).filter(c=>c.path==='/api/products').every(c=>new URLSearchParams(c.query).get('pageSize')==='10'),true,'Only ten products fetched per page');
   checks.push('Merchandiser catalog: GET-only 10/page, combined search/category/status, backend global sort and pagination, empty/error/retry; no eager score/batch reads; modal refresh/error/mismatch/late-response isolation, native focus/Escape/restore, lazy scoped Push Day batches, all-store batches and 1280–1920 desktop/320–1024 responsive layout');
 }
+// A new fixture session models reopening the page; there is no refresh control.
+async function loadSettingsFixture(role='Merchandiser') {
+  const before=count('/api/utility/config','GET');await session(role,'/f03/configuration');
+  for(let i=0;i<200&&count('/api/utility/config','GET')===before;i++)await sleep(10);
+  assert.equal(count('/api/utility/config','GET'),before+1,'Opening settings loads once');
+  await has('Relative Importance');
+}
+async function settingsLoadingChecks() {
+  const before=calls.length,puts=count('/api/utility/config','PUT');
+  state.configReadError=true;await session('Merchandiser','/f03/configuration');await has('Retry Settings');
+  await has('The service is temporarily unavailable');
+  assert.equal(await evaluate("document.querySelector('main').innerText.includes('Refresh Settings')||document.querySelector('main').innerText.includes('Adjust priorities for future calculations')"),false,'The toolbar is removed, including on failure');
+  state.configReadError=false;state.configReadDelay=300;await click('Retry Settings');await has('Save Settings');state.configReadDelay=0;
+  const reads=count('/api/utility/config','GET');
+  await input('Sales Window','31');await input('Priority Strength','0.234567');
+  await tab('Snapshots');await has('Save your changes in Weight Settings');await tab('Weight Settings');
+  await evaluate("window.dispatchEvent(new Event('focus'));document.dispatchEvent(new Event('visibilitychange'))");await sleep(100);
+  assert.equal(await evaluate("document.querySelector('input[aria-label=\"Sales Window\"]').value"),'31');
+  assert.equal(await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').value"),'0.234567');
+  assert.equal(count('/api/utility/config','GET'),reads,'Background events and tab changes do not reload over the draft');
+  for(const width of [1440,820,390]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate("(()=>{const f=document.querySelector('form'),b=f.querySelector('button[type=submit]'),r=b.getBoundingClientRect(),box=f.getBoundingClientRect();return ['flex-end','flow-end'].includes(getComputedStyle(b.parentElement).justifyContent)&&Math.abs(r.right-box.right)<1&&f.lastElementChild.contains(b)&&document.documentElement.scrollWidth<=innerWidth+1})()"),true,'Save Settings is bottom-right at '+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  state.configReadError=true;await session('Store Admin','/f03/configuration');await has('Retry Settings');
+  state.configReadError=false;await click('Retry Settings');await has('Read-only saved importance.');
+  assert.equal(await enabled('Save Settings'),false);assert.equal(await evaluate("[...document.querySelectorAll('form input')].every(e=>e.matches(':disabled'))"),true);
+  assert.equal(count('/api/utility/config','PUT'),puts,'Loading, retrying and typing do not auto-save');
+  assert.equal(calls.slice(before).some(c=>c.path.startsWith('/api/utility/')&&c.method!=='GET'),false);
+  checks.push('Settings automatically load once, failed GET has error-only Retry, no Refresh toolbar, unsaved precision survives background events/tab navigation, bottom-right Save desktop/mobile and Store Admin remains read-only');
+}
+async function nativeSpin(label,direction) {
+  const selector="[...document.querySelectorAll('input')].find(e=>e.getAttribute('aria-label')==="+JSON.stringify(label)+"&&e.getClientRects().length&&!e.matches(':disabled'))";
+  await until('Boolean('+selector+')','Native input '+label);
+  await evaluate(selector+".scrollIntoView({block:'center'})");await evaluate("new Promise(r=>requestAnimationFrame(r))");
+  const rect=await evaluate("(()=>{const e="+selector+",r=e.getBoundingClientRect(),style=getComputedStyle(e);return {x:r.right-parseFloat(style.paddingRight)-6,y:r.top+r.height/2+("+direction+"===1?-4:4)}})()");
+  await cdp.call('Input.dispatchMouseEvent',{type:'mouseMoved',x:rect.x,y:rect.y});
+  await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:rect.x,y:rect.y,button:'left',clickCount:1});
+  await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:rect.x,y:rect.y,button:'left',clickCount:1});
+  await sleep(50);
+}
+async function prioritySteppingChecks() {
+  const original=structuredClone(state.config),before=count('/api/utility/config','PUT');
+  const value=()=>evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').value");
+  await input('Priority Strength','0.2');
+  for(const expected of ['0.3','0.4','0.5']) {await nativeSpin('Priority Strength',1);assert.equal(await value(),expected);}
+  assert.equal(await evaluate("document.querySelectorAll('button[aria-label=\"Increase Priority Strength\"],button[aria-label=\"Decrease Priority Strength\"]').length"),0,'No custom spinner buttons');
+  assert.equal(await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').parentElement.tagName"),'LABEL','The original input layout is preserved');
+  await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').focus()");
+  await key('ArrowDown');assert.equal(await value(),'0.4');await key('ArrowUp');assert.equal(await value(),'0.5');
+  await key('ArrowUp');assert.equal(await value(),'0.5','Keyboard respects the policy maximum');
+  await input('Priority Strength','0.05');await nativeSpin('Priority Strength',-1);assert.equal(await value(),'0.0');
+  await key('ArrowDown');assert.equal(await value(),'0.0','Keyboard cannot go below zero');
+  state.config.config.lambda=0.333333;await loadSettingsFixture();
+  await until("document.querySelector('input[aria-label=\"Priority Strength\"]')?.value==='0.333333'",'Saved precise strength preserved');
+  await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').focus();document.querySelector('input[aria-label=\"Priority Strength\"]').blur()");
+  assert.equal(await value(),'0.333333');
+  await nativeSpin('Priority Strength',1);assert.equal(await value(),'0.433333');
+  await nativeSpin('Priority Strength',-1);assert.equal(await value(),'0.333333');
+  state.config.lambdaPolicy.lambdaMax=0.345678;await loadSettingsFixture();await has('Allowed Priority Strength: 0');
+  await until("document.querySelector('input[aria-label=\"Priority Strength\"]')?.max==='0.345678'",'Actual fractional policy loaded');
+  await nativeSpin('Priority Strength',1);assert.equal(await value(),'0.345678');
+  await input('Priority Strength','0.234567');
+  assert.equal(await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').validity.stepMismatch"),false);
+  assert.equal(await enabled('Save Settings'),true,'Valid manual precision remains saveable');
+  assert.equal(count('/api/utility/config','PUT'),before,'Loading, stepping and typing never auto-save');
+  await click('Save Settings');await has('Weight Settings saved');
+  assert.equal(JSON.parse(calls.findLast(c=>c.path==='/api/utility/config'&&c.method==='PUT').body).lambda,0.234567);
+  state.config.lambdaPolicy.lambdaMax='9007199254741000.5';state.config.config.lambda='9007199254740992.123456';await loadSettingsFixture();
+  await nativeSpin('Priority Strength',1);assert.equal(await value(),'9007199254740992.223456','Native up must not infer down from a rounded browser value');
+  await nativeSpin('Priority Strength',-1);assert.equal(await value(),'9007199254740992.123456');
+  state.config=original;await loadSettingsFixture();
+  await until("document.querySelector('input[aria-label=\"Priority Strength\"]')?.value==="+JSON.stringify(String(original.config.lambda)),'Original fixture restored');
+  checks.push('Priority Strength exact 0.1 spinner/ArrowUp/ArrowDown increments, lower/fractional upper bounds, saved/manual precision, no step mismatch or auto-save and unchanged numeric API payload');
+}
+async function confirmationOpen() {
+  await until("Boolean(document.querySelector('dialog[open][aria-label=\"Create Snapshot\"]'))",'Create Snapshot confirmation');
+}
+async function confirmSnapshot() {await confirmationOpen();await click('Create Snapshot');}
+async function snapshotCreated(id) {await has('Snapshot created successfully');await until('Boolean(document.querySelector(\'[data-created-snapshot="'+id+'"]\'))','Actual created Snapshot #'+id);}
+async function snapshotAnalysisHandoffChecks() {
+  state.config=structuredClone(configView);state.matrixMode='W2';state.unsupported=false;state.historyCount=2;state.historyEmpty=false;state.historyError=false;
+  state.createId=1002;state.createWarnings=[];state.snapshotTotal=null;
+  await session('Merchandiser','/f03/snapshots');await has('Create Snapshot');
+  await click('Create Snapshot');await confirmSnapshot();await snapshotCreated(1002);
+  assert.equal(await evaluate("document.querySelector('[data-create-snapshot]').closest('section').querySelector('h2').innerText"),'Snapshot created successfully');
+  for(const width of [1440,390,320]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate("(()=>{const s=document.querySelector('[data-created-snapshot]');return s.scrollWidth<=s.clientWidth+1&&!s.innerText.includes('warning saved')&&!s.innerText.includes('warnings saved')&&[...s.querySelectorAll('button')].map(e=>e.innerText).join('|')==='Create Another Snapshot|View Details|Continue to Analysis'})()"),true,'Compact success actions at '+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  const posts=count('/api/mining/requests','POST');
+  await click('Continue to Analysis');await has('Snapshot #1002 selected.');
+  assert.equal(await evaluate('location.pathname+location.search'),'/mining?view=setup&snapshotId=1002');
+  assert.ok(calls.some(c=>c.path==='/api/utility/snapshots/1002'&&c.method==='GET'));
+  assert.equal(await evaluate("[...document.querySelectorAll('input[name=snapshotId]')].some(e=>e.checked&&e.value!=='1002')"),false,'No different snapshot is selected even when the target is outside the loaded page');
+  await until("document.querySelector('#mining-submit-title')?.closest('section').querySelector('form button[type=submit]')?.disabled===false",'Selected snapshot can open confirmation');
+  await evaluate("document.querySelector('#mining-submit-title').closest('section').querySelector('form button[type=submit]').click()");await until("document.querySelector('dialog[open]')?.innerText.includes('Start an analysis using Snapshot #1002?')",'Exact snapshot analysis confirmation');await click('Cancel');
+  assert.equal(count('/api/mining/requests','POST'),posts,'Navigation and confirmation do not submit mining');
+  const pending={snapshotId:777,requestKey:'009f3ef1-d4ba-4291-9854-b74c6878d26b'};
+  const reads=count('/api/utility/snapshots/1002','GET');
+  await session('Merchandiser','/mining?view=setup&snapshotId=1002',pending);await has('Saved submission');await has('Snapshot #777');await has('Snapshot #2');
+  assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').querySelector('form button[type=submit]').disabled"),true);
+  assert.equal(await evaluate("[...document.querySelectorAll('input[name=snapshotId]')].every(e=>e.disabled)"),true,'Pending submission keeps all snapshot selection locked');
+  assert.equal(count('/api/utility/snapshots/1002','GET'),reads,'Handoff does not replace or revalidate a pending submission');
+  assert.deepEqual(await evaluate('JSON.parse(sessionStorage.getItem("paspm:f05:efim:v3:Merchandiser:usr-12:store:1"))'),pending);
+  await click('Discard saved attempt');await has('Snapshot #1002 selected.');
+  state.handoffMissing=true;
+  await session('Merchandiser','/mining?view=setup&snapshotId=1002');await has('No other snapshot was selected.');
+  assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').querySelector('form button[type=submit]').disabled"),true);assert.equal(await evaluate("!!document.querySelector('input[name=snapshotId]:checked')"),false);
+  state.handoffMissing=false;await click('Retry Snapshot Selection');await has('Snapshot #1002 selected.');
+  const beforeDelayed=count('/api/utility/snapshots/1002','GET');state.handoffDelay=700;
+  await session('Merchandiser','/mining?view=setup&snapshotId=1002');await has('Checking Snapshot #1002');
+  for(let attempt=0;attempt<100&&count('/api/utility/snapshots/1002','GET')===beforeDelayed;attempt++)await sleep(20);
+  assert.ok(count('/api/utility/snapshots/1002','GET')>beforeDelayed);state.handoffDelay=0;
+  await evaluate("history.pushState({screen:'f05-mining'},'', '/mining?view=setup&snapshotId=1003');window.dispatchEvent(new PopStateEvent('popstate'))");
+  await has('Snapshot #1003 selected.');await sleep(750);
+  assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').innerText.includes('Snapshot #1002 selected.')"),false,'Late handoff data never replaces another snapshot');
+  const beforeReadOnly=calls.filter(c=>c.path.startsWith('/api/utility/snapshots/')).length;
+  await session('Store Admin','/mining?view=setup&snapshotId=1002');await has('Analysis History');
+  assert.equal(await enabled('Run Analysis'),false);
+  assert.equal(calls.filter(c=>c.path.startsWith('/api/utility/snapshots/')).length,beforeReadOnly,'Store Admin never calls Merchandiser-only snapshot detail APIs');
+  assert.equal(count('/api/mining/requests','POST'),posts);
+  state.historyCount=null;
+  checks.push('F03 success to F05 exact authorized snapshot selection, no fallback or automatic mining, confirmation retained, pending submission lock/storage, explicit retry, stale response and Store Admin protection');
+}
+async function weightFormulaLayoutChecks() {
+  const section="document.querySelector('#f03-weight-formula').closest('section')";
+  assert.deepEqual(await evaluate("[..."+section+".querySelectorAll('h3')].map(e=>e.innerText)"),['Overall Weight','Expiry Priority','Seasonal Priority']);
+  assert.deepEqual(await evaluate("[..."+section+".querySelectorAll('dl')].map(dl=>[...dl.querySelectorAll('dd')].map(e=>e.innerText))"),[['Product Weight','Priority Strength'],['Expiry Importance','Expiry Risk'],['Season Importance','Season Priority']]);
+  for(const width of [1440,1024,820,640,390,320]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate("(()=>{const s="+section+",f=s.querySelector('p[aria-label]'),g=s.querySelector('[data-weight-variables]'),style=getComputedStyle(s),r=s.getBoundingClientRect();return style.backgroundColor==='rgb(244, 247, 242)'&&style.borderTopColor==='rgb(220, 229, 220)'&&getComputedStyle(f).justifyContent==='center'&&parseFloat(getComputedStyle(f).borderBottomWidth)===1&&parseFloat(getComputedStyle(s.lastElementChild).borderTopWidth)===1&&getComputedStyle(g).gridTemplateColumns.trim().split(/\\s+/).length===(innerWidth<1024?1:3)&&s.scrollWidth<=s.clientWidth+1&&[...s.querySelectorAll('dt,dd')].every(e=>e.getBoundingClientRect().right<=r.right)&&!s.querySelector('svg')})()"),true,'Balanced responsive formula groups and subtle dividers at '+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+}
+async function confirmationLayoutChecks() {
+  await confirmationOpen();
+  await has('Review your selected dates before creating a snapshot.');
+  await has('The snapshot will use your saved weight settings and selected sales period. Once created, its data will remain unchanged.');
+  const dialog="document.querySelector('dialog[open][aria-label=\"Create Snapshot\"]')";
+  assert.equal(await evaluate(dialog+".querySelectorAll('header svg.lucide-clipboard-check').length"),1);
+  assert.equal(await evaluate(dialog+".querySelector('[data-snapshot-confirmation-dates]').children.length"),2);
+  assert.equal(await evaluate(dialog+".querySelector('[data-snapshot-confirmation-dates]').innerText.includes('Today')"),false);
+  assert.equal(await evaluate(dialog+".querySelector('[data-snapshot-confirmation-dates]').querySelectorAll('svg').length"),0,'Confirmation dates have no calendar icons');
+  for(const width of [1440,820,390,320]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate("(()=>{const d="+dialog+",r=d.getBoundingClientRect(),p=d.querySelector('[data-snapshot-confirmation-dates]'),period=d.querySelector('[data-confirmation-sales-period]'),buttons=[...d.querySelectorAll('footer button')],footer=d.querySelector('footer'),ranges=document.createRange();ranges.selectNodeContents(period);return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&getComputedStyle(p).backgroundColor==='rgb(238, 245, 240)'&&(parseFloat(getComputedStyle(p.children[1]).borderTopWidth)===1||parseFloat(getComputedStyle(p.children[0]).borderBottomWidth)===1)&&buttons.map(b=>b.innerText).join('|')==='Cancel|Create Snapshot'&&Math.abs(buttons[0].getBoundingClientRect().height-buttons[1].getBoundingClientRect().height)<1&&buttons.every(b=>b.getBoundingClientRect().height===44)&&['flex-end','flow-end'].includes(getComputedStyle(footer).justifyContent)&&(innerWidth<640||new Set([...ranges.getClientRects()].map(x=>x.top)).size===1)})()"),true,'Compact system-style confirmation with one dates panel, single-line desktop range and equal right-aligned actions at '+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+}
+async function savedSettingsLayout() {
+  assert.equal(await evaluate("(()=>{const dl=document.querySelector('dialog[open] [data-saved-weight-settings]');return !!dl&&getComputedStyle(dl).gridTemplateColumns.trim().split(/\\s+/).length===(innerWidth<640?1:2)})()"),true,'Saved Weight Settings use two balanced columns and stack on mobile');
+}
 async function expandSnapshotWarnings() {
   await until("Boolean(document.querySelector('[data-snapshot-warnings]'))", 'Snapshot warning summary');
   assert.equal(await evaluate("document.querySelector('[data-snapshot-warnings]').open"),false,'Warnings are collapsed initially');
@@ -146,7 +301,7 @@ async function expandSnapshotWarnings() {
 async function openSeason(name) { await aria((fixtureRole === 'Store Admin' ? 'View ' : 'Edit ') + name); await has('Season Details'); }
 async function storeAdminChecks() {
   const before=calls.length;
-  await session('Store Admin','/f03/configuration');await has('View only. A Merchandiser manages these settings.');
+  await session('Store Admin','/f03/configuration');await has('Read-only saved importance.');
   assert.deepEqual(await evaluate("[...document.querySelectorAll('nav[aria-label=\"Utility Planner tabs\"] button')].map(e=>e.innerText)"),['Weight Settings','Seasons','Product Weights','Snapshots']);
   assert.equal(await enabled('Save Settings'),false);
   assert.equal(await evaluate("[...document.querySelectorAll('form input')].every(e=>e.matches(':disabled'))"),true);
@@ -188,12 +343,13 @@ async function storeAdminChecks() {
   const savedSettings = snapshot(6).configuration.config;
   assert.deepEqual(await evaluate('Object.fromEntries([...'+metadata+".querySelectorAll('dt')].filter(e=>['Expiry Importance','Season Importance','Priority Strength','Sales Window (days)'].includes(e.textContent)).map(e=>[e.textContent,e.nextElementSibling.textContent]))"),{'Expiry Importance':String(savedSettings.alpha*100)+'%','Season Importance':String(savedSettings.beta*100)+'%','Priority Strength':String(savedSettings.lambda),'Sales Window (days)':String(savedSettings.salesWindowDays)});
   await expandSnapshotWarnings();await has('Other original evidence');await has('Repeated 2 times');assert.deepEqual(state.historyWarnings[6],originals,'Saved warning evidence remains unchanged');
-  await has('05/11/2026 02:00 UTC');
+  await has('05/11/2026 09:00');
   assert.equal(calls.slice(beforeDetails).some(c=>/^\/api\/utility\/snapshots\//.test(c.path)),false,'Metadata Details never calls restricted endpoints');
   await evaluate(metadata+".querySelector('button[aria-label=\"Close dialog\"]').focus()");await key('Tab',8);assert.equal(await evaluate('document.activeElement.innerText'),'Close');await key('Tab');assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'),'Close dialog');
   for(const width of [1440,820,390,320]){
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await evaluate(`(()=>{const d=${metadata},r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1})()`),true,'Read-only metadata modal fits '+width);
+    await savedSettingsLayout();
   }
   await key('Escape');await until('!'+metadata,'Metadata Escape');assert.equal(await evaluate('document.activeElement.getAttribute("aria-label")'),'View Details for Snapshot #6');
   for(const width of [1280,1440,820,390,320]){
@@ -210,17 +366,18 @@ async function storeAdminChecks() {
   assert.equal(await evaluate(history+".innerText.includes('Calculate a Preview')"),false);
   state.historyCount=21;await click('Refresh Snapshots');await has('Snapshot #21');await pageNext('snapshots');await has('Page 2 of 2');await click('Refresh Snapshots');await has('Page 2 of 2');
   await aria('View Details for Snapshot #1');await has('Saved Weight Settings');
-  await evaluate("history.pushState({},'', '/f03/configuration');window.dispatchEvent(new PopStateEvent('popstate'))");await has('View only. A Merchandiser manages these settings.');await until("!document.querySelector('dialog[open]')",'Metadata closes on navigation');
+  await evaluate("history.pushState({},'', '/f03/configuration');window.dispatchEvent(new PopStateEvent('popstate'))");await has('Read-only saved importance.');await until("!document.querySelector('dialog[open]')",'Metadata closes on navigation');
   assert.equal(calls.slice(before).some(c=>c.path.startsWith('/api/utility/')&&c.method!=='GET'),false,'Store Admin never mutates F03');
   assert.equal(calls.slice(before).some(c=>/^\/api\/utility\/snapshots\//.test(c.path)),false,'Store Admin never reads forbidden Snapshot/Matrix routes');
   state.historyCount=null;state.historyWarnings={};
   checks.push('Store Admin: shared catalog/modal and four tabs; read-only settings/Season/weights; no F03 writes or restricted Snapshot/Matrix GET; list-only Details preserves saved config/warnings, no raw JSON or fake Matrix; focus/Escape/close, refresh, zero/one/multiple pages and responsive cards/modal');
 }
 async function pageNext(label) { const expr = "[...document.querySelectorAll('nav[aria-label=" + JSON.stringify(label + ' pagination') + "] button')].find(b=>b.innerText==='Next'&&b.getClientRects().length&&!b.disabled)"; await until('Boolean(' + expr + ')', 'Next ' + label); await evaluate(expr + '.click()'); }
-async function session(role, path = '/f03/configuration') {
+async function session(role, path = '/f03/configuration', pending = null) {
   fixtureRole = role;
   if (initId) await cdp.call('Page.removeScriptToEvaluateOnNewDocument', { identifier: initId });
   let source = "localStorage.clear();sessionStorage.clear();document.cookie='PASPM-CSRF=" + (role ? 'fixture-csrf; path=/' : '; Max-Age=0; path=/') + "';";
+  if(pending)source+='sessionStorage.setItem("paspm:f05:efim:v3:Merchandiser:usr-12:store:1",'+JSON.stringify(JSON.stringify(pending))+');';
   // Move calendar time only; keep elapsed session/idle time real during multi-day date checks.
   if (fixtureNow) source += "{const NativeDate=Date;window.__f03Clock={value:"+Date.parse(fixtureNow)+",at:performance.now()};window.Date=class extends NativeDate{constructor(...args){super(...(args.length?args:[window.__f03Clock.value+performance.now()-window.__f03Clock.at]))}static now(){return NativeDate.now()}};}";
   initId = (await cdp.call('Page.addScriptToEvaluateOnNewDocument', { source })).identifier;
@@ -228,7 +385,7 @@ async function session(role, path = '/f03/configuration') {
 }
 async function capture(name) { if (!artifacts) return; await cdp.call('Page.bringToFront'); await evaluate('window.scrollTo(0,0)'); await sleep(100); const shot = await cdp.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: !(await evaluate('Boolean(document.querySelector("dialog[open]"))')) }); writeFileSync(join(artifacts, name + '.png'), Buffer.from(shot.data, 'base64')); }
 async function captureCreate(name) { if (!artifacts) return; const rect = await evaluate("(()=>{const r=document.querySelector('[data-create-snapshot]').closest('section').getBoundingClientRect();return {x:r.x+scrollX,y:r.y+scrollY,width:r.width,height:r.height,scale:1}})()"); const shot=await cdp.call('Page.captureScreenshot',{format:'png',clip:rect,captureBeyondViewport:true});writeFileSync(join(artifacts,name+'.png'),Buffer.from(shot.data,'base64')); }
-async function key(key, modifiers = 0) { const windowsVirtualKeyCode = key === 'Tab' ? 9 : key === 'Escape' ? 27 : 0; await cdp.call('Input.dispatchKeyEvent', { type: 'keyDown', key, modifiers, windowsVirtualKeyCode }); await cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers, windowsVirtualKeyCode }); }
+async function key(key, modifiers = 0) { const windowsVirtualKeyCode = key === 'Tab' ? 9 : key === 'Escape' ? 27 : key === 'ArrowUp' ? 38 : key === 'ArrowDown' ? 40 : 0; await cdp.call('Input.dispatchKeyEvent', { type: 'keyDown', key, modifiers, windowsVirtualKeyCode }); await cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', key, modifiers, windowsVirtualKeyCode }); }
 const count = (path, method) => calls.filter(c => c.path === path && (!method || c.method === method)).length;
 Object.assign(state, { historyCount: null, historyWarnings: {}, historyDelay: 0, historyOverrides: {} });
 const savedSnapshot = id => ({ ...snapshot(id), ...state.historyOverrides[id], warnings: state.historyWarnings[id] || [] });
@@ -243,12 +400,13 @@ async function savedSnapshotUiChecks() {
   assert.equal(await enabled('Create Snapshot'),false,'Saving settings blocks creation');assert.equal(await enabled('Preview Results'),false);
   await sleep(550);state.configDelay=0;
   await tab('Snapshots'); await until(buttons + ".some(b=>b.innerText.trim()==='Create Snapshot'&&!b.disabled)", 'Saved settings enable direct creation');
-  await click('Preview Results'); await has('Expiry Risk');
-  await input('End Date', '2026-11-06');
-  assert.equal(await evaluate("[...document.querySelectorAll('h2')].some(h=>h.innerText==='Preview Results'&&h.getClientRects().length)"), false, 'Sales date discards stale Preview');
-  await click('Preview Results'); await has('Expiry Risk');
+  const beforeDateEdit=count('/api/utility/snapshots','POST');
+  await input('End Date','2026-11-06');
+  assert.equal(await enabled('Create Snapshot'),true);
+  assert.equal(count('/api/utility/snapshots','POST'),beforeDateEdit,'Editing dates never writes');
+  assert.equal(count('/api/utility/preview','POST'),0,'Saved settings and date changes never request Preview');
   state.config = structuredClone(configView);
-  checks.push('Saved/unsaved Weight Settings gate creation and optional Preview; changing the sales period clears results');
+  checks.push('Saved/unsaved Weight Settings gate direct creation; date edits and saving never request Preview');
 
   state.historyCount = 1;
   await session('Merchandiser', '/f03/snapshots'); await has('Snapshot #1');
@@ -295,7 +453,7 @@ async function savedSnapshotUiChecks() {
   await cdp.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
   await cdp.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
   await has('Snapshot Warnings'); await expandSnapshotWarnings(); await has('Product 001'); await has('Repeated 3 times');
-  assert.deepEqual(await evaluate("Object.fromEntries([...document.querySelector('[data-snapshot-details]').querySelectorAll('dt')].filter(e=>['Analysis Date','Total Weighted Utility','Created At'].includes(e.innerText)).map(e=>[e.innerText,e.nextElementSibling.innerText]))"), {'Analysis Date':'05/11/2026','Total Weighted Utility':'242.35554','Created At':'05/11/2026 02:00 UTC'});
+  assert.deepEqual(await evaluate("Object.fromEntries([...document.querySelector('[data-snapshot-details]').querySelectorAll('dt')].filter(e=>['Analysis Date','Total Weighted Utility','Created At'].includes(e.innerText)).map(e=>[e.innerText,e.nextElementSibling.innerText]))"), {'Analysis Date':'05/11/2026','Total Weighted Utility':'242.35554','Created At':'05/11/2026 09:00'});
   assert.equal(await evaluate('location.search'), '?id=6');
   const warnings = "document.querySelector('[data-snapshot-warnings]')";
   assert.equal(await evaluate(warnings + ".querySelectorAll('pre').length"), 0, 'No raw warning JSON in Merchandiser details');
@@ -317,49 +475,50 @@ async function savedSnapshotUiChecks() {
   checks.push('Desktop Snapshot table and responsive mobile cards: identity/period, right-aligned independent status plus amber 0/1/8 warnings and View Details; uniform row heights and gaps; Analysis Date and Total Weighted Utility in shared cards, Created At and full original warnings only in Details; keyboard/mouse routes, stable refresh, empty/single/multiple pages; desktop 1280/1366/1440/1920 and responsive 960/820/640/390/320');
 }
 async function calendarWorkflowChecks() {
-  fixtureNow='2026-11-30T03:00:00Z';
-  state.config=structuredClone(configView); state.createId=944; state.previewDelay=0;
+  fixtureNow='2026-11-30T03:00:00Z';state.config=structuredClone(configView);state.createId=944;
   await session('Merchandiser','/f03/snapshots');await has('Utility Snapshots');
   await until(buttons+".some(b=>b.innerText.trim()==='Create Snapshot'&&!b.disabled)",'Saved settings for calendar checks');
   const dates=()=>evaluate("[document.querySelector('input[aria-label=\"Start Date\"]').value,document.querySelector('input[aria-label=\"End Date\"]').value,document.querySelector('[data-analysis-date]').dataset.analysisDate]");
   const setClock=async value=>evaluate('window.__f03Clock={value:'+Date.parse(value)+',at:performance.now()}');
-  const previewVisible="[...document.querySelectorAll('h2')].some(e=>e.innerText==='Preview Results'&&e.getClientRects().length)";
   assert.deepEqual(await dates(),['01/11/2026','30/11/2026','2026-11-30']);
   assert.equal(await evaluate("document.querySelectorAll('input[aria-label=\"Analysis Date\"],button[aria-label=\"Open calendar for Analysis Date\"]').length"),0);
-  await has('Today'); await has("Product priorities are based on today's expiry risks and active seasons.");
+  await has('Today');await has("Product priorities are based on today's expiry risks and active seasons.");
+  for(const width of [1440,820,390,320]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate("(()=>{const f=document.querySelector('[data-create-snapshot] form'),s=f.querySelector('fieldset'),a=f.querySelector('[data-analysis-date]'),r=s.getBoundingClientRect(),t=a.getBoundingClientRect(),start=s.querySelector('input[aria-label=\"Start Date\"]').getBoundingClientRect(),end=s.querySelector('input[aria-label=\"End Date\"]').getBoundingClientRect(),heading=s.querySelector('h3').getBoundingClientRect(),shortcut=s.querySelector('button').getBoundingClientRect();return Math.abs(r.width-t.width)<1&&r.bottom<t.top&&document.documentElement.scrollWidth<=innerWidth+1&&(innerWidth<640||(Math.abs(start.width-end.width)<1&&Math.abs(start.top-end.top)<1&&Math.abs(heading.top-shortcut.top)<12))})()"),true,'Full-width period, equal columns, heading shortcuts and compact date panel at '+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   await click('Last 7 days');assert.deepEqual(await dates(),['24/11/2026','30/11/2026','2026-11-30']);
   await click('Last month');assert.deepEqual(await dates(),['01/10/2026','31/10/2026','2026-11-30']);
   await click('Last 30 days');assert.deepEqual(await dates(),['01/11/2026','30/11/2026','2026-11-30']);
   await input('Start Date','2026-10-02');await input('End Date','2026-10-20');
-  await click('Preview Results'); await has('Expiry Risk');
-  assert.deepEqual(JSON.parse(calls.findLast(c=>c.path==='/api/utility/preview').body),{rangeStart:'2026-10-02',rangeEnd:'2026-10-20',asOfDate:'2026-11-30',page:0,pageSize:20});
-  const before=count('/api/utility/snapshots','POST');
-  await click('Create Snapshot');await has('Create Snapshot?');
-  await setClock('2026-11-30T17:00:00Z');
-  // No focus event: confirmation must recheck the Store date itself.
-  await click('Confirm Create Snapshot');await has("Review today's Analysis Date and confirm again");
-  assert.equal(count('/api/utility/snapshots','POST'),before,'Midnight never silently submits a changed confirmation');
+  const before=count('/api/utility/snapshots','POST');await click('Create Snapshot');await confirmationOpen();
+  await setClock('2026-11-30T17:00:00Z');await confirmSnapshot();await has("Review today's Analysis Date and confirm again");
+  assert.equal(count('/api/utility/snapshots','POST'),before,'Midnight requires a new confirmation');
   assert.equal(await evaluate("document.querySelector('dialog[open]').innerText.includes('01/12/2026')"),true);
-  assert.equal(await evaluate(previewVisible),false,'Midnight discards the previous Preview');
   assert.deepEqual(await dates(),['02/10/2026','20/10/2026','2026-12-01']);
-  await click('Confirm Create Snapshot');await has('Snapshot #944 created successfully');
+  await confirmSnapshot();await snapshotCreated(944);
   assert.equal(count('/api/utility/snapshots','POST'),before+1);
   assert.deepEqual(JSON.parse(calls.findLast(c=>c.path==='/api/utility/snapshots'&&c.method==='POST').body),{rangeStart:'2026-10-02',rangeEnd:'2026-10-20',asOfDate:'2026-12-01'});
-  await click('Create Another Snapshot');
-  await setClock('2026-12-01T16:59:59.700Z');await evaluate("window.dispatchEvent(new Event('focus'))");
-  state.previewDelay=650;await click('Preview Results');await sleep(850);
-  assert.equal(await evaluate(previewVisible),false,'Timer rollover also rejects a late Preview response');
-  assert.equal((await dates())[2],'2026-12-02');state.previewDelay=0;
-  await setClock('2026-12-02T17:00:00Z');await click('Preview Results');await has('Expiry Risk');
-  assert.equal(JSON.parse(calls.findLast(c=>c.path==='/api/utility/preview').body).asOfDate,'2026-12-03','Preview rechecks today without a focus event');
-  await setClock('2026-12-03T17:00:00Z');await click('Create Snapshot');await has('Create Snapshot?');
-  assert.equal(await evaluate("document.querySelector('dialog[open]').innerText.includes('04/12/2026')"),true,'Opening confirmation rechecks today');
+  await click('Create Another Snapshot');await click('Create Snapshot');await confirmationOpen();await setClock('2026-12-01T16:59:59.700Z');await evaluate("window.dispatchEvent(new Event('focus'))");
+  await until("document.querySelector('[data-analysis-date]')?.dataset.analysisDate==='2026-12-02'",'Timer updates Store-local today');
+  assert.equal(await evaluate("document.querySelector('dialog[open] [data-snapshot-confirmation-dates] time').dateTime"),'2026-12-01','Confirmation retains the reviewed date until reconfirmed');
+  await confirmSnapshot();await has("Review today's Analysis Date and confirm again");
+  assert.equal(await evaluate("document.querySelector('dialog[open] [data-snapshot-confirmation-dates] time').dateTime"),'2026-12-02','Reconfirmation displays the current Store-local date');
+  assert.equal(count('/api/utility/snapshots','POST'),before+1,'Midnight reconfirmation does not send a request');await click('Cancel');
+  await setClock('2026-12-02T17:00:00Z');await click('Create Snapshot');await confirmationOpen();
+  assert.equal(await evaluate("document.querySelector('dialog[open]').innerText.includes('03/12/2026')"),true,'Opening confirmation rechecks today without a focus event');
   await click('Cancel');assert.equal(count('/api/utility/snapshots','POST'),before+1);
-  // Refresh/focus never change frozen history dates or issue automatic mutations.
-  await click('Refresh Snapshots');await has('Snapshot #944');
-  assert.equal(state.lastCreatedSnapshot.asOfDate,'2026-12-01');
+  await click('Create Snapshot');await confirmationOpen();
+  await evaluate("window.dispatchEvent(new StorageEvent('storage',{key:'paspm_session_coordination'}))");
+  assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),true,'Session cooldown metadata preserves the confirmation');
+  await evaluate("window.dispatchEvent(new StorageEvent('storage',{key:'paspm_saved_settings'}))");
+  await until("!document.querySelector('dialog[open]')",'Changed saved inputs dismiss a stale confirmation');
+  assert.equal(count('/api/utility/snapshots','POST'),before+1);
+  await click('Refresh Snapshots');await has('Snapshot #944');assert.equal(state.lastCreatedSnapshot.asOfDate,'2026-12-01');
+  assert.equal(count('/api/utility/preview','POST'),0);
   fixtureNow=null;state.createId=122;
-  checks.push('Store-local last30 inclusive defaults, 7/30/previous-month shortcuts, editable sales dates, read-only Today, midnight timer/focus and synchronous Preview/confirmation checks, reconfirm before POST, late Preview invalidation and immutable saved dates');
+  checks.push('Store-local defaults/shortcuts, full-width dates, read-only Today, midnight timer and reconfirmation, saved-settings invalidation, immutable history and no Preview requests');
 }
 const categories = [{id:1,name:'Dairy',status:'ACTIVE'}, {id:2,name:'Seasonal',status:'INACTIVE'}];
 const product = id => ({ id, name: `Product ${String(id).padStart(3, '0')}`, sku: 'SKU-' + id, unit: 'EA', requiresExpiry: id % 2 === 1, category: categories[(id - 1) % 2], sellingPrice: 20, costPrice: 10, status: id % 3 === 0 ? 'INACTIVE' : 'ACTIVE', stockQuantity: id * 3, imageUrl: id === 1 ? '/api/public/products/1/images/fixture.png' : null });
@@ -374,7 +533,7 @@ async function paused({ requestId, request }) {
     if (path === '/api/auth/refresh') body = { accessToken: 'browser-test-only-token', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
     else if (path === '/api/auth/me') body = { userId: fixtureRole === 'System Admin' ? 1 : 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: ({ 'System Admin': 'SYSTEM_ADMIN', 'Store Admin': 'STORE_ADMIN', Merchandiser: 'MERCHANDISER', 'End-Customer': 'END_CUSTOMER' })[fixtureRole], storeId: fixtureRole === 'System Admin' ? null : 1, status: 'ACTIVE', emailVerified: true };
     else if (path === '/api/utility/config') {
-      if (method === 'PUT') { await sleep(state.configDelay || 0); if (state.configError) { code = 409; body = { error: 'Fixture configuration conflict' }; } else { state.config.config = { ...state.config.config, ...payload, version: state.config.config.version + 1 }; body = state.config; } } else body = state.config;
+      if (method === 'PUT') { await sleep(state.configDelay || 0); if (state.configError) { code = 409; body = { error: 'Fixture configuration conflict' }; } else { state.config.config = { ...state.config.config, ...payload, version: state.config.config.version + 1 }; body = state.config; } } else if(state.configReadError){code=503;body={error:'Fixture settings read failed'};}else {body=structuredClone(state.config);await sleep(state.configReadDelay||0);}
     } else if (path === '/api/categories') { if(state.categoryError){code=503;body={error:'Fixture categories unavailable'};}else body=categories;
     } else if (path === '/api/products') {
       const search = (url.searchParams.get('search') || '').toLowerCase();
@@ -417,14 +576,16 @@ async function paused({ requestId, request }) {
       if (state.noData) { code = 400; body = { error: 'No eligible transaction items in the selected range' }; }
     } else if (path === '/api/utility/snapshots' && method === 'POST') {
       await sleep(state.createDelay);
-      if (state.snapshotNoData) { code = 400; body = { error: 'No eligible transaction items in the selected range' }; } else if (state.snapshotError) { code = 503; body = { error: 'Fixture snapshot creation failed' }; } else { state.created = true; state.createdCount++; body = { ...snapshot(state.createId), ...payload, ...(state.snapshotTotal === null ? {} : { totalWeightedUtility: state.snapshotTotal }) }; state.lastCreatedSnapshot = body; code = 201; if (state.snapshotNetworkError) { await cdp.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' }); return; } }
+      if (state.snapshotNoData) { code = 400; body = { error: 'No eligible transaction items in the selected range' }; } else if (state.snapshotError) { code = 503; body = { error: 'Fixture snapshot creation failed' }; } else { state.created = true; state.createdCount++; body = { ...snapshot(state.createId), ...payload, warnings:state.createWarnings||[], ...(state.snapshotTotal === null ? {} : { totalWeightedUtility: state.snapshotTotal }) }; state.lastCreatedSnapshot = body; code = 201; if (state.snapshotNetworkError) { await cdp.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' }); return; } }
     } else if (path === '/api/mining/snapshots') {
       await sleep(state.historyDelay);
       if (state.historyError) { code = 503; body = { error: 'Fixture history unavailable' }; } else { const count = state.historyEmpty ? 0 : state.historyCount ?? 121 + state.createdCount; body = { items: Array.from({ length: Math.max(0, Math.min(size, count - page * size)) }, (_, i) => state.historyCount === null && state.created && page === 0 && i === 0 ? state.lastCreatedSnapshot : savedSnapshot(count - page * size - i)), page, pageSize: size, totalElements: count }; }
     } else if (/^\/api\/utility\/snapshots\/\d+$/.test(path)) {
       body = Number(path.split('/').at(-1)) === state.lastCreatedSnapshot?.snapshotId ? state.lastCreatedSnapshot : savedSnapshot(Number(path.split('/').at(-1))); if (state.matrixMode !== 'W2') body.configuration = legacyMatrix(state.matrixMode).configuration;
       if (state.unsupported) body.configuration = { ...body.configuration, config: { ...body.configuration.config, scoringVersion: 'FUTURE_V9' } };
-    } else if (/^\/api\/utility\/snapshots\/\d+\/matrix$/.test(path)) { body = state.matrixMode === 'W2' ? matrix(page) : legacyMatrix(state.matrixMode); if (state.forbiddenMatrix) { code = 403; body = { error: 'Forbidden matrix fixture' }; } }
+      if(state.handoffMissing){code=404;body={error:'Fixture unavailable snapshot'};}
+      const handoffDelay=state.handoffDelay||0;await sleep(handoffDelay);
+    } else if (/^\/api\/utility\/snapshots\/\d+\/matrix$/.test(path)) { body = state.matrixMode === 'W2' ? matrix(page) : legacyMatrix(state.matrixMode);if(state.matrixMany){const templates=body.items;body={...body,page,pageSize:size,totalElements:21,items:Array.from({length:Math.max(0,Math.min(size,21-page*size))},(_,i)=>({...templates[i%templates.length],transactionId:page*size+i+1}))};}body={...body,warnings:state.matrixWarnings||body.warnings};if(state.matrixLateTest&&path.includes('/snapshots/31/'))body={...body,items:body.items.map(row=>({...row,weightedUtility:'999999.123456'}))};const delayed=state.matrixDelay||0;await sleep(delayed); if(state.emptyMatrix)body={...body,items:[],totalElements:0,totalWeightedUtility:0}; if (state.forbiddenMatrix) { code = 403; body = { error: 'Forbidden matrix fixture' }; } }
     else if (path === '/api/mining/requests') body = { items: [], page, pageSize: size, totalElements: 0 };
     else if (path === '/api/system/utility/lambda-policy') { if (method === 'PUT') { state.config.lambdaPolicy = { ...state.config.lambdaPolicy, ...payload, version: state.config.lambdaPolicy.version + 1 }; } body = state.config.lambdaPolicy; }
     else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
@@ -441,6 +602,7 @@ try {
   await cdp.call('Page.enable'); await cdp.call('Runtime.enable'); await cdp.call('Fetch.enable', { patterns: [{ urlPattern: '*://*/api/*', requestStage: 'Request' }] });
   await cdp.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
 
+  await settingsLoadingChecks();
   const validSavedConfig = structuredClone(state.config);
   state.config.config.alpha=0.8;state.config.config.beta=0.8;
   await session('Merchandiser');await has('Total allocation: 160%');await tab('Snapshots');
@@ -454,12 +616,13 @@ try {
   const expectedToday = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(new Date()).split('-').reverse().join('/');
   assert.equal(await evaluate("document.querySelector('[data-analysis-date] time').innerText"), expectedToday);
   assert.equal(count('/api/utility/preview','POST'),0,'Opening Snapshots never calculates Preview automatically');
-  const postsBeforePreviewNavigation = count('/api/utility/snapshots', 'POST'); await click('Preview Results'); await has('Expiry Risk');
+  const postsBeforePreviewNavigation = count('/api/utility/snapshots', 'POST');assert.equal(await evaluate("document.querySelector('[data-create-snapshot]').innerText.includes('Preview')"),false);
   assert.equal(count('/api/utility/snapshots', 'POST'), postsBeforePreviewNavigation);
   state.config.config.alpha=0.333333;state.config.config.beta=0.666667;
   await session('Merchandiser'); await has('Save Settings');await has('Saved importance uses finer precision'); await has('Saved allocation: Expiry 0.333333; Seasons 0.666667.');
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"),'0.3');
   assert.equal(count('/api/utility/config','PUT'),0,'loading must not rewrite the saved coefficients');
+  await prioritySteppingChecks();
   await input('Priority Strength','0.4');await click('Save Settings');await has('Weight Settings saved');
   const preserved=JSON.parse(calls.findLast(c=>c.path==='/api/utility/config'&&c.method==='PUT').body);assert.equal(preserved.alpha,0.333333);assert.equal(preserved.beta,0.666667);
 
@@ -467,17 +630,25 @@ try {
   await evaluate("(()=>{const e=document.querySelector('nav[aria-label=\"Utility Planner tabs\"] button');e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));})()");
   assert.equal(await evaluate('document.activeElement.innerText'), 'Seasons');
   await input('Expiry Importance', '0.3'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"), '0.7');
+  assert.deepEqual(await evaluate("['Expiry Importance','Season Importance','Sales Window'].map(label=>document.querySelector('input[aria-label=\"'+label+'\"]').step)"),['0.1','0.1','1']);
+  await nativeSpin('Expiry Importance',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"),'0.4');
+  await nativeSpin('Expiry Importance',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"),'0.3');
+  await nativeSpin('Season Importance',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"),'0.8');
+  await nativeSpin('Season Importance',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"),'0.7');
+  await nativeSpin('Sales Window',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Sales Window\"]').value"),'31');
+  await nativeSpin('Sales Window',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Sales Window\"]').value"),'30');
   await input('Priority Strength', '0.500001'); assert.equal(await enabled('Save Settings'), false);
   await input('Priority Strength', '0.3'); await input('Sales Window', '366'); assert.equal(await enabled('Save Settings'), false);
-  await input('Sales Window', '30'); state.configError = true; await click('Save Settings'); await has('The saved information changed'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"), '0.3');
+  await input('Sales Window', '30'); state.configError = true; await click('Save Settings'); await has('The saved information changed');assert.equal(await evaluate("[...document.querySelectorAll('main button')].some(b=>b.getClientRects().length&&b.innerText==='Retry Settings')"),false,'A failed save never offers a reload that could discard the draft'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"), '0.3');
   state.configError = false; await click('Save Settings'); await has('Weight Settings saved');
   assert.deepEqual(Object.keys(JSON.parse(calls.findLast(c => c.path === '/api/utility/config' && c.method === 'PUT').body)).sort(), ['alpha', 'beta', 'lambda', 'salesWindowDays']);
   await capture('configuration-1440'); checks.push('W2 config exact complement, validation, preserved failed draft, four-field PUT');
-  state.config.lambdaValid = false; state.config.config.lambda = 0.7; await click('Refresh Settings'); await has('The saved Priority Strength exceeds the allowed range');
+  state.config.lambdaValid = false; state.config.config.lambda = 0.7; await loadSettingsFixture(); await has('The saved Priority Strength exceeds the allowed range');
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').value"), '0.7');
-  state.config.lambdaValid = true; state.config.config.lambda = 0.3; await click('Refresh Settings'); await until("document.querySelector('input[aria-label=\"Priority Strength\"]')?.value==='0.3'",'Valid saved strength reloaded');
+  state.config.lambdaValid = true; state.config.config.lambda = 0.3; await loadSettingsFixture(); await until("document.querySelector('input[aria-label=\"Priority Strength\"]')?.value==='0.3'",'Valid saved strength reloaded');
   assert.equal(await evaluate(visible + ".includes('The saved Priority Strength exceeds the allowed range')"),false,'Irrelevant saved-config warning is removed');
   await has('How Product Weights Work');
+  await weightFormulaLayoutChecks();
   assert.equal(await evaluate("document.querySelectorAll('#f03-weight-formula').length===1&&document.querySelector('#f03-weight-formula').getBoundingClientRect().top<document.querySelector('form').getBoundingClientRect().top"),true,'Formula is shown once above Relative Importance');
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Priority Strength\"]').closest('label').innerText.includes('Allowed Priority Strength')"),true);
 
@@ -517,6 +688,20 @@ try {
   checks.push('Compact list: one/many/long names, active/inactive, compact and cross-year dates, labelled unboxed metadata, aligned single action, 1440/820/390 screenshots, unchanged modal and zero feature API mutations');
   await click('Add Season'); await until("document.activeElement?.getAttribute('aria-label')==='Season Name'", 'Editor starts at name'); await click('Save Season'); await has('dd/mm/yyyy'); await input('Start Date', '2026-12-01'); await input('End Date', '2026-12-31'); await click('Save Season'); await has('Enter a season name');
   await input('Season Name', 'New Season'); await input('Start Date', '2026-12-01'); await input('End Date', '2026-12-31'); await input('Seasonal Priority', '0.7');
+  await nativeSpin('Seasonal Priority',1);assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'0.8');
+  await nativeSpin('Seasonal Priority',-1);assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'0.7');
+  await input('Seasonal Priority','0.333333');await nativeSpin('Seasonal Priority',1);assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'0.433333');
+  assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').validity.stepMismatch"),false);
+  await input('Seasonal Priority','0.95');await nativeSpin('Seasonal Priority',1);assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'1.0');
+  await input('Seasonal Priority','0.333333');await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').focus()");
+  await key('ArrowUp');assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'0.433333');
+  await key('ArrowDown');assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'0.333333');
+  await input('Seasonal Priority','0.05');await nativeSpin('Seasonal Priority',-1);assert.equal(await evaluate("document.querySelector('dialog[open] input[aria-label=\"Seasonal Priority\"]').value"),'0.0');
+  await input('Seasonal Priority','0.7');
+  const seasonWritesBeforeInvalid=count('/api/utility/seasons','POST');
+  await input('Seasonal Priority','1.000001');await click('Save Season');await has('between 0 and 1');
+  assert.equal(count('/api/utility/seasons','POST'),seasonWritesBeforeInvalid,'Out-of-range seasonal priority never posts');
+  await input('Seasonal Priority','0.7');
   state.duplicate = true; await click('Save Season'); await has('already exists'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Name\"]').value"), 'New Season');
   state.duplicate = false; state.seasonDelay = 500; const beforeCreateSeason = count('/api/utility/seasons', 'POST'); await click('Save Season'); await key('Escape'); assert.equal(await evaluate("Boolean(document.querySelector('dialog[open][aria-label=\"Add Season\"]'))"), true); assert.equal(await enabled('Cancel'), false); await has('Season created successfully'); assert.equal(count('/api/utility/seasons', 'POST'), beforeCreateSeason + 1); state.seasonDelay = 0;
   assert.equal('expectedVersion' in JSON.parse(calls.findLast(c => c.path === '/api/utility/seasons' && c.method === 'POST').body), false);
@@ -594,83 +779,100 @@ try {
   let before = count('/api/utility/snapshots', 'POST');
   await evaluate("document.querySelector('[data-create-snapshot] form').requestSubmit()"); await sleep(80);
   assert.equal(count('/api/utility/snapshots', 'POST'), before, 'An invalid displayed date cannot submit an older valid ISO value');
-  await input('End Date', '2026-10-31'); await click('Create Snapshot'); await has('Create Snapshot?');
+  await input('End Date', '2026-10-31'); await click('Create Snapshot'); await confirmationOpen();await confirmationLayoutChecks();
   await key('Escape'); await until("!document.querySelector('dialog[open]')", 'Create confirmation Escape');
   assert.equal(count('/api/utility/snapshots', 'POST'), before);
-  state.createDelay = 500; state.createId = 936; state.snapshotTotal = 432.123456;
-  await click('Create Snapshot'); await has('Create Snapshot?');
-  await evaluate("(()=>{const b=[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Confirm Create Snapshot');b.click();b.click();})()");
+  state.createDelay = 500; state.createId = 936; state.snapshotTotal = 432.123456;state.createWarnings=['MISSING_PUSH_DAY'];
+  await click('Create Snapshot'); await confirmationOpen();
+  await evaluate("(()=>{const b=[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Create Snapshot');b.click();b.click();})()");
   await until("document.querySelector('[data-create-snapshot]').dataset.state==='creating'", 'Single pending creation');
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-create-snapshot] fieldset button')].every(b=>b.matches(':disabled'))"),true,'Date shortcuts are disabled while creating');
   await key('Escape'); assert.equal(await evaluate("!!document.querySelector('dialog[open]')"), true, 'Pending confirmation cannot be dismissed');
-  await has('Snapshot #936 created successfully');
+  await snapshotCreated(936);
+  await until("document.querySelector('table[aria-label=\"Saved snapshots\"]')?.tBodies[0]?.rows[0]?.innerText.includes('Snapshot #936')",'Saved history refreshes automatically with the actual new Snapshot');
   assert.equal(count('/api/utility/snapshots', 'POST'), before + 1);
   assert.equal(count('/api/utility/preview', 'POST'), beforeDirectPreview, 'Direct creation never requires a Preview POST');
-  assert.equal(await evaluate("[...document.querySelectorAll('[data-create-snapshot] dt')].find(e=>e.innerText==='Total Weighted Utility').nextElementSibling.innerText"), '432.123456');
+  assert.equal(await evaluate("document.querySelector('[data-create-snapshot]').querySelectorAll('dl,form').length"),1,'Success shows only the saved dates summary and no creation form');await has('1 warning saved');
   assert.deepEqual(Object.keys(JSON.parse(calls.findLast(c=>c.path==='/api/utility/snapshots'&&c.method==='POST').body)).sort(), ['asOfDate','rangeEnd','rangeStart']);
   state.createDelay = 0;
   for(const width of [1440,390]) { await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Snapshot result fits '+width); }
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  await click('View Snapshot #936'); await has('Saved Weight Settings'); await click('Close'); await has('Snapshot #936 created successfully');
-  await click('Create Another Snapshot'); state.snapshotTotal = null;
+  await click('View Details'); await has('Saved Weight Settings');await has('432.123456');await expandSnapshotWarnings();await has('no Push Day'); await click('Close'); await snapshotCreated(936);
+  await click('Create Another Snapshot'); state.snapshotTotal = null;state.createWarnings=[];
   state.snapshotNoData = true; before = count('/api/utility/snapshots','POST');
-  await click('Create Snapshot'); await click('Confirm Create Snapshot'); await has('This store has no transaction data yet');
+  await click('Create Snapshot'); await confirmSnapshot(); await has('This store has no transaction data yet');
   assert.equal(count('/api/utility/snapshots','POST'),before+1);state.snapshotNoData=false;
   await input('End Date','2026-10-30');
   await until("![...document.querySelectorAll('[data-create-snapshot] [data-guidance=no-transaction-data]')].some(e=>e.getClientRects().length)", 'Changing dates clears an old creation error');
-  state.empty = true; await click('Preview Results'); await has('No utility rows');
-  assert.equal(await enabled('Create Snapshot'),true,'An empty optional Preview does not replace Backend validation');state.empty=false;
-  state.ready=false;await click('Preview Results');await has('Needs attention');state.ready=true;
-  state.warnings=['Product 1: MISSING_PUSH_DAY'];await click('Preview Results');await has('Needs Attention');await pageNext('matrix rows');await has('Page 2 of 2');state.warnings=[];
-  state.previewDelay=700;const previewStart=count('/api/utility/preview','POST');await click('Preview Results');
-  for(let wait=0;wait<100&&count('/api/utility/preview','POST')===previewStart;wait++)await sleep(10);
-  assert.equal(count('/api/utility/preview','POST'),previewStart+1,'Preview request started before settings change');
-  await tab('Weight Settings');await input('Sales Window','32');await sleep(750);await tab('Snapshots');
-  assert.equal(await evaluate("[...document.querySelectorAll('h2')].some(h=>h.innerText==='Preview Results'&&h.getClientRects().length)"),false,'A late Preview cannot restore old settings');
-  assert.equal(await enabled('Create Snapshot'),false);assert.equal(await enabled('Preview Results'),false);
-  await tab('Weight Settings');await click('Save Settings');await has('Weight Settings saved');state.previewDelay=0;await tab('Snapshots');
+  await tab('Weight Settings');await input('Sales Window','32');await tab('Snapshots');
+  assert.equal(await enabled('Create Snapshot'),false,'Unsaved settings block direct creation');
+  await tab('Weight Settings');await click('Save Settings');await has('Weight Settings saved');await tab('Snapshots');
   before=count('/api/utility/snapshots','POST');state.snapshotNetworkError=true;state.createId=935;
-  await click('Create Snapshot');await click('Confirm Create Snapshot');await has('Snapshot creation could not be confirmed');
+  await click('Create Snapshot');await confirmSnapshot();await has('Snapshot creation could not be confirmed');
   assert.equal(count('/api/utility/snapshots','POST'),before+1);assert.equal(await enabled('Create Snapshot'),false);
   await click('Check Saved Snapshots');await has('Snapshot #935');await has('I checked Saved Snapshots');
   assert.equal(count('/api/utility/snapshots','POST'),before+1,'Checking history never replays a mutation');
   state.snapshotNetworkError=false;await click('I checked Saved Snapshots');await until(buttons+".some(b=>b.innerText.trim()==='Create Snapshot'&&!b.disabled)",'Explicit recovery allows a new confirmation');
-  state.snapshotError=true;await click('Create Snapshot');await click('Confirm Create Snapshot');await has('No automatic retry');
+  state.snapshotError=true;await click('Create Snapshot');await confirmSnapshot();await has('No automatic retry');
   assert.equal(count('/api/utility/snapshots','POST'),before+2);state.snapshotError=false;
   await click('Check Saved Snapshots');await has('I checked Saved Snapshots');await click('I checked Saved Snapshots');
   state.historyError=true;await click('Refresh Snapshots');await has('The service is temporarily unavailable');state.historyError=false;state.historyEmpty=true;await click('Refresh Snapshots');await has('No saved snapshots yet');state.historyEmpty=false;await click('Refresh Snapshots');await has('READY');
   await evaluate("history.pushState({},'', '/f03/preview');window.dispatchEvent(new PopStateEvent('popstate'))");await has('Utility Snapshots');
   assert.equal(await evaluate('location.pathname'),'/f03/snapshots','Legacy Preview URL safely redirects');
-  checks.push('Direct creation without Preview, exact request/response, confirmation/Escape, invalid displayed dates, saved settings, empty transactions, optional empty/unready Preview, pagination, stale in-flight result, duplicate clicks, lost response/503 recovery without replay, responsive result and legacy URL');
+  checks.push('Direct creation only, no Preview requests, exact dates, confirmation/Escape, invalid dates, saved settings, empty transactions, duplicate clicks, compact success with saved warnings, lost response/503 recovery, responsive result and legacy URL');
 
   for (const version of ['W2', 'F03_LINEAR_V1', 'EXPIRY_PRODUCT_EARLIEST_BATCH_BINARY_V1']) {
-    state.matrixMode=version;
+    state.matrixMode=version;state.matrixMany=version==='W2';state.matrixDelay=500;state.matrixWarnings=version==='W2'?Array.from({length:35},(_,i)=>'Product 1: MISSING_PUSH_DAY (batch '+(i+1)+')'):[];state.historyWarnings[21]=[...state.matrixWarnings];
     const matrixReads=()=>calls.filter(c=>/^\/api\/utility\/snapshots\/\d+\/matrix$/.test(c.path)).length;
     const beforeMatrix=matrixReads();
-    await session('Merchandiser','/f03/snapshot/detail?id=21');await has('Saved Weight Settings');
-    assert.equal(matrixReads(),beforeMatrix,'Opening Details never requests Matrix for '+version);
-    assert.equal(await evaluate("document.querySelectorAll('dialog[open] table').length"),0);
+    await session('Merchandiser','/f03/snapshot/detail?id=21');await has('Saved Weight Settings');await has('Snapshot Matrix');await has('Loading matrix...');
+    await until("Boolean(document.querySelector('ul[aria-label=\"Utility matrix rows\"]'))",'Automatic Matrix response rendered');
+    assert.equal(matrixReads(),beforeMatrix+1,'Opening Details automatically requests Matrix exactly once for '+version);
+    const first=calls.findLast(c=>c.path==='/api/utility/snapshots/21/matrix');
+    assert.equal(new URLSearchParams(first.query).get('page'),'0');assert.equal(new URLSearchParams(first.query).get('pageSize'),'20');
+    assert.equal(await evaluate("document.querySelector('dialog[open]').innerText.includes('View Snapshot Matrix')"),false);
     assert.equal(await evaluate("/Created By|User #|sourceHash|matrixHash|scoringVersion|Technical Details/.test(document.querySelector('dialog[open]').innerText)"),false);
     assert.equal(await evaluate("getComputedStyle(document.querySelector('dialog[open] header')).backgroundColor"),'rgb(30, 58, 47)');
     assert.equal(await evaluate("getComputedStyle(document.querySelector('[data-snapshot-details] dl dd')).fontSize"),'30px');
     for(const width of [1440,820,390,320]) {
       await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:800,deviceScaleFactor:1,mobile:width<768});
-      assert.equal(await evaluate("(()=>{const d=document.querySelector('dialog[open]'),r=d.getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1})()"),true,'Snapshot details fit '+width);
+      assert.equal(await evaluate("(()=>{const d=document.querySelector('dialog[open]'),r=d.getBoundingClientRect(),body=d.querySelector('.f03-season-dialog-body'),h=d.querySelector('header'),f=d.querySelector('footer');return r.left>=0&&r.right<=innerWidth&&r.top>=0&&r.bottom<=innerHeight&&d.scrollWidth<=d.clientWidth+1&&document.documentElement.scrollWidth<=innerWidth+1&&getComputedStyle(body).overflowY==='auto'&&getComputedStyle(h).flexShrink==='0'&&getComputedStyle(f).flexShrink==='0'&&(innerWidth<1280||r.width>1100)})()"),true,'Wide Snapshot dialog stays inside viewport with internal scrolling and fixed header/footer at '+width);
+      await savedSettingsLayout();
+    }
+    if(version==='W2') {
+      assert.equal(await evaluate("document.querySelectorAll('dialog[open] [data-snapshot-warnings]').length===1&&!document.querySelector('dialog[open] [data-matrix-warning-summary]')"),true,'Saved warnings are not duplicated above Matrix');
+      assert.equal(await evaluate("document.querySelector('dialog[open] [data-snapshot-warnings] > summary').innerText.includes('35 warnings')"),true,'The actual saved warning count is retained');
+      assert.equal(await evaluate("document.querySelector('dialog[open] [aria-labelledby=\"f03-snapshot-matrix-title\"]').innerText.includes('Product weights and utility values saved for this snapshot.')"),true);
+      assert.equal(await evaluate("[...document.querySelectorAll('dialog[open] table summary')].some(e=>e.innerText.includes('View Issue'))"),true,'Row warnings remain available');
+      assert.equal(await evaluate("document.querySelector('ul[aria-label=\"Utility matrix rows\"]').children.length"),20);
+      assert.equal(await evaluate("(()=>{const d=document.querySelector('dialog[open]'),body=d.querySelector('.f03-season-dialog-body'),h=d.querySelector('header'),f=d.querySelector('footer'),ht=h.getBoundingClientRect().top,ft=f.getBoundingClientRect().bottom;body.scrollTop=body.scrollHeight;return body.scrollHeight>body.clientHeight&&ht===h.getBoundingClientRect().top&&ft===f.getBoundingClientRect().bottom})()"),true,'Matrix scrolls without moving header/footer');
+      await pageNext('matrix rows');await has('Page 2 of 2');
+      assert.equal(matrixReads(),beforeMatrix+2,'Matrix pagination requests only the next server page');
+      assert.equal(await evaluate("document.querySelector('ul[aria-label=\"Utility matrix rows\"]').children.length"),1);
     }
     await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-    await click('View Snapshot Matrix');await has('Snapshot Matrix');
-    await has(version==='W2'?'Expiry Risk':'Stock Importance');
-    assert.equal(matrixReads(),beforeMatrix+1,'Explicit Matrix navigation preserves authorized historical access');
-    await click('Back to Snapshot Details');await has('Saved Weight Settings');
-    assert.equal(matrixReads(),beforeMatrix+1,'Returning to Details does not request Matrix again');
-    await key('Escape');await has('Utility Snapshots');
-    assert.equal(await evaluate('location.pathname'),'/f03/snapshots');
+    await key('Escape');await has('Utility Snapshots');assert.equal(await evaluate('location.pathname'),'/f03/snapshots');
   }
-  state.matrixMode = 'W2'; state.unsupported = true; const beforeUnsupported = count('/api/utility/snapshots/21'); await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('Contact your administrator'); assert.equal(await enabled('Retry Snapshot'), false); await sleep(150); assert.equal(count('/api/utility/snapshots/21'), beforeUnsupported + 1); state.unsupported = false;
-  state.forbiddenMatrix = true; await session('Merchandiser', '/f03/snapshot/matrix?id=21'); await has('Access denied'); await has('Saved Weight Settings'); state.forbiddenMatrix = false;
-  checks.push('W2 and both frozen legacy snapshots, unknown scoring version blocked without retry, matrix 403');
+  state.matrixDelay=0;state.matrixMany=false;state.matrixWarnings=[];delete state.historyWarnings[21];state.emptyMatrix=true;
+  await session('Merchandiser','/f03/snapshot/matrix?id=21');await has('No utility rows were returned for this page.');
+  assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),true,'Legacy Matrix URL opens the integrated Details dialog');
+  assert.equal(await evaluate("document.querySelector('main').innerText.includes('Preview')"),false);state.emptyMatrix=false;
+  await click('Close');await has('Utility Snapshots');
+  state.matrixMode = 'W2';state.matrixMany=false; state.unsupported = true; const beforeUnsupported = count('/api/utility/snapshots/21'); await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('Contact your administrator'); assert.equal(await enabled('Retry Snapshot'), false); await sleep(150); assert.equal(count('/api/utility/snapshots/21'), beforeUnsupported + 1); state.unsupported = false;
+  state.forbiddenMatrix = true; await session('Merchandiser', '/f03/snapshot/matrix?id=21'); await has('Access denied'); await has('Saved Weight Settings'); state.forbiddenMatrix = false;await click('Retry Matrix');await until("Boolean(document.querySelector('ul[aria-label=\"Utility matrix rows\"]'))",'Matrix retry restores rows');
+  await click('Close');await has('Utility Snapshots');
+  state.matrixLateTest=true;state.matrixDelay=700;
+  await evaluate("history.pushState({},'', '/f03/snapshot/detail?id=31');window.dispatchEvent(new PopStateEvent('popstate'))");await has('Loading matrix...');
+  await click('Close');state.matrixDelay=0;
+  await evaluate("history.pushState({},'', '/f03/snapshot/detail?id=32');window.dispatchEvent(new PopStateEvent('popstate'))");await has('Snapshot #32');
+  await until("Boolean(document.querySelector('ul[aria-label=\"Utility matrix rows\"]'))",'New Snapshot Matrix loaded');await sleep(750);
+  assert.equal(await evaluate("document.querySelector('dialog[open]').innerText.includes('999,999.123456')"),false,'Late Matrix data from a closed Snapshot never enters another Snapshot');
+  state.matrixLateTest=false;await click('Close');
+  checks.push('Integrated 20-row Matrix for W2 and legacy snapshots; server pagination/loading/retry/empty; wide scrolling dialog; distinct warnings; local Created At; legacy URL and late-response isolation; unsupported versions and read-only permissions preserved');
 
   await savedSnapshotUiChecks();
   await calendarWorkflowChecks();
+  await snapshotAnalysisHandoffChecks();
   await storeAdminChecks();
   const featureCalls = () => calls.filter(c => !c.path.startsWith('/api/auth/')).length, beforeDenied = featureCalls();
   for (const [role, path] of [['Store Admin', '/f03/snapshot/detail?id=21'], ['Store Admin', '/f03/snapshot/matrix?id=21'], ['System Admin', '/f03/seasons'], ['End-Customer', '/f03/seasons']]) { await session(role, path); await has('Access Restricted'); }
@@ -684,22 +886,37 @@ try {
     await tab('Weight Settings'); assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true); await capture('configuration-' + width);
     await tab('Seasons'); await has('Holiday'); assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true); await capture('seasons-' + width);
     await click('Add Season'); await capture('season-form-' + width); await aria('Open calendar for Start Date'); await until("Boolean(document.querySelector('.app-calendar:popover-open'))", 'Calendar in Season dialog'); assert.equal(await evaluate("document.querySelector('dialog[open]').contains(document.querySelector('.app-calendar'))"), true); await capture('season-calendar-' + width); await key('Escape'); assert.equal(await evaluate("Boolean(document.querySelector('dialog[open]'))"), true); await click('Cancel');
-    await tab('Snapshots'); await click('Preview Results'); await has('Expiry Risk'); assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true); await capture('preview-' + width);
+    await tab('Snapshots');await has('Create Snapshot');assert.equal(await evaluate("document.querySelector('[data-create-snapshot]').innerText.includes('Preview')"),false);assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);
     await tab('Snapshots'); await has('READY'); assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true); await capture('snapshots-' + width);
   }
-  await cdp.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 1000, deviceScaleFactor: 1, mobile: true });
+  await cdp.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await session('System Admin', '/admin/lambda-policy'); await has('Priority Strength Policy'); assert.equal(await evaluate("!!document.querySelector('input[aria-label=\"Minimum Lambda\"]')"), false);
+  await input('Maximum Priority Strength (λ)','0.2');await nativeSpin('Maximum Priority Strength (λ)',1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.3');
+  await input('Maximum Priority Strength (λ)','0.333333');await nativeSpin('Maximum Priority Strength (λ)',1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.433333');
+  assert.equal(await evaluate("document.querySelector('input[type=number]').validity.stepMismatch"),false);
+  await key('ArrowDown');assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.333333');
+  await nativeSpin('Maximum Priority Strength (λ)',1);await nativeSpin('Maximum Priority Strength (λ)',-1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.333333');
+  await key('ArrowUp');assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.433333');await key('ArrowDown');
+  await input('Maximum Priority Strength (λ)','0.05');await nativeSpin('Maximum Priority Strength (λ)',-1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.0');
+  await input('Maximum Priority Strength (λ)','9007199254740992.123456');await nativeSpin('Maximum Priority Strength (λ)',1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'9007199254740992.223456');
+  await nativeSpin('Maximum Priority Strength (λ)',-1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'9007199254740992.123456');
+  const policyWrites=count('/api/system/utility/lambda-policy','PUT');
+  await input('Maximum Priority Strength (λ)','-0.1');await evaluate("document.querySelector('form').requestSubmit()");assert.equal(count('/api/system/utility/lambda-policy','PUT'),policyWrites);
+  await input('Maximum Priority Strength (λ)','0.1234567');await evaluate("document.querySelector('form').requestSubmit()");assert.equal(count('/api/system/utility/lambda-policy','PUT'),policyWrites);
+  await input('Maximum Priority Strength (λ)','0.234567');await click('Save Policy');await has('Priority Strength Policy updated');assert.equal(JSON.parse(calls.findLast(c=>c.path==='/api/system/utility/lambda-policy'&&c.method==='PUT').body).lambdaMax,0.234567);
+  checks.push('PASS all three native fields: pointer up/down and keyboard use exact tenths, large decimals retain every digit, manual precision and Backend ranges/validation preserved; Importance steps 0.1 and Sales Window 1');
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:390,height:1000,deviceScaleFactor:1,mobile:true});
   await input('Maximum Priority Strength (λ)', '0.4'); await click('Save Policy'); await has('Priority Strength Policy updated'); assert.deepEqual(JSON.parse(calls.findLast(c => c.path === '/api/system/utility/lambda-policy' && c.method === 'PUT').body), { lambdaMax: 0.4 }); await capture('lambda-policy-390');
   checks.push('Store Admin read-only across four tabs; role denial without feature requests; legacy links; System Admin lambdaMax-only policy; responsive 1440/820/390 without page overflow');
   precisionFixture = true; state.matrixMode = 'W2'; state.forbiddenMatrix = false; state.unsupported = false;
   const beforePrecisionWrites = calls.filter(c=>c.method !== 'GET' && !c.path.startsWith('/api/auth/')).length;
-  await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('12,345,678,901.123456'); await click('View Snapshot Matrix'); await has('0.333333333333333333');
+  await session('Merchandiser', '/f03/snapshot/detail?id=21'); await has('12,345,678,901.123456'); await has('0.333333333333333333');
   await session('Store Admin', '/f03/snapshots'); await has('12,345,678,901.123456');
   assert.equal(calls.filter(c=>c.method !== 'GET' && !c.path.startsWith('/api/auth/')).length,beforePrecisionWrites);
   checks.push('Raw numeric JSON: scale-6 utility and scale-18 risk retain exact digits in frozen Snapshot/Matrix and read-only history; no feature mutations');
-  assert.deepEqual(unexpected, []); assert.deepEqual(errors, []); assert.equal(calls.some(c => c.method === 'PATCH' && c.path.includes('/scores')), false);
+  assert.equal(count('/api/utility/preview','POST'),0,'No user-facing F03 flow sends Preview');assert.deepEqual(unexpected, []); assert.deepEqual(errors, []); assert.equal(calls.some(c => c.method === 'PATCH' && c.path.includes('/scores')), false);
   console.log(JSON.stringify({ result: 'PASS (HTTP fixtures only; real E2E not run)', checks, interceptedApiCalls: calls.length, compactListApiMutations, realBackendWrites: 0, artifacts }, null, 2));
-} catch (error) { try { await capture('failure'); } catch {} console.log(JSON.stringify({ result: 'FAIL', error: error.stack, checks, errors, unexpected, pageDiagnostics: await evaluate("({location:location.href,active:document.activeElement?.tagName,text:document.querySelector('main')?.innerText.slice(0,2200)})").catch(()=>null), modalDiagnostics: await evaluate("[...document.querySelectorAll('dialog')].map(e=>({label:e.getAttribute('aria-label'),open:e.open,text:e.innerText.slice(-500)}))").catch(()=>null), artifacts }, null, 2)); process.exitCode = 1; }
+} catch (error) { try { await capture('failure'); } catch {} console.log(JSON.stringify({ result: 'FAIL', error: error.stack, checks, errors, unexpected, pageDiagnostics: await evaluate("({location:location.href,active:document.activeElement?.tagName,text:document.querySelector('main')?.innerText.slice(0,2200),save:[...document.querySelectorAll('form button[type=submit]')].map(b=>({parent:b.parentElement.outerHTML.slice(0,500),justify:getComputedStyle(b.parentElement).justifyContent,right:b.getBoundingClientRect().right,formRight:b.closest('form').getBoundingClientRect().right,last:b.closest('form').lastElementChild.contains(b),scroll:document.documentElement.scrollWidth,width:innerWidth}))})").catch(()=>null), modalDiagnostics: await evaluate("[...document.querySelectorAll('dialog')].map(e=>({label:e.getAttribute('aria-label'),open:e.open,text:e.innerText.slice(-500)}))").catch(()=>null), artifacts }, null, 2)); process.exitCode = 1; }
 finally {
   if (cdp) { try { await cdp.call('Browser.close'); } catch {} cdp.ws.close(); }
   if (chrome.exitCode === null) await Promise.race([new Promise(r => chrome.once('exit', r)), sleep(2000)]);

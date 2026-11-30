@@ -4,7 +4,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { importancePercent } from '../src/features/f03/f03.presentation';
 import { SnapshotMetadataContent } from '../src/features/f03/components/SnapshotMetadataDetails';
-import { legacyMatrix, snapshot } from './f03.fixtures';
+import { Matrix } from '../src/features/f03/components/UtilityMatrix';
+import { legacyMatrix, matrix, snapshot } from './f03.fixtures';
 
 test('saved importance percentages preserve every decimal digit and distinguish missing from zero', () => {
   for (const [source, expected] of [
@@ -57,4 +58,31 @@ test('saved seasons appear only when present and snapshot status is never inferr
   assert.ok(html.includes('Saved settings are not available'));
   const normal = renderToStaticMarkup(createElement(SnapshotMetadataContent, { snapshot: saved }));
   assert.equal(normal.includes('Saved Seasons'), Boolean(saved.configuration && 'seasons' in saved.configuration && saved.configuration.seasons.length));
+});
+
+test('Created At uses Store-local time without changing the instant or historical calendar dates', () => {
+  for (const createdAt of ['2026-11-05T20:30:00Z', '2026-11-06T03:30:00+07:00']) {
+    const saved = { ...snapshot(), createdAt };
+    const before = JSON.stringify(saved);
+    const html = renderToStaticMarkup(createElement(SnapshotMetadataContent, { snapshot: saved }));
+    assert.ok(html.includes('06/11/2026 03:30'));
+    assert.ok(html.includes('05/11/2026'), 'historical Analysis Date stays unchanged');
+    assert.equal(JSON.stringify(saved), before);
+  }
+});
+
+test('embedded Matrix hides duplicate global warnings while retaining row issues and unique evidence', () => {
+  const shared = 'Product 1: MISSING_PUSH_DAY';
+  const result = { ...matrix(), warnings: [shared, 'Matrix-only warning A', 'Matrix-only warning B'] };
+  const before = JSON.stringify(result);
+  const html = renderToStaticMarkup(createElement(Matrix, { result, loadPage() {}, busy: false, embedded: true, summaryWarnings: result.warnings.filter(warning => warning !== shared) }));
+  for (const text of ['2 warnings', 'Matrix-only warning A', 'Matrix-only warning B', 'View Issue']) assert.ok(html.includes(text), text);
+  assert.doesNotMatch(html, /3 warnings|Weighted Utility is the saved priority-adjusted|Rows follow saved transaction order/);
+  const noSummary = renderToStaticMarkup(createElement(Matrix, { result, loadPage() {}, busy: false, embedded: true, showDatasetWarnings: false }));
+  assert.doesNotMatch(noSummary, /data-matrix-warning-summary/);
+  assert.ok(noSummary.includes('View Issue'), 'saved evidence still explains issues at their correct rows');
+  const defaultSummary = renderToStaticMarkup(createElement(Matrix, { result, loadPage() {}, busy: false }));
+  assert.ok(defaultSummary.includes('data-matrix-warning-summary'));
+  assert.ok(defaultSummary.includes('3 warnings'), 'dataset warning functionality remains enabled elsewhere');
+  assert.equal(JSON.stringify(result), before);
 });

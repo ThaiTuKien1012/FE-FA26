@@ -1,21 +1,25 @@
-import { storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
 import { useEffect, useRef, useState } from 'react';
+import { NativePriorityInput } from './NativePriorityInput';
 import { f03Api, type F03ConfigView } from '../f03.api';
 import { configDraftDirty, importanceControls, tenthImportance, utilityNumber } from '../f03.presentation';
 import { complement, configErrors, draftFromConfig, enabledTotal, type ConfigDraft } from '../f03.validation';
 import { Button, errorMessage, field, Notice, primary, secondary, Section } from './F03Shared';
 
 export function ProductWeightExplanation() {
-  return <section aria-labelledby="f03-weight-formula" className="rounded-2xl border border-[#dce5dc] bg-[#f4f7f2] p-4 sm:p-5">
+  return <section aria-labelledby="f03-weight-formula" className="rounded-2xl border border-[#DCE5DC] bg-[#F4F7F2] p-4 sm:p-5">
     <h2 id="f03-weight-formula" className="text-base font-semibold text-[#254f3a]">How Product Weights Work</h2>
-    <p className="mt-4 flex flex-wrap items-center gap-x-1.5 gap-y-2 font-serif text-lg text-[#1e3a2f] sm:text-xl" aria-label="W(i) = 1 + λ × [α × U_expiry(i) + β × M(i)]">
+    <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 border-b border-[#DCE5DC] pb-4 text-center font-serif text-xl text-[#1e3a2f] sm:text-2xl" aria-label="W(i) = 1 + λ × [α × U_expiry(i) + β × M(i)]">
       <span><i>W</i>(i) = 1 + λ ×</span><span>[α × <i>U</i><sub className="text-xs">expiry</sub>(i) + β × <i>M</i>(i)]</span>
     </p>
-    <dl className="mt-4 grid gap-x-6 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-3">{[
-      ['W(i)', 'Product Weight'], ['λ', 'Priority Strength'], ['α', 'Expiry Importance'],
-      ['β', 'Season Importance'], ['U_expiry(i)', 'Expiry Risk'], ['M(i)', 'Season Priority']
-    ].map(([symbol, label]) => <div key={symbol} className="flex items-baseline gap-2"><dt className="font-serif font-semibold text-[#254f3a]">{symbol === 'U_expiry(i)' ? <>U<sub>expiry</sub>(i)</> : symbol}</dt><dd className="text-[#52685a]">{label}</dd></div>)}</dl>
-    <p className="mt-4 text-sm leading-6 text-[#52685a]">A higher product weight gives the product greater priority during sales analysis.</p>
+    <div data-weight-variables className="mt-4 grid gap-5 lg:grid-cols-3 lg:gap-6">{[
+      { title: 'Overall Weight', variables: [['W(i)', 'Product Weight'], ['λ', 'Priority Strength']] },
+      { title: 'Expiry Priority', variables: [['α', 'Expiry Importance'], ['U_expiry(i)', 'Expiry Risk']] },
+      { title: 'Seasonal Priority', variables: [['β', 'Season Importance'], ['M(i)', 'Season Priority']] }
+    ].map(group => <div key={group.title} className="min-w-0">
+      <h3 className="text-sm font-semibold text-[#254f3a]">{group.title}</h3>
+      <dl className="mt-3 space-y-2">{group.variables.map(([symbol, label]) => <div key={symbol} className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2"><dt className="font-serif text-lg font-semibold text-[#254f3a]">{symbol === 'U_expiry(i)' ? <>U<sub className="text-xs">expiry</sub>(i)</> : symbol}</dt><dd className="text-sm text-[#52685a]">{label}</dd></div>)}</dl>
+    </div>)}</div>
+    <p className="mt-4 border-t border-[#DCE5DC] pt-4 text-sm leading-6 text-[#52685a]">A higher product weight gives the product greater priority during sales analysis.</p>
   </section>;
 }
 
@@ -23,11 +27,15 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
   const [view, setView] = useState<F03ConfigView | null>(null), [draft, setDraft] = useState<ConfigDraft | null>(null);
   const [importanceInput, setImportanceInput] = useState<{ key: 'alpha' | 'beta'; value: string } | null>(null);
   const [loading, setLoading] = useState(true), [saving, setSaving] = useState(false), [error, setError] = useState(''), [notice, setNotice] = useState('');
+  const [loadFailed, setLoadFailed] = useState(false);
   const busy = useRef(false), version = useRef(0);
   const load = async () => {
-    const ticket = ++version.current; setLoading(true); setError('');
+    // Load an empty form only. Never rehydrate an existing draft on navigation
+    // or background renders; failed saves must retain the user's input.
+    if (view && draft) return;
+    const ticket = ++version.current; setLoading(true); setLoadFailed(false); setError('');
     try { const result = await f03Api.getConfig(); if (ticket !== version.current) return; setView(result); setDraft(draftFromConfig(result.config)); setImportanceInput(null); }
-    catch (e) { if (ticket === version.current) setError(errorMessage(e, 'Unable to load configuration.')); }
+    catch (e) { if (ticket === version.current) { setLoadFailed(true); setError(errorMessage(e, 'Unable to load configuration.')); } }
     finally { if (ticket === version.current) setLoading(false); }
   };
   useEffect(() => { void load(); return () => { ++version.current; }; }, []);
@@ -40,7 +48,7 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
     if (key === 'alpha' || key === 'beta') setImportanceInput({ key, value });
     const next = { ...draft, [key]: value };
     if (key === 'alpha' || key === 'beta') { const other = complement(value); next[key] = tenthImportance(value)!; if (other !== null) next[key === 'alpha' ? 'beta' : 'alpha'] = Number(other).toFixed(1); }
-    setDraft(next); setError(''); setNotice(''); invalidate('Configuration inputs changed. Save the configuration and calculate Preview again.');
+    setDraft(next); setError(''); setNotice(''); invalidate('Weight Settings changed.');
   };
   const errors = view && draft ? configErrors(draft, view.lambdaPolicy) : [];
   const controls = draft && !readOnly ? importanceControls(draft) : draft;
@@ -48,13 +56,13 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
   const save = async () => {
     if (busy.current || readOnly || !draft || errors.length) return;
     const ticket = version.current; busy.current = true; setSaving(true); setError(''); setNotice('');
-    invalidate('Configuration was submitted. Calculate Preview again using saved settings.');
+    invalidate('Weight Settings changed.');
     try { const result = await f03Api.updateConfig({ alpha: draft.alpha, beta: draft.beta, lambda: draft.lambda, salesWindowDays: Number(draft.salesWindowDays) }); if (ticket !== version.current) return; setView(result); setDraft(draftFromConfig(result.config)); setNotice('Weight Settings saved.'); }
     catch (e) { if (ticket === version.current) setError(errorMessage(e, 'Unable to save configuration.')); }
-    finally { invalidate('Configuration submission finished. Calculate Preview using the latest saved settings.'); busy.current = false; if (ticket === version.current) setSaving(false); }
+    finally { invalidate('Weight Settings changed.'); busy.current = false; if (ticket === version.current) setSaving(false); }
   };
   return <div className="space-y-5"><ProductWeightExplanation /><Notice error={error} notice={notice} />
-    <div className="flex flex-wrap items-center justify-between gap-3"><p className="text-sm text-[#6d7974]">{readOnly ? 'View only. A Merchandiser manages these settings.' : 'Adjust priorities for future calculations. Saved snapshots remain unchanged.'}</p><Button disabled={loading || saving || error.includes('Contact your administrator')} className={secondary} onClick={() => { invalidate('Configuration refreshed. Calculate a new Preview.'); void load(); }}>{copy('Refresh Settings','Refresh Settings')}</Button></div>
+    {loadFailed && !loading && !view && !error.includes('Contact your administrator') && <Button className={secondary} onClick={() => void load()}>Retry Settings</Button>}
     {loading ? <p role="status">Loading Weight Settings…</p> : view && draft && <>
       <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-5">
         <Section title="Relative Importance" subtitle="Split 100% between expiry risk and seasons.">
@@ -62,11 +70,11 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
           <p className="mt-4 text-sm font-medium">Total allocation: {Number(enabledTotal(draft)) / 10000}%</p>
         </Section>
         <Section title="Priority Strength & Sales Window"><fieldset disabled={readOnly || saving} className="grid gap-5 sm:grid-cols-2">
-          <label className="text-sm font-medium">Priority Strength<input aria-label="Priority Strength" required type="number" min="0" max={view.lambdaPolicy.lambdaMax} step="0.000001" className={field} value={draft.lambda} onChange={event => change('lambda', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">Controls how strongly priorities influence sales analysis.</span><span className="mt-1 block text-xs font-normal text-[#52685a]">Allowed Priority Strength: 0 – {utilityNumber(view.lambdaPolicy.lambdaMax)}.</span>{!view.lambdaValid && <span role="alert" className="mt-2 block rounded-lg bg-amber-50 p-3 text-xs font-normal text-amber-900">The saved Priority Strength exceeds the allowed range. {readOnly ? 'Ask a Merchandiser to update Weight Settings before running an analysis.' : 'Choose an allowed value and save Weight Settings before continuing.'}</span>}</label>
-          <label className="text-sm font-medium">Sales Window (days)<input aria-label="Sales Window" required type="number" min="1" max="365" step="1" className={field} value={draft.salesWindowDays} onChange={event => change('salesWindowDays', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">The number of recent days used to calculate average daily sales and estimate how much stock may remain unsold by its Push Day. Enter a value between 1 and 365 days.</span></label>
+          <label className="text-sm font-medium">Priority Strength<NativePriorityInput aria-label="Priority Strength" required className={field} value={draft.lambda} maximum={view.lambdaPolicy.lambdaMax} disabled={readOnly || saving} onValueChange={value => change('lambda', value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">Controls how strongly priorities influence sales analysis.</span><span className="mt-1 block text-xs font-normal text-[#52685a]">Allowed Priority Strength: 0 – {utilityNumber(view.lambdaPolicy.lambdaMax)}.</span>{!view.lambdaValid && <span role="alert" className="mt-2 block rounded-lg bg-amber-50 p-3 text-xs font-normal text-amber-900">The saved Priority Strength exceeds the allowed range. {readOnly ? 'Ask a Merchandiser to update Weight Settings before running an analysis.' : 'Choose an allowed value and save Weight Settings before continuing.'}</span>}</label>
+          <label className="text-sm font-medium">Sales Window (days)<input aria-label="Sales Window" required type="number" min="1" max="365" step="1" className={field} value={draft.salesWindowDays} onChange={event => change('salesWindowDays', event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">Uses recent sales to estimate average daily sales and stock at risk of remaining unsold by its Push Day.</span><span className="mt-1 block text-xs font-normal text-[#52685a]">Allowed Sales Window: 1 – 365 days.</span></label>
         </fieldset></Section>
         {errors.length > 0 && !readOnly && <div role="alert" className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{errors.map(message => <p key={message}>{message}</p>)}</div>}
-        {!readOnly && <Button type="submit" disabled={saving || errors.length > 0 || importanceInput?.value === ''} className={primary}>{saving ? 'Saving…' : 'Save Settings'}</Button>}
+        {!readOnly && <div className="flex justify-end"><Button type="submit" disabled={saving || errors.length > 0 || importanceInput?.value === ''} className={primary}>{saving ? 'Saving…' : 'Save Settings'}</Button></div>}
       </form>
     </>}
   </div>;

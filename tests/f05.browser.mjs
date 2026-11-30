@@ -254,6 +254,9 @@ try{
 
   await session('Merchandiser','/mining?view=setup');await textIncludes('Select Snapshot');await textIncludes('Snapshot #2');
   state.snapshotCount=0;await click('Refresh snapshots');await textIncludes('No READY snapshots');
+  await textIncludes('Open Snapshots');
+  assert.equal(await evaluate("document.querySelector('a[href=\"/f03/snapshots\"]')?.innerText"),'Open Snapshots');
+  assert.equal(await evaluate("document.querySelector('main').innerText.includes('Utility Preview')"),false,'Empty-state guidance uses the current Snapshots workflow');
   assert.equal(await evaluate("!document.querySelector('[data-guidance=no-transaction-data]')"),true,'no guidance while the Store has transactions');
   state.noTransactions=true;await click('Refresh snapshots');await until("!!document.querySelector('[data-guidance=no-transaction-data]')",'no-transaction guidance');
   assert.equal(await evaluate("document.querySelector('[data-guidance=no-transaction-data]').innerText.includes('This store has no transaction data yet. Import sales transactions to start.')"),true);

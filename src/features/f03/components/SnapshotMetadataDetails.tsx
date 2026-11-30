@@ -1,8 +1,8 @@
 import type { F03ExactSnapshot as F03Snapshot } from '../f03.api';
 import { importancePercent, utilityNumber } from '../f03.presentation';
 import { X } from 'lucide-react';
-import { formatDate, formatDateRange, formatUtcDateTime } from '../../../utils/dateTime';
-import { Button, Metrics, readable, secondary } from './F03Shared';
+import { formatDate, formatDateRange, formatDateTime } from '../../../utils/dateTime';
+import { Button, readable, secondary } from './F03Shared';
 import { SeasonDialog } from './SeasonDialog';
 import { CompactSnapshotWarnings } from './SnapshotWarnings';
 
@@ -29,19 +29,19 @@ export function SnapshotMetadataContent({ snapshot, showHeader = true }: { snaps
     <section aria-label="Snapshot summary" className="space-y-4">
       <dl className="rounded-xl border border-[#d8e5dc] bg-[#eef5f0] px-4 py-4"><dt className="text-xs font-medium text-[#52685a]">Total Weighted Utility</dt><dd className="mt-1 break-words text-2xl font-semibold tabular-nums text-[#254f3a] sm:text-3xl">{utilityNumber(snapshot.totalWeightedUtility)}</dd></dl>
       <dl className="grid gap-4 text-sm sm:grid-cols-3">{[
-        ['Sales Period', formatDateRange(snapshot.rangeStart, snapshot.rangeEnd)], ['Analysis Date', formatDate(snapshot.asOfDate)], ['Created At', formatUtcDateTime(snapshot.createdAt)]
+        ['Sales Period', formatDateRange(snapshot.rangeStart, snapshot.rangeEnd)], ['Analysis Date', formatDate(snapshot.asOfDate)], ['Created At', formatDateTime(snapshot.createdAt, 'Asia/Ho_Chi_Minh')]
       ].map(([label, value]) => <div key={label} className="min-w-0"><dt className="text-xs text-[#6d7974]">{label}</dt><dd className="mt-1 break-words font-medium tabular-nums">{value}</dd></div>)}</dl>
     </section>
     <section className="border-t border-[#e7e2d8] pt-4"><h3 className="mb-3 text-sm font-semibold text-[#254f3a]">Saved Weight Settings</h3>
       {configuration ? <>
-        <Metrics values={'salesWindowDays' in configuration.config ? [
+        <dl data-saved-weight-settings className="grid gap-x-6 gap-y-4 sm:grid-cols-2">{('salesWindowDays' in configuration.config ? [
           ['Expiry Importance', importancePercent(configuration.config.alpha)], ['Season Importance', importancePercent(configuration.config.beta)],
-          ['Priority Strength', configuration.config?.lambda], ['Sales Window (days)', configuration.config.salesWindowDays]
+          ['Priority Strength', utilityNumber(configuration.config.lambda)], ['Sales Window (days)', configuration.config.salesWindowDays]
         ] : [
           ['Stock Importance', importancePercent(configuration.config.alpha)], ['Expiry Importance', importancePercent(configuration.config.beta)], ['Season Importance', importancePercent(configuration.config.gamma)],
-          ['Priority Strength', configuration.config.lambda], ['Expiry Window (days)', configuration.config.expiryWindowDays],
+          ['Priority Strength', utilityNumber(configuration.config.lambda)], ['Expiry Window (days)', configuration.config.expiryWindowDays],
           ['Stock Priority Enabled', configuration.config.enableStock ? 'Yes' : 'No'], ['Expiry Priority Enabled', configuration.config.enableExpiry ? 'Yes' : 'No'], ['Season Priority Enabled', configuration.config.enableSeason ? 'Yes' : 'No']
-        ]} />
+        ]).map(([label, value]) => <div key={String(label)} className="min-w-0"><dt className="text-xs font-medium text-[#6d7974]">{label}</dt><dd className="mt-1 break-words font-semibold tabular-nums">{value ?? 'Unavailable'}</dd></div>)}</dl>
         {'seasons' in configuration && configuration.seasons.length > 0 && <div className="mt-4 text-sm"><h3 className="font-semibold">Saved Seasons</h3><ul className="mt-3 space-y-2">{configuration.seasons.map(season => <li key={season.seasonId}>{season.name} &middot; {formatDateRange(season.startDate, season.endDate)} &middot; Priority {utilityNumber(season.weight)}</li>)}</ul></div>}
       </> : <p className="text-sm text-[#6d7974]">Saved settings are not available for this snapshot.</p>}
     </section>

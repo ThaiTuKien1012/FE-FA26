@@ -11,10 +11,6 @@ export function configDraftDirty(draft: ConfigDraft, saved: F03Config): boolean 
   return (['alpha', 'beta', 'lambda'] as const).some(key => millionths(draft[key]) !== millionths(decimalNumber(saved[key])))
     || !/^\d+$/.test(draft.salesWindowDays) || Number(draft.salesWindowDays) !== saved.salesWindowDays;
 }
-export function previewNotice(reason: string, unsavedSettings: boolean): string {
-  if (!reason) return '';
-  return unsavedSettings ? 'Weight Settings have unsaved changes. Save them in Weight Settings before calculating a new Preview.' : reason;
-}
 export function tenthImportance(value: string): string | null {
   const exact = millionths(value);
   return exact !== null && exact <= 1000000n && exact % 100000n === 0n ? Number(value).toFixed(1) : null;

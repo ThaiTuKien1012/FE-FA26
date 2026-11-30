@@ -19,7 +19,7 @@ test('Store Admin metadata Details retains exact saved fields, configuration and
   const value = { ...snapshot(6), totalWeightedUtility: 1234567.123456, warnings: ['MISSING_PUSH_DAY', 'MISSING_PUSH_DAY', 'Original evidence'] };
   const before = JSON.stringify(value);
   const html = renderToStaticMarkup(createElement(SnapshotMetadataContent, { snapshot: value }));
-  for (const label of ['Sales Period', 'Analysis Date', '1,234,567.123456', '05/11/2026 02:00 UTC', 'Saved Weight Settings', 'Snapshot Warnings', '3 warnings', 'Repeated 2 times', 'Original evidence']) assert.ok(html.includes(label), label);
+  for (const label of ['Sales Period', 'Analysis Date', '1,234,567.123456', '05/11/2026 09:00', 'Saved Weight Settings', 'Snapshot Warnings', '3 warnings', 'Repeated 2 times', 'Original evidence']) assert.ok(html.includes(label), label);
   assert.equal(/Snapshot Matrix|Utility matrix|Create Snapshot|<form|<input|<table/.test(html), false);
   assert.equal(JSON.stringify(value), before);
 });
