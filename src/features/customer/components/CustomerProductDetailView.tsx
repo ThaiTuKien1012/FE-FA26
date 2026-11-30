@@ -5,6 +5,7 @@ import { productCombos, productCrossSell, productFbt } from '../customerRecommen
 import type { Placement } from '../customer.types';
 import { customerPath } from '../customerRoutes';
 import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
+import '../customer-recommendations.css';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -133,7 +134,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         {RELATED_SECTIONS.map(({ type, title, headingId, select }) => {
           const related = select(home.data, id);
           if (related.length === 0) return null;
-          return <section key={type} className="mt-8" aria-labelledby={headingId}>
+          return <section key={type} className="customer-related mt-8" aria-labelledby={headingId} data-module={type}>
             <SectionHeading id={headingId} title={title} />
             {feedbackSection === type && cart.message && <div role="status" className="mb-4 rounded-xl border border-[#e2ebe5] bg-white p-3 text-sm text-[#167c63]">
               <p>{cart.message}</p>
