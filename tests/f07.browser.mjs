@@ -61,7 +61,7 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/layouts/policy') body = policy;
   else if (path === '/api/campaigns/1') body = campaign;
   else if (path === '/api/campaigns') body = page([campaign]);
-  else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }]);
+  else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }, { snapshotId: 2, status: 'READY', rangeStart: '2026-11-11', rangeEnd: '2026-11-20', asOfDate: '2026-11-20' }]);
   else if (path === '/api/layouts/products') {
     assert.equal(url.searchParams.get('snapshotId'), '1');
     assert.equal(url.searchParams.get('pageSize'), '20');
@@ -108,6 +108,8 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/campaigns/1/activate') { assert.equal(role, 'STORE_ADMIN'); assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'ACTIVE'; campaign.version++; body = campaign; }
   else if (path === '/api/campaigns/1/rollback') { assert.equal(role, 'STORE_ADMIN'); campaign.status = 'ENDED'; campaign.version++; body = { defaultLayout: true, campaign: null, layout: null }; }
   else if (path === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
+  else if (path === '/api/mining/requests') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
+  else if (path === '/api/recommendations/expiry-push') body = { items: [], page: 0, pageSize: 1, totalElements: 0, asOfDate: '2026-11-30' };
   else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
   else { unexpected.push(path); code = 599; body = { error: 'Unconfigured fixture endpoint' }; }
   return call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: headers, body: Buffer.from(JSON.stringify(body)).toString('base64') });
@@ -126,6 +128,29 @@ try {
   const service = "(await import(performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/src/services/authService.ts').name)).authService";
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')");
   assert.equal(await evaluate('(async()=> (await ' + service + ".login({email:'fixture@example.invalid',password:'fixture'})).success)()"), true);
+  await go('/layouts-campaigns?snapshotId=2&miningRunId=42');
+  await until("document.body.innerText.includes('The F06 source uses Snapshot #2')", 'snapshot mismatch guidance');
+  assert.equal(await evaluate('document.querySelector(".f07-source-link")?.tagName'), 'BUTTON', 'Back navigation stays inside the current signed-in app');
+  await click('New campaign');
+  assert.equal(await evaluate('document.querySelector("select[aria-label^=Ready]")?.value'), '2', 'F07 preselects the F06 snapshot');
+  await click('Cancel');
+  checks.push('F06 to F07 link carries the run and preselects the matching snapshot; mismatch is visible');
+  await go('/layouts-campaigns');
+  await until("document.body.innerText.includes('Layout Simulator')", 'layout loaded before back navigation');
+  const navigationEntry = await evaluate('performance.getEntriesByType("navigation")[0].name');
+  await click('← Back to F06 recommendations');
+  await until('location.pathname==="/recommendations"', 'back to F06 without page reload');
+  assert.equal(await evaluate('performance.getEntriesByType("navigation")[0].name'), navigationEntry, 'Back uses SPA navigation');
+  assert.equal(await evaluate('document.querySelector("#identifier")===null'), true, 'Merchandiser stays signed in');
+  await evaluate('history.back()');
+  await until("location.pathname==='/layouts-campaigns'&&document.body.innerText.includes('Layout Simulator')", 'return to F07');
+  checks.push('F07 back to F06 keeps the Merchandiser session and browser history');
+  await click('Fill Layout B');
+  await until('document.body.innerText.includes("approved recommendation groups were added")', 'automatic F06 fill saved');
+  assert.deepEqual([...new Set(b.placements.map(row => row.sourceRecommendationId))], [101, 102, 103, 104, 106]);
+  assert.equal(b.placements.length, 9);
+  checks.push('empty Layout B fills and saves approved F06 groups within zone limits');
+  b.placements = []; b.valid = false; b.validationErrors = ['Layout B requires at least one valid block'];
   await go('/layouts-campaigns');
   await until("Boolean(document.querySelector('[aria-label=\"Add recommendation 101\"]'))");
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
@@ -144,10 +169,11 @@ try {
   assert.ok(calls.some(c => c.path === '/api/products/1'), 'Images come from the authorized Product API');
   checks.push('F06 source library and F07 placements share real Product images; missing images keep a fallback');
   await capture('f07-draft-desktop');
+  const manualVersion = b.version;
   await click('Save Layout B'); await until("document.body.innerText.includes('Layout B saved.')");
   const writes = () => calls.filter(item => item.path.endsWith('/placements'));
-  const first = JSON.parse(writes()[0].body);
-  assert.equal(first.expectedVersion, 1);
+  const first = JSON.parse(writes().at(-1).body);
+  assert.equal(first.expectedVersion, manualVersion);
   assert.deepEqual(first.placements.find(row => row.productId === 1), { productId: 1, zone: 'BUNDLE', blockNo: 1, position: 1, sourceRecommendationId: 101 });
   assert.deepEqual(first.placements.find(row => row.productId === 11), { productId: 11, zone: 'BANNER', blockNo: 2, position: 2, sourceRecommendationId: null });
   assert.ok(!first.placements.some(row => row.productId === 2), 'removed recommendation member is not recreated');
@@ -160,10 +186,11 @@ try {
   await click('Remove product 3'); invalidSave = true; await click('Save Layout B');
   await until("document.body.innerText.includes('Fixture validation rejected the placement')");
   assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))"), false, '400 preserves draft');
+  const writesBeforeConflict = writes().length;
   conflict = true; await click('Save Layout B');
   await until("document.body.innerText.includes('Latest saved state loaded')");
   await until("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))");
-  assert.equal(writes().length, 3, '409 must not replay writes');
+  assert.equal(writes().length, writesBeforeConflict + 1, '409 must not replay writes');
   checks.push('400 retains edits, 409 reloads current server state without retrying the write');
   await click('A · Baseline'); assert.equal(await evaluate("document.querySelector('[aria-label=\"Add recommendation 101\"]')===null||document.querySelector('[aria-label=\"Add recommendation 101\"]').disabled"), true);
   await capture('f07-baseline'); await click('B · Recommendations');
@@ -197,6 +224,8 @@ try {
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await capture('f07-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No mobile page overflow');
   await checkScoreDescriptions('mobile');
+  await click('F08 · Campaign & simulation');
+  await capture('f08-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No F08 mobile page overflow');
   checks.push('A/B Product counts and Priority coverage use separate non-overlapping lines on desktop and mobile');
   checks.push('read-only A and mobile layout');
   role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('View-only.')");

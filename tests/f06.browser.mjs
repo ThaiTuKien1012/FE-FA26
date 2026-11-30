@@ -80,6 +80,7 @@ async function chooseSource(requestId=17,runId=42){
    const selector='[data-select-analysis="'+requestId+'"]';await until('!!document.querySelector('+JSON.stringify(selector)+')','Analysis row');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
    const run='[data-select-run="'+runId+'"]';await until('!!document.querySelector('+JSON.stringify(run)+')||(!document.querySelector("[data-analysis-picker]")&&!!document.querySelector('+JSON.stringify('[data-selected-run="'+runId+'"]')+'))','Auto selected or explicit completed result');
    if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 matching recommendations');
+   assert.equal(await page.evaluate('(()=>{const selected=document.querySelector("[data-selected-run]");const button=document.querySelector("button[data-layout-href]");return button?.dataset.layoutHref===`/layouts-campaigns?snapshotId=${selected.dataset.selectedSnapshot}&miningRunId=${selected.dataset.selectedRun}`})()'), true, 'F06 offers direct F07 navigation with the selected snapshot and run');
   }
 async function selectCompleted() {
   if(!await page.evaluate('!!document.querySelector("[aria-label=\\"Selected analysis\\"]")'))await chooseSource();
@@ -146,6 +147,10 @@ async function fixture({ requestId, request }) {
   else if (url.pathname === '/api/categories' || url.pathname === '/api/system/stores') body = [];
   else if (url.pathname === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
   else if (url.pathname === '/api/utility/config') body = { config: { enableStock: true, enableExpiry: true, enableSeason: true, alpha: 1, beta: 1, gamma: 1, lambda: 0.1, expiryWindowDays: null, version: 1, scoringVersion: 'v1.2' }, lambdaPolicy: { lambdaMin: 0, lambdaMax: 0.5, version: 1 }, lambdaValid: true };
+  else if (url.pathname === '/api/layouts/policy') body = { utilityScoreLabel: 'Weighted utility', utilityScoreDefinition: 'Snapshot score', capacityPolicy: 'UNCONFIGURED_LIMITS_ARE_UNBOUNDED', zones: ['BASELINE','BANNER','BUNDLE','CROSS_SELL','FBT'].map(zone => ({ zone, recommendationType: zone === 'BASELINE' ? null : zone, maxBlocks: 4, maxProducts: 16 })) };
+  else if (url.pathname === '/api/campaigns') body = { items: [], page: 0, pageSize: 100, totalElements: 0 };
+  else if (url.pathname === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
+  else if (url.pathname === '/api/mining/snapshots') body = { items: [{ snapshotId: run.snapshotId, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }], page: 0, pageSize: 100, totalElements: 1 };
   else if (front = storefrontFixture(url.pathname, request.method)) { responseCode = front.status; body = front.body; } else { unexpected.push(url.pathname); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
 }
@@ -205,6 +210,13 @@ try {
   assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
   await has('CURRENTLY VIEWING');await has('Recommendations from Analysis #17');assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-selected-run] > div")).backgroundColor'),'rgb(29, 60, 48)');for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const el=document.querySelector("[data-selected-run]");return el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth;})()'),true,'Selected summary fits '+width);}await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
   checks.push('Completed displayed F05 result navigates with exact run ID; Back/Forward retains source; no Mining/Generate from navigation');
+  const navigationEntry=await page.evaluate('performance.getEntriesByType("navigation")[0].name');
+  await click('Open layout design →');
+  await until('location.pathname==="/layouts-campaigns"','F06 to F07 route');
+  assert.equal(await page.evaluate('performance.getEntriesByType("navigation")[0].name'),navigationEntry,'F06 to F07 keeps the mounted app');
+  assert.equal(await page.evaluate('document.querySelector("#identifier")===null'),true,'Merchandiser remains signed in on F07');
+  await page.evaluate('history.back()');await has('1 matching recommendations');
+  checks.push('F06 to F07 navigation keeps the Merchandiser session and returns with browser history');
 
   await page.evaluate('window.phase1ReloadMarker=true');await page.call('Page.reload');
   await until('!window.phase1ReloadMarker&&(!!document.querySelector("#f06-dashboard-title")||!!document.querySelector("#identifier"))','refresh with authentication recovery');

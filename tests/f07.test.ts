@@ -2,12 +2,19 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, draftErrors, groupedPlacements, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
 const policy: LayoutPolicy = { utilityScoreLabel: '', utilityScoreDefinition: '', capacityPolicy: '', zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 2, maxProducts: 4 }, { zone: 'BANNER', recommendationType: 'BANNER', maxBlocks: null, maxProducts: null }] };
 const recommendations = [option(1, [1, 2]), option(2, [3, 4]), option(3, [1, 5]), option(4, [6, 7]), option(5, [8], 'BANNER')];
+
+test('new campaign auto-fills whole F06 groups within capacity, without duplicate products', () => {
+  const ranked = recommendations.map((item, index) => ({ ...item, utility: [50, 40, 60, 30, 20][index] }));
+  assert.deepEqual(initialRecommendationIds(ranked, policy), [3, 2, 5]);
+  assert.deepEqual(initialRecommendationIds([], policy), []);
+  assert.deepEqual(initialRecommendationIds([option(6, [1, 1])], policy), []);
+});
 
 const manual: DraftPlacement = {
   productId: 7, zone: 'BUNDLE', blockNo: 4, position: 3, sourceRecommendationId: null,
@@ -86,6 +93,16 @@ test('F07 reads all recommendation pages, preserves Store scope and submits only
   ] });
   await f07f08Api.preview(2);
   assert.equal(f.calls.at(-1)!.path, '/api/layouts/2/preview');
+});
+
+test('campaign creation sends selected F06 sources to Backend', async t => {
+  const f = transport(t);
+  f.respond(() => Response.json({ campaignId: 12 }));
+  await f07f08Api.createCampaign('Weekend essentials', 4, [101, 102]);
+  assert.equal(f.calls[0].path, '/api/campaigns');
+  assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), {
+    name: 'Weekend essentials', snapshotId: 4, recommendationIds: [101, 102],
+  });
 });
 
 test('F07 preserves 409 errors and refuses writes by Store Admin', async t => {

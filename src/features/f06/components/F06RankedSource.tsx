@@ -5,12 +5,13 @@ import {formatDateRange} from '../../../utils/dateTime';
 import {F06Pages} from './F06Pages';
 import {recommendationLabel} from './F06ReadShared';
 import {analysisTimestamp,AnalysisTime,F06AnalysisSummary} from './F06AnalysisSummary';
+import {getPathForScreen} from '../../../utils/navigationRouter';
 
 export function F06RankedSource({state,workflow,onSelectRun,onChooseAnalysis}:{state:RecommendationBrowseState;workflow:RecommendationBrowser;onSelectRun?:(id:number)=>void;onChooseAnalysis?:()=>void}){
  const sequence=useRef(0),[selecting,setSelecting]=useState(false);
  useEffect(()=>()=>{sequence.current++;},[]);
  if(state.sourceLoading)return null;
- if(state.sourceRun&&state.request)return <F06AnalysisSummary request={state.request} run={state.sourceRun} disabled={state.reviewPending} onChange={()=>onChooseAnalysis?onChooseAnalysis():void workflow.loadRequests(0)}/>;
+ if(state.sourceRun&&state.request)return <F06AnalysisSummary request={state.request} run={state.sourceRun} layoutHref={`${getPathForScreen('f07-f08-workspace')}?snapshotId=${state.sourceRun.snapshotId}&miningRunId=${state.sourceRun.runId}`} disabled={state.reviewPending} onChange={()=>onChooseAnalysis?onChooseAnalysis():void workflow.loadRequests(0)}/>;
  const chooseRun=(id:number)=>onSelectRun?onSelectRun(id):void workflow.selectRun(id);
  const chooseRequest=async(id:number)=>{
   if(selecting||state.runsLoading)return;

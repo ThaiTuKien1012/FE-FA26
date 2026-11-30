@@ -129,6 +129,7 @@ async function fixture({ requestId, request }) {
   let responseCode = 200, body, front;
   if (['/api/auth/login', '/api/auth/refresh'].includes(url.pathname)) body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: state.storeId, status: 'ACTIVE', emailVerified: true };
+  else if (url.pathname === '/api/auth/logout' || url.pathname === '/api/auth/logout-all') body = { message: 'Logged out' };
   else if ([STOREFRONT_WITH_BROKEN_IMAGES.iconUrl, STOREFRONT_WITH_BROKEN_IMAGES.bannerUrl].includes(url.pathname)) {
     responseCode = 404; body = { error: 'Missing image fixture' };
   }
@@ -323,6 +324,15 @@ try {
   state.bundle = false;
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');
 
+  // A customer signs out to the public home, not the sign-in form.
+  await clickText('Account menu');
+  await clickText('Sign out');
+  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after customer logout');
+  await until("!!document.querySelector('button[aria-label=\"Đăng nhập\"]')", 'guest sign-in action');
+  assert.equal(await page.evaluate('!!document.querySelector("#identifier")'), false, 'Customer logout does not show the sign-in form');
+  assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
+  checks.push('End-Customer logout returns to guest home and clears the signed-in header');
+
   // 3. Guest on a F06 run URL -> sign in as Merchandiser -> same F06 run.
   await signOutLocally();
   const f06Path = '/recommendations?miningRunId=42';
@@ -342,6 +352,17 @@ try {
   await sleep(600);
   assert.notEqual((await where()).split('?')[0], '/recommendations', 'An End-Customer must not land on F06');
   checks.push('End-Customer signing in from a F06 returnTo does not land on F06');
+
+  await clickText('Account menu');
+  await clickText('Profile & Security');
+  await has('Account Profile & Security Settings');
+  await clickText('Sign out all devices');
+  await until('!!document.querySelector("dialog")', 'sign-out-all confirmation');
+  await page.evaluate("[...document.querySelectorAll('dialog button')].find(button=>button.textContent.trim()==='Sign out all devices').click()");
+  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after sign-out-all');
+  await until("!!document.querySelector('button[aria-label=\"Đăng nhập\"]')", 'guest home after all-device logout');
+  assert.ok(calls.some(call => call.path === '/api/auth/logout-all' && call.method === 'POST'));
+  checks.push('End-Customer sign-out-all also returns to guest home');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));

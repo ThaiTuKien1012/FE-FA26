@@ -232,13 +232,25 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const handleLogout = () => {
-    void authService.logout();
+  const logoutToDestination = (all: boolean) => {
+    const customer = currentUser?.role === 'End-Customer';
+    if (customer) {
+      // Set the public destination before the session boundary remounts App.
+      syncBrowserUrl('customer-home');
+      setCustomerStoreSlug(null);
+      setCustomerProductId(null);
+      setCurrentScreen('customer-home');
+    }
+    void authService.logout(all);
     setCurrentUser(null);
-    syncBrowserUrl('login');
-    setCurrentScreen('login');
+    if (!customer) {
+      syncBrowserUrl('login');
+      setCurrentScreen('login');
+    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
+  const handleLogout = () => logoutToDestination(false);
+  const handleLogoutAll = () => logoutToDestination(true);
 
   const handleSwitchRole = (roleKey: 'store-admin' | 'system-admin' | 'merchandiser' | 'customer') => {
     const roleScreens: Record<string, ActiveNavScreen> = {
@@ -465,6 +477,7 @@ export default function App() {
               currentUser={currentUser}
               onNavigateBack={() => handleNavigate(currentUser?.defaultScreen || 'overview')}
               onLogout={handleLogout}
+              onLogoutAll={handleLogoutAll}
             />
           )}
         </>
