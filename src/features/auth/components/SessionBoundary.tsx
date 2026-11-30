@@ -1,6 +1,7 @@
 import React, { useEffect, useSyncExternalStore } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
 import { authService } from '../../../services/authService';
+import { syncBrowserUrl } from '../../../utils/navigationRouter';
 import { SessionDialog, sessionPrimary, sessionSecondary } from '../../../components/common/SessionDialog';
 
 export function SessionBoundary({ children }: { children: React.ReactNode }) {
@@ -44,7 +45,7 @@ export function SessionBoundary({ children }: { children: React.ReactNode }) {
       </div>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse" aria-busy={state.busy}>
         <button autoFocus disabled={state.busy} className={sessionPrimary} onClick={() => void authService.refresh(true).catch(() => {})}>{state.busy ? 'Checking session…' : 'Stay signed in'}</button>
-        <button disabled={state.busy} className={sessionSecondary} onClick={() => void authService.logout()}>Sign out</button>
+        <button disabled={state.busy} className={sessionSecondary} onClick={() => { syncBrowserUrl('login'); void authService.logout(); }}>Sign out</button>
       </div>
     </SessionDialog>}
   </>;

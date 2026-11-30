@@ -11,13 +11,15 @@ import {
   Lock,
   Eye,
   EyeOff,
-  ArrowRight
+  ArrowRight,
+  ArrowLeft
 } from 'lucide-react';
 import { authService, AuthUser } from '../../../services/authService';
 import { ActiveNavScreen } from '../../../types/mining';
 
 interface LoginViewProps {
   onLoginSuccess: (user: AuthUser, destinationScreen: ActiveNavScreen) => void;
+  onNavigateHome?: () => void;
   onNavigateRegister?: () => void;
   onNavigateForgotPassword?: () => void;
   onNavigateActivate?: () => void;
@@ -29,6 +31,7 @@ declare global {
 
 export const LoginView: React.FC<LoginViewProps> = ({
   onLoginSuccess,
+  onNavigateHome,
   onNavigateRegister,
   onNavigateForgotPassword,
   onNavigateActivate
@@ -239,6 +242,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
           {/* BEGIN: MainContentSection / LoginCard */}
           <main className="w-full max-w-[440px] mx-auto lg:mr-0 flex flex-col items-center" data-purpose="auth-container">
             <div className="w-full bg-white/90 backdrop-blur-xl rounded-[28px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55)] border border-white/60 p-7 sm:p-9 z-10 mx-auto animate-fadeIn" data-purpose="login-card">
+              <a
+                href="/customer-home"
+                onClick={event => { if (onNavigateHome) { event.preventDefault(); onNavigateHome(); } }}
+                className="mb-5 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-xs font-medium text-[#6D7974] transition-colors hover:bg-[#EEF5F1] hover:text-[#1E3A2F] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A2F]"
+              >
+                <ArrowLeft aria-hidden="true" className="h-4 w-4 shrink-0" />
+                Back to homepage
+              </a>
               {/* Card Title */}
               <div className="text-center mb-6">
                 <h1 className="text-2xl sm:text-[26px] font-bold text-[#191C1B] tracking-tight leading-snug">

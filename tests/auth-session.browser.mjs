@@ -95,6 +95,16 @@ async function fixture(page, { requestId, request }) {
     const storefront = storefrontFixture(path, method);
     if (state.network) return page.call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
     if (storefront) { code = storefront.status; body = storefront.body; }
+    else if (path === '/api/auth/register' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
+      code = 202; body = { message: 'Verification email sent' };
+    } else if (path === '/api/auth/otp/verify' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456' });
+      body = { message: 'Account verified' };
+    } else if (path === '/api/auth/register/complete' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', name: 'Registration Fixture', password: 'FixturePassword12' });
+      body = { message: 'Registration complete' };
+    }
     else if (path === '/api/auth/password-reset/request' && method === 'POST') {
       code = 202; body = { message: 'Controlled backend success payload' };
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
@@ -128,7 +138,7 @@ async function fixture(page, { requestId, request }) {
     else if (path === '/api/categories') body = [];
     else if (path === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
     else if (path === '/api/system/utility/lambda-policy') body = { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' };
-    else if (path === '/api/system/mining/stores') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
+    else if (path === '/api/system/mining/stores' || path === '/api/system/stores') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
     else { unexpected.push(path); code = 599; body = { error: 'Unconfigured fixture endpoint' }; }
   } catch (error) { errors.push(error.message); code = 599; body = { error: 'Fixture assertion failed' }; }
   await page.call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: headers, body: Buffer.from(JSON.stringify(body)).toString('base64') });
@@ -164,6 +174,7 @@ async function authenticated(page) {
   await until(page, `(async()=>${session}.getSnapshot().status==='authenticated')()`, 'authenticated');
 }
 async function emailLogin(page) {
+  if (await page.evaluate("location.pathname === '/customer-home'")) await click(page, 'Sign in');
   await has(page, 'Sign in to the system');
   await input(page, 'input[type=email]', 'fixture@example.invalid'); await input(page, 'input[type=password]', 'FixturePassword12');
   await page.evaluate("document.querySelector('input[type=password]').form.requestSubmit()");
@@ -180,6 +191,76 @@ try {
   const [portText, browserPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/); port = Number(portText);
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
   if (!process.argv.includes('--production')) {
+    await navigate(first, '/');
+    await until(first, "location.pathname === '/customer-home' && !!document.querySelector('.freshora-store-card')", 'fresh guest opens the existing home');
+    assert.equal(await first.evaluate("!!document.querySelector('#identifier')"), false);
+    await reload(first);
+    await until(first, "!!document.querySelector('.freshora-store-card')", 'guest home survives refresh');
+    await input(first, 'input[type=search]', 'no-fixture-match');
+    await has(first, 'No products found');
+    await input(first, 'input[type=search]', 'Fixture oat milk');
+    await until(first, "document.querySelectorAll('#fm-products .fm-product').length === 1", 'guest searches products');
+    await click(first, 'Clear filters');
+    await first.evaluate("[...document.querySelectorAll('.freshora-category-tabs button')].find(b=>b.textContent==='Dairy').click()");
+    assert.equal(await first.evaluate("document.querySelector('.freshora-category-tabs button.is-active').textContent"), 'Dairy');
+    await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Filter by store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await until(first, "document.querySelector('select[aria-label=\"Filter by store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
+    const guestCalls = calls.length;
+    await first.evaluate("document.querySelector('.freshora-store-card').click()");
+    await until(first, "location.pathname==='/storefront' && !!document.querySelector('.fm-add-cart:not(:disabled)')", 'guest opens available Store products');
+    await first.evaluate("document.querySelector('.fm-add-cart:not(:disabled)').click()");
+    await until(first, "location.pathname==='/login' && new URLSearchParams(location.search).get('returnStore')==='fixture-store'", 'guest purchase requires sign-in and keeps Store');
+    assert.equal(calls.slice(guestCalls).some(call => call.path.includes('/cart')), false, 'Guest never sends a cart read or write');
+    await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
+    await until(first, "location.pathname==='/customer-home' && !!document.querySelector('.freshora-store-card')", 'back home after purchase sign-in');
+    for (const width of [320, 390, 768, 1440]) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 500 });
+      await click(first, 'Sign in'); await has(first, 'Sign in to the system');
+      await until(first, "!!document.querySelector('[data-purpose=login-card] a[href=\"/customer-home\"]')", 'homepage link');
+      // Let the existing entrance animation settle before measuring.
+      await sleep(350);
+      assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Login fits ' + width);
+      assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-purpose=login-card] a').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44})()"), true, 'Homepage link fits and has a touch target at ' + width);
+      await capture(first, 'login-home-link-' + width);
+      await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
+      await until(first, "location.pathname === '/customer-home' && !!document.querySelector('.freshora-store-card')", 'Login back to guest home');
+      assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
+    }
+    await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    for (const [role, path] of [['SYSTEM_ADMIN', '/admin/overview'], ['STORE_ADMIN', '/store/inventory'], ['MERCHANDISER', '/f03/configuration'], ['END_CUSTOMER', '/customer-home']]) {
+      state.role = role;
+      await click(first, 'Sign in'); await emailLogin(first);
+      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' workspace after login');
+      await navigate(first, '/'); await authenticated(first);
+      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' workspace at root');
+      await reload(first); await authenticated(first);
+      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' restored workspace');
+      await first.evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");
+      await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
+      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' sign-out returns Login');
+      assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
+      await emailLogin(first);
+      await first.evaluate("history.pushState({},'', '/profile');window.dispatchEvent(new Event('popstate'))");
+      await until(first, "location.pathname === '/profile'", role + ' Profile route');
+      await click(first, 'Sign out all devices');
+      await has(first, 'Sign out all devices?');
+      await first.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Sign out all devices').click()");
+      await has(first, 'Signed out from all devices.');
+      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' sign-out-all returns Login');
+      assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
+      await emailLogin(first); await idle(first); await click(first, 'Sign out');
+      await has(first, 'Signed out successfully.');
+      await sleep(400); // The existing 350ms Login callback must not navigate after logout.
+      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' inactivity dialog sign-out returns Login');
+      await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
+      await until(first, "location.pathname === '/customer-home' && !!document.querySelector('.freshora-store-card')", role + ' Login back to Homepage');
+      assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'Leaving Login clears the sign-out toast');
+    }
+    checks.push('All four roles: Sign out, Profile sign-out-all and inactivity dialog Sign out return Login with confirmed notices; Back to homepage opens Guest Homepage and clears the toast');
+    state.role = 'MERCHANDISER';
+    await navigate(first, '/f03/configuration');
+    await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", 'protected URL requires login');
+    checks.push('Fresh isolated guest root and refresh; guest search/category/Store filters; guest add requires Login without cart API calls; Home → Login → Home at 320/390/768/1440px; four-role login/root/reload/sign-out; protected URL still requires login');
     const saveEvidence = async name => {
       if (!process.env.PASPM_UX_EVIDENCE) return;
       const screenshot = await first.call('Page.captureScreenshot', { format: 'png' });
@@ -218,6 +299,19 @@ try {
     await has(first, 'This verification link is invalid.'); await assertBackLinks();
     await saveEvidence('after-invalid-verification-link');
     checks.push('generic login error, inline field validation, private reset success and both back links');
+    await navigate(first, '/login'); await has(first, 'Sign in to the system');
+    await click(first, 'Create an account'); await has(first, 'Enter your registration email'); await assertBackLinks();
+    await input(first, '#reg-email', 'fixture@example.invalid'); await click(first, 'Continue to verification');
+    await has(first, 'Enter verification code'); await input(first, '#reg-otp', '123456'); await click(first, 'Verify OTP');
+    await has(first, 'Create your profile & password');
+    await input(first, '#reg-name', 'Registration Fixture'); await input(first, '#reg-password', 'FixturePassword12'); await input(first, '#reg-confirm', 'FixturePassword12');
+    await first.evaluate("document.querySelector('#reg-terms').click()");
+    // A completed registration whose automatic sign-in fails retains the existing Login fallback.
+    state.rejectLogin = true;
+    await first.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
+    await until(first, "location.pathname==='/login' && !!document.querySelector('#identifier')", 'registration returns to Login when automatic sign-in fails');
+    state.rejectLogin = false;
+    checks.push('Register navigation, OTP and strict completion payload; completed registration falls back to Login when automatic sign-in fails');
   }
   await navigate(first, '/login'); await emailLogin(first); await has(first, 'Weight Settings');
   assert.equal(await first.evaluate("localStorage.getItem('retailspace_auth_token')"), null);
@@ -368,7 +462,8 @@ try {
   await logoutMessage(first, { type: 'signed-out', notice: 'Signed out.' });
   assert.equal(await first.evaluate(`(async()=>${session}.getSnapshot().notice)()`), 'Signed out successfully.');
   assert.equal(await first.evaluate("document.querySelectorAll('[data-session-toast]').length"), 1);
-  assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(innerWidth-r.right-16)<1&&r.top===16})()"), true);
+  assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(document.documentElement.clientWidth-r.right-16)<1&&r.top===16})()"), true);
+  await capture(first, 'logout-login-toast');
   const loginLayout = await first.evaluate(formBounds);
   await sleep(3300);
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
@@ -387,9 +482,10 @@ try {
   await first.evaluate("history.pushState({},'', '/forgot-password');window.dispatchEvent(new Event('popstate'))");
   await until(first, "!document.querySelector('[data-session-toast]')", 'navigation clears success');
   await first.evaluate("history.pushState({},'', '/login');window.dispatchEvent(new Event('popstate'))"); await has(first, 'Sign in to the system');
-  checks.push('one compact top-right logout toast; unchanged Login layout; 3-second auto-dismiss; manual close; navigation and repeated login/logout clear stale success');
+  checks.push('one compact top-right logout toast on Login; stable layout; 3-second auto-dismiss; manual close; navigation and repeated login/logout clear stale success');
 
   await emailLogin(first); await idle(first); await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
+  await until(first, "location.pathname === '/login'", 'inactivity dialog sign-out returns Login');
   await noLegacyNotice(first); await reload(first); await has(first, 'Sign in to the system'); await noLegacyNotice(first);
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
   await emailLogin(first);
