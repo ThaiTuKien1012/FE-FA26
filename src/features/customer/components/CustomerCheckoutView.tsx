@@ -147,9 +147,11 @@ function CheckoutResult({ slug, orderId, source, onCart }: { slug: string; order
     setError(null);
     try {
       const next = await source.getOrder(slug, orderId);
-      setOrder(next);
-      try { setPayment(await source.getPayment(slug, orderId)); setPaymentError(null); }
-      catch (problem) { setPayment(null); setPaymentError(problem instanceof CheckoutError ? problem : new CheckoutError(null)); }
+      // Order and payment are shown together, so a pending order never appears without its transfer details.
+      let nextPayment: PaymentView | null = null, nextPaymentError: CheckoutError | null = null;
+      try { nextPayment = await source.getPayment(slug, orderId); }
+      catch (problem) { nextPaymentError = problem instanceof CheckoutError ? problem : new CheckoutError(null); }
+      setOrder(next); setPayment(nextPayment); setPaymentError(nextPaymentError);
     } catch (problem) { setError(problem instanceof CheckoutError ? problem : new CheckoutError(null)); }
   }, [source, slug, orderId]);
   useEffect(() => { void load(); }, [load]);
@@ -185,7 +187,7 @@ function CheckoutResult({ slug, orderId, source, onCart }: { slug: string; order
         {isMockSource(source) && <div className="customer-checkout-qr" role="img" aria-label="Mã QR minh hoạ, không dùng để chuyển khoản"><QrCode size={56} aria-hidden="true" /><span>Mã QR minh hoạ</span><small>Dữ liệu mẫu — không quét để chuyển tiền</small></div>}
         <p className="customer-checkout-small">Chuyển đúng số tiền và nội dung. Trạng thái chỉ đổi khi hệ thống xác nhận giao dịch.</p>
       </section>}
-      {outcome === 'pending' && !payment && paymentError && <div role="alert" className="customer-checkout-alert"><p>{paymentError.message}</p>
+      {outcome === 'pending' && !payment && paymentError && <div role="alert" className="customer-checkout-alert"><p>{paymentError.status === 404 ? 'Chưa có thông tin chuyển khoản cho đơn này.' : paymentError.message}</p>
         <button disabled={busy} onClick={() => void act(() => source.createPaymentAttempt(slug, orderId, idempotencyKey('attempt:' + orderId)))}>Lấy lại thông tin chuyển khoản</button></div>}
       {error && <p role="alert" className="customer-checkout-alert">{error.message}</p>}
       <div className="customer-checkout-actions">

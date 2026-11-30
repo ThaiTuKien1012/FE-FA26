@@ -137,7 +137,7 @@ export const MOCK_SCENARIOS: readonly MockScenario[] = ['default', 'discount', '
 /** Placeholder receiving account: not a real bank or account. */
 export const MOCK_BANK = { bankCode: 'NGAN-HANG-MAU', accountNumber: '0000000000', accountName: 'TAI KHOAN MAU - KHONG CHUYEN TIEN' } as const;
 
-type MockState = { nextId: number; orders: Record<string, OrderView>; payments: Record<string, PaymentView>; staleServed: string[] };
+type MockState = { nextId: number; orders: Record<string, OrderView>; payments: Record<string, PaymentView>; staleServed: string[]; paymentUnavailable?: string[] };
 const STORAGE_KEY = 'paspm-checkout-mock-v1';
 
 export function createMockCheckoutSource(options: { scenario?: MockScenario; now?: () => Date; storage?: Pick<Storage, 'getItem' | 'setItem'> | null } = {}): CheckoutSource & {
@@ -146,12 +146,15 @@ export function createMockCheckoutSource(options: { scenario?: MockScenario; now
   const scenario = options.scenario ?? 'default';
   const now = options.now ?? (() => new Date());
   const storage = options.storage === undefined ? (typeof sessionStorage === 'undefined' ? null : sessionStorage) : options.storage;
+  let memory: MockState = { nextId: 9001, orders: {}, payments: {}, staleServed: [] };
   const load = (): MockState => {
-    try { const raw = storage?.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch { /* start fresh */ }
-    return { nextId: 9001, orders: {}, payments: {}, staleServed: [] };
+    try { const raw = storage?.getItem(STORAGE_KEY); if (raw) return JSON.parse(raw); } catch { /* use memory */ }
+    return memory;
   };
-  const save = (state: MockState) => { try { storage?.setItem(STORAGE_KEY, JSON.stringify(state)); } catch { /* memory only */ } };
+  const save = (next: MockState) => { memory = next; try { storage?.setItem(STORAGE_KEY, JSON.stringify(next)); } catch { /* memory only */ } };
+  // Read-through: every operation reloads the shared session state, so all mock instances (scenarios) see the same orders.
   let state = load();
+  const fresh = () => { state = load(); };
   const later = (minutes: number) => new Date(now().getTime() + minutes * 60000).toISOString();
   const delay = () => new Promise(resolve => setTimeout(resolve, 150));
   const quotes = new Map<string, CheckoutQuote>();
@@ -160,6 +163,7 @@ export function createMockCheckoutSource(options: { scenario?: MockScenario; now
   return {
     kind: 'mock',
     async createQuote(_slug, cart) {
+      fresh();
       await delay();
       if (!cart.items.length) throw new CheckoutError(409, 'EMPTY_CHECKOUT_CART');
       if (cart.items.some(line => line.state !== 'AVAILABLE' || line.unitPrice === null)) throw new CheckoutError(409, 'CHECKOUT_ITEM_UNAVAILABLE');
@@ -179,6 +183,7 @@ export function createMockCheckoutSource(options: { scenario?: MockScenario; now
       return quote;
     },
     async createOrder(_slug, quoteId) {
+      fresh();
       await delay();
       const quote = found(quotes.get(quoteId));
       if (scenario === 'out-of-stock') throw new CheckoutError(409, 'INSUFFICIENT_SELLABLE_STOCK');
@@ -188,15 +193,24 @@ export function createMockCheckoutSource(options: { scenario?: MockScenario; now
       const order: OrderView = { orderId: String(state.nextId++), fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID', currency: 'VND',
         subtotal: quote.subtotal, savings: quote.savings, totalAmount: quote.totalAmount, paidAmount: 0, createdAt: now().toISOString(),
         expiresAt: later(15), version: '1', items: quote.items };
-      state.orders[order.orderId] = order; quotes.delete(quoteId); save(state);
+      state.orders[order.orderId] = order; quotes.delete(quoteId);
+      if (scenario === 'payment-unavailable') state.paymentUnavailable = [...(state.paymentUnavailable ?? []), order.orderId];
+      save(state);
       return order;
     },
-    async getOrder(_slug, orderId) { await delay(); return found(state.orders[orderId]); },
-    async getPayment(_slug, orderId) { await delay(); return found(state.payments[orderId]); },
+    async getOrder(_slug, orderId) { fresh(); await delay(); return found(state.orders[orderId]); },
+    async getPayment(_slug, orderId) {
+      fresh(); await delay();
+      found(state.orders[orderId]);
+      // Without an attempt there are no transfer instructions; an unavailable Store payment account is 503 (contract).
+      if (!state.payments[orderId] && state.paymentUnavailable?.includes(orderId)) throw new CheckoutError(503);
+      return found(state.payments[orderId]);
+    },
     async createPaymentAttempt(_slug, orderId) {
+      fresh();
       await delay();
       const order = found(state.orders[orderId]);
-      if (scenario === 'payment-unavailable') throw new CheckoutError(503);
+      if (state.paymentUnavailable?.includes(orderId)) throw new CheckoutError(503);
       if (order.paymentStatus === 'REVIEW_REQUIRED') throw new CheckoutError(409, 'PAYMENT_REVIEW_REQUIRED');
       const reference = `PASPM${orderId.padStart(8, '0')}`;
       const payment: PaymentView = { orderId, paymentStatus: order.paymentStatus, attemptStatus: 'PENDING', ...MOCK_BANK,
@@ -206,6 +220,7 @@ export function createMockCheckoutSource(options: { scenario?: MockScenario; now
       return payment;
     },
     async cancelOrder(_slug, orderId) {
+      fresh();
       await delay();
       const order = found(state.orders[orderId]);
       if (order.fulfillmentStatus !== 'PENDING_PAYMENT' || order.paymentStatus !== 'UNPAID') throw new CheckoutError(409, 'ORDER_NOT_CANCELLABLE');
@@ -216,6 +231,7 @@ export function createMockCheckoutSource(options: { scenario?: MockScenario; now
     },
     /** Mock only: what a verified SePay callback (or its absence) would do to the order. Never called in 'api' mode. */
     simulate(orderId, outcome) {
+      fresh();
       const order = found(state.orders[orderId]);
       const change: Record<typeof outcome, [FulfillmentStatus, PaymentStatus, AttemptStatus, number]> = {
         paid: ['CONFIRMED', 'PAID', 'PAID', order.totalAmount],
