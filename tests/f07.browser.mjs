@@ -13,7 +13,7 @@ const chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-defa
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let ws, serial = 0;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
-let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noSnapshots = false, noTransactions = false, rejectCreate = false;
+let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noAnalyses = false, noTransactions = false, rejectCreate = false, createError = null;
 const reports = [];
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
@@ -26,7 +26,14 @@ const options = [
   { recommendationId: 105, type: 'BUNDLE', productIds: [1, 8] },
   { recommendationId: 106, type: 'BUNDLE', productIds: [9, 10] }
 ].map(option => ({ ...option, snapshotId: 1, utility: 52000, version: 1 }));
-const campaign = { campaignId: 1, snapshotId: 1, name: 'Weekend essentials', status: 'DRAFT', version: 1, layoutAId: 1, layoutBId: 2, selectedLayoutId: null, decision: null, decisionReportId: null, reportIds: [], createdAt: '2026-11-01T00:00:00Z' };
+// Fixture Analyses (GET /api/layouts/analyses): #42 is the campaign's, #43 has no approved recommendation, #44 uses snapshot 2.
+const analysisSummary = (miningRunId, snapshotId, rangeStart, rangeEnd) => ({ miningRunId, requestId: miningRunId + 100, snapshotId, minUtilMode: 'PERCENTAGE', minUtilValue: 0.5, completedAt: '2026-11-21T03:00:00Z', snapshotRangeStart: rangeStart, snapshotRangeEnd: rangeEnd });
+const analyses = [
+  { ...analysisSummary(44, 2, '2026-11-11', '2026-11-20'), approvedRecommendationCount: 2 },
+  { ...analysisSummary(43, 1, '2026-11-01', '2026-11-10'), approvedRecommendationCount: 0 },
+  { ...analysisSummary(42, 1, '2026-11-01', '2026-11-10'), approvedRecommendationCount: 6 },
+];
+const campaign = { campaignId: 1, snapshotId: 1, miningRunId: 42, analysis: analysisSummary(42, 1, '2026-11-01', '2026-11-10'), name: 'Weekend essentials', status: 'DRAFT', version: 1, layoutAId: 1, layoutBId: 2, selectedLayoutId: null, decision: null, decisionReportId: null, reportIds: [], createdAt: '2026-11-01T00:00:00Z' };
 const placement = (id, option = null, index = 0) => ({ productId: id, productName: product(id).name, sku: product(id).sku, recommendationId: option?.recommendationId ?? null, sourceRecommendationId: option?.recommendationId ?? null, recommendationType: option?.type ?? null, zone: option?.type ?? 'BASELINE', blockNo: index + 1, position: index + 1, snapshotWeightedUtility: 18000, valid: true, validationErrors: [] });
 const a = { layoutId: 1, campaignId: 1, snapshotId: 1, role: 'A', name: 'A Baseline', status: 'READY', version: 1, valid: true, validationErrors: [], placements: Array.from({ length: 10 }, (_, i) => placement(i + 1, null, i)), weightedUtilityScore: 180000, priorityCoverage: 0.4, priorityCoverageDenominator: 10, equalSizeBaselineScore: null, equalSizeProductCount: null };
 const b = { ...a, layoutId: 2, role: 'B', name: 'B Recommendations', status: 'DRAFT', valid: false, placements: [], weightedUtilityScore: 0, priorityCoverage: null, priorityCoverageDenominator: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0, validationErrors: ['Layout B requires at least one valid block'] };
@@ -51,7 +58,7 @@ async function checkScoreDescriptions(viewport) {
 async function fixture({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname;
   if (!path.startsWith('/api/')) return call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }) });
-  calls.push({ path, method: request.method, body: request.postData });
+  calls.push({ path, query: url.search.slice(1), method: request.method, body: request.postData });
   let body, code = 200;
   const headers = [{ name: 'Content-Type', value: 'application/json' }];
   if (['/api/auth/login', '/api/auth/refresh'].includes(path)) { body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' }; headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-csrf; Path=/; SameSite=Strict' }); }
@@ -60,10 +67,16 @@ async function fixture({ requestId, request }) {
   else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
   else if (path === '/api/layouts/policy') body = policy;
   else if (path === '/api/campaigns/1') body = campaign;
-  else if (path === '/api/campaigns' && request.method === 'POST' && rejectCreate) { code = 400; body = { error: 'A campaign requires a nonempty READY utility snapshot' }; }
+  else if (path === '/api/campaigns' && request.method === 'POST') {
+    const value = JSON.parse(request.postData);
+    assert.deepEqual(Object.keys(value).sort(), ['miningRunId', 'name', 'recommendationIds'], 'create sends miningRunId, never snapshotId');
+    if (rejectCreate) { code = 400; body = { error: 'A campaign requires a nonempty READY utility snapshot' }; }
+    else if (createError) { code = createError.status; body = { error: 'Fixture backend text', ...(createError.code ? { code: createError.code } : {}) }; }
+    else { code = 201; body = campaign; }
+  }
+  else if (path === '/api/layouts/analyses') body = page(noAnalyses ? [] : analyses);
   else if (path === '/api/campaigns') body = page([campaign]);
   else if (path === '/api/transactions') body = { content: noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: noTransactions ? 0 : 5 };
-  else if (path === '/api/mining/snapshots' && noSnapshots) body = page([]);
   else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }, { snapshotId: 2, status: 'READY', rangeStart: '2026-11-11', rangeEnd: '2026-11-20', asOfDate: '2026-11-20' }]);
   else if (path === '/api/layouts/products') {
     assert.equal(url.searchParams.get('snapshotId'), '1');
@@ -76,7 +89,10 @@ async function fixture({ requestId, request }) {
         eligible: item.id !== 12, validationErrors: item.id === 12 ? ['Out of stock'] : [] }));
     body = { ...page(items), pageSize: 20 };
   }
-  else if (path === '/api/layouts/recommendations') body = page(emptyRecommendations ? [] : options);
+  else if (path === '/api/layouts/recommendations') {
+    assert.ok(url.searchParams.has('miningRunId') !== url.searchParams.has('snapshotId'), 'options are scoped by an Analysis or, for a legacy campaign, a snapshot');
+    body = page(emptyRecommendations ? [] : options);
+  }
   else if (path === '/api/layouts/1') body = a;
   else if (path === '/api/layouts/2' || path === '/api/layouts/2/preview') body = b;
   else if (path === '/api/layouts/2/placements') {
@@ -103,7 +119,7 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/campaigns/1/simulations') {
     const value = JSON.parse(request.postData);
     assert.equal(value.expectedCampaignVersion, campaign.version); assert.equal(value.expectedLayoutBVersion, b.version);
-    body = { reportId: 1, campaignId: 1, snapshotId: 1, createdBy: 12, sourceNamespace: 'F04_DATABASE_V1', createdAt: '2026-11-25T00:00:00Z', rangeStart: value.rangeStart, rangeEnd: value.rangeEnd, datasetHash: 'fixture-dataset-hash', evaluationCount: 20, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', assumptions: { comparisonMode: 'EQUAL_SIZE_TOP_N_OF_A', comparedProductCountN: b.placements.length }, layouts: [a, b].map(layout => ({ layoutId: layout.layoutId, role: layout.role, layoutVersion: layout.version, hitRate: { numerator: 10, denominator: 20, rate: 0.5 }, capturedUtility: { numerator: 200, denominator: 400, rate: 0.5 }, bundleConversion: { numerator: 0, denominator: 20, rate: 0 }, priorityCoverage: 0, priorityCoverageDenominator: b.placements.length })) };
+    body = { reportId: 1, campaignId: 1, snapshotId: 1, miningRunId: campaign.miningRunId, createdBy: 12, sourceNamespace: 'F04_DATABASE_V1', createdAt: '2026-11-25T00:00:00Z', rangeStart: value.rangeStart, rangeEnd: value.rangeEnd, datasetHash: 'fixture-dataset-hash', evaluationCount: 20, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', assumptions: { comparisonMode: 'EQUAL_SIZE_TOP_N_OF_A', comparedProductCountN: b.placements.length }, layouts: [a, b].map(layout => ({ layoutId: layout.layoutId, role: layout.role, layoutVersion: layout.version, hitRate: { numerator: 10, denominator: 20, rate: 0.5 }, capturedUtility: { numerator: 200, denominator: 400, rate: 0.5 }, bundleConversion: { numerator: 0, denominator: 20, rate: 0 }, priorityCoverage: 0, priorityCoverageDenominator: b.placements.length })) };
     reports.push(body);
   }
   else if (path === '/api/campaigns/1/decision') { const value = JSON.parse(request.postData); assert.equal(value.expectedVersion, campaign.version); assert.equal(value.reportId, 1); campaign.decision = value.decision; campaign.selectedLayoutId = value.decision === 'KEEP_A' ? 1 : 2; campaign.version++; body = campaign; }
@@ -131,13 +147,20 @@ try {
   const service = "(await import(performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/src/services/authService.ts').name)).authService";
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')");
   assert.equal(await evaluate('(async()=> (await ' + service + ".login({email:'fixture@example.invalid',password:'fixture'})).success)()"), true);
-  await go('/layouts-campaigns?snapshotId=2&miningRunId=42');
-  await until("document.body.innerText.includes('The F06 source uses Snapshot #2')", 'snapshot mismatch guidance');
+  await go('/layouts-campaigns?snapshotId=2&miningRunId=44');
+  await until("document.body.innerText.includes('The F06 source uses Analysis #44. This campaign uses Analysis #42.')", 'Analysis mismatch guidance');
+  await until("document.querySelector('[data-campaign-source]')?.textContent.startsWith('Analysis #42 · completed ')", 'campaign shows its Analysis source');
   assert.equal(await evaluate('document.querySelector(".f07-source-link")?.tagName'), 'BUTTON', 'Back navigation stays inside the current signed-in app');
   await click('New campaign');
-  assert.equal(await evaluate('document.querySelector("select[aria-label^=Ready]")?.value'), '2', 'F07 preselects the F06 snapshot');
+  await until('document.querySelector("dialog select[aria-label=Analysis]")?.value === "44"', 'F07 preselects the F06 Analysis');
+  const pickerRows = await evaluate('[...document.querySelectorAll("dialog select[aria-label=Analysis] option")].filter(o=>o.value).map(o=>({value:o.value,disabled:o.disabled,text:o.textContent}))');
+  assert.deepEqual(pickerRows.map(row => [row.value, row.disabled]), [['44', false], ['43', true], ['42', false]], 'an Analysis without approved recommendations is disabled');
+  assert.match(pickerRows[2].text, /^Analysis #42 · Snapshot 01\/11\/2026 – 10\/11\/2026 · minUtil 0\.5% · completed .+ · 6 approved recommendations$/);
+  assert.match(pickerRows[1].text, /no approved recommendations$/);
+  await until("document.querySelector('dialog').innerText.includes('approved recommendation groups will be added to Layout B')", 'recommendations of the Analysis loaded');
+  assert.ok(calls.some(c => c.path === '/api/layouts/recommendations' && c.query === 'miningRunId=44&page=0&pageSize=100'), 'create options are loaded by miningRunId');
   await click('Cancel');
-  checks.push('F06 to F07 link carries the run and preselects the matching snapshot; mismatch is visible');
+  checks.push('F06 to F07 link carries the run: the Analysis picker preselects it (rows show snapshot range, minUtil, completed time, approved count; 0 approved disabled); mismatch is visible');
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Layout Simulator')", 'layout loaded before back navigation');
   const navigationEntry = await evaluate('performance.getEntriesByType("navigation")[0].name');
@@ -257,18 +280,61 @@ try {
   const setValue = (selector, value) => evaluate(`(()=>{const el=document.querySelector(${JSON.stringify(selector)});const proto=el.tagName==='SELECT'?HTMLSelectElement:HTMLInputElement;Object.getOwnPropertyDescriptor(proto.prototype,'value').set.call(el,${JSON.stringify(value)});el.dispatchEvent(new Event(el.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);
   const guidance = "document.querySelector('dialog [data-guidance=no-transaction-data]')?.innerText.includes('This store has no transaction data yet. Import sales transactions to start.')";
   rejectCreate = true; await click('New campaign');
-  await setValue('dialog input', 'Guidance check'); await setValue('select[aria-label="Ready snapshot"]', '1'); await click('Create campaign');
+  await setValue('dialog input', 'Guidance check'); await setValue('select[aria-label="Analysis"]', '42');
+  await until("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Create campaign'&&!b.disabled)"); await click('Create campaign');
   await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('A campaign requires a nonempty READY utility snapshot')"), false, 'the raw backend text is replaced by the guidance');
   assert.equal(await evaluate("document.querySelector('dialog [data-guidance=no-transaction-data]').innerText.includes('A Store Admin can import the transactions.')"), true, 'a Merchandiser cannot import: no button, a pointer to the Store Admin');
   assert.equal(await evaluate("![...document.querySelectorAll('dialog button')].some(b => b.textContent.trim() === 'Import transactions')"), true);
   rejectCreate = false; await click('Close create campaign');
-  noSnapshots = true; noTransactions = true; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
-  await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('No ready snapshot is available')"), false);
+  noAnalyses = true; noTransactions = true; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
+  await until(guidance); assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('No completed Analysis is available')"), false);
   noTransactions = false; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
-  await until("document.querySelector('dialog').innerText.includes('No ready snapshot is available. Create one in Utility Planner first.')");
+  await until("document.querySelector('dialog').innerText.includes('No completed Analysis is available. Run one in Product Combination Analysis and approve its recommendations first.')");
   assert.equal(await evaluate("!document.querySelector('dialog [data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
-  noSnapshots = false;
-  checks.push('Create-campaign dialog: backend 400 and an empty snapshot list show the no-transaction guidance (no import button for a Merchandiser); with transactions the plain message stays');
+  noAnalyses = false;
+  checks.push('Create-campaign dialog: backend 400 and an empty Analysis list show the no-transaction guidance (no import button for a Merchandiser); with transactions the plain message stays');
+  // Each Analysis error code shows its English message in the dialog; 404 and Analysis state conflicts reload the picker.
+  await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')"); await click('New campaign');
+  await setValue('dialog input', 'Error check');
+  await until("document.querySelector('dialog select[aria-label=Analysis]')?.value === '44'", 'newest selectable Analysis is preselected without F06');
+  const expected = [
+    [400, 'MINING_RUN_REQUIRED', 'Choose an Analysis before creating the campaign.', false],
+    [404, null, 'This Analysis is no longer available in your store. The Analysis list was reloaded.', true],
+    [409, 'ANALYSIS_NOT_COMPLETED', 'This Analysis has not completed. The Analysis list was reloaded; choose a completed Analysis.', true],
+    [409, 'ANALYSIS_SNAPSHOT_NOT_READY', 'The snapshot of this Analysis is not ready. Choose another Analysis.', true],
+    [400, 'ANALYSIS_SNAPSHOT_MISMATCH', 'The selected snapshot does not belong to this Analysis. Choose the Analysis again.', false],
+    [400, 'RECOMMENDATION_NOT_FROM_ANALYSIS', "A recommendation does not come from this campaign's Analysis. The recommendation list was reloaded; remove it and try again.", false],
+  ];
+  for (const [status, errorCode, text, reloads] of expected) {
+    createError = { status, code: errorCode };
+    await until("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Create campaign'&&!b.disabled)", 'create enabled for ' + errorCode);
+    const pickerReads = calls.filter(c => c.path === '/api/layouts/analyses').length;
+    const campaignReads = calls.filter(c => c.path === '/api/campaigns/1').length;
+    await click('Create campaign');
+    await until(`document.querySelector('dialog [role=alert]')?.innerText.includes(${JSON.stringify(text)})`, 'message for ' + (errorCode || status));
+    assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('Fixture backend text')"), false, 'raw backend text is not shown');
+    await sleep(150);
+    assert.equal(calls.filter(c => c.path === '/api/layouts/analyses').length > pickerReads, reloads, (errorCode || status) + ' picker reload');
+    assert.equal(calls.filter(c => c.path === '/api/campaigns/1').length, campaignReads, 'a create error does not reload the selected campaign');
+  }
+  createError = null;
+  const created = calls.filter(c => c.path === '/api/campaigns' && c.method === 'POST').length;
+  await click('Create campaign'); await until("document.body.innerText.includes('Campaign created with')", 'campaign created');
+  const createBody = JSON.parse(calls.filter(c => c.path === '/api/campaigns' && c.method === 'POST').at(-1).body);
+  assert.equal(calls.filter(c => c.path === '/api/campaigns' && c.method === 'POST').length, created + 1);
+  assert.equal(createBody.miningRunId, 44); assert.equal(createBody.name, 'Error check');
+  checks.push('each Analysis error code (400 MINING_RUN_REQUIRED, 404, 409 ANALYSIS_NOT_COMPLETED, 409 ANALYSIS_SNAPSHOT_NOT_READY, 400 ANALYSIS_SNAPSHOT_MISMATCH, 400 RECOMMENDATION_NOT_FROM_ANALYSIS) shows its English message; create sends miningRunId');
+  // Legacy campaign: legacy label in the campaign and report views, Layout B options by snapshot.
+  const optionReads = () => calls.filter(c => c.path === '/api/layouts/recommendations').map(c => c.query);
+  await go('/layouts-campaigns'); await until("document.body.innerText.includes('F06 #101')");
+  assert.equal(optionReads().at(-1), 'miningRunId=42&page=0&pageSize=100', 'Layout B options use the campaign Analysis');
+  await click('F08 · Campaign & simulation'); await until("document.querySelector('[data-report-source]')?.textContent === 'Source: Analysis #42'", 'report source');
+  campaign.miningRunId = null; campaign.analysis = null; for (const report of reports) report.miningRunId = null;
+  await go('/layouts-campaigns'); await until("document.querySelector('[data-campaign-source]')?.textContent === 'Legacy (no Analysis source)'", 'legacy label');
+  assert.equal(optionReads().at(-1), 'snapshotId=1&page=0&pageSize=100', 'a legacy campaign keeps the snapshot-scoped options');
+  await click('F08 · Campaign & simulation'); await until("document.querySelector('[data-report-source]')?.textContent === 'Source: Legacy (no Analysis source)'", 'legacy report source');
+  campaign.miningRunId = 42; campaign.analysis = analysisSummary(42, 1, '2026-11-01', '2026-11-10');
+  checks.push('campaign and report views show the Analysis source or "Legacy (no Analysis source)"; Layout B options use miningRunId, legacy uses snapshotId');
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
   await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.body.innerText.includes('F06 #101')");
   checks.push('saved rows still render without a recommendation picker match and display server validation');
