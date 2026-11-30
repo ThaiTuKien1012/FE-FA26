@@ -313,8 +313,9 @@ try {
 
   state.bundle = true;
   await page.evaluate(`history.pushState({}, '', ${JSON.stringify(storePath)}); window.dispatchEvent(new Event('popstate'))`);
-  await has('Shop together');
-  await clickText('View combo'); // the whole-bundle add moved from the Store page to the combo page
+  await has('Combo gợi ý'); // Store page combo cards (owner-selected placements): add or open the combo detail page
+  await until(`!!document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]')`, 'combo detail link');
+  await page.evaluate(`document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]').click()`);
   await until(`location.pathname + location.search === ${JSON.stringify(storePath + '&bundle=1')}`, 'combo page');
   await has('Everything in this combo');
   await clickText('Add combo to cart');

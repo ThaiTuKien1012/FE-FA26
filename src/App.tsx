@@ -344,12 +344,14 @@ export default function App() {
       onProfile: () => handleNavigate('profile'), onLogout: handleLogout,
     };
     if (currentScreen === 'customer-cart') {
-      return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug} />;
+      return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
+        onProduct={id => openCustomerStore(customerStoreSlug, String(id))} />;
     }
     if (currentScreen === 'customer-product') {
       return <CustomerProductDetailView key={`${customerStoreSlug}/${customerProductId}`}
         {...customerNavigation} storeSlug={customerStoreSlug} productId={customerProductId}
         onProduct={id => openCustomerStore(customerStoreSlug, String(id))}
+        onBundle={blockNo => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo)}
         onBack={() => openCustomerStore(customerStoreSlug)} />;
     }
     if (currentScreen === 'customer-home') {
