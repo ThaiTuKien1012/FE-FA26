@@ -47,3 +47,11 @@ test('Product sections follow requested order; expiry cards reflect the persiste
   assert.ok(html.includes('Every inventory batch must have an expiry date.'));assert.ok(html.includes('Inventory batches can be saved without an expiry date.'));assert.ok(html.includes('0/2000'));assert.ok(html.includes('VND'));assert.doesNotMatch(html,/type="checkbox"/);
  }
 });
+test('Details reuses product fields while showing SKU only in the saved overview; Add retains generated SKU',()=>{
+ const common={form:emptyProductForm,categories:[],onChange:()=>{}};
+ const details=render(h(ProductFields,{...common,details:true}));
+ assert.doesNotMatch(details,/aria-label="SKU"|Product ID|Catalog information/);
+ assert.ok(details.includes('Product image'));assert.ok(details.includes('maxLength="2000"'));
+ assert.ok(details.indexOf('aria-label="Description"')<details.indexOf('aria-label="Inventory settings"'));
+ assert.match(render(h(ProductFields,common)),/aria-label="SKU"/);
+});

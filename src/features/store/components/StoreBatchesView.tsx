@@ -15,7 +15,7 @@ import { F02FilterSummary, F02TableFrame, F02TableHeader, F02TablePagination, F0
 const inputClass = 'mt-1 w-full rounded-lg border border-[#e7e2d8] bg-white p-2 outline-none focus:border-[#1e3a2f]';
 const buttonClass = 'min-h-10 rounded-lg border border-[#e7e2d8] bg-white px-3 py-2 text-sm text-[#1e3a2f] transition-colors hover:bg-[#f2f6f1] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#315445] focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-40';
 
-export const StoreBatchesView: React.FC<{ onNavigate?: (screen: ActiveNavScreen) => void; product?: F02Product; onInventoryChanged?: () => Promise<void> }> = ({ product, onInventoryChanged }) => {
+export const StoreBatchesView: React.FC<{ onNavigate?: (screen: ActiveNavScreen) => void; product?: F02Product; onInventoryChanged?: () => Promise<void>; embedded?:boolean }> = ({ product, onInventoryChanged, embedded=false }) => {
   const canManage = canManageCatalog();
   const [selectedProduct, setSelectedProduct] = useState<F02Product | null>(product || null);
   const [batches, setBatches] = useState<F02Batch[]>([]), [summary, setSummary] = useState<F02InventorySummary | null>(null);
@@ -52,7 +52,7 @@ export const StoreBatchesView: React.FC<{ onNavigate?: (screen: ActiveNavScreen)
     } catch (e) { if (version === loadVersion.current) setError(f02ErrorMessage(e)); return false; }
     finally { if (version === loadVersion.current) setLoading(false); }
   }, [productId, canManage]);
-  useEffect(() => { setBatches([]); setSummary(null); setNotice(null); void load(); return () => { ++loadVersion.current; }; }, [load]);
+  useEffect(() => { setBatches([]); setSummary(null); setNotice(null); void load(); return () => { ++loadVersion.current; }; }, [load,product?.requiresExpiry]);
 
   const runMutation = async (action: () => Promise<void>) => {
     if (pending.current || !canManage) return;
@@ -111,7 +111,7 @@ export const StoreBatchesView: React.FC<{ onNavigate?: (screen: ActiveNavScreen)
   );
   if (!canManage) return <p role="alert" className="p-6 text-[#6d7974]">You do not have permission to manage inventory batches.</p>;
 
-  return <div className="f02-wide-table-view mx-auto max-w-[1680px] space-y-6 text-[#191c1b]">
+  return <div className={"f02-wide-table-view mx-auto max-w-[1680px] space-y-6 text-[#191c1b]"+(embedded?" f02-batches-embedded":"")}>
     <header className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
       <div><h1 className="text-3xl font-semibold">Inventory Batches</h1><p className="mt-1 text-[#6d7974]">Manage received stock, expiry dates, and Push Days.</p></div>
       <div className="flex min-w-0 flex-1 flex-col items-end gap-2 sm:min-w-80">
@@ -120,12 +120,12 @@ export const StoreBatchesView: React.FC<{ onNavigate?: (screen: ActiveNavScreen)
       </div>
     </header>
     {!product && <ProductSelector value={selectedProduct} onClear={() => { ++loadVersion.current; setSelectedProduct(null); setOpen(false); setLoading(false); }} disabled={busy || open} onSelect={next => { if (next.id === productId) return; ++loadVersion.current; setLoading(true); setSelectedProduct(next); setOpen(false); }} />}
-    {selectedProduct && <section aria-label="Currently viewing" className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7e2d8] bg-white px-4 py-3">
+    {selectedProduct && !embedded && <section aria-label="Currently viewing" className="flex min-w-0 flex-wrap items-center justify-between gap-3 rounded-xl border border-[#e7e2d8] bg-white px-4 py-3">
       <div className="flex min-w-0 items-start gap-3"><Package aria-hidden="true" className="mt-1 h-5 w-5 shrink-0 text-[#6d7974]" /><div className="min-w-0"><p className="text-xs text-[#6d7974]">Currently viewing</p><h2 className="mt-0.5 font-semibold text-[#191c1b] [overflow-wrap:anywhere]">{selectedProduct.name}</h2><p className="mt-0.5 text-xs text-[#6d7974] [overflow-wrap:anywhere]">SKU: {selectedProduct.sku}</p></div></div>
       <div className="flex flex-wrap items-center gap-2"><span className="rounded-md bg-[#f0f3ef] px-2 py-1 text-xs text-[#315445]">{selectedProduct.requiresExpiry ? 'Expiry date required' : 'Expiry date optional'}</span>{selectedProduct.status === 'INACTIVE' && <span className="text-xs text-[#6d7974]">Inactive product</span>}</div>
     </section>}
     {error && <div role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{error} <button disabled={busy || loading} onClick={() => void load()} className={buttonClass}>Retry batches</button></div>}
-    {summary && summary.productId === productId && <section aria-label="Inventory summary" className="space-y-2"><dl className="grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5">{[
+    {summary && summary.productId === productId && <section aria-label="Inventory summary" className="space-y-2"><dl className={embedded?"grid auto-rows-fr grid-cols-2 gap-3 md:grid-cols-5":"grid auto-rows-fr grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-5"}>{[
       { label: 'Total stock', value: summary.totalQuantity, color: 'text-[#191c1b]', help: 'All remaining units, including expired and blocked stock.' },
       { label: 'Sellable', value: summary.sellableQuantity, color: 'text-[#315445]', help: 'Active stock that has not expired, including batches expiring today.' },
       { label: 'Expired', value: summary.expiredQuantity, color: 'text-[#a44d4d]', help: 'Remaining units in batches past their expiry date.' },
@@ -145,8 +145,8 @@ export const StoreBatchesView: React.FC<{ onNavigate?: (screen: ActiveNavScreen)
       <F02FilterSummary active={Object.values(filters).some(hasColumnFilter)} onClearAll={clearFilters} />
     </div>
     <F02TableFrame label="Batches" loading={loading} hasData={batches.some(batch => batch.productId === productId)}>
-      <table className="f02-data-table f02-batch-table" style={{ minWidth: 1230, '--f02-row-height': '72px' } as React.CSSProperties}>
-        <colgroup>{[200, 172, 150, 190, 200, 120, 198].map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
+      <table className="f02-data-table f02-batch-table" style={{ minWidth: embedded ? 920 : 1230, '--f02-row-height': '72px' } as React.CSSProperties}>
+        <colgroup>{(embedded ? [140,145,125,125,130,95,160] : [200, 172, 150, 190, 200, 120, 198]).map((width, index) => <col key={index} style={{ width }} />)}</colgroup>
         <thead><tr>
           <F02TableHeader label="Batch code" column="batchCode" sort={sort} onSort={sortColumn} disabled={busy} />
           <F02TableHeader label="Received" column="receivedAt" sort={sort} onSort={sortColumn} disabled={busy} />

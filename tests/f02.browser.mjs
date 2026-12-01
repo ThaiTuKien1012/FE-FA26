@@ -78,6 +78,7 @@ const has = async text => {
   await until("![...document.querySelectorAll('.f02-table-frame')].some(frame=>frame.getAttribute('aria-busy')==='true')", 'F02 tables settled');
 };
 async function checkCodeField(label, expected) {
+  if(label==='SKU'&&await page.evaluate(`!!document.querySelector('[aria-label="Product overview"]')`)){await until(`document.querySelector('[aria-label="Product overview"]')?.textContent.includes(${JSON.stringify(expected)})`,'Overview SKU');assert.equal(await page.evaluate(`!!document.querySelector('input[aria-label="SKU"]')`),false);return;}
   const selector = 'input[aria-label=' + JSON.stringify(label) + ']';
   await until('document.querySelector(' + JSON.stringify(selector) + ')?.value===' + JSON.stringify(expected), label + ' from Backend or unassigned placeholder');
   assert.equal(await page.evaluate('(()=>{const e=document.querySelector(' + JSON.stringify(selector) + ');return e.readOnly&&!e.disabled&&!e.required&&!e.name&&getComputedStyle(e).backgroundColor!=="rgb(255, 255, 255)"&&e.closest("fieldset").querySelector("input")===e})()'), true, label + ' is a read-only field at the start of the form');
@@ -88,6 +89,7 @@ async function checkCodeField(label, expected) {
 }
 async function checkFormLabels(expected) {
   for (const [name, label] of Object.entries(expected)) {
+    if(name==='SKU'&&await page.evaluate(`!!document.querySelector('[aria-label="Product overview"]')`))continue;
     const selector = '[aria-label=' + JSON.stringify(name) + ']';
     await until('Boolean(document.querySelector(' + JSON.stringify(selector) + '))', 'Form field ' + name);
     const actual = await page.evaluate('(()=>{const e=document.querySelector(' + JSON.stringify(selector) + '),label=e.labels?.[0]||e.closest("label");return [...label.childNodes].filter(n=>n.nodeType===Node.TEXT_NODE).map(n=>n.textContent).join("").replace(/\\s+/g," ").trim()})()');
@@ -95,6 +97,7 @@ async function checkFormLabels(expected) {
   }
   assert.equal(await page.evaluate("[...(document.querySelector('dialog[open] form')||document.querySelector('main form')).querySelectorAll('label')].some(e=>e.textContent.includes('(optional)'))"), false, 'No optional suffix in form labels');
 }
+async function productTab(label){await until(`[...document.querySelectorAll('button[role="tab"]')].some(e=>e.textContent===${JSON.stringify(label)})`,'Product tab ready');await page.evaluate(`[...document.querySelectorAll('button[role="tab"]')].find(e=>e.textContent===${JSON.stringify(label)}).click()`);}
 async function click(label) {
   await until("[...([...document.querySelectorAll('dialog[open]')].at(-1)||document).querySelectorAll('button')].some(b=>b.textContent.trim()===" + JSON.stringify(label) + "&&b.getClientRects().length&&!b.disabled&&!b.closest('fieldset[disabled]'))", 'Clickable ' + label);
   await page.evaluate("[...([...document.querySelectorAll('dialog[open]')].at(-1)||document).querySelectorAll('button')].find(b=>b.textContent.trim()===" + JSON.stringify(label) + "&&b.getClientRects().length&&!b.disabled&&!b.closest('fieldset[disabled]')).click()");
@@ -159,7 +162,7 @@ async function fixture({ requestId, request }) {
     else if (path === '/api/products' || /^\/api\/products\/\d+$/.test(path)) {
       // F02 contract: the form always sends imageUrl and description (PUT replaces the whole product; null clears).
       assert.deepEqual(Object.keys(payload).filter(k=>k!=='confirmSimilarName').sort(), ['name', 'categoryId', 'unit', 'requiresExpiry', 'sellingPrice', 'costPrice', 'status', 'imageUrl', 'description'].sort());
-      assert.equal(payload.imageUrl, state.expectedImageUrl ?? null); assert.equal(payload.description, null);
+      assert.equal(payload.imageUrl, state.expectedImageUrl ?? null); assert.equal(payload.description, state.expectedDescription ?? null);
       if (state.productConflict === 'sku' || state.productConflict === 'other' || (state.productConflict === 'name' && !payload.confirmSimilarName)) {
         responseCode = 409;
         body = state.productConflict === 'name' ? { error: 'A similar product name exists', code: 'PRODUCT_NAME_CONFIRMATION_REQUIRED', confirmWith: 'confirmSimilarName=true' } : { error: state.productConflict === 'sku' ? 'SKU already exists in this Store' : 'Controlled unrelated conflict' };
@@ -238,10 +241,35 @@ try {
   await navigate('/store/edit-product?productId=1');
   await has('21.001 ₫'); await has('32.500 ₫');
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Cost price\"]').value"), '21000.5');
+  assert.equal(await page.evaluate(`document.querySelector('button[type="submit"]').disabled`),true,'Unchanged details cannot save');
+  await input('Product name','Unsaved overview draft');await input('Cost price','');
+  assert.equal(await page.evaluate(`document.querySelector('button[type="submit"]').disabled`),true,'Invalid details cannot save');
+  await productTab('Inventory Batches');await has('BATCH-9');
+  assert.equal(await page.evaluate(`document.querySelector('[aria-label="Currently viewing"]')===null`),true,'Embedded batches omit duplicate identity');
+  for(const width of [1440,1280,1024,768,390]){
+    await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Details fits viewport '+width);
+    if(width>=1024){const cards=await page.evaluate(`[...document.querySelectorAll('[aria-label="Inventory summary"] dl>div')].map(e=>{const r=e.getBoundingClientRect();return {top:r.top,width:r.width,height:r.height};})`);assert.equal(cards.length,5);assert.ok(cards.every(c=>Math.abs(c.top-cards[0].top)<1&&Math.abs(c.width-cards[0].width)<1&&Math.abs(c.height-cards[0].height)<1),'Five equal summary cards in one row');}
+    await capture('product-details-batches-'+width);
+  }
+  await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
+  await productTab('Product Information');assert.equal(await page.evaluate(`document.querySelector('input[aria-label="Product name"]').value`),'Unsaved overview draft');
+  assert.equal(await page.evaluate(`document.querySelector('[aria-label="Product overview"] h2').textContent`),'Fixture product 1','Overview uses saved values');
+  await click('Cancel');assert.equal(await page.evaluate(`document.querySelector('input[aria-label="Product name"]').value`),'Fixture product 1');
+  await capture('product-details-information');
   await input('Cost price', '21000.49'); await click('Save changes'); await has('Product updated successfully.');
   assert.equal(writes().at(-1).body.costPrice, 21000.49);
   await has('21.000 ₫');
   await navigate('/store/inventory'); await has('21.000 ₫');
+  await navigate('/store/edit-product?productId=1');await has('Product information');
+  const changeDescription=async value=>page.evaluate(`(()=>{const e=document.querySelector('textarea[aria-label="Description"]');Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('input',{bubbles:true}));})()`);
+  state.expectedDescription='Saved description for Details';await changeDescription(state.expectedDescription);await click('Save changes');await has('Product updated successfully.');assert.equal(writes().at(-1).body.description,state.expectedDescription);
+  state.expectedDescription=null;await changeDescription('');await click('Save changes');await has('Product updated successfully.');
+  await input('Product status','INACTIVE','select');await click('Save changes');await has('Product updated successfully.');assert.ok(await page.evaluate(`document.querySelector('[aria-label="Product overview"]').textContent.includes('Inactive')`));
+  await input('Product status','ACTIVE','select');await click('Save changes');await has('Product updated successfully.');
+  await page.evaluate(`document.querySelector('input[type="radio"][value="false"]').click()`);await click('Save changes');await has('Product updated successfully.');assert.equal(writes().at(-1).body.requiresExpiry,false);
+  await page.evaluate(`document.querySelector('input[type="radio"][value="true"]').click()`);await click('Save changes');await has('Product updated successfully.');assert.equal(writes().at(-1).body.requiresExpiry,true);
+  await click('Back to products');await has('Product Management');
   checks.push('F02 list and detail show whole VND; request preserves decimal cost');
   await has('TOTAL PRODUCTS'); assert.equal(await page.evaluate("document.querySelector('main').innerText.includes('Push days')"), false);
   await click('Next'); await until("document.querySelector('.f02-pagination [aria-current=page]')?.textContent.trim()==='2'", 'Page 2 selected'); await click('Previous'); await until("document.querySelector('.f02-pagination [aria-current=page]')?.textContent.trim()==='1'", 'Page 1 selected');
@@ -254,9 +282,9 @@ try {
   await page.evaluate("(()=>{const f=document.querySelector('dialog form');f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));f.dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}));})()");
   await until("document.querySelector('dialog fieldset')?.disabled", 'Product saving'); await sleep(150); assert.equal(writes().length, beforeCreate + 1); state.hold = false;
   await has('Product created successfully. SKU: FM26-0290'); assert.equal(writes().at(-1).body.sellingPrice, 12.75); assert.equal(Object.hasOwn(writes().at(-1).body, 'sku'), false); await has(products.find(p=>p.name==='New fixture product').sku); assert.equal(writes().at(-1).body.unit, 'vỉ');
-  await input('Search name or SKU', 'New fixture product'); await has('New fixture product'); assert.equal(await page.evaluate("document.querySelector('.f02-product-table tbody').textContent.includes('FM26-0290')"),true); await click('Manage'); await has('Catalog information'); await checkCodeField('SKU','FM26-0290'); await checkFormLabels({SKU:'SKU','Product name':'Product name *',Unit:'Unit *',Category:'Category','Product status':'Status *','Cost price':'Cost price *','Selling price':'Selling price *'}); await input('Product name', 'Edited fixture product'); state.writeError = 'Cannot require expiry while a batch has no expiry date'; await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
+  await input('Search name or SKU', 'New fixture product'); await has('New fixture product'); assert.equal(await page.evaluate("document.querySelector('.f02-product-table tbody').textContent.includes('FM26-0290')"),true); await click('Manage'); await has('Product information'); await checkCodeField('SKU','FM26-0290'); await checkFormLabels({SKU:'SKU','Product name':'Product name *',Unit:'Unit *',Category:'Category','Product status':'Status *','Cost price':'Cost price *','Selling price':'Selling price *'}); await input('Product name', 'Edited fixture product'); state.writeError = 'Cannot require expiry while a batch has no expiry date'; await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=Unit]').value"), 'vỉ');
-  await has('Cannot enable expiry tracking because some existing batches have no expiry date.'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Product name\"]').value"), 'Edited fixture product'); state.writeError = ''; await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to inventory'); await has('Product Management');
+  await has('Cannot enable expiry tracking because some existing batches have no expiry date.'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Product name\"]').value"), 'Edited fixture product'); state.writeError = ''; await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to products'); await has('Product Management');
   await input('Search name or SKU', ''); await has('Fixture product 1');
   checks.push('Product V26 create/edit, decimals below cost, inline Backend rejection keeps input, duplicate submit sends once, filters and pagination');
   await click('Add product'); await input('Product name', 'Confirm fixture product'); await input('Category', '1', 'select');
@@ -274,10 +302,10 @@ try {
   assert.deepEqual(writes().at(-1), { ...originalNameRequest, body: { ...originalNameRequest.body, confirmSimilarName: true } });
   assert.equal(products.length, productCount + 1);
   await has('ID ' + products.find(p=>p.name==='Confirm fixture product').id);
-  await input('Search name or SKU', 'Confirm fixture product'); await has('Confirm fixture product'); await click('Manage'); await has('Catalog information');
+  await input('Search name or SKU', 'Confirm fixture product'); await has('Confirm fixture product'); await click('Manage'); await has('Product information');
   await input('Product name', 'Confirmed edit fixture'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Similar product name');
   const originalPut = structuredClone(writes().at(-1)); assert.equal(originalPut.method, 'PUT');
-  await click('Continue Anyway'); await has('Product updated successfully.'); await click('Back to inventory'); await has('Product Management');
+  await click('Continue Anyway'); await has('Product updated successfully.'); await click('Back to products'); await has('Product Management');
   assert.deepEqual(writes().at(-1), { ...originalPut, body: { ...originalPut.body, confirmSimilarName: true } });
   await input('Search name or SKU', ''); await has('Edited fixture product');
   state.productConflict = 'sku'; await click('Add product'); await input('Product name', 'Duplicate SKU fixture');
@@ -286,10 +314,10 @@ try {
   state.productConflict = 'other'; await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Controlled unrelated conflict');
   assert.equal(writes().length, conflictWrites + 2); await click('Cancel'); state.productConflict = '';
   const legacyProduct = products.find(p=>p.id===11), savedLegacySku = legacyProduct.sku; legacyProduct.sku = 'FM26-0001';
-  await input('Search name or SKU', 'FM26-0001'); await has('FM26-0001'); await click('Manage'); await has('Catalog information'); await checkCodeField('SKU', 'FM26-0001');
-  assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]').readOnly"), true);
+  await input('Search name or SKU', 'FM26-0001'); await has('FM26-0001'); await click('Manage'); await has('Product information'); await checkCodeField('SKU', 'FM26-0001');
+  assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]')===null"), true);
   await input('Product name', 'Legacy name edit'); const legacyWrites = writes().length;
-  await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to inventory'); await has('Product Management');
+  await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to products'); await has('Product Management');
   assert.equal(writes().length, legacyWrites + 1); assert.equal(Object.hasOwn(writes().at(-1).body, 'sku'), false);
   assert.equal(products.find(p=>p.id===11).sku, 'FM26-0001');
   products.find(p=>p.id===11).sku = savedLegacySku;
@@ -453,7 +481,7 @@ try {
   await navigate('/store/inventory'); await has('Edited fixture product'); state.empty = true; await page.evaluate("document.querySelector('button[aria-label=\"Refresh products\"]').click()"); await has('This store has no products yet.'); state.empty = false;
   for (const path of ['/store/categories', '/store/inventory']) { await navigate(path); await has(path.endsWith('categories') ? 'Dairy edited' : 'Edited fixture product'); for (const width of [390, 820, 1440]) { await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 768 }); assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'), true, path + ' responsive ' + width); } }
   await capture('products-desktop');
-  await navigate('/store/edit-product?productId=1'); await has('Catalog information');
+  await navigate('/store/edit-product?productId=1'); await has('Product information');
   const chooseFile = async (name, type, content) => {
     await until(`(()=>{const input=document.querySelector('input[aria-label="Choose image file"]');return input&&!input.disabled&&!input.closest('fieldset[disabled]');})()`,'Image chooser ready');
     return page.evaluate(`(()=>{const input=document.querySelector('input[aria-label="Choose image file"]');const transfer=new DataTransfer();transfer.items.add(new File([Uint8Array.from(atob(${JSON.stringify(content)}),c=>c.charCodeAt(0))],${JSON.stringify(name)},{type:${JSON.stringify(type)}}));input.files=transfer.files;input.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -463,12 +491,17 @@ try {
   await has('Maximum file size is 2 MiB.');
   await chooseFile('sample.png', 'image/png', samplePngBase64);
   await until("!!document.querySelector('img[alt=\"Unsaved product image preview\"]')", 'selected image preview');
+  const previewBeforeTab=await page.evaluate(`document.querySelector('img[alt="Unsaved product image preview"]').src`);await productTab('Inventory Batches');await productTab('Product Information');assert.equal(await page.evaluate(`document.querySelector('img[alt="Unsaved product image preview"]').src`),previewBeforeTab,'Selected file survives tab switches');
   if (process.env.PASPM_IMAGE_EVIDENCE) {
     const shot = await page.call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(process.env.PASPM_IMAGE_EVIDENCE, 'product-image-preview.png'), Buffer.from(shot.data, 'base64'));
   }
   await click('Upload'); await until("document.querySelector('input[aria-label=\"Image URL\"]').value==='' && document.querySelector('img[alt=\"Current product image\"]')?.getAttribute('src')==='/api/public/products/1/images/fixture.png'", 'uploaded image');
   state.expectedImageUrl = '/api/public/products/1/images/fixture.png';
+  await input('Product name','Discard this draft after upload');await click('Cancel');
+  assert.equal(await page.evaluate(`document.querySelector('[aria-label="Product overview"] img').getAttribute('src')`),state.expectedImageUrl,'Cancel keeps a successfully uploaded image');
+
+  await input('Cost price',String(products.find(p=>p.id===1).costPrice+1));
   await click('Save changes'); await has('Product updated successfully.');
   assert.equal(writes().at(-1).body.imageUrl, state.expectedImageUrl);
   await input('Image URL', 'https://example.com/new.png'); state.expectedImageUrl = 'https://example.com/new.png';
@@ -499,19 +532,22 @@ try {
   await click('Remove image'); await until("!!document.querySelector('[aria-label=\"No product image\"]')", 'uploaded image removed'); assert.equal(deletes(), deletesBefore + 1);
   checks.push('Not-uploaded hint, rejected upload keeps the image, Remove clears a typed link before deleting an upload');
   // Manage opens the existing details page, including the image editor and batches.
-  await navigate('/store/inventory'); await has('Edited fixture product'); await input('Search name or SKU','Edited fixture product'); await click('Manage'); await has('Catalog information');
+  await navigate('/store/inventory'); await has('Edited fixture product'); await input('Search name or SKU','Edited fixture product'); await click('Manage'); await has('Product information');
   await until(`!!document.querySelector('main input[aria-label="Choose image file"]')`,'Image editor in Product Details');
   assert.equal(await page.evaluate('document.querySelector("main").innerText.includes("PNG or JPEG")'),true);
   checks.push('Manage opens Product Details with image editor and inventory batches');
   await navigate('/store/edit-product'); await has('No product was selected.');
   products.find(p=>p.id===1).sku = 'FM26-DetailLegacy';
   await navigate('/store/edit-product?productId=1');
-  await has('Catalog information'); await checkCodeField('SKU', 'FM26-DetailLegacy'); await has('BATCH-9'); await input('Category', '2', 'select'); await click('Save changes'); await has('Product updated successfully.'); assert.equal(writes().at(-1).body.categoryId, 2); assert.equal(Object.hasOwn(writes().at(-1).body,'sku'),false); assert.equal(products.find(p=>p.id===1).sku,'FM26-DetailLegacy');
-  await input('Product name', 'Unsaved catalog draft'); products.find(p=>p.id===1).stockQuantity = 123;
+  await has('Product information'); await checkCodeField('SKU', 'FM26-DetailLegacy'); await productTab('Inventory Batches'); await has('BATCH-9'); await productTab('Product Information'); await input('Category', '2', 'select'); await click('Save changes'); await has('Product updated successfully.'); assert.equal(writes().at(-1).body.categoryId, 2); assert.equal(Object.hasOwn(writes().at(-1).body,'sku'),false); assert.equal(products.find(p=>p.id===1).sku,'FM26-DetailLegacy');
+  await input('Product name', 'Unsaved catalog draft'); await productTab('Inventory Batches'); products.find(p=>p.id===1).stockQuantity = 123;
   await page.evaluate("[...document.querySelectorAll('main button')].find(b=>b.textContent.trim()==='Edit').click()"); await input('Push Day', '2099-12-01'); const detailReads = calls.length; await click('Save batch'); await has('Batch updated successfully.');
-  await until("[...document.querySelectorAll('main strong')].some(e=>e.textContent==='123')", 'Detail stock refreshed'); assert.ok(calls.slice(detailReads).some(c=>c.path==='/api/products/1'&&c.method==='GET'));
+  await until("document.querySelector('[data-overview-value=\"Total stock\"]')?.textContent==='123'", 'Detail stock refreshed'); assert.ok(calls.slice(detailReads).some(c=>c.path==='/api/products/1'&&c.method==='GET'));
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Product name\"]').value"), 'Unsaved catalog draft');
   checks.push('Existing detail form preserves Category and unsaved edits; Batch changes refresh Product stock and Summary');
+  await productTab('Product Information');
+  for(const code of ['PRODUCT_HAS_SELLABLE_STOCK','PRODUCT_IN_LIVE_CAMPAIGN']){state.deleteResponse={responseCode:409,body:{code,error:'Product cannot be deleted',reason:'Fixture Details delete blocked',campaigns:[{campaignId:123,status:'ACTIVE'}]}};await click('Delete product');await click('Delete product');await has('Fixture Details delete blocked');await has('Campaign #123');await click('Cancel');}
+  state.deleteResponse=null;
   products.push({ ...products[0], id: 9001, name: 'Disposable fixture item', sku: 'SKU-QA-9001' });
   await navigate('/store/inventory'); await has('Product Management'); await input('Search name or SKU', 'Disposable fixture item'); await has('Disposable fixture item');
   const openDelete = () => ariaClick('Delete Disposable fixture item');

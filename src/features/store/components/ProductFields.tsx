@@ -7,11 +7,11 @@ import {ProductUnitInput} from './ProductUnitInput';
 import {ProductImageEditor} from './ProductImageEditor';
 
 const inputClass='mt-2 w-full rounded-xl border border-[#E7E2D8] bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#689477] focus:ring-2 focus:ring-[#356B54]/10';
-export function ProductFields({form,categories,onChange,product,display}:{form:ProductForm;categories:F02Category[];onChange:(form:ProductForm)=>void;product?:F02Product|null;display?:ReactNode}) {
+export function ProductFields({form,categories,onChange,product,display,details=false}:{form:ProductForm;categories:F02Category[];onChange:(form:ProductForm)=>void;product?:F02Product|null;display?:ReactNode;details?:boolean}) {
  const radioName=useId(),descriptionId=useId();
  return <div className="space-y-6 text-sm text-[#405447]">
   <section aria-label="Product information" className="space-y-4"><h3 className="text-base font-semibold text-[#1E3A2F]">Product information</h3>
-   <GeneratedCodeField label="SKU" code={product?.sku}/>
+   {!details&&<GeneratedCodeField label="SKU" code={product?.sku}/>}
    <label className="block">Product name *<input aria-label="Product name" required maxLength={180} value={form.name} onChange={e=>onChange({...form,name:e.target.value})} className={inputClass}/></label>
    <div className="grid gap-4 sm:grid-cols-2"><label className="block">Category<span className="f02-unit-control block"><select aria-label="Category" value={form.categoryId} onChange={e=>onChange({...form,categoryId:e.target.value})} className="f02-product-select appearance-none"><option value="">No category</option>{categories.map(c=><option key={c.id} value={c.id}>{c.name}{c.status==='INACTIVE'?' (Inactive)':''}</option>)}</select><span className="f02-select-chevron" aria-hidden="true"><ChevronDown size={16}/></span></span></label><ProductUnitInput value={form.unit} onChange={unit=>onChange({...form,unit})}/></div>
    <label className="block">Status *<span className="f02-unit-control block"><select aria-label="Product status" value={form.status} onChange={e=>onChange({...form,status:e.target.value as F02Status})} className="f02-product-select appearance-none"><option value="ACTIVE">Active</option><option value="INACTIVE">Inactive</option></select><span className="f02-select-chevron" aria-hidden="true"><ChevronDown size={16}/></span></span></label>
@@ -28,6 +28,6 @@ export function ProductFields({form,categories,onChange,product,display}:{form:P
     </label>;})}</div>
    </fieldset>
   </section>
-  <section aria-label="Product display" className="space-y-4 border-t border-[#E7E2D8] pt-5"><h3 className="text-base font-semibold text-[#1E3A2F]">Product display</h3>{display??<ProductImageEditor product={product??null} form={form} onChange={onChange} onProduct={()=>{}} onBusyChange={()=>{}}/>}</section>
+  <section aria-label="Product display" className="space-y-4 border-t border-[#E7E2D8] pt-5"><h3 className="text-base font-semibold text-[#1E3A2F]">{details?'Product image':'Product display'}</h3>{display??<ProductImageEditor product={product??null} form={form} onChange={onChange} onProduct={()=>{}} onBusyChange={()=>{}}/>}</section>
  </div>;
 }

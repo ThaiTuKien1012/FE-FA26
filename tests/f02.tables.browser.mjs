@@ -244,8 +244,8 @@ async function statsChecks() {
   await click('Add product'); await input('Product name', 'Stats added'); await input('Unit', 'Box'); await input('Selling price', '12'); await input('Cost price', '10'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
   await has('Product created successfully.'); await settled('Product'); await statsReady([361, 240, 121]);
   assert.equal(statsCalls().length - count, 3); count = statsCalls().length;
-  await input('Search name or SKU', 'Stats added'); await settled('Product'); await click('Manage'); await has('Catalog information'); await input('Product name', 'Stats edited'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
-  await has('Product updated successfully.'); await click('Back to inventory'); await settled('Product'); await statsReady([361, 240, 121]);
+  await input('Search name or SKU', 'Stats added'); await settled('Product'); await click('Manage'); await has('Product information'); await input('Product name', 'Stats edited'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
+  await has('Product updated successfully.'); await click('Back to products'); await settled('Product'); await statsReady([361, 240, 121]);
   assert.equal(statsCalls().length - count, 3);
   state.empty = true; await ariaClick('Refresh products'); await settled('Product'); await statsReady([0, 0, 0]);
   state.empty = false; state.statsError = true;
@@ -317,8 +317,8 @@ async function tableChecks() {
   const during=await metrics(); before.widths.forEach((w,i)=>closeEnough(w,during.widths[i],'Held width')); closeEnough(before.height,during.height,'Held height');
   state.heldSearches.delete(''); await settled('Product'); const after=await metrics();
   before.widths.forEach((w,i)=>closeEnough(w,after.widths[i],'Sorted width')); closeEnough(before.height,after.height,'Refetch height'); closeEnough(before.y,after.y,'Window scroll'); closeEnough(before.scroll,after.scroll,'Horizontal scroll');
-  await input('Search name or SKU','FM26-0002'); await settled('Product'); await click('Manage'); await has('Catalog information'); await until("document.querySelector('input[aria-label=SKU]')?.value==='FM26-0002'",'Read-only legacy SKU');
-  assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]').readOnly"),true); await click('Back to inventory'); await settled('Product'); await click('Clear filters'); await settled('Product');
+  await input('Search name or SKU','FM26-0002'); await settled('Product'); await click('Manage'); await has('Product information'); await until("document.querySelector('[aria-label=\"Product overview\"]')?.textContent.includes('FM26-0002')",'Saved legacy SKU');
+  assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]')===null"),true); await click('Back to products'); await settled('Product'); await click('Clear filters'); await settled('Product');
   await page.call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   const fullPageHeight=(await metrics()).height;
   await input('Search name or SKU',products.find(product=>product.id===3).sku); await settled('Product');
@@ -356,10 +356,10 @@ async function tableChecks() {
   assert.equal(calls.slice(tableStart).filter(c=>c.path==='/api/products'&&new URLSearchParams(c.query).get('pageSize')==='100').length,2,'Reopening uses cache');
   await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true}); await capture('add-product-mobile'); await click('Cancel');
   await page.call('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
-  await input('Search name or SKU',products.find(p=>p.name==='A new custom unit product').sku); await settled('Product'); await click('Manage'); await has('Catalog information');
+  await input('Search name or SKU',products.find(p=>p.name==='A new custom unit product').sku); await settled('Product'); await click('Manage'); await has('Product information');
   await until(`document.querySelector('input[aria-label="Unit"]')?.value==='Custom tray'`,'Details has the saved custom unit');
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=Unit]').value"),'Custom tray');
-  await input('Product name','Edited custom unit product'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to inventory'); await settled('Product'); assert.equal(writes().at(-1).body.unit,'Custom tray');
+  await input('Product name','Edited custom unit product'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to products'); await settled('Product'); assert.equal(writes().at(-1).body.unit,'Custom tray');
   await click('Clear filters'); await settled('Product');
   checks.push('Automatic SKU helper and read-only legacy SKU; Unit full paged Store history, dedup/search/mouse/keyboard/free entry, cache, custom unit after save and unchanged Unit on edit');
 
@@ -412,7 +412,7 @@ try {
         if(width===1366) {
           await page.evaluate("document.querySelector('.f02-product-manage').scrollIntoView({block:'center'})");
           const button=await page.evaluate("(()=>{const r=document.querySelector('.f02-product-manage').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
-          await page.call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...button}); await page.call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...button}); await has('Catalog information'); await click('Back to inventory'); await settled('Product');
+          await page.call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...button}); await page.call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...button}); await has('Product information'); await click('Back to products'); await settled('Product');
         }
       }
       await page.evaluate('window.scrollTo(0,0)'); await capture(name+'-'+width);

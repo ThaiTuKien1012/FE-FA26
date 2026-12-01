@@ -38,7 +38,8 @@ export function ProductImageEditor({product,form,onChange,onProduct,onBusyChange
   <div className="flex h-44 w-full items-center justify-center overflow-hidden rounded-xl border border-dashed border-[#E7E2D8] bg-[#F8F7F4]">
    {image&&failed!==image?<img src={image} alt={file?'Unsaved product image preview':'Current product image'} onError={()=>setFailed(image)} className="h-full w-full object-contain p-2"/>:<div className="flex flex-col items-center gap-2 text-xs text-[#6D7974]"><Package aria-label="No product image" className="h-8 w-8 text-[#89988E]"/><span>{image?'Image preview unavailable':'No product image selected'}</span></div>}
   </div>
-  <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={busy||disabled} onClick={()=>input.current?.click()}><ImagePlus aria-hidden="true" className="h-4 w-4"/>Choose image</button>
+  {product&&(image||file)&&<p className="text-xs font-medium text-[#6D7974]">{file?'Unsaved image preview':form.imageUrl.trim()&&form.imageUrl.trim()!==product.imageUrl?'Unsaved image URL preview':'Saved product image'}</p>}
+  <div className="flex flex-wrap gap-2"><button type="button" className={buttonClass} disabled={busy||disabled} onClick={()=>input.current?.click()}><ImagePlus aria-hidden="true" className="h-4 w-4"/>{product&&savedImage?'Replace image':'Choose image'}</button>
    <input ref={input} aria-label="Choose image file" className="hidden" type="file" accept="image/png,image/jpeg" disabled={busy||disabled} onChange={event=>{const selected=event.target.files?.[0];event.target.value='';void choose(selected);}}/>
    {(file||savedImage||form.imageUrl)&&<button type="button" className={buttonClass} disabled={busy||disabled} onClick={()=>{
     if(file){setFile(null);setError('');return;}

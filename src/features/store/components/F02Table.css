@@ -111,3 +111,13 @@ main:has(> .f02-wide-table-view) { max-width: 1744px; }
 }
 
 .f02-select-chevron { pointer-events: none; position: absolute; right: 0; top: 0; bottom: 0; width: 34px; display: grid; place-items: center; }
+body:has(.f02-product-details) main { background: #f8f7f4; }
+.f02-batches-embedded header h1 { font-size: 20px; line-height: 28px; }
+.f02-batches-embedded [data-batch-toast-slot]:empty { display: none; }
+.f02-batches-embedded [aria-label="Inventory summary"] dl > div { background-color: #f3f6f3; box-shadow: none; }
+.f02-batches-embedded [aria-label="Inventory summary"] dd { overflow-wrap: anywhere; }
+.f02-batches-embedded .f02-data-table th { text-transform: none; font-size: 12px; font-weight: 600; }
+.f02-batches-embedded .f02-data-table td { font-size: 13px; }
+@media (max-width:767px) {
+  body:has(.f02-product-details) [data-purpose=sidebar] { position: relative; height: auto; max-height: 240px; }
+}
