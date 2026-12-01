@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import type { StoreProduct } from '../customer.types';
-import { homeCategories, promoProducts, type HomeProduct } from '../customerHomeModel';
+import { homeCategories, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { CustomerHeader } from './CustomerHeader';
@@ -34,7 +34,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
   const selectedBannerStore = bannerStores.some(store => store.storeSlug === bannerStore) ? bannerStore : bannerStores[0]?.storeSlug;
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedBannerStore);
   const bundles = model?.storefronts.filter(item => item.home?.fallbackType === null && item.home.zones.some(zone => zone.name === 'BUNDLE' && zone.placements.some(placement => placement.products.length >= 2))) ?? [];
-  const promoPicks = promoProducts((model?.products ?? []).filter(product => product.availability === 'AVAILABLE'));
   const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
     onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} english />;
@@ -82,23 +81,26 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
             <strong>{category.name}</strong>
           </button>)}</div>
         </section>}
-        <section className={`${containerClass} freshora-shell freshora-promo-grid`} aria-label="Explore more groceries">
-          <article className="freshora-promo freshora-promo-lime">
-            <div><span>FRESH FINDS</span><h2>Find something<br />good today.</h2><p>Browse products from the stores around you.</p><button onClick={() => scrollTo('fm-products')}>Shop products <ArrowRight size={16} /></button></div>
-            <img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" />
-          </article>
-          <article className="freshora-promo freshora-promo-red">
-            <div><span>FROM LOCAL STORES</span><h2>Your favorites,<br />all in one place.</h2><p>{promoPicks[1] ? `Discover ${promoPicks[1].name} and more.` : 'Discover something new from every store.'}</p><button onClick={() => promoPicks[1] ? onProduct(promoPicks[1].storeSlug, promoPicks[1].productId) : scrollTo('fm-stores')}>Explore more <ArrowRight size={16} /></button></div>
-            {promoPicks[1] && <StoreImage src={promoPicks[1].imageUrl} alt="" className="freshora-promo-product" />}
-          </article>
-        </section>
-        <CustomerHighlights id="fm-highlights" english sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title">
           <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured products</h2></div>
             {bannerStores.length > 1 && <label className="text-sm font-medium">Store <select aria-label="Featured products store" className="ml-2 rounded-lg border border-[#dce6df] bg-white px-3 py-2" value={selectedBannerStore ?? ''} onChange={event => { setBannerStore(event.target.value); setBannerIndex(0); }}>{bannerStores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>}
           </div>
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{banners.map(homeCard)}</div>
         </section>}
+        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title"><div className={`${containerClass} freshora-shell`}>
+          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Shop together</h2><p>Products selected to go well together.</p></div></div>
+          <div className="freshora-combo-content"><div className="freshora-combo-intro"><span>BETTER TOGETHER</span><h3>Make more of every shop.</h3><p>Find product combinations from your favorite stores.</p><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" /></div>
+            <CustomerHomeBundles bundles={bundles} onBundle={onBundle} onProduct={onProduct} />
+          </div>
+        </div></section>}
+        <section id="fm-stores" className={`${containerClass} freshora-shell freshora-stores`} aria-labelledby="fm-stores-title">
+          <div className="freshora-section-heading"><div><h2 id="fm-stores-title">Shop by store</h2><p>Find your favorites at the stores you know.</p></div><span>{stores.length} {stores.length === 1 ? 'store' : 'stores'}</span></div>
+          {!stores.length && <p className="customer-empty-note">No stores are open right now.</p>}
+          <div className="freshora-store-rail">{stores.map(store => <button key={store.storeSlug} onClick={() => onStore(store.storeSlug)} className="freshora-store-card" aria-label={`Visit ${store.name}`}>
+            <span className="freshora-store-cover"><StoreImage src={store.bannerUrl} alt="" className="size-full object-cover" /></span>
+            <span className="freshora-store-info"><CustomerStoreLogo store={store} className="size-12 rounded-xl" /><span><strong>{store.name}</strong><small>{store.productCount === null ? 'Explore store' : `${store.productCount} products`}</small></span><ArrowRight size={17} aria-hidden="true" /></span>
+          </button>)}</div>
+        </section>
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title">All products</h2><p>Explore real products and current prices from every store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
           <div className="freshora-category-tabs" role="group" aria-label="Filter products by category">
@@ -118,20 +120,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
             <button disabled={home.page === home.totalPages} onClick={() => { home.setPage(home.page + 1); scrollTo('fm-products'); }} aria-label="Next page">Next <ArrowRight size={17} /></button>
           </nav>}
         </section>
-        <section id="fm-stores" className={`${containerClass} freshora-shell freshora-stores`} aria-labelledby="fm-stores-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-stores-title">Shop by store</h2><p>Find your favorites at the stores you know.</p></div><span>{stores.length} {stores.length === 1 ? 'store' : 'stores'}</span></div>
-          {!stores.length && <p className="customer-empty-note">No stores are open right now.</p>}
-          <div className="freshora-store-rail">{stores.map(store => <button key={store.storeSlug} onClick={() => onStore(store.storeSlug)} className="freshora-store-card" aria-label={`Visit ${store.name}`}>
-            <span className="freshora-store-cover"><StoreImage src={store.bannerUrl} alt="" className="size-full object-cover" /></span>
-            <span className="freshora-store-info"><CustomerStoreLogo store={store} className="size-12 rounded-xl" /><span><strong>{store.name}</strong><small>{store.productCount === null ? 'Explore store' : `${store.productCount} products`}</small></span><ArrowRight size={17} aria-hidden="true" /></span>
-          </button>)}</div>
-        </section>
-        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title"><div className={`${containerClass} freshora-shell`}>
-          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Shop together</h2><p>Products selected to go well together.</p></div></div>
-          <div className="freshora-combo-content"><div className="freshora-combo-intro"><span>BETTER TOGETHER</span><h3>Make more of every shop.</h3><p>Find product combinations from your favorite stores.</p><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" /></div>
-            <CustomerHomeBundles bundles={bundles} onBundle={onBundle} onProduct={onProduct} />
-          </div>
-        </div></section>}
+        <CustomerHighlights id="fm-highlights" english sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
         <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">
           <div><StoreIcon size={22} /><strong>Local stores</strong><p>Browse products from the stores around you.</p></div>
           <div><Tag size={22} /><strong>Current prices</strong><p>See product prices from each store.</p></div>
