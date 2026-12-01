@@ -21,13 +21,13 @@ test('same sales periods remain distinguishable by actual Analysis IDs and creat
  setup(t);const workflow=new RecommendationBrowser(),second={...request,requestId:18,createdAt:'2026-11-25T02:30:00Z'};
  const state={...workflow.getSnapshot(),requests:{items:[request,second],page:0,pageSize:20,totalElements:45}};
  const before=JSON.stringify(state),html=render(h(F06RankedSource,{state,workflow}));
- for(const text of ['Choose an Analysis','Analysis #17','Analysis #18',analysisTimestamp(request.createdAt),analysisTimestamp(second.createdAt),'Select Analysis','Next sources'])assert.ok((html.includes(text)||html.replace(/<[^>]*>/g,'').includes(text)),text);
+ for(const text of ['Choose an Analysis','Analysis #17','Analysis #18',analysisTimestamp(request.createdAt),analysisTimestamp(second.createdAt),'Select Analysis','Next'])assert.ok((html.includes(text)||html.replace(/<[^>]*>/g,'').includes(text)),text);
  assert.doesNotMatch(html,/<select|Result 1|Completed results<\/label>/);assert.equal(JSON.stringify(state),before);
 });
 test('selected summary separates request ID, creation, completion and product count from snapshot as-of',()=>{
  const before=JSON.stringify({request,run}),html=render(h(F06AnalysisSummary,{request,run}));
- for(const text of ['Analysis #17','data-selected-run="42"','Created on','Completed on',analysisTimestamp(request.createdAt),analysisTimestamp(run.completedAt),'Product combinations','87'])assert.ok((html.includes(text)||html.replace(/<[^>]*>/g,'').includes(text)),text);
- assert.doesNotMatch(html,/>Analysis #42<|Analysis date:|Result 1/);assert.equal(JSON.stringify({request,run}),before);
+ for(const text of ['Analysis #17','data-selected-run="42"','SELECTED ANALYSIS','Sales period','Product combinations','87'])assert.ok((html.includes(text)||html.replace(/<[^>]*>/g,'').includes(text)),text);
+ assert.doesNotMatch(html,/>Analysis #42<|Analysis date:|Result 1|Created on|Completed on|Analysis completed|Snapshot #/);assert.equal(JSON.stringify({request,run}),before);
  const missing=render(h(F06AnalysisSummary,{request,run:{...run,patternCount:null,completedAt:null}}));assert.ok(missing.includes('Not recorded'));assert.equal(analysisTimestamp('bad'),'Not recorded');
 });
 test('multiple completed results show actual completion/count/reference and exclude failed choices',t=>{

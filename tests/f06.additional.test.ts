@@ -96,7 +96,7 @@ test('additional modal displays known, zero and unknown saved counts and compact
 
 test('main summary and generation action retain actual request/run identity and separate read-only roles',t=>{
  setup(t);const flow=new RecommendationBrowser(),state={...flow.getSnapshot(),request:source.request,sourceRun:source.run,miningRunId:42,runTotal:36};
- const summary=render(h(F06AnalysisSummary,{...source}));for(const text of ['CURRENTLY VIEWING','Analysis #17','Result #42','#1D3C30','#F7FAF7','Analysis completed'])assert.ok(summary.includes(text),text);
+ const summary=render(h(F06AnalysisSummary,{...source}));for(const text of ['SELECTED ANALYSIS','Analysis #17','#1E3A2F','#F0F5F1','Sales period','Product combinations'])assert.ok(summary.includes(text),text);
  const merchant=render(h(F06DashboardContent,{state,workflow:flow,onGenerate:()=>{}}));assert.equal((merchant.match(/>Generate More<\/button>/g)||[]).length,1);assert.ok(merchant.includes('Recommendations from Analysis #17'));assert.equal(merchant.includes('>Generate Recommendations</button>'),false);
  const admin=render(h(F06DashboardContent,{state:{...state,role:'Store Admin'},workflow:flow,onGenerate:()=>{}}));assert.equal(admin.includes('>Generate More</button>'),false);
 });
