@@ -44,7 +44,7 @@ for(const size of [1,2,3,4])test(`${size} selected type(s) submit only those typ
 
 test('main summary and generation action retain actual request/run identity and separate read-only roles',t=>{
  setup(t);const flow=new RecommendationBrowser(),state={...flow.getSnapshot(),request:source.request,sourceRun:source.run,miningRunId:42,runTotal:36};
- const summary=render(h(F06AnalysisSummary,{...source}));for(const text of ['SELECTED ANALYSIS','Analysis #17','#E1EDE4','#F1F5F2','Sales period','Product combinations'])assert.ok(summary.includes(text),text);
+ const summary=render(h(F06AnalysisSummary,{...source}));for(const text of ['SELECTED ANALYSIS','Analysis #17','#365E4B','#F1F5F2','Sales period','Product combinations'])assert.ok(summary.includes(text),text);
  const merchant=render(h(F06DashboardContent,{state,workflow:flow,onGenerate:()=>{}}));assert.equal((merchant.match(/>Generate More<\/button>/g)||[]).length,0);assert.equal(merchant.includes('Recommendations from Analysis #17'),false);assert.equal(merchant.includes('>Generate Recommendations</button>'),false);
  const admin=render(h(F06DashboardContent,{state:{...state,role:'Store Admin'},workflow:flow,onGenerate:()=>{}}));assert.equal(admin.includes('>Generate More</button>'),false);
 });

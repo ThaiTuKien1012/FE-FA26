@@ -95,8 +95,8 @@ function item(id = 62) {
   return recommendation({ recommendationId: id, storeId: state.storeId, version, reviewStatus: review,
     ...(record?{type:record.type,anchorProductId:record.type==='CROSS_SELL'?31:null}:{}),
     generationEligibility: legacyEligibility(), seasonEnded: true, endedSeasons: [{seasonId:3,name:"Autumn fixture season",endDate:"2026-10-31"}], currentEligibility: eligibility(state.eligibility), readyForConsumption: review === 'APPROVED' && state.eligibility === 'ELIGIBLE',
-    reviewedBy: final ? 12 : null, reviewedAt: final ? '2026-11-10T00:00:00Z' : null, reviewReason: final ? 'Fixture review decision' : null,
-    reviewHistory: final ? [{ oldStatus: 'PENDING_REVIEW', newStatus: review, reviewedBy: 12, reviewedAt: '2026-11-10T00:00:00Z', reason: 'Fixture review decision', resultingVersion: version, eligibilityCheck: legacyEligibility(state.eligibility) }] : []
+    reviewedBy: final ? 12 : null, reviewedAt: final ? '2026-11-10T00:00:00Z' : null, reviewReason: null,
+    reviewHistory: final ? [{ oldStatus: 'PENDING_REVIEW', newStatus: review, reviewedBy: 12, reviewedAt: '2026-11-10T00:00:00Z', reason: null, resultingVersion: version, eligibilityCheck: legacyEligibility(state.eligibility) }] : []
   });
 }
 async function fixture({ requestId, request }) {

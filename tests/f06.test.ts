@@ -278,3 +278,16 @@ test('requests pass through the existing session request hook', async t => {
   assert.equal(transport.mock.callCount(), 1);
   assert.equal(f.calls.length, 0);
 });
+
+for(const historicalReason of [null,'Historical decision retained'])test('real response parser accepts review reason '+String(historicalReason)+' for writes, detail and paginated list',async t=>{
+ const f=actor(t),result=recommendation({reviewStatus:'APPROVED',version:2,reviewReason:historicalReason,reviewedBy:7,reviewedAt:'2026-12-01T00:00:00Z',reviewHistory:[{oldStatus:'PENDING_REVIEW',newStatus:'APPROVED',reviewedBy:7,reviewedAt:'2026-12-01T00:00:00Z',reason:historicalReason,resultingVersion:2,eligibilityCheck:eligibility()}]});
+ f.body(result);await f06Api.approve(62,{expectedVersion:1});assert.deepEqual(JSON.parse(String(f.calls.at(-1)!.init.body)),{expectedVersion:1});assert.deepEqual(await f06Api.get(62),result);
+ f.body({...result,reviewStatus:'REJECTED'});await f06Api.reject(62,{expectedVersion:1});assert.deepEqual(JSON.parse(String(f.calls.at(-1)!.init.body)),{expectedVersion:1});
+ f.body(page([result],'RANKED_WITHIN_SOURCE_RUN',1,20,45));const response=await f06Api.list({miningRunId:42,page:1,pageSize:20});assert.equal(response.items[0].reviewHistory[0].reason,historicalReason);assert.equal(response.page,1);assert.equal(response.totalElements,45);
+});
+test('nullable review reasons do not relax missing fields, malformed history, or skipped reasons',async t=>{
+ const f=actor(t);const result=recommendation({reviewHistory:[{oldStatus:'PENDING_REVIEW',newStatus:'APPROVED',reviewedBy:7,reviewedAt:'now',reason:null,resultingVersion:2,eligibilityCheck:eligibility()}]});
+ for(const reason of [undefined,123,{},[]]){f.body({...result,reviewHistory:[{...result.reviewHistory[0],reason}]});await assert.rejects(f06Api.get(62),hasStatus(200));}
+ f.body({...result,reviewHistory:[{...result.reviewHistory[0],resultingVersion:0}]});await assert.rejects(f06Api.get(62),hasStatus(200));
+ t.mock.method(f05Api,'getRun',async()=>runFixture('COMPLETED'));f.body({...generation,skipped:[{...generation.skipped[0],reason:null}]});await assert.rejects(f06Api.generate(generateRequest),hasStatus(200));
+});

@@ -99,7 +99,7 @@ export interface RecReview {
   newStatus: ReviewStatus;
   reviewedBy: Int32;
   reviewedAt: string;
-  reason: string;
+  reason: string | null;
   resultingVersion: Int64;
   eligibilityCheck: EligibilityEvidence;
 }

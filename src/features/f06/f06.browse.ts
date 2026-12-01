@@ -9,7 +9,7 @@ import { f06Api, F06ApiError } from './f06.api';
 import type { RecListParams, RecPage, RecView, RecType } from './f06.types';
 import { INT32_MAX, REC_TYPES, REVIEW_STATUSES, recommendationInteger, validateReview } from './f06.validation';
 
-export interface ReviewConfirmation { id: number; expectedVersion: number; action: 'approve' | 'reject'; }
+export type ReviewAction = 'approve' | 'reject';
 
 export type BrowseFilters = Pick<RecListParams, 'snapshotId' | 'type' | 'reviewStatus' | 'pageSize'>;
 export interface RecommendationBrowseState {
@@ -26,7 +26,6 @@ export interface RecommendationBrowseState {
   list: RecPage | null;
   loading: boolean;
   error: string;
-  reviewOnly?: boolean;
   detailId: number | null;
   detail: RecView | null;
   detailLoading: boolean;
@@ -44,7 +43,9 @@ export interface RecommendationBrowseState {
   runs: RunView[];
   runsLoading: boolean;
   runsError: string;
-  reviewConfirmation: ReviewConfirmation | null;
+  reviewAction: {id:number;action:ReviewAction}|null;
+  reviewToast:string;
+  reviewRecheckId?:number|null;
   reviewPending: boolean;
   reviewNeedsRefresh: boolean;
   reviewError: string;
@@ -64,7 +65,7 @@ const initial = (): RecommendationBrowseState => ({
   miningRunId: null, list: null, loading: false, error: '', detailId: null, detail: null, detailLoading: false, detailError: '',
   names: {}, listNames: {}, images: {}, namesLoading: false, namesUnavailable: false, requests: null, requestPage: 0, requestsLoading: false,
   requestsError: '', request: null, runs: [], runsLoading: false, runsError: '',
-  reviewConfirmation: null, reviewPending: false, reviewNeedsRefresh: false, reviewError: '', reviewNotice: '',
+   reviewAction:null,reviewToast:'',reviewRecheckId:null,reviewPending: false,reviewNeedsRefresh:false, reviewError: '', reviewNotice: '',
   reviewedId:null,nextLoading:false,nextError:'',nextMessage:''
 });
 export function recommendationReadError(error:unknown,_ranked=false):string { return recommendationError(error); }
@@ -102,7 +103,7 @@ export async function readRecommendationProductNames(ids: number[], signal: Abor
 }
 
 type ReadKind = 'availability' | 'next' | 'source' | 'list' | 'detail' | 'names' | 'listNames' | 'requests' | 'runs' | 'review';
-/** State for one mounted dashboard. Reviews require an explicit confirmation.
+/** State for one mounted dashboard. Reviews share one direct, guarded workflow.
  * No polling or client ranking. Every late result is context-fenced.
  */
 export class RecommendationBrowser {
@@ -211,8 +212,8 @@ export class RecommendationBrowser {
       return false;
     }
   };
-  refresh = async (refreshNames = false, preserveDetail = false, checkAvailability = false) => {
-    if (!this.allowed() || this.state.reviewPending) return;
+  refresh = async (refreshNames = false, preserveDetail = false, checkAvailability = false, afterReview = false) => {
+    if (!this.allowed() || this.state.reviewPending&&!afterReview) return;
     // Explicit refresh can pick up catalog renames; paging/filtering
     // reuses labels and does not repeat one F02 request for each row.
     if (refreshNames) {
@@ -221,6 +222,18 @@ export class RecommendationBrowser {
     this.abort('listNames');
     if (!preserveDetail) this.closeDetail();
     const job = this.begin('list');
+    // An uncertain Card mutation must be checked with GET before another write.
+    if (this.state.reviewNeedsRefresh && this.state.reviewRecheckId && !afterReview) {
+      try {
+        const fresh = await f06Api.get(this.state.reviewRecheckId, job.signal);
+        if (!job.current()) return;
+        this.checkDetail(fresh);
+        this.update({ reviewNeedsRefresh: false, reviewRecheckId: null });
+      } catch (error) {
+        if (job.current()) this.update({ reviewError: recommendationReadError(error) });
+        return;
+      }
+    }
     if (!this.state.sourceRun || this.state.sourceRun.runId !== this.state.miningRunId) { this.update({ list: null, loading: false }); return; }
     if(checkAvailability||refreshNames||this.state.runTotal===null){
       this.update({list:null,loading:false});
@@ -236,7 +249,7 @@ export class RecommendationBrowser {
       list.items.forEach(item => this.checkStore(item.storeId));
       if (list.ordering !== 'RANKED_WITHIN_SOURCE_RUN' || list.items.some(item => item.type!==params.type||!item.sources.some(source => source.runId === params.miningRunId && source.snapshotId === this.state.sourceRun!.snapshotId))) throw new F06ApiError(200, 'Recommendations do not match the selected analysis.');
       const lastPage = Math.max(0, Math.ceil(list.totalElements / list.pageSize) - 1);
-      if (list.page > lastPage) { this.update({ page: lastPage }); await this.refresh(false, preserveDetail); return; }
+      if (list.page > lastPage) { this.update({ page: lastPage }); await this.refresh(false, preserveDetail,false,afterReview); return; }
       this.update({ list, loading: false });
       void this.loadListNames(list);
     } catch (error) { if (job.current()) this.update({ loading: false, error: recommendationReadError(error, this.state.mode === 'ranked') }); }
@@ -256,7 +269,7 @@ export class RecommendationBrowser {
     this.abort('review');this.update({reviewPending:false});
     this.closeDetail();this.abort('availability','next','list','listNames','requests','runs','names');
     const job=this.begin('source');
-    this.update({mode:'ranked',miningRunId:null,sourceRun:null,sourceLoading:true,runTotal:null,availabilityLoading:false,availabilityError:'',page:0,filters:{pageSize:20,type:'BUNDLE'},request:null,runs:[],list:null,error:'',loading:false,requestsLoading:false,runsLoading:false,listNames:{},images:{}});
+    this.update({reviewNeedsRefresh:false,reviewRecheckId:null,mode:'ranked',miningRunId:null,sourceRun:null,sourceLoading:true,runTotal:null,availabilityLoading:false,availabilityError:'',page:0,filters:{pageSize:20,type:'BUNDLE'},request:null,runs:[],list:null,error:'',loading:false,requestsLoading:false,runsLoading:false,listNames:{},images:{}});
     try {
       const {request,run}=await readRecommendationSource(runId,job.signal);
       if(!job.current())return;
@@ -298,18 +311,18 @@ export class RecommendationBrowser {
     if (!this.allowed() || this.state.reviewPending || !this.state.runs.some(run => run.runId === id && run.status === 'COMPLETED')) return;
     await this.selectSource(id);
   };
-  openDetail = async (id: number, retainReviewMessage = false, refreshNames = false, reviewOnly = false) => {
+  openDetail = async (id: number, retainReviewMessage = false, refreshNames = false) => {
     if (!this.allowed() || this.state.reviewPending) return;
     this.abort('next','listNames');
     if (refreshNames) { this.productNames.clear(); this.productImages.clear(); }
     this.abort('names'); const job = this.begin('detail');
-    this.update({ reviewOnly, detailId: id, detail: null, detailLoading: true, detailError: '', names: {}, namesLoading: false, namesUnavailable: false,
-      reviewConfirmation: null,nextLoading:false,nextError:'',nextMessage:'',reviewedId:this.state.reviewedId===id?id:null, ...(retainReviewMessage ? {} : { reviewError: '', reviewNotice: '' }) });
+    this.update({ detailId: id, detail: null, detailLoading: true, detailError: '', names: {}, namesLoading: false, namesUnavailable: false,
+      nextLoading:false,nextError:'',nextMessage:'',reviewedId:this.state.reviewedId===id?id:null, ...(retainReviewMessage ? {} : { reviewError: '', reviewNotice: '' }) });
     try {
       const detail = await f06Api.get(id, job.signal);
       if (!job.current()) return;
       this.checkDetail(detail);
-      this.update({ detail, detailLoading: false, reviewNeedsRefresh: false });
+      this.update({ detail, detailLoading: false, ...(this.state.reviewRecheckId===id?{reviewNeedsRefresh:false,reviewRecheckId:null}:{}) });
       if(retainReviewMessage&&detail.reviewStatus!=='PENDING_REVIEW')this.update({reviewedId:id,reviewError:'',reviewNotice:this.decisionMessage(detail)});
       await this.loadDetailNames(detail);
     } catch (error) { if (job.current()) this.update({ detailLoading: false, detailError: recommendationReadError(error) }); }
@@ -318,48 +331,52 @@ export class RecommendationBrowser {
     if (this.state.reviewPending) return;
     this.abort('next','detail', 'names', 'review');
     this.update({ detailId: null, detail: null, detailLoading: false, detailError: '', names: {}, namesLoading: false, namesUnavailable: false,
-      reviewConfirmation: null, reviewNeedsRefresh: false, reviewError: '', reviewNotice: '',reviewedId:null,nextLoading:false,nextError:'',nextMessage:'' });
+       reviewError: '', reviewNotice: '',reviewedId:null,nextLoading:false,nextError:'',nextMessage:'' });
   };
-  openReview = async (id: number, action: ReviewConfirmation['action']) => {
-    if (!this.allowed() || this.state.role !== 'Merchandiser' || this.state.detailLoading || this.state.reviewPending) return;
-    const scope=scopeKey();
-    await this.openDetail(id, false, false, true);
-    if (scopeKey() === scope && this.state.detailId === id) this.prepareReview(action);
-  };
-  prepareReview = (action: ReviewConfirmation['action']) => {
+  dismissReviewToast = () => this.update({reviewToast:''});
+  review = async (id: number, action: ReviewAction) => {
     if (!this.allowed() || this.state.role !== 'Merchandiser' || this.state.reviewPending || this.state.detailLoading || this.state.reviewNeedsRefresh) return;
-    const detail = this.state.detail;
-    if (!detail || detail.reviewStatus !== 'PENDING_REVIEW') return;
-    try {
-      validateReview({ expectedVersion: detail.version });
-      if (action === 'approve' && detail.currentEligibility.status !== 'ELIGIBLE') throw new F06ApiError(409, 'Approval requires eligible products. Rejection is still available.');
-      this.update({ reviewConfirmation: { id: detail.recommendationId, expectedVersion: detail.version, action }, reviewError: '', reviewNotice: '' });
-    } catch (error) { this.update({ reviewConfirmation: null, reviewError: recommendationReadError(error) }); }
-  };
-  cancelReview = () => { if (!this.state.reviewPending) this.update({ reviewConfirmation: null }); };
-  confirmReview = async () => {
-    if (!this.allowed() || this.state.role !== 'Merchandiser' || this.state.reviewPending || this.state.reviewNeedsRefresh) return;
-    const confirmation = this.state.reviewConfirmation, detail = this.state.detail;
-    if (!confirmation || !detail || detail.recommendationId !== confirmation.id || detail.version !== confirmation.expectedVersion ||
-        detail.reviewStatus !== 'PENDING_REVIEW' || confirmation.action === 'approve' && detail.currentEligibility.status !== 'ELIGIBLE') return;
+    const opened = this.state.detailId === id;
+    const known = opened ? this.state.detail : this.state.list?.items.find(item => item.recommendationId === id);
+    if (!known || known.reviewStatus !== 'PENDING_REVIEW' || action === 'approve' && known.currentEligibility.status !== 'ELIGIBLE') return;
+    const finalStatus = action === 'approve' ? 'APPROVED' : 'REJECTED';
+    const toast = action === 'approve' ? 'Recommendation approved.' : 'Recommendation rejected.';
     const job = this.begin('review');
-    this.update({ reviewPending: true, reviewError: '', reviewNotice: '' });
+    this.update({ reviewPending: true, reviewAction: { id, action }, reviewError: '', reviewNotice: '', reviewToast: '' });
     try {
-      const result = await f06Api[confirmation.action](confirmation.id, { expectedVersion: confirmation.expectedVersion }, job.signal);
+      // Card review reads current availability/version without opening Details.
+      const detail = opened ? known : await f06Api.get(id, job.signal);
+      if (!job.current()) return;
+      this.checkDetail(detail);
+      if (detail.reviewStatus !== 'PENDING_REVIEW') throw new F06ApiError(409, 'The decision has changed.');
+      if (action === 'approve' && detail.currentEligibility.status !== 'ELIGIBLE') throw new F06ApiError(409, 'Current availability changed.');
+      validateReview({ expectedVersion: detail.version });
+      const result = await f06Api[action](id, { expectedVersion: detail.version }, job.signal);
       if (!job.current()) return;
       try { this.checkDetail(result); }
       catch { throw new F06ApiError(200, 'The returned decision could not be verified.'); }
-      if(result.reviewStatus==='PENDING_REVIEW')throw new F06ApiError(200,'The decision could not be confirmed.');
-      this.update({ detail: result, reviewPending: false, reviewConfirmation: null,
-        reviewedId:result.recommendationId,reviewNotice:this.decisionMessage(result) });
-      await this.refresh(false, true);
+      if (result.reviewStatus !== finalStatus) throw new F06ApiError(200, 'The decision could not be confirmed.');
+      this.update({ ...(opened ? { detail: result, reviewedId: id } : {}), reviewNotice: this.decisionMessage(result), reviewToast: toast });
+      // Keep writes locked until the server-backed count/page refresh completes.
+      await this.refresh(false, true, false, true);
     } catch (error) {
       if (!job.current()) return;
       const reconcile = !(error instanceof F06ApiError) || error.status === null || error.status === 409 || error.status === 200 || error.status >= 500;
-      this.update({ reviewPending: false, reviewConfirmation: null, reviewNeedsRefresh: reconcile,
-        reviewError: `${recommendationError(error,'review')}${reconcile ? ' The submission was not confirmed. Checking the saved decision; no automatic retry was made.' : ''}` });
-      if (reconcile) await this.openDetail(confirmation.id, true, false, !!this.state.reviewOnly);
-    }
+      this.update({ reviewRecheckId: reconcile ? id : null, reviewNeedsRefresh: reconcile,
+        reviewError: recommendationError(error, 'review') + (reconcile ? ' Checking the saved state; no automatic retry was made.' : '') });
+      if (reconcile) {
+        try {
+          const detail = await f06Api.get(id, job.signal);
+          if (!job.current()) return;
+          this.checkDetail(detail);
+          const saved = detail.reviewStatus !== 'PENDING_REVIEW';
+          this.update({ ...(opened ? { detail, reviewedId: saved ? id : null } : {}),
+            reviewNotice: saved ? this.decisionMessage(detail) : '', reviewError: saved ? '' : this.state.reviewError,
+            reviewToast: detail.reviewStatus === finalStatus ? toast : '', reviewNeedsRefresh: false, reviewRecheckId: null });
+          await this.refresh(false, true, false, true);
+        } catch { if (job.current()) this.update({ reviewNeedsRefresh: true }); }
+      }
+    } finally { if (job.current()) this.update({ reviewPending: false, reviewAction: null }); }
   };
   reviewNext = async () => {
     const run=this.state.sourceRun,current=this.state.detail,type=this.state.filters.type;
@@ -381,7 +398,7 @@ export class RecommendationBrowser {
           if(!job.current())return;this.checkDetail(candidate,type);
           if(candidate.reviewStatus!=='PENDING_REVIEW')continue;
           this.abort('detail','names');
-          this.update({reviewOnly:false,detailId:candidate.recommendationId,detail:candidate,detailLoading:false,detailError:'',names:{},namesUnavailable:false,reviewConfirmation:null,reviewNeedsRefresh:false,reviewError:'',reviewNotice:'',reviewedId:null,nextLoading:false,nextError:'',nextMessage:''});
+          this.update({detailId:candidate.recommendationId,detail:candidate,detailLoading:false,detailError:'',names:{},namesUnavailable:false,reviewNeedsRefresh:false,reviewError:'',reviewNotice:'',reviewedId:null,nextLoading:false,nextError:'',nextMessage:''});
           await this.loadDetailNames(candidate);return;
         }
         if((page+1)*list.pageSize>=list.totalElements) {

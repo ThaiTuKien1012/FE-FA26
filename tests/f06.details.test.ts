@@ -25,26 +25,26 @@ test('Details display rounds decimal digits HALF_UP without changing exact ratio
 test('single Banner uses purchased wording, two metrics and a full-width product row with accessible icon fallback',()=>{
  const item=recommendation({type:'BANNER',productIds:[31],currentEligibility:{...available(),products:[available().products[0]]},evidence:{...recommendation().evidence,totalTransactions:1044,supportCount:12,supportRatio:0.011494252873563218}}),html=content(item);
  const main=html.split('<details')[0];
- for(const text of ['Purchased in 12 of 1,044 analyzed transactions.','Transactions containing this product','1.15%','Based on historical purchases, not a sales forecast.'])assert.ok(main.includes(text),text);
+ for(const text of ['12 transactions','Out of 1,044 analyzed','Times purchased','1.15%','Of all analyzed transactions'])assert.ok(main.includes(text),text);
  assert.doesNotMatch(main,/Bought together|No image|Expiry information|Expiry risk|Historical utility|sm:grid-cols-2">\s*<li/);
- assert.ok(main.includes('role="img" aria-label="Image unavailable for Fresh Milk"'));assert.equal((main.match(/data-status="ELIGIBLE"/g)||[]).length,1);
+ assert.ok(main.includes('role="img" aria-label="Image unavailable for Fresh Milk"'));assert.equal((main.match(/data-status="ELIGIBLE"/g)||[]).length,2);
 });
 test('multi-product Bundle, FBT and Banner retain all products and historical group evidence',()=>{
- for(const type of ['BUNDLE','FBT','BANNER'] as const){const item=recommendation({type,currentEligibility:available()}),before=JSON.stringify(item),html=content(item);assert.ok(html.includes('Purchased together in 2 of 6 analyzed transactions.'));assert.ok(html.includes('Bought together'));assert.ok(html.includes('33.33%'));assert.ok(html.includes('Recorded value: 33.3333%'));assert.ok(html.includes('Fresh Milk'));assert.ok(html.includes('Butter Cookies'));assert.equal(JSON.stringify(item),before);}
+ for(const type of ['BUNDLE','FBT','BANNER'] as const){const item=recommendation({type,currentEligibility:available()}),before=JSON.stringify(item),html=content(item);assert.ok(html.includes('2 transactions'));assert.ok(html.includes('Bought together'));assert.ok(html.includes('33.33%'));assert.ok(html.includes('Recorded value: 33.3333%'));assert.ok(html.includes('Fresh Milk'));assert.ok(html.includes('Butter Cookies'));assert.equal(JSON.stringify(item),before);}
 });
 test('Cross-sell keeps direction and correct group and anchor denominators with precise recorded values in More Details',()=>{
  const item=recommendation({type:'CROSS_SELL',anchorProductId:31,evidence:{status:'AVAILABLE',totalTransactions:1044,supportCount:120,supportRatio:ExactRecommendationNumber.fromJson('0.114942528735632184'),anchorSupportCount:300,confidence:0.4}}),before=String(item.evidence.supportRatio),html=content(item);
- for(const text of ['Starting product','Suggested addition','Purchased together in 120 of 1,044','11.49%','40%','300 analyzed transactions contained Fresh Milk','also contained Butter Cookies','11.4942528735632184%'])assert.ok(html.includes(text),text);
+ for(const text of ['Starting product','Suggested additions','120 transactions','Out of 1,044 analyzed','11.49%','40%','120 of 300 purchases included add-ons','11.4942528735632184%'])assert.ok(html.includes(text),text);
  assert.equal(String(item.evidence.supportRatio),before);assert.equal(html.includes('Minimum purchase frequency'),false);
 });
 test('unavailable historical evidence is never reconstructed and zero counts are not missing',()=>{
  const item=recommendation({evidence:{status:'EVIDENCE_UNAVAILABLE',totalTransactions:0,supportCount:null,supportRatio:null,anchorSupportCount:null,confidence:null}}),html=content(item);
- assert.ok(html.includes('Historical purchase data is unavailable.'));assert.doesNotMatch(html,/Purchased together in 0|0%/);
- const zero=content({...item,evidence:{...item.evidence,status:'AVAILABLE',totalTransactions:100,supportCount:0,supportRatio:0}});assert.ok(zero.includes('Purchased together in 0 of 100'));assert.ok(zero.includes('>0%</span>'));
+ assert.ok(html.includes('Historical purchase data unavailable'));assert.doesNotMatch(html,/Purchased together in 0|0%/);
+ const zero=content({...item,evidence:{...item.evidence,status:'AVAILABLE',totalTransactions:100,supportCount:0,supportRatio:0}});assert.ok(zero.includes('0 transactions'));assert.ok(zero.includes('>0%</span>'));
 });
 test('date-only fingerprint changes do not imply stock changed; real observed stock changes name the products',()=>{
  const item=recommendation({inventoryChanged:true,currentEligibility:available(),generationEligibility:available()});
- assert.deepEqual(detailAvailabilityChanges(item,names),[]);assert.ok(content(item).includes('Availability checked against current inventory.'));assert.equal(content(item).includes('Availability has changed'),false);
+ assert.deepEqual(detailAvailabilityChanges(item,names),[]);assert.ok(content(item).includes('Stock checked'));assert.equal(content(item).includes('Availability has changed'),false);
  item.currentEligibility={...item.currentEligibility,products:item.currentEligibility.products.map(product=>({...product,sellableQuantity:product.productId===31?4:10}))};
  assert.deepEqual(detailAvailabilityChanges(item,names),['Fresh Milk: sellable stock was 10 when saved; now 4.']);assert.equal(item.inventoryChanged,true);
 });
@@ -54,28 +54,28 @@ test('actionable product and overall warnings remain visible without duplicate p
  for(const text of ['Needs recheck','Inactive product','Check current stock before deciding.','Missing required batch expiry metadata'])assert.ok(html.includes(text),text);
  assert.equal((html.match(/Missing required batch expiry metadata/g)||[]).length,1);assert.doesNotMatch(html,/Asia\/Ho_Chi_Minh|Store date|Expiry risk|Expiry information/);
 });
-test('four primary sections, compact header refresh and linked footer review controls',()=>{
+test('compact products/metrics/analysis sections, header refresh and footer review controls',()=>{
  const html=modal(recommendation({currentEligibility:available()}));
- for(const text of ['Recommendation Details','Recommendation summary','Why this recommendation?','Current Availability','Your Decision','Decision actions','aria-label="Refresh details"','title="Refresh details"'])assert.ok(html.includes(text),text);
- assert.equal((html.match(/data-status="PENDING_REVIEW"/g)||[]).length,1);assert.equal((html.match(/<details/g)||[]).length,2);assert.match(html,/<footer[^>]*aria-label="Decision actions"/);
- assert.doesNotMatch(html,/textarea|Unsaved review|Reason for your decision/);assert.ok(html.includes('max-w-[960px]'));
+ for(const text of ['Recommendation Details','Recommended products','Why this recommendation?','Decision actions','aria-label="Refresh details"','title="Refresh details"'])assert.ok(html.includes(text),text);
+ assert.equal((html.match(/data-status="PENDING_REVIEW"/g)||[]).length,1);assert.equal((html.match(/<details/g)||[]).length,1);assert.match(html,/<footer[^>]*aria-label="Decision actions"/);
+ assert.doesNotMatch(html,/textarea|Unsaved review|Reason for your decision/);assert.ok(html.includes('max-w-[800px]'));
 });
-test('Store Admin sees pending read-only guidance and saved decisions without review controls',()=>{
- for(const reviewStatus of ['PENDING_REVIEW','APPROVED','REJECTED'] as const){const html=modal(recommendation({reviewStatus}), 'Store Admin');assert.doesNotMatch(html,/<textarea|>Approve<|>Reject<|Confirm Approval|Confirm Rejection/);assert.ok(html.includes(reviewStatus==='PENDING_REVIEW'?'Review decisions are managed by the Merchandiser.':'Saved Decision'));}
+test('Store Admin reads product information and saved decisions without review controls',()=>{
+ for(const reviewStatus of ['PENDING_REVIEW','APPROVED','REJECTED'] as const){const html=modal(recommendation({reviewStatus}), 'Store Admin');assert.doesNotMatch(html,/<textarea|>Approve<|>Reject<|Confirm Approval|Confirm Rejection/);assert.ok(html.includes(reviewStatus==='PENDING_REVIEW'?'Recommended products':'Saved Decision'));}
 });
-test('saved approval and rejection keep reasons and timestamps; layout wording requires Backend readiness',()=>{
+test('saved decisions keep timestamps and hide historical reasons without changing Backend readiness',()=>{
  const item=recommendation({reviewStatus:'APPROVED',reviewReason:'Suitable for promotion.',reviewedAt:'2026-11-24T02:33:00Z',currentEligibility:eligibility('INELIGIBLE')});
- const html=content(item);for(const text of ['Saved Decision','Reason: Suitable for promotion.','24/11/2026','Currently unavailable','not currently ready for Layout'])assert.ok(html.includes(text),text);assert.equal(html.includes('Approved and ready for layout.'),false);
+ const html=content(item);for(const text of ['Saved Decision','24/11/2026','Currently unavailable','not currently ready for Layout'])assert.ok(html.includes(text),text);assert.equal(html.includes('Approved and ready for layout.'),false);
  assert.ok(content({...item,readyForConsumption:true}).includes('Approved and ready for layout.'));
- const rejected=content({...item,reviewStatus:'REJECTED'});assert.match(rejected,/text-red-800[^>]*>[\s\S]*?Rejected/);assert.equal(rejected.includes('Approved and ready for layout.'),false);
+ const rejected=content({...item,reviewStatus:'REJECTED'});assert.ok(rejected.includes('Rejected'));assert.doesNotMatch(rejected,/Suitable for promotion|Reason:/);assert.equal(item.reviewReason,'Suitable for promotion.');assert.equal(rejected.includes('Approved and ready for layout.'),false);
  const stale=render(h(F06RecommendationDetailContent,{item,savedNotice:'Approved and ready for layout.'}));assert.equal(stale.includes('Approved and ready for layout.'),false);
 });
-test('both secondary sections stay collapsed, historical evidence remains intact and no technical records leak',()=>{
+test('Analysis information stays collapsed; hidden review history remains immutable without technical dumps',()=>{
  const item=recommendation({reviewHistory:[{oldStatus:'PENDING_REVIEW',newStatus:'REJECTED',reviewedBy:3,reviewedAt:'2026-11-25T02:33:00Z',reason:'Historical reason',resultingVersion:2,eligibilityCheck:eligibility()}]}),before=JSON.stringify(item),html=content(item);
- assert.equal((html.match(/<details/g)||[]).length,2);assert.doesNotMatch(html,/<details[^>]*\bopen|fingerprint|F06_RULES|inputHash|<pre/);
- for(const text of ['More Details','Review History (1)','Historical reason','Availability when created','Availability at review','Utility Score represents weighted product value, not revenue or profit.'])assert.ok(html.includes(text),text);assert.equal(JSON.stringify(item),before);
+ assert.equal((html.match(/<details/g)||[]).length,1);assert.doesNotMatch(html,/<details[^>]*\bopen|fingerprint|F06_RULES|inputHash|<pre/);
+ for(const text of ['Analysis information','Stock at creation','Utility score is not revenue or profit.'])assert.ok(html.includes(text),text);assert.equal(JSON.stringify(item),before);
 });
-test('review footer preserves blank, length, eligibility, refresh, pending and read-only restrictions',()=>{
+test('reason-free review footer preserves eligibility, refresh, pending and read-only restrictions',()=>{
  const workflow=new RecommendationBrowser(),base={...workflow.getSnapshot(),role:'Merchandiser' as const,detail:recommendation(),detailId:62};
  const actions=(reason:string,state:RecommendationBrowseState=base)=>render(h(F06ReviewActions,{state,workflow}));
  assert.doesNotMatch(actions(''),/textarea|required=|maxLength=/);

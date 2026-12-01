@@ -172,7 +172,7 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' });
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module');
-  await login();await has('45 matching recommendations');
+  await login();await until("[...document.querySelectorAll('strong')].some(el=>el.textContent==='45')",'server result count');
   for(const type of ['BUNDLE','CROSS_SELL','FBT','BANNER']){
    await chooseType(type);const id=await page.evaluate('Number(document.querySelector("[data-candidate-id]").dataset.candidateId)');await openDetails(id);await has('Recommended products');await has('Analysis information');
    assert.equal(await page.evaluate('!!document.querySelector("dialog textarea")||document.querySelector("dialog").textContent.includes("Review History")'),false);

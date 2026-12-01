@@ -18,7 +18,7 @@ import { user } from './f05.fixtures';
 const expiryScore = '0.692307692307692308';
 const rawItem = () => JSON.stringify(recommendation()).replaceAll('"expiryPriorityScore":null', '"expiryPriorityScore":'+expiryScore);
 
-test('18-place Backend expiry scores survive list/detail parsing and rendering exactly',()=>{
+test('18-place Backend expiry scores survive parsing exactly without exposing raw measurements in Details',()=>{
   assert.throws(()=>parseSafeMiningJson(rawItem()), /cannot preserve safely/);
   const item=parseRecommendationJson(rawItem());assert.ok(isRecView(item));
   const score=item.currentEligibility.products[0].expiryPriorityScore;
@@ -26,7 +26,7 @@ test('18-place Backend expiry scores survive list/detail parsing and rendering e
   assert.equal(item.recommendationId,62);assert.equal(item.version,1);assert.equal(item.utility,40.123456);
   const page={items:[item],page:0,pageSize:20,totalElements:1,ordering:'CREATED_DESC' as const};assert.ok(isRecPage(page));
   const details=renderToStaticMarkup(createElement(F06RecommendationDetailContent,{item,technical:false}));
-  assert.ok(details.includes(expiryScore));assert.equal(details.includes('0.6923076923076923<'),false);
+  assert.equal(String(item.currentEligibility.products[0].expiryPriorityScore),expiryScore);assert.ok(!details.includes('Current expiry measurements'));assert.equal(details.includes(expiryScore),false); assert.equal(details.includes('0.6923076923076923<'),false);
   assert.ok(renderToStaticMarkup(createElement(F06RecommendationTable,{data:page,onOpen:()=>{}})).includes('data-group-open="0"'));
 });
 
