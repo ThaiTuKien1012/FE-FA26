@@ -332,7 +332,8 @@ export class RecommendationBrowser {
       const detail = await f06Api.get(id, job.signal);
       if (!job.current()) return;
       this.checkDetail(detail);
-      this.update({ detail, detailLoading: false, reviewNeedsRefresh: false });
+      const reconciledList = retainReviewMessage && this.state.list ? { ...this.state.list, items: this.state.list.items.map(item => item.recommendationId === detail.recommendationId ? { ...detail, rank: item.rank } : item) } : this.state.list;
+      this.update({ detail, list: reconciledList, detailLoading: false, reviewNeedsRefresh: false });
       if(retainReviewMessage&&detail.reviewStatus!=='PENDING_REVIEW')this.update({reviewedId:id,reviewError:'',reviewNotice:this.decisionMessage(detail)});
       await this.loadDetailNames(detail);
     } catch (error) { if (job.current()) this.update({ detailLoading: false, detailError: recommendationReadError(error) }); }
@@ -367,9 +368,10 @@ export class RecommendationBrowser {
       try { this.checkDetail(result); }
       catch { throw new F06ApiError(200, 'The returned decision could not be verified.'); }
       if(result.reviewStatus==='PENDING_REVIEW')throw new F06ApiError(200,'The decision could not be confirmed.');
-      this.update({ detail: result, reviewPending: false, reviewConfirmation: null,
+      const list = this.state.list ? { ...this.state.list, items: this.state.list.items.map(item =>
+        item.recommendationId === result.recommendationId ? { ...result, rank: item.rank } : item) } : null;
+      this.update({ detail: result, list, reviewPending: false, reviewConfirmation: null,
         reviewedId:result.recommendationId,reviewNotice:this.decisionMessage(result) });
-      await this.refresh(false, true);
     } catch (error) {
       if (!job.current()) return;
       const reconcile = !(error instanceof F06ApiError) || error.status === null || error.status === 409 || error.status === 200 || error.status >= 500;
