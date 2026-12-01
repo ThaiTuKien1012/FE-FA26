@@ -230,7 +230,7 @@ try {
   await page.call('Page.enable'); await page.call('Runtime.enable'); await page.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await page.call('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await page.call('Page.navigate', { url: origin + '/login' }); await has('Sign in to the system'); await login(); await navigate('/store/inventory'); await has('Product Management'); await has('Fixture product 1');
+  await page.call('Page.navigate', { url: origin + '/login' }); await has('Sign in to your account'); await login(); await navigate('/store/inventory'); await has('Product Management'); await has('Fixture product 1');
   products[0].costPrice = 21000.5; products[0].sellingPrice = 32500;
   await ariaClick('Refresh products');
   await has('21.001 ₫'); await has('32.500 ₫');

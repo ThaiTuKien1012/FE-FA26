@@ -1,0 +1,35 @@
+.auth-toast {
+  position: fixed;
+  top: max(16px, env(safe-area-inset-top));
+  right: max(16px, env(safe-area-inset-right));
+  z-index: 110;
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  width: min(360px, calc(100vw - 32px));
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  padding: 14px 12px 17px 15px;
+  border: 1px solid #f0d3cd;
+  border-radius: 14px;
+  background: #fff4f2;
+  color: #9d3025;
+  box-shadow: 0 8px 28px rgb(4 24 14 / 16%);
+  font-size: 12px;
+  line-height: 1.6;
+}
+.auth-toast-warning { border-color: #ebdcb7; background: #fffaef; color: #886322; }
+.auth-toast-success { border-color: #c9e3cd; background: #edf6ee; color: #28643e; }
+.auth-toast .login-toast-icon { width: 18px; height: 18px; flex-shrink: 0; margin-top: 2px; }
+.auth-toast .login-toast-copy { min-width: 0; flex: 1; overflow-wrap: anywhere; }
+.auth-toast .login-toast-copy strong { display: block; margin-bottom: 3px; font-weight: 600; }
+.auth-toast .login-toast-copy p { margin: 0; }
+.auth-toast .login-toast-close { display: grid; place-items: center; width: 32px; height: 32px; flex-shrink: 0; margin: -5px -4px -5px 0; border-radius: 7px; cursor: pointer; }
+.auth-toast .login-toast-close svg { width: 16px; height: 16px; }
+.auth-toast .login-toast-close:hover { background: rgb(0 0 0 / 5%); }
+.auth-toast .login-toast-close:active { background: rgb(0 0 0 / 10%); }
+.auth-toast .login-toast-close:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+.auth-toast-progress-track { position: absolute; inset: auto 0 0; height: 3px; background: rgb(0 0 0 / 5%); pointer-events: none; }
+.auth-toast-progress { height: 100%; background: currentColor; transform-origin: left; }
+/* A Login error takes precedence over an older sign-out confirmation. */
+body:has([data-login-toast]) [data-session-toast] { display: none; }

@@ -1,7 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { authCopy } from '../authMessages';
 
-export function useAuthFields() {
+type FieldMessages = Record<string, { required?: string; email?: string }>;
+
+export function useAuthFields(messages: FieldMessages = {}) {
   const [errors, setErrors] = useState<Record<string, string>>({});
   const setError = (id: string, message: string) => setErrors(current => ({ ...current, [id]: message }));
   return {
@@ -12,8 +14,8 @@ export function useAuthFields() {
         if (!(input instanceof HTMLInputElement) || !input.id) return;
         event.preventDefault();
         const { validity, id } = input;
-        const message = validity.valueMissing ? authCopy.required
-          : validity.typeMismatch ? authCopy.email
+        const message = validity.valueMissing ? messages[id]?.required ?? authCopy.required
+          : validity.typeMismatch ? messages[id]?.email ?? authCopy.email
           : validity.tooShort ? authCopy.passwordLength
           : validity.patternMismatch ? authCopy.otpFormat : 'Check this field and try again.';
         setError(id, message);

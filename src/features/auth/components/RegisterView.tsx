@@ -1,21 +1,9 @@
+import { OtpInput, PasswordRequirements } from './AuthFlowFields';
+import { AuthFlowLayout, AuthFlowFeedback } from './AuthFlowLayout';
 import { authCopy } from '../authMessages';
-import { AuthBackLinks, useAuthFields } from './AuthFormFeedback';
-import React, { useState, useEffect } from 'react';
-import { 
-  AlertCircle, 
-  CheckCircle2, 
-  Play, 
-  Volume2, 
-  VolumeX,
-  Mail,
-  ShieldCheck,
-  Lock,
-  Eye,
-  EyeOff,
-  ArrowRight,
-  ArrowLeft,
-  RotateCw
-} from 'lucide-react';
+import { useAuthFields } from './AuthFormFeedback';
+import React, { useState, useEffect, useCallback } from 'react';
+import { Mail, ShieldCheck, Lock, Eye, EyeOff, RotateCw } from 'lucide-react';
 import { authService, AuthUser } from '../../../services/authService';
 import { ActiveNavScreen } from '../../../types/mining';
 
@@ -58,9 +46,6 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     return () => clearInterval(timer);
   }, [resendCooldown]);
 
-  // Video backgrounds
-  const [cinemaMode, setCinemaMode] = useState(false);
-  const [isMuted, setIsMuted] = useState(true);
 
   // Password rules validation (Backend: >= 12 chars, upper, lower, digit)
   const hasMinLength = password.length >= 12;
@@ -113,7 +98,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     try {
       const res = await authService.verifyOtp(email, otp);
       if (res.success) {
-        setSuccessNotice('Email verified successfully! Create your name and password to finish.');
+        setSuccessNotice('Email verified. Complete your account.');
         setStep(3);
       } else {
         setErrorMessage(res.message);
@@ -180,7 +165,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       });
 
       if (res.success) {
-        setSuccessNotice('Account created successfully! Signing you in...');
+        setSuccessNotice('Account created. Signing in...');
         // Automatically login with the new credentials
         const loginRes = await authService.login({ email, password });
         if (loginRes.success && loginRes.user) {
@@ -202,138 +187,12 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     }
   };
 
-  return (
-    <div className="relative min-h-screen overflow-x-hidden bg-[#102019] text-[#191C1B] selection:bg-[#1E3A2F] selection:text-white antialiased font-sans">
-      {/* Background Video */}
-      <video
-        className="fixed inset-0 w-full h-full object-cover z-0"
-        src="/videos/login-hero.mp4"
-        autoPlay
-        muted={isMuted}
-        loop
-        playsInline
-        preload="auto"
-      />
-      <div className={`fixed inset-0 z-0 pointer-events-none transition-opacity duration-700 bg-gradient-to-r from-[#0B1812]/80 via-[#0B1812]/25 to-transparent ${cinemaMode ? 'opacity-0' : 'opacity-100'}`} />
-      <div className={`fixed inset-x-0 bottom-0 h-1/3 z-0 pointer-events-none transition-opacity duration-700 bg-gradient-to-t from-[#0B1812]/75 to-transparent ${cinemaMode ? 'opacity-30' : 'opacity-100'}`} />
-
-      <div className={`relative z-10 min-h-screen flex flex-col transition-all duration-700 ${cinemaMode ? 'opacity-0 pointer-events-none scale-[0.98] blur-sm' : 'opacity-100'}`}>
-        {/* Header */}
-        <header className="w-full max-w-[1280px] mx-auto px-6 sm:px-10 pt-8 flex items-center justify-between">
-          <div className="flex items-center gap-3 text-white">
-            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-lg">
-              <svg className="w-5 h-5 text-emerald-100" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zm-9 9h7v7H4v-7zm9 0h7v7h-7v-7z"></path>
-              </svg>
-            </div>
-            <div>
-              <span className="block text-sm font-bold tracking-[0.2em] uppercase leading-tight">RetailSpace</span>
-              <span className="block text-[10px] font-medium tracking-wide uppercase text-white/65">Operations Platform</span>
-            </div>
-          </div>
-          <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-            256-bit security
-          </span>
-        </header>
-
-        {/* Content Section */}
-        <div className="flex-1 w-full max-w-[1280px] mx-auto px-6 sm:px-10 py-8 lg:py-12 grid grid-cols-1 lg:grid-cols-[1.1fr_1fr] gap-10 xl:gap-20 items-center">
-          <section className="hidden lg:block text-white">
-            <h2 className="text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05]">
-              Create your account{' '}
-              <span className="bg-gradient-to-r from-emerald-200 via-[#CAEADA] to-white bg-clip-text text-transparent">
-                with secure verification.
-              </span>
-            </h2>
-            <p className="mt-6 text-base text-white/75 max-w-xl leading-relaxed">
-              A secure three-step registration process: verify your identity by email, activate your account, and set a multi-layer password.
-            </p>
-
-            <div className="mt-10 grid grid-cols-3 gap-4 max-w-xl">
-              {[
-                { v: 'Verified', l: 'Email security' },
-                { v: 'Instant', l: 'Immediate activation' },
-                { v: 'Secure', l: 'High-standard protection' }
-              ].map((it) => (
-                <div key={it.l} className="rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 px-4 py-4 shadow-lg">
-                  <div className="text-xl font-bold leading-none">{it.v}</div>
-                  <div className="mt-2 text-[10px] uppercase tracking-wider text-white/65">{it.l}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-          {/* Form Card */}
-          <main className="w-full max-w-[480px] mx-auto lg:mr-0 flex flex-col items-center">
-            <div className="w-full bg-white/90 backdrop-blur-xl rounded-[28px] shadow-[0_30px_80px_-20px_rgba(0,0,0,0.55)] border border-white/60 p-7 sm:p-9 z-10 mx-auto">
-              {/* Stepper Indicator */}
-              <div className="mb-6 flex items-center justify-between px-2">
-                {[
-                  { num: 1, title: 'Email' },
-                  { num: 2, title: 'Verification code' },
-                  { num: 3, title: 'Password' }
-                ].map((s, idx) => (
-                  <React.Fragment key={s.num}>
-                    <div className="flex flex-col items-center">
-                      <div
-                        className={`w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-all ${
-                          step === s.num
-                            ? 'bg-[#1E3A2F] text-white shadow-md shadow-[#1E3A2F]/30 scale-105'
-                            : step > s.num
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-200 text-slate-500'
-                        }`}
-                      >
-                        {step > s.num ? '✓' : s.num}
-                      </div>
-                      <span className={`text-[10px] mt-1 font-semibold ${step >= s.num ? 'text-[#1E3A2F]' : 'text-slate-400'}`}>
-                        {s.title}
-                      </span>
-                    </div>
-                    {idx < 2 && (
-                      <div
-                        className={`flex-1 h-0.5 mx-2 rounded transition-all ${
-                          step > idx + 1 ? 'bg-emerald-600' : 'bg-slate-200'
-                        }`}
-                      />
-                    )}
-                  </React.Fragment>
-                ))}
-              </div>
-
-              {/* Title Header */}
-              <div className="text-center mb-5">
-                <h1 className="text-2xl font-bold text-[#191C1B]">
-                  {step === 1 && 'Enter your registration email'}
-                  {step === 2 && 'Enter verification code'}
-                  {step === 3 && 'Create your profile & password'}
-                </h1>
-                <p className="mt-1 text-xs text-[#6D7974]">
-                  {step === 1 && 'We will send a 6-digit verification code to your email.'}
-                  {step === 2 && `A 6-digit verification code was sent to ${email}`}
-                  {step === 3 && 'Complete your profile and create a secure password.'}
-                </p>
-              </div>
-
-              {/* Alerts */}
-              {errorMessage && (
-                <div className="mb-4 p-3 rounded-xl bg-[#FDF2F0] border border-[#F6D5CF] text-[#98211A] text-xs flex items-center gap-2" role="alert">
-                  <AlertCircle className="w-4 h-4 shrink-0 text-[#B3261E]" />
-                  <span>{errorMessage}</span>
-                </div>
-              )}
-
-              {successNotice && (
-                <div className="mb-4 p-3 rounded-xl bg-[#EEF5F1] border border-[#D8E8DF] text-[#1E3A2F] text-xs flex items-center gap-2" role="status">
-                  <CheckCircle2 className="w-4 h-4 shrink-0 text-[#1E3A2F]" />
-                  <span>{successNotice}</span>
-                </div>
-              )}
-
+  const dismissFeedback = useCallback(() => { setErrorMessage(null); setSuccessNotice(null); }, []);
+  return <AuthFlowLayout title={step===1?'Create your account':step===2?'Verify your email':'Complete your account'} subtitle={step===1?'Enter your email to get started.':step===2?'Enter your verification code.':'Enter your name and choose a password.'} steps={['Email address','Verification','Account setup']} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
+<AuthFlowFeedback errorTitle="Registration unavailable" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
               {/* STEP 1: Email Form */}
               {step === 1 && (
-                <form {...fields.form} onSubmit={handleRequestOtp} className="space-y-4">
+                <form {...fields.form} onSubmit={handleRequestOtp} className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1.5" htmlFor="reg-email">
                       Email address
@@ -346,27 +205,27 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         required
                         value={email}
                         onChange={(e) => setEmail(e.target.value)}
-                        placeholder="yourname@gmail.com"
-                        className="w-full h-11 pl-11 pr-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-2 focus:ring-[#1E3A2F]/15 outline-hidden transition-all font-medium"
+                        placeholder="yourname@example.com"
+                        className="w-full h-11 pl-11 pr-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-2 focus:ring-[#1E3A2F]/15 outline-hidden transition-all font-medium login-input"
                       />
                     </div>
                     {fields.message('reg-email')}
                     <p className="text-[11px] text-[#6D7974] mt-1.5">
-                      We will send a 6-digit verification code to your inbox.
+                      Use an email address you can access.
                     </p>
                   </div>
 
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 login-button login-primary"
                   >
                     {isLoading ? (
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>Continue to verification</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <span>Send verification code</span>
+
                       </>
                     )}
                   </button>
@@ -375,31 +234,31 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
               {/* STEP 2: OTP Verification Form */}
               {step === 2 && (
-                <form {...fields.form} onSubmit={handleVerifyOtp} className="space-y-4">
-                  <div>
-                    <div className="flex items-center justify-between mb-1.5">
-                      <label className="block text-xs font-semibold text-[#191C1B]" htmlFor="reg-otp">
-                        Verification code (6 digits)
-                      </label>
-                      <button
+                <form {...fields.form} onSubmit={handleVerifyOtp} className="space-y-3">
+<div className="auth-flow-email-row"><span>{email}</span><button
                         type="button"
                         onClick={() => setStep(1)}
                         className="text-xs text-emerald-700 hover:underline font-semibold cursor-pointer"
                       >
                         Change email
-                      </button>
+                      </button></div>
+                  <div>
+                    <div className="flex items-center justify-between mb-1.5">
+                      <label className="block text-xs font-semibold text-[#191C1B]" htmlFor="reg-otp">
+                        Verification code (6 digits)
+                      </label>
+
                     </div>
                     <div className="relative">
-                      <ShieldCheck className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                      <input
-                        id="reg-otp" {...fields.input('reg-otp')}
+
+                      <OtpInput id="reg-otp" {...fields.input('reg-otp')}
                         type="text"
                         maxLength={6}
                         required pattern="[0-9]{6}"
                         value={otp}
                         onChange={(e) => setOtp(e.target.value.replace(/\D/g, ''))}
                         placeholder="123456"
-                        className="w-full h-11 pl-11 pr-3.5 text-base font-mono tracking-widest bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-2 focus:ring-[#1E3A2F]/15 outline-hidden transition-all font-bold"
+                        className="w-full h-11 pl-11 pr-3.5 text-base font-mono tracking-widest bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-2 focus:ring-[#1E3A2F]/15 outline-hidden transition-all font-bold login-input"
                       />
                     </div>
                     {fields.message('reg-otp')}
@@ -420,14 +279,14 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 login-button login-primary"
                   >
                     {isLoading ? (
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>Verify OTP</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <span>Verify code</span>
+
                       </>
                     )}
                   </button>
@@ -447,7 +306,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
                       placeholder="John Doe"
-                      className="w-full h-10 px-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium"
+                      className="w-full h-10 px-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium login-input"
                     />
                     {fields.message('reg-name')}
                   </div>
@@ -464,7 +323,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
                         placeholder="••••••••••••"
-                        className="w-full h-10 pl-9 pr-10 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium"
+                        className="w-full h-10 pl-9 pr-10 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium login-input"
                       />
                       <button
                         type="button"
@@ -476,20 +335,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     </div>
                     {fields.message('reg-password')}
 
-                    <div className="mt-1.5 grid grid-cols-2 gap-1 text-[10px]">
-                      <span className={`flex items-center gap-1 ${hasMinLength ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span>{hasMinLength ? '✓' : '•'}</span> At least 12 characters
-                      </span>
-                      <span className={`flex items-center gap-1 ${hasUpper ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span>{hasUpper ? '✓' : '•'}</span> Uppercase letter (A-Z)
-                      </span>
-                      <span className={`flex items-center gap-1 ${hasLower ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span>{hasLower ? '✓' : '•'}</span> Lowercase letter (a-z)
-                      </span>
-                      <span className={`flex items-center gap-1 ${hasNumber ? 'text-emerald-600 font-semibold' : 'text-slate-400'}`}>
-                        <span>{hasNumber ? '✓' : '•'}</span> Number (0-9)
-                      </span>
-                    </div>
+                    <PasswordRequirements password={password}/>
                   </div>
 
                   <div>
@@ -504,7 +350,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
                         placeholder="Re-enter your password"
-                        className="w-full h-10 pl-9 pr-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium"
+                        className="w-full h-10 pl-9 pr-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium login-input"
                       />
                     </div>
                     {fields.message('reg-confirm')}
@@ -533,51 +379,20 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                   <button
                     type="submit"
                     disabled={isLoading}
-                    className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+                    className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 login-button login-primary"
                   >
                     {isLoading ? (
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>Complete account creation</span>
-                        <ArrowRight className="w-4 h-4" />
+                        <span>Create account</span>
+
                       </>
                     )}
                   </button>
                 </form>
               )}
 
-              <AuthBackLinks onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome} />
-            </div>
-          </main>
-        </div>
 
-        {/* Footer */}
-        <footer className="w-full py-5 text-center text-xs text-white/60 z-20 border-t border-white/10 mt-auto">
-          <p>RetailSpace Operations Platform © 2026 | Smart retail operations platform</p>
-        </footer>
-      </div>
-
-      {/* Video button */}
-      <div className="fixed bottom-6 left-1/2 -translate-x-1/2 z-30 flex items-center gap-2">
-        {cinemaMode && (
-          <button
-            type="button"
-            onClick={() => setIsMuted(!isMuted)}
-            className="w-11 h-11 rounded-full bg-black/40 hover:bg-black/60 backdrop-blur-md border border-white/25 text-white flex items-center justify-center transition-all cursor-pointer"
-          >
-            {isMuted ? <VolumeX className="w-4 h-4" /> : <Volume2 className="w-4 h-4" />}
-          </button>
-        )}
-        <button
-          type="button"
-          onClick={() => setCinemaMode(!cinemaMode)}
-          className="inline-flex items-center gap-2 h-11 px-5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/30 text-white text-xs font-semibold tracking-wide shadow-lg transition-all cursor-pointer"
-        >
-          <Play className="w-3.5 h-3.5 fill-current" />
-          {cinemaMode ? 'Back to form' : 'View full-screen video'}
-        </button>
-      </div>
-    </div>
-  );
+</AuthFlowLayout>;
 };

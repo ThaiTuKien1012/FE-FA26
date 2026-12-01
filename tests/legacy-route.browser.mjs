@@ -117,7 +117,7 @@ try {
   await until('!!document.querySelector("#identifier")', 'sign-in form');
   const login = await bodyText();
   assert.doesNotMatch(login, VIETNAMESE, 'The sign-in page contains no Vietnamese text');
-  assert.match(login, /Sign in to the system/); assert.match(login, /Watch video full screen/); assert.match(login, /Smart retail operations platform/);
+  assert.match(login, /Sign in to your account/); assert.match(login, /Watch video full screen/); assert.match(login, /Smart retail operations platform/);
   await page.evaluate('[...document.querySelectorAll("button")].find(b=>b.innerText.includes("Watch video full screen")).click()');
   await until('document.body.innerText.includes("Back to sign-in form")', 'video mode button');
   assert.doesNotMatch(await bodyText(), VIETNAMESE, 'The video-mode controls contain no Vietnamese text');
