@@ -32,7 +32,7 @@ test('mixed legacy creation/review evidence and W2 current checks retain separat
   const before = JSON.stringify(item);
   assert.equal(isRecView(item), true);
   const html = renderToStaticMarkup(createElement(F06RecommendationDetailContent, { item }));
-  for (const text of ['Saved reminder period', 'Old check', 'W2 check','Current Availability']) assert.ok(html.includes(text));
+  for (const text of ['Stock at creation','Recommended products','Historical utility']) assert.ok(html.includes(text));
   assert.equal(JSON.stringify(item), before);
   assert.equal(isRecView(recommendation({ generationEligibility: { ...legacy, scoringVersion: null } })), true);
 });
@@ -75,13 +75,13 @@ test('Push Day alerts accept negative/zero days and nullable expiry without old 
   assert.equal(isRecExpiryPage({ ...data, items: [], totalElements: 0, warnings: ['Missing Push Day'] }), true);
 });
 
-test('season warning displays backend names/dates without changing readiness or historical explanation', () => {
+test('season data stays validated and immutable while omitted from Details', () => {
   const item = recommendation({ seasonEnded: true, endedSeasons: [{ seasonId: 3, name: 'Autumn sale', endDate: '2026-10-31' }],
     reviewStatus: 'APPROVED', readyForConsumption: true, explanation: ['Backend frozen-season explanation'] });
   const before = JSON.stringify(item);
   assert.equal(isRecView(item), true);
   const html = renderToStaticMarkup(createElement(F06RecommendationDetailContent, { item }));
-  for (const text of ['Historical season has ended','Autumn sale','31/10/2026','Approved and ready for layout.']) assert.ok(html.includes(text));
+  for (const text of ['Approved and ready for layout.','data-readiness="ready"']) assert.ok(html.includes(text));
   assert.equal(JSON.stringify(item), before);
   const list = renderToStaticMarkup(createElement(F06RecommendationTable, { data: { items: [item], page: 0, pageSize: 20, totalElements: 1, ordering: 'CREATED_DESC' }, onOpen: () => {} }));
   assert.equal(list.includes('Season ended'),false,'Season warning is shown in Details, not the compact summary');

@@ -18,7 +18,7 @@ import { user } from './f05.fixtures';
 const expiryScore = '0.692307692307692308';
 const rawItem = () => JSON.stringify(recommendation()).replaceAll('"expiryPriorityScore":null', '"expiryPriorityScore":'+expiryScore);
 
-test('18-place Backend expiry scores survive list/detail parsing and rendering exactly',()=>{
+test('18-place Backend expiry scores survive parsing exactly without exposing raw measurements in Details',()=>{
   assert.throws(()=>parseSafeMiningJson(rawItem()), /cannot preserve safely/);
   const item=parseRecommendationJson(rawItem());assert.ok(isRecView(item));
   const score=item.currentEligibility.products[0].expiryPriorityScore;
@@ -26,7 +26,7 @@ test('18-place Backend expiry scores survive list/detail parsing and rendering e
   assert.equal(item.recommendationId,62);assert.equal(item.version,1);assert.equal(item.utility,40.123456);
   const page={items:[item],page:0,pageSize:20,totalElements:1,ordering:'CREATED_DESC' as const};assert.ok(isRecPage(page));
   const details=renderToStaticMarkup(createElement(F06RecommendationDetailContent,{item,technical:false}));
-  assert.ok(details.includes(expiryScore));assert.equal(details.includes('0.6923076923076923<'),false);
+  assert.equal(String(item.currentEligibility.products[0].expiryPriorityScore),expiryScore);assert.ok(!details.includes('Current expiry measurements'));assert.equal(details.includes(expiryScore),false); assert.equal(details.includes('0.6923076923076923<'),false);
   assert.ok(renderToStaticMarkup(createElement(F06RecommendationTable,{data:page,onOpen:()=>{}})).includes('data-group-open="0"'));
 });
 
@@ -75,8 +75,8 @@ test('GET list/detail and review retain exact read-only decimals while sending n
   assert.ok(calls[0].url.includes('snapshotId=2&type=BUNDLE&reviewStatus=PENDING_REVIEW'));
   assert.equal(String(list.items[0].currentEligibility.products[0].expiryPriorityScore),expiryScore);
   const detail=await f06Api.get(62);assert.equal(String(detail.generationEligibility.products[0].expiryPriorityScore),expiryScore);
-  await f06Api.approve(62,{expectedVersion:detail.version,reason:'Fixture decision'});
-  assert.deepEqual(JSON.parse(String(calls[2].body)),{expectedVersion:1,reason:'Fixture decision'});
+  await f06Api.approve(62,{expectedVersion:detail.version});
+  assert.deepEqual(JSON.parse(String(calls[2].body)),{expectedVersion:1});
   assert.equal(calls.length,3);
   t.mock.method(authService,'request',async()=>new Response(rawItem().replace('"version":1','"version":9007199254740993')));
   await assert.rejects(f06Api.get(62),(e:unknown)=>e instanceof F06ApiError&&e.status===200);

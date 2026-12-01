@@ -95,8 +95,8 @@ function item(id = 62) {
   return recommendation({ recommendationId: id, storeId: state.storeId, version, reviewStatus: review,
     ...(record?{type:record.type,anchorProductId:record.type==='CROSS_SELL'?31:null}:{}),
     generationEligibility: legacyEligibility(), seasonEnded: true, endedSeasons: [{seasonId:3,name:"Autumn fixture season",endDate:"2026-10-31"}], currentEligibility: eligibility(state.eligibility), readyForConsumption: review === 'APPROVED' && state.eligibility === 'ELIGIBLE',
-    reviewedBy: final ? 12 : null, reviewedAt: final ? '2026-11-10T00:00:00Z' : null, reviewReason: final ? 'Fixture review decision' : null,
-    reviewHistory: final ? [{ oldStatus: 'PENDING_REVIEW', newStatus: review, reviewedBy: 12, reviewedAt: '2026-11-10T00:00:00Z', reason: 'Fixture review decision', resultingVersion: version, eligibilityCheck: legacyEligibility(state.eligibility) }] : []
+    reviewedBy: final ? 12 : null, reviewedAt: final ? '2026-11-10T00:00:00Z' : null, reviewReason: null,
+    reviewHistory: final ? [{ oldStatus: 'PENDING_REVIEW', newStatus: review, reviewedBy: 12, reviewedAt: '2026-11-10T00:00:00Z', reason: null, resultingVersion: version, eligibilityCheck: legacyEligibility(state.eligibility) }] : []
   });
 }
 async function fixture({ requestId, request }) {
@@ -116,7 +116,7 @@ async function fixture({ requestId, request }) {
   } else if (/^\/api\/recommendations\/\d+$/.test(path)) body = item(Number(path.split('/').at(-1)));
   else if (/^\/api\/recommendations\/\d+\/(approve|reject)$/.test(path)) {
     assert.equal(request.method, 'POST'); assert.equal(state.role, 'MERCHANDISER');
-    assert.deepEqual(Object.keys(JSON.parse(request.postData)).sort(), ['expectedVersion', 'reason']);
+    assert.deepEqual(Object.keys(JSON.parse(request.postData)).sort(), ['expectedVersion']);
     while (state.hold && !closing) await sleep(20);
     if(state.groupRecords) {
       const id=Number(path.split('/').at(-2)),record=state.groupRecords.get(id);
@@ -158,7 +158,7 @@ async function fixture({ requestId, request }) {
   await page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(wire).toString('base64') });
 }
 async function close(title) { await page.evaluate('document.querySelector('+JSON.stringify('button[aria-label="Close '+title+'"]')+').click()'); await until("!document.querySelector('dialog')", 'panel closed'); }
-async function prepare(action) { await select('f06-review-reason','Fixture review decision');await click(action);await has(action+' this recommendation?'); }
+async function prepare(action) { await click(action);await has(action+' this recommendation?'); }
 const writes = () => calls.filter(c => /\/(approve|reject)$/.test(c.path));
 try {
   const portFile = join(profile, 'DevToolsActivePort');
@@ -174,15 +174,15 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
   await page.call('Page.navigate',{url:origin+'/login'});
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')",'session module');
-  await login();await has('45 matching recommendations');await click('Generate More');await until("!!document.querySelector('#f06-generate-form')",'selected-run generation');await page.evaluate('document.querySelector("dialog header button").click()');await openExpiryAlerts();await has('Expiry Alerts');await close('Expiry Alerts');await click('Generate More');await until('!!document.querySelector("#f06-generate-form")','Generation dialog reopened');await click('Generate Recommendations');await has('1 new recommendation added.');
+  await login();await has('45 matching recommendations');await openExpiryAlerts();await has('Expiry Alerts');await close('Expiry Alerts');
   await has('45 matching recommendations'); await click('Next recommendations'); await has('Page 2 of 3'); await openDetails(62); await has('Your Decision');await until("document.querySelector('dialog')?.textContent.includes('0.692307692307692308')",'Exact expiry score retained in collapsed details');await page.evaluate("[...document.querySelectorAll('dialog summary')].find(el=>el.textContent==='More Details').click()");await has('1,234,567,890,123.123456');await has('Autumn fixture season');await has('31/10/2026');
-  assert.equal(await page.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.textContent==='Approve').disabled"),true);
+  assert.equal(await page.evaluate("!!document.querySelector('textarea')"),false);
   await prepare('Approve'); assert.equal(writes().length,0);
   state.hold=true; await click('Confirm Approval'); await has('Saving decision...');
   assert.equal(await page.evaluate("document.querySelector('button[aria-label=\"Close recommendation details\"]').disabled"),true);
   await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});assert.equal(await page.evaluate('!!document.querySelector("dialog[open]")'),true,'Pending review blocks Escape');assert.equal(writes().length,1,'Only one explicit review write');
   state.hold=false; await has('Approved and ready for layout.'); await has('Fixture review decision');
-  assert.equal(writes().length,1); assert.deepEqual(writes()[0].payload,{expectedVersion:1,reason:'Fixture review decision'});
+  assert.equal(writes().length,1); assert.deepEqual(writes()[0].payload,{expectedVersion:1});
   assert.equal(await page.evaluate("!!document.querySelector('#f06-review-reason')"),false);
   assert.equal(await page.evaluate("document.querySelector('dialog [data-readiness]').getAttribute('data-readiness')"),'ready');
   await capture('review-approved'); await close('recommendation details'); await has('Page 2 of 3');
@@ -257,12 +257,14 @@ try {
   const frozen=JSON.stringify([...state.groupRecords.keys()].map(id=>{const record=item(id);return {id,type:record.type,utility:record.utility,evidence:record.evidence,sources:record.sources};}));
   await login();await has('1 matching recommendations');
   await until("document.querySelectorAll('[data-recommendation-card]').length===1",'only the Bundle candidate appears in the selected tab');
+  await page.evaluate("document.querySelector('#f06-type-BANNER').click()");await until("!!document.querySelector('[data-candidate-id=\"64\"]')",'Banner card ready');
+  await capture('review-card-actions');
   const beforeGroupReview=writes().length;
-  await openDetails(64);await has('Your Decision');
+  await page.evaluate("[...document.querySelector('[data-recommendation-card] footer').querySelectorAll('button')].find(b=>b.textContent==='Approve').click()");await has('Approve this recommendation?');assert.equal(await page.evaluate("!!document.querySelector('dialog [data-recommendation-rationale]')"),false,'Card review does not open business Details');await capture('card-confirmation');
   assert.equal(await page.evaluate("document.querySelectorAll('dialog[open]').length===1&&!document.querySelector('[data-recommendation-group-dialog]')"),true);
-  await prepare('Approve');await click('Confirm Approval');await has('Approved and ready for layout.');await close('recommendation details');
+  if(!await page.evaluate("!!document.querySelector('#f06-review-confirmation')"))await prepare('Approve');await click('Confirm Approval');await has('Approved and ready for layout.');await close('recommendation details');
   assert.equal(writes().length,beforeGroupReview+1);assert.equal(writes().at(-1).path,'/api/recommendations/64/approve');
-  assert.deepEqual(writes().at(-1).payload,{expectedVersion:11,reason:'Fixture review decision'});
+  assert.deepEqual(writes().at(-1).payload,{expectedVersion:11});
   assert.deepEqual([...state.groupRecords.values()].map(record=>[record.reviewStatus,record.version]),[['PENDING_REVIEW',2],['PENDING_REVIEW',7],['APPROVED',12],['PENDING_REVIEW',13]]);
   assert.equal(await page.evaluate('document.querySelector("[data-recommendation-card]").textContent.includes("Approved")'),true,'Banner tab shows its fresh saved decision');
   assert.equal(await page.evaluate('!!document.querySelector("[data-recommendation-group-dialog]")'),false,'No nested group dialog');
@@ -277,8 +279,7 @@ try {
   state.groupRecords=new Map([[62,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',version:21}],[67,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',version:25}],[63,{type:'CROSS_SELL',reviewStatus:'PENDING_REVIEW',version:7}]]);
   state.eligibility='ELIGIBLE';await login();await has('2 matching recommendations');await select('f06-filter-review','PENDING_REVIEW');await has('2 matching recommendations');
   await openDetails(62);await has('Your Decision');
-  assert.equal(await page.evaluate('document.querySelector("#f06-review-reason").maxLength===1000&&document.querySelector("#f06-review-reason").required'),true);
-  await select('f06-review-reason','x'.repeat(1001));assert.equal(await page.evaluate('[...document.querySelectorAll("dialog button")].find(el=>el.textContent==="Approve").disabled'),true);
+  assert.equal(await page.evaluate("!!document.querySelector('textarea')"),false);
   await prepare('Approve');await click('Confirm Approval');await has('Approved and ready for layout.');
   assert.equal(await page.evaluate('[...document.querySelectorAll("dialog button,dialog a")].some(el=>el.textContent.includes("Continue to Layout"))'),false,'F06 has no Layout handoff action');
   await click('Review Next');await until('document.querySelector("dialog")?.dataset.recommendationDetail==="67"','Fresh pending next candidate in same run/type');await has('Your Decision');
@@ -287,7 +288,7 @@ try {
   assert.equal(calls.some(call=>/^\/api\/(layouts|campaigns)/.test(call.path)),false,'No fake Layout/Campaign creation or handoff');
   await click('Back to Recommendations');await has('No recommendations match the selected review status.');
   assert.equal(writes().at(-2).payload.expectedVersion,21);assert.equal(writes().at(-1).payload.expectedVersion,25);
-  checks.push('Review Next: exact versions/reasons, filtered page removal, fresh same-type pending GET, no pending state, required 1000-character limit, Backend readiness notice only, no Layout handoff action or campaign/layout calls');
+  checks.push('Review Next: exact versions, filtered page removal, fresh same-type pending GET, no pending state, no reason field, Backend readiness notice only, no Layout handoff action or campaign/layout calls');
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
   console.log(JSON.stringify({result:'PASS (controlled browser fixtures)',checks,apiCoverage:8,realBackendWrites:0,artifacts},null,2));
 } catch(error) {
