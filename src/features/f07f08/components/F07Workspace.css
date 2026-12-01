@@ -37,3 +37,6 @@
 .f07-pack{overflow:hidden;background:#fff}
 .f07-pack>div{width:100%;height:100%;border:0;border-radius:inherit}
 .f07-pack img{object-fit:contain;background:#fff;padding:3px}
+
+.f07-sidebar-heading { margin-bottom:20px; color:#191c1b; font-family:inherit; }
+.f07-sidebar-heading h1 { margin:0; }

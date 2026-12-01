@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Package, BarChart3, Bell, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
+  Package, BarChart3, ChartNoAxesCombined, Bell, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
   Layers, Store, LayoutGrid, Settings, Upload, History, ReceiptText, Menu, X,
   type LucideIcon
 } from 'lucide-react';
@@ -130,8 +130,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f03-utility" label="Utility Planner" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
-                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
+                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={ChartNoAxesCombined} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                 </SidebarSection>
                 <SidebarSection title="TRANSACTION REVIEW">
                   <SidebarItem screen="f04-import-history" label="Import History" icon={History} active={currentScreen === 'f04-import-history'} onNavigate={onNavigate} />
@@ -156,8 +156,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f03-product-scores" label="Product Priorities" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
-                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
+                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={ChartNoAxesCombined} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                 </SidebarSection>
               </>
             )}

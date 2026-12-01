@@ -125,7 +125,7 @@ test('campaign creation sends selected F06 sources to Backend', async t => {
   await f07f08Api.createCampaign('Weekend essentials', 4, [101, 102]);
   assert.equal(f.calls[0].path, '/api/campaigns');
   assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), {
-    name: 'Weekend essentials', snapshotId: 4, recommendationIds: [101, 102],
+    name: 'Weekend essentials', miningRunId: 4, recommendationIds: [101, 102],
   });
 });
 
@@ -161,3 +161,11 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
   assert.equal(url.pathname, '/api/layouts/products');
   assert.deepEqual(Object.fromEntries(url.searchParams), { snapshotId: '5', q: 'tea & milk', page: '2', pageSize: '20' });
 });
+
+ test('Analysis pagination and recommendation scope distinguish runs sharing a Snapshot',async t=>{
+ const f=transport(t);f.respond(path=>{const url=new URL(path,'http://fixture');return Response.json({items:[{miningRunId:Number(url.searchParams.get('page'))+41,snapshotId:1}],page:Number(url.searchParams.get('page')),pageSize:1,totalElements:2});});
+ const analyses=await f07f08Api.analyses();assert.deepEqual(analyses.items.map(a=>a.miningRunId),[41,42]);
+ await f07f08Api.campaignRecommendations({snapshotId:1,miningRunId:41});assert.ok(f.calls.at(-1)!.path.includes('miningRunId=41'));assert.ok(!f.calls.at(-1)!.path.includes('snapshotId='));
+ await f07f08Api.campaignRecommendations({snapshotId:1,miningRunId:42});assert.ok(f.calls.at(-1)!.path.includes('miningRunId=42'));
+ await f07f08Api.campaignRecommendations({snapshotId:1,miningRunId:null});assert.ok(f.calls.at(-1)!.path.includes('snapshotId=1'));
+ });

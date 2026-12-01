@@ -83,6 +83,8 @@ export interface LayoutView extends LayoutSummary {
 }
 
 export interface CampaignView {
+  miningRunId?: number | null;
+  analysis?: AnalysisSummary | null;
   campaignId: number;
   snapshotId: number;
   name: string;
@@ -172,6 +174,8 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
+export interface AnalysisSummary { miningRunId:number; requestId:number; snapshotId:number; minUtilMode:string; minUtilValue:number; completedAt:string|null; snapshotRangeStart:string; snapshotRangeEnd:string; }
+export interface AnalysisOption extends AnalysisSummary { approvedRecommendationCount:number; }
 export interface LayoutSnapshot { snapshotId: number; status: string; rangeStart: string; rangeEnd: string; asOfDate: string; }
 export interface SnapshotProductOption {
   productId: number;
@@ -193,6 +197,7 @@ async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>>
   do {
     result = await request<Page<T>>(`${path}${path.includes('?') ? '&' : '?'}page=${page++}&pageSize=100`, { signal });
     items.push(...result.items);
+    if(!result.items.length&&items.length<result.totalElements)throw new Error('The paginated list could not be fully loaded. Refresh and try again.');
   } while (items.length < result.totalElements && result.items.length > 0);
   return { ...result, items, page: 0, pageSize: items.length };
 }
@@ -200,6 +205,9 @@ async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>>
 export const f07f08Api = {
   policy: (signal?: AbortSignal) => request<LayoutPolicy>('/api/layouts/policy', { signal }),
   recommendations: (snapshotId: number, signal?: AbortSignal) => allPages<RecommendationOption>(`/api/layouts/recommendations?snapshotId=${encodeURIComponent(snapshotId)}`, signal),
+  analyses: (signal?:AbortSignal) => allPages<AnalysisOption>('/api/layouts/analyses',signal),
+  analysisRecommendations: (miningRunId:number,signal?:AbortSignal) => allPages<RecommendationOption>('/api/layouts/recommendations?miningRunId='+encodeURIComponent(miningRunId),signal),
+  campaignRecommendations: (campaign:Pick<CampaignView,'miningRunId'|'snapshotId'>,signal?:AbortSignal) => allPages<RecommendationOption>('/api/layouts/recommendations?'+(campaign.miningRunId!=null?'miningRunId='+encodeURIComponent(campaign.miningRunId):'snapshotId='+encodeURIComponent(campaign.snapshotId)),signal),
   snapshots: (signal?: AbortSignal) => allPages<LayoutSnapshot>('/api/mining/snapshots', signal),
   snapshotProducts: (snapshotId: number, q: string, page: number, pageSize: number, signal?: AbortSignal) => {
     const query = new URLSearchParams({ snapshotId: String(snapshotId), q, page: String(page), pageSize: String(pageSize) });
@@ -217,7 +225,7 @@ export const f07f08Api = {
   ready: (id: number, expectedVersion: number) => request<LayoutView>(`/api/layouts/${id}/ready`, json('POST', { expectedVersion })),
   campaigns: (signal?: AbortSignal) => allPages<CampaignView>('/api/campaigns', signal),
   campaign: (id: number, signal?: AbortSignal) => request<CampaignView>(`/api/campaigns/${id}`, { signal }),
-  createCampaign: (name: string, snapshotId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, snapshotId, recommendationIds })),
+  createCampaign: (name: string, miningRunId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, recommendationIds })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),
   reports: (id: number, signal?: AbortSignal) => allPages<CampaignReport>(`/api/campaigns/${id}/reports`, signal),
