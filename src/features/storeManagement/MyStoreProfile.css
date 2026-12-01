@@ -1,0 +1,8 @@
+body:has([data-my-store]) main { background: #f8f7f4; }
+@media (max-width: 767px) {
+  body:has([data-my-store]) [data-purpose=sidebar] {
+    position: relative;
+    height: auto;
+    max-height: 240px;
+  }
+}
