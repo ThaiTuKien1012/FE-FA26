@@ -126,7 +126,7 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/campaigns/1/publish') { assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'PUBLISHED'; campaign.version++; body = campaign; }
   else if (path === '/api/campaigns/1/activate') { assert.equal(role, 'STORE_ADMIN'); assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'ACTIVE'; campaign.version++; body = campaign; }
   else if (path === '/api/campaigns/1/rollback') { assert.equal(role, 'STORE_ADMIN'); campaign.status = 'ENDED'; campaign.version++; body = { defaultLayout: true, campaign: null, layout: null }; }
-  else if (path === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
+  else if (path === '/api/storefront/active-layout') body = campaign.status === 'ACTIVE' ? { defaultLayout: false, campaign, layout: b } : { defaultLayout: true, campaign: null, layout: null };
   else if (path === '/api/mining/requests') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
   else if (path === '/api/recommendations/expiry-push') body = { items: [], page: 0, pageSize: 1, totalElements: 0, asOfDate: '2026-11-30' };
   else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
@@ -150,6 +150,9 @@ try {
   await go('/layouts-campaigns?snapshotId=2&miningRunId=44');
   await until("document.body.innerText.includes('The F06 source uses Analysis #44. This campaign uses Analysis #42.')", 'Analysis mismatch guidance');
   await until("document.querySelector('[data-campaign-source]')?.textContent.startsWith('Analysis #42 · completed ')", 'campaign shows its Analysis source');
+  await until("document.body.innerText.includes('Approved recommendation groups') && document.body.innerText.includes('Products for manual placement') && document.body.innerText.includes('Layout A reference (read-only, top 35 by purchase frequency)')", 'separated source sections');
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Layout A reference\"] button')===null"), true, 'Layout A reference has no mutation controls');
+  await until("document.body.innerText.includes('Also in Layout A') && document.body.innerText.includes('In recommendation #')", 'overlapping products retain source labels');
   assert.equal(await evaluate('document.querySelector(".f07-source-link")?.tagName'), 'BUTTON', 'Back navigation stays inside the current signed-in app');
   await click('New campaign');
   await until('document.querySelector("dialog select[aria-label=Analysis]")?.value === "44"', 'F07 preselects the F06 Analysis');
@@ -239,6 +242,7 @@ try {
   await checkReportUtility();
   await click('Choose Layout B'); await until("document.body.innerText.includes('Campaign decision saved')");
   await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
+  await until("document.body.innerText.includes('Published — waiting for Store Admin activation. The storefront still shows: default catalog.')", 'Merchandiser sees activation guidance');
   await capture('f08-campaign'); await click('F07 · Layout design');
   checks.push('offline simulation, matching report decision and publishing use current versions');
   // Keep dates valid: empty date fields used to hide the missing campaign-state guard.
@@ -272,7 +276,10 @@ try {
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
-  await click('F08 · Campaign & simulation'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await click('F08 · Campaign & simulation'); await checkReportUtility();
+  await until("document.body.innerText.includes('Published — waiting for Store Admin activation. The storefront still shows: default catalog.')", 'Store Admin sees activation guidance');
+  await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await until("document.body.innerText.includes('Active: ' + '" + campaign.name + "')", 'Active campaign shown in context');
   await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
   checks.push('Store Admin activation and rollback consume their correct response types');
   // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.

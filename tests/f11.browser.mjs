@@ -174,7 +174,10 @@ try {
   assert.ok(existsSync(join(profile, 'DevToolsActivePort')), 'Chrome started');
   const [portText, browserPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/); port = Number(portText);
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
-  await navigate(first, '/login'); await emailLogin(first);
+  await navigate(first, '/login');
+  // Vite loads more than Chrome's default 250 resources; retain later API timings.
+  await first.evaluate('performance.setResourceTimingBufferSize(5000)');
+  await emailLogin(first);
   // LoginView schedules its redirect 350ms after publishing the session.
   await sleep(400); await has(first, 'Weight Settings');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");

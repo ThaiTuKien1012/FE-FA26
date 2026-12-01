@@ -138,3 +138,13 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
   assert.equal(url.pathname, '/api/layouts/products');
   assert.deepEqual(Object.fromEntries(url.searchParams), { snapshotId: '5', q: 'tea & milk', page: '2', pageSize: '20' });
 });
+
+test('F07 source overlap marks baseline and all matching recommendation groups', async () => {
+  const { sourceOverlaps } = await import('../src/features/f07f08/f07.source-labels');
+  assert.deepEqual(sourceOverlaps(7, [7, 8], [option(10, [7, 9]), option(11, [7])]), {
+    inBaseline: true, recommendationIds: [10, 11]
+  });
+  assert.deepEqual(sourceOverlaps(9, [7, 8], [option(10, [7, 9])]), {
+    inBaseline: false, recommendationIds: [10]
+  });
+});

@@ -1,3 +1,4 @@
+import { sourceOverlaps } from '../f07.source-labels';
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowUp, CheckCircle2, Eye, Gift, LayoutGrid, LockKeyhole, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
@@ -53,6 +54,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
     }).catch(() => { /* Optional presentation: keep the layout usable if product metadata is unavailable. */ });
     return () => controller.abort();
   }, [productKey, scope, cache]);
+  const baselineIds = a.placements.map(row => row.productId);
   const placed = new Set(placements.map(row => row.productId));
   const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter)
     && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? details.names[id] ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
@@ -100,7 +102,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
     <p className="f07-score-note">Weighted utility comes from the shared snapshot. It is an analysis score, not sales revenue.</p>
     <div className="f07-editor-grid">
       <aside className="f07-library f07-panel">
-        <div className="f07-panel-heading"><div><span className="f07-eyebrow">YOUR BUILDING BLOCKS</span><h2>Recommendation library</h2></div><ShieldCheck size={21} /></div>
+        <div className="f07-panel-heading"><div><span className="f07-eyebrow">YOUR BUILDING BLOCKS</span><h2>Approved recommendation groups</h2></div><ShieldCheck size={21} /></div>
         <p className="f07-muted">Add products from approved F06 sources. Each placement retains its source.</p>
         <label className="f07-search"><Search size={16} /><input aria-label="Search recommendations" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a product or recommendation…" /></label>
         <label className="f07-field">Recommendation type<select aria-label="Filter recommendation type" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}><option value="ALL">All types ({recommendations.length})</option>{ZONES.map(type => <option key={type} value={type}>{ZONE_LABELS[type]}</option>)}</select></label>
@@ -116,17 +118,26 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
               <div className="f07-library-products">{source.productIds.map(id => {
                 const product = products.get(id);
                 return <div key={id}><ProductTile id={id} name={product?.productName ?? details.names[id]} sku={product?.sku} imageUrl={details.images[id]} />
+                  {sourceOverlaps(id, baselineIds, recommendations).inBaseline && <small>Also in Layout A</small>}
                   <button className="f07-icon-button" aria-label={`Add product ${id} from recommendation ${source.recommendationId}`} disabled={!edit || !candidates.includes(id)} onClick={() => add(source.type, [id], source)}><Plus size={14} /></button>
                 </div>;
               })}</div>
-              <div className="f07-card-footer"><span>{source.productIds.length} products</span><button className="f07-icon-button" aria-label={`Add recommendation ${source.recommendationId}`} disabled={!edit || unavailable || !!reason} title={reason || 'Add available products'} onClick={() => add(source.type, candidates, source)}><Plus size={16} />Add</button></div>
+              <div className="f07-card-footer"><span>{source.productIds.length} products · Utility {formatUtility(source.utility)}</span><button className="f07-icon-button" aria-label={`Add recommendation ${source.recommendationId}`} disabled={!edit || unavailable || !!reason} title={reason || 'Add available products'} onClick={() => add(source.type, candidates, source)}><Plus size={16} />Add</button></div>
               {reason && <p className="f07-block-reason">{reason}</p>}
             </article>;
           })}
           {!shown.length && <p className="f07-muted">{recommendations.length ? 'No matching recommendations' : 'No ready recommendations yet'}</p>}
         </div>
+        <section aria-label="Layout A reference">
+          <h3>Layout A reference (read-only, top 35 by purchase frequency)</h3>
+          <div className="f07-library-list">{a.placements.map(row => <article className="f07-library-card" key={row.productId}>
+            <ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
+            <small>#{row.position} · Read-only</small>
+            {sourceOverlaps(row.productId, baselineIds, recommendations).recommendationIds.map(id => <small key={id}>In recommendation #{id}</small>)}
+          </article>)}</div>
+        </section>
         {canEdit && <section aria-label="Snapshot product picker">
-          <h3>Snapshot products</h3>
+          <h3>Products for manual placement</h3>
           <label className="f07-search"><Search size={16} /><input aria-label="Search snapshot products" value={productQuery} onChange={e => search(e.target.value)} placeholder="Name or SKU" /></label>
           <label className="f07-field">Destination zone<select aria-label="Manual product zone" value={targetZone ?? ''} onChange={e => { if (editableZone(e.target.value)) setManualZone(e.target.value); }}>
             {editableZones.map(zone => <option key={zone.zone} value={zone.zone}>{ZONE_LABELS[zone.zone]}</option>)}
@@ -137,6 +148,8 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
           <div className="f07-library-list">{results?.items.map(product => <article className="f07-library-card" key={product.productId}>
             <ProductTile id={product.productId} name={product.productName} sku={product.sku} imageUrl={details.images[product.productId]} />
             <small>Sellable: {product.sellableQuantity} · Utility: {formatUtility(product.snapshotWeightedUtility)}</small>
+            {sourceOverlaps(product.productId, baselineIds, recommendations).inBaseline && <small>Also in Layout A</small>}
+            {sourceOverlaps(product.productId, baselineIds, recommendations).recommendationIds.map(id => <small key={id}>In recommendation #{id}</small>)}
             {!product.eligible && <p className="f07-block-reason">{product.validationErrors.join(' ') || 'Not eligible for Layout B.'}</p>}
             <button className="f07-icon-button" aria-label={`Add manual product ${product.productId}`} disabled={!edit || !product.eligible || placed.has(product.productId) || !targetZone}
               onClick={() => { if (targetZone && editableZone(targetZone)) add(targetZone, [product.productId], null); }}><Plus size={16} />Add</button>
