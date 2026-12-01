@@ -1,17 +1,27 @@
 import { reviewRejectButton, reviewApproveButton } from './F06ReviewForm';
+import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowRight, Check, X, Loader2 } from 'lucide-react';
-import type { RecPage } from '../f06.types';
+import type { RecPage, RecView } from '../f06.types';
 import { crossSellDirection, productNames, recommendationRationale, recommendationTypeCopy } from '../f06.presentation';
 import { F06ProductTiles } from './F06ProductImage';
 import { RecommendationBadge } from './F06ReadShared';
 import { useProductExpiry } from './F06ExpiryContext';
+
+function RecommendationCardFrame({item,reviewing,children}:{item:RecView;reviewing:boolean;children:ReactNode}) {
+  const node=useRef<HTMLElement>(null),height=useRef<number|undefined>(undefined);
+  useLayoutEffect(()=>{
+    if(reviewing&&node.current)height.current=node.current.getBoundingClientRect().height;
+  },[reviewing]);
+  // Retain this mounted card's height when saved actions disappear, including at the bottom of the page.
+  return <article ref={node} style={{minHeight:height.current}} data-product-group data-recommendation-card data-type={item.type} className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DDE5DE] bg-white p-4 shadow-sm sm:p-5">{children}</article>;
+}
 
 /** One saved candidate per card. Never merge types, directions, decisions or versions. */
 export function F06RecommendationCards({data,names={},images={},onOpen,onReview,reviewBusy=false,reviewAction}:{compact?:boolean;grouped?:boolean;data:RecPage;names?:Record<number,string>;images?:Record<number,string>;onOpen:(id:number)=>void;onReview?:(id:number,action:'approve'|'reject')=>void;reviewBusy?:boolean;reviewAction?:{id:number;action:'approve'|'reject'}|null}) {
   const {confirmed}=useProductExpiry(data.items.flatMap(item=>item.productIds)),priority=new Set(Object.keys(confirmed).map(Number));
   return <div aria-label="Product recommendation cards" className="grid items-stretch gap-4 lg:grid-cols-2">{data.items.map((item,index)=>{
     const direction=crossSellDirection(item),title=productNames(item.productIds,names);
-    return <article key={item.recommendationId+':'+index} data-product-group data-recommendation-card data-type={item.type} className="relative flex min-w-0 flex-col overflow-hidden rounded-2xl border border-[#DDE5DE] bg-white p-4 shadow-sm sm:p-5">
+    return <RecommendationCardFrame key={item.recommendationId} item={item} reviewing={reviewAction?.id===item.recommendationId}>
       <div className="flex flex-wrap items-center gap-2"><RecommendationBadge status={item.reviewStatus}/><RecommendationBadge status={item.currentEligibility.status}/>{item.readyForConsumption&&<span data-layout-ready className="rounded-full bg-[#EDF5F0] px-2.5 py-1 text-xs font-semibold text-[#1E3A2F]">Ready for Layout</span>}</div>
       <p data-retail-proposal className="mt-3 line-clamp-3 break-words text-sm font-medium leading-6 text-[#57534E]" title={recommendationRationale(item,names)}>{recommendationRationale(item,names)}</p>
       {direction?<div aria-label="Cross-sell direction" className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-3">
@@ -21,6 +31,6 @@ export function F06RecommendationCards({data,names={},images={},onOpen,onReview,
       </div>:<div className="mt-3 max-w-md"><F06ProductTiles retail ids={item.productIds} names={names} images={images} expiryPriority={priority}/></div>}
       <button type="button" data-candidate-id={item.recommendationId} data-group-open={index} data-rank={item.rank??undefined} aria-haspopup="dialog" aria-label={'Open recommendation: '+recommendationTypeCopy[item.type].title+' - '+title} disabled={reviewBusy} onClick={event=>{event.currentTarget.focus({preventScroll:true});onOpen(item.recommendationId);}} className="absolute inset-0 cursor-pointer rounded-2xl transition-colors hover:bg-[#1E3A2F]/[0.03] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[#356B54]"/>
       {onReview&&item.reviewStatus==='PENDING_REVIEW'&&<footer className="relative z-10 mt-auto grid grid-cols-2 gap-2 pt-3"><button type="button" className={reviewRejectButton+' flex h-11 w-full items-center justify-center'} disabled={reviewBusy} aria-busy={reviewAction?.id===item.recommendationId&&reviewAction.action==='reject'} onClick={event=>{event.stopPropagation();onReview(item.recommendationId,'reject');}}>{reviewAction?.id===item.recommendationId&&reviewAction.action==='reject'?<Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none"/>:<X aria-hidden="true" className="h-4 w-4 shrink-0"/>}{reviewAction?.id===item.recommendationId&&reviewAction.action==='reject'?'Saving...':'Reject'}</button><button type="button" className={reviewApproveButton+' flex h-11 w-full items-center justify-center'} disabled={reviewBusy||item.currentEligibility.status!=='ELIGIBLE'} aria-busy={reviewAction?.id===item.recommendationId&&reviewAction.action==='approve'} title={item.currentEligibility.status!=='ELIGIBLE'?'Approval requires eligible products':undefined} onClick={event=>{event.stopPropagation();onReview(item.recommendationId,'approve');}}>{reviewAction?.id===item.recommendationId&&reviewAction.action==='approve'?<Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none"/>:<Check aria-hidden="true" className="h-4 w-4 shrink-0"/>}{reviewAction?.id===item.recommendationId&&reviewAction.action==='approve'?'Saving...':'Approve'}</button></footer>}
-    </article>;
+    </RecommendationCardFrame>;
   })}</div>;
 }

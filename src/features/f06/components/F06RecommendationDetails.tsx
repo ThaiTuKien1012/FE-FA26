@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { RefreshCw, X, ChartColumn, ChevronDown, Package } from 'lucide-react';
 import { formatDate } from '../../../utils/dateTime';
 import { miningButton, miningDate } from '../../f05/f05.display';
@@ -57,6 +57,10 @@ export function F06RecommendationDetailContent({item,names={},images={},savedNot
 }
 export function F06RecommendationDetails({state,workflow}:{state:RecommendationBrowseState;workflow:RecommendationBrowser}){
   const dialog=useRef<HTMLDialogElement>(null);
+  const body=useRef<HTMLDivElement>(null),scrollTop=useRef(0);
+  useLayoutEffect(()=>{
+    if(state.reviewPending&&body.current)body.current.scrollTop=scrollTop.current;
+  },[state.detail,state.reviewPending]);
   const close=()=>{if(!state.reviewPending)workflow.closeDetail();};
   const closeRef=useRef(close);closeRef.current=close;
   useEffect(()=>{
@@ -72,13 +76,12 @@ export function F06RecommendationDetails({state,workflow}:{state:RecommendationB
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeRef.current();}
     };
     node?.addEventListener('cancel',cancel);document.addEventListener('keydown',keydown,true);node?.showModal();document.body.style.overflow='hidden';
-    return()=>{document.removeEventListener('keydown',keydown,true);node?.removeEventListener('cancel',cancel);node?.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus();else document.getElementById('f06-library-tab')?.focus();};
+    return()=>{document.removeEventListener('keydown',keydown,true);node?.removeEventListener('cancel',cancel);node?.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});else document.getElementById('f06-library-tab')?.focus({preventScroll:true});};
   },[]);
   const reviewing=state.role==='Merchandiser'&&state.detail?.reviewStatus==='PENDING_REVIEW'&&!state.detailLoading&&!state.detailError;
   return <dialog ref={dialog} tabIndex={-1} data-recommendation-detail={state.detailId} aria-labelledby="f06-detail-title" aria-modal="true" className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[800px] flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white p-0 text-[#191C1B] shadow-xl backdrop:bg-black/30 open:flex">
     <header className="z-10 flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-[#E7E2D8] bg-white p-4 sm:px-5"><div className="flex min-w-0 flex-wrap items-center gap-2"><h2 id="f06-detail-title" className="text-lg font-semibold">Recommendation Details</h2>{state.detail&&<RecommendationBadge status={state.detail.reviewStatus}/>}</div><div className="flex items-center gap-1"><button type="button" aria-label="Refresh details" title="Refresh details" disabled={state.detailLoading||state.reviewPending} className="rounded-lg p-2 text-[#356B54] hover:bg-[#EDF5F0] focus-visible:outline-2 disabled:opacity-50" onClick={()=>void workflow.openDetail(state.detailId!,false,true)}><RefreshCw aria-hidden="true" className={'h-4 w-4 '+(state.detailLoading?'animate-spin motion-reduce:animate-none':'')}/></button><button type="button" aria-label="Close recommendation details" title="Close" autoFocus disabled={state.reviewPending} className="rounded-lg p-2 hover:bg-[#EDF5F0] focus-visible:outline-2 disabled:opacity-50" onClick={close}><X aria-hidden="true" className="h-5 w-5"/></button></div></header>
-    {state.reviewToast&&<div role="status" className="absolute right-4 top-16 z-20 max-w-[calc(100%-2rem)] rounded-xl border border-[#D5E3D8] bg-[#EFF5F1] px-4 py-3 text-sm text-[#356B54] shadow-lg">{state.reviewToast}</div>}
-    <div className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5" data-detail-body>
+    <div ref={body} onScroll={event=>{scrollTop.current=event.currentTarget.scrollTop;}} style={{overflowAnchor:state.reviewPending?'none':undefined}} className="min-h-0 space-y-4 overflow-y-auto p-4 sm:p-5" data-detail-body>
       {state.reviewError&&<p role="alert" className="text-sm text-red-800">{state.reviewError}</p>}
       {state.reviewNotice&&<p role="status" className="text-sm text-[#1E3A2F]">{state.reviewNotice}</p>}
       {state.nextError&&<p role="alert" className="text-sm text-red-800">{state.nextError}</p>}

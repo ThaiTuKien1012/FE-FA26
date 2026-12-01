@@ -182,9 +182,9 @@ try {
   let before=writes().length;await click('Approve');await has('This recommendation has changed');
   await until('[...document.querySelectorAll("dialog button")].some(b=>b.textContent==="Approve"&&b.disabled)','conflict reconciled');assert.equal(writes().length,before+1);assert.equal(await page.evaluate('[...document.querySelectorAll("dialog button")].find(b=>b.textContent==="Approve").disabled'),true);
   assert.equal(await page.evaluate('!!document.querySelector("dialog textarea, #f06-review-confirmation")'),false);
-  state.mode='normal';await click('Reject');await has('Recommendation rejected.');assert.deepEqual(writes().at(-1).payload,{expectedVersion:6});await close('recommendation details');
+  state.mode='normal';await click('Reject');await has('Recommendation rejected');assert.deepEqual(writes().at(-1).payload,{expectedVersion:6});await close('recommendation details');
   state.review='PENDING_REVIEW';state.version=9;state.eligibility='ELIGIBLE';state.mode='lost';await openDetails(62);await has('Recommended products');
-  before=writes().length;await click('Approve');await has('Recommendation approved.');assert.equal(writes().length,before+1);
+  before=writes().length;await click('Approve');await has('Recommendation approved');assert.equal(writes().length,before+1);
   assert.equal(await page.evaluate('document.querySelector("dialog")?.dataset.recommendationDetail'),'62');await click('Refresh details');await has('Approved and ready for layout.');await close('recommendation details');state.mode='normal';
   state.groupRecords=new Map([[62,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',version:21}],[67,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',version:25}],[63,{type:'CROSS_SELL',reviewStatus:'PENDING_REVIEW',version:7}]]);state.eligibility='ELIGIBLE';await login();await until('!!document.querySelector("[data-candidate-id]")','fresh records');await select('f06-filter-review','PENDING_REVIEW');await until('document.querySelectorAll("[data-recommendation-card]").length===2','pending filter');
   const beforeCard=writes().length;state.hold=true;
@@ -192,8 +192,8 @@ try {
   await has('Saving...');assert.equal(await page.evaluate('!!document.querySelector("dialog")'),false);
   await page.evaluate('[...document.querySelector("[data-recommendation-card] footer").querySelectorAll("button")].forEach(b=>b.click())');
   await until('document.querySelectorAll("[data-recommendation-card] footer button:not(:disabled)").length===0','all review buttons locked');
-  assert.equal(writes().length,beforeCard+1);assert.equal(await page.evaluate('document.body.innerText.includes("Recommendation approved.")'),false);
-  state.hold=false;await has('Recommendation approved.');await until('document.querySelectorAll("[data-recommendation-card]").length===1','pending count updated');
+  assert.equal(writes().length,beforeCard+1);assert.equal(await page.evaluate('!!document.querySelector("[data-f06-review-toast]:popover-open")'),false);
+  state.hold=false;await has('Recommendation approved');await until('document.querySelectorAll("[data-recommendation-card]").length===1','pending count updated');
   assert.equal(await page.evaluate('!!document.querySelector("dialog")'),false);
   await select('f06-filter-review','');await until('document.querySelectorAll("[data-recommendation-card]").length===2','all statuses');await openDetails(67);await has('Recommended products');await click('Reject');await has('Recommendation rejected');
   assert.equal(await page.evaluate('document.querySelector("dialog")?.dataset.recommendationDetail'), '67');
@@ -204,7 +204,7 @@ try {
   for(const type of ['Cross-sell','Frequently Bought Together','Banner']){
     await click(type);await until('!!document.querySelector("[data-recommendation-card] footer")','pending '+type);
     const count=writes().length;await page.evaluate('[...document.querySelector("[data-recommendation-card] footer").querySelectorAll("button")].find(b=>b.textContent==="Reject").click()');
-    await has('Recommendation rejected.');await has('No recommendations match the selected review status.');assert.equal(writes().length,count+1);assert.equal(await page.evaluate('!!document.querySelector("dialog")'),false);
+    await has('Recommendation rejected');await has('No recommendations match the selected review status.');assert.equal(writes().length,count+1);assert.equal(await page.evaluate('!!document.querySelector("dialog")'),false);
   }
   for(const role of ['STORE_ADMIN','SYSTEM_ADMIN','END_CUSTOMER']){const before=writes().length;await login(role);assert.equal(await page.evaluate('!!document.querySelector("[data-recommendation-card] footer")'),false);assert.equal(writes().length,before);}
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (HTTP fixtures through real response validation)',reason:null,cardAndDetails:true,refreshAndPagination:true,reviewNextAndFilters:true,roles:4,realBackendWrites:0,artifacts}));

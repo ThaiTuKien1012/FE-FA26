@@ -12,7 +12,7 @@ import { eligibility, legacyEligibility, policy, recommendation } from './f06.fi
 import type { RecType } from '../src/features/f06/f06.types';
 
 test('all four types have practical meanings grounded in their individual recorded evidence', () => {
-  const expected = { BUNDLE: 'Offer Milk and Bread as a bundle.', CROSS_SELL: 'Suggest Bread when customers select Milk.', FBT: 'Display Milk and Bread together based on past purchases.', BANNER: 'Feature Milk and Bread in a promotional banner.' };
+  const expected = { BUNDLE: 'Offer Milk and Bread as a bundle.', CROSS_SELL: 'Suggest Bread when customers select Milk.', FBT: 'Recommend Milk and Bread together to encourage joint purchases.', BANNER: 'Feature Milk and Bread in a promotional banner.' };
   for (const type of Object.keys(expected) as RecType[]) {
     const item = recommendation({ type, anchorProductId: type === 'CROSS_SELL' ? 31 : null,
       evidence: { ...recommendation().evidence, anchorSupportCount: type === 'CROSS_SELL' ? 4 : null, confidence: type === 'CROSS_SELL' ? 0.5 : null } });

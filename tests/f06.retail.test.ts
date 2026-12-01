@@ -1,5 +1,6 @@
 import assert from './f06.assert';
 import { test, type TestContext } from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
 import { createElement } from 'react';
 import { renderToStaticMarkup as render } from 'react-dom/server';
 import { authService, type AuthUser } from '../src/services/authService';
@@ -58,7 +59,7 @@ async function review(f:ReturnType<typeof setup>,id=62,action:'approve'|'reject'
 }
 
 test('retail proposals use names, correct conjunctions and no invented commercial outcomes',()=>{
-  const expected:Record<RecType,string>={BUNDLE:'Offer Noodles and Sausages as a bundle.',CROSS_SELL:'Suggest Sausages when customers select Noodles.',FBT:'Display Noodles and Sausages together based on past purchases.',BANNER:'Feature Noodles and Sausages in a promotional banner.'};
+  const expected:Record<RecType,string>={BUNDLE:'Offer Noodles and Sausages as a bundle.',CROSS_SELL:'Suggest Sausages when customers select Noodles.',FBT:'Recommend Noodles and Sausages together to encourage joint purchases.',BANNER:'Feature Noodles and Sausages in a promotional banner.'};
   for(const type of Object.keys(expected) as RecType[])assert.equal(recommendationRationale(recommendation({type,anchorProductId:type==='CROSS_SELL'?31:null}),names),expected[type]);
   assert.equal(productNames([31,32,33,34],names),'Noodles, Sausages, Eggs, and Sauce');
   assert.equal(productNames([31],names),'Noodles');assert.equal(productNames([31,32],{}),'these products');
@@ -214,4 +215,58 @@ test('friendly warning/error copy never leaks technical identifiers or hides unc
   assert.doesNotMatch(recommendationWarning('fingerprint deadbeefbeef00000000000000000000'),/fingerprint|deadbeef/);
   for(const status of [400,401,403,404,409,500,null])assert.doesNotMatch(recommendationError(new F06ApiError(status,'UUID 123; raw backend error'),'review'),/HTTP|UUID|raw backend/);
   assert.match(recommendationError(new F06ApiError(null,'Lost'),'generate'),/could not be confirmed/);assert.match(recommendationError(new F06ApiError(409,'request fewer types'),'generate'),/fewer recommendation types/);
+});
+
+
+test('review updates the saved card only after POST and keeps the grid/rank during a delayed background GET',async t=>{
+  const f=setup(t);f.records.set(62,{...f.records.get(62)!,rank:21});await f.browser.selectSource(42);
+  const before=f.browser.getSnapshot().list!,write=deferred<RecView>(),read=deferred<RecPage>();
+  f.approve.mock.mockImplementation(()=>write.promise);f.list.mock.mockImplementation(()=>read.promise);
+  const snapshots:ReturnType<typeof f.browser.getSnapshot>[]=[];const unsubscribe=f.browser.subscribe(()=>snapshots.push(f.browser.getSnapshot()));t.after(unsubscribe);
+  const save=f.browser.review(62,'approve');await flush();
+  assert.equal(f.browser.getSnapshot().list,before);assert.equal(f.browser.getSnapshot().list!.items[0].reviewStatus,'PENDING_REVIEW');assert.equal(f.browser.getSnapshot().reviewToast,'');
+  const approved={...f.records.get(62)!,rank:null,version:2,reviewStatus:'APPROVED' as const,readyForConsumption:true};f.records.set(62,approved);write.resolve(approved);await flush();
+  const state=f.browser.getSnapshot();assert.equal(state.refreshing,true);assert.equal(state.loading,false);assert.equal(state.reviewPending,true);
+  assert.equal(state.list!.items[0].reviewStatus,'APPROVED');assert.equal(state.list!.items[0].rank,21);assert.equal(state.list!.items[0].version,2);assert.equal(state.list!.totalElements,before.totalElements);
+  const html=render(createElement(F06DashboardContent,{state,workflow:f.browser}));assert.match(html,/Product recommendation cards/);assert.doesNotMatch(html,/Loading recommendations/);
+  await f.browser.review(63,'reject');assert.equal(f.reject.mock.callCount(),0,'Other writes stay fenced while the read is pending');
+  const fresh=await f.listRead({miningRunId:42,type:'BUNDLE',pageSize:20});fresh.items=fresh.items.map(row=>({...row,rank:7}));read.resolve(fresh);await save;
+  assert.equal(f.browser.getSnapshot().list!.items[0].rank,7,'GET owns the ranking');assert.equal(f.browser.getSnapshot().refreshing,false);
+  assert.ok(snapshots.every(snapshot=>snapshot.list!==null&&!snapshot.loading),'No intermediate list reset');
+});
+
+test('pending filter removes the confirmed card and decrements its count before background refill',async t=>{
+  const f=setup(t);await f.browser.selectSource(42);await f.browser.applyFilters({type:'BUNDLE',reviewStatus:'PENDING_REVIEW',pageSize:20});
+  const before=f.browser.getSnapshot().list!,read=deferred<RecPage>();f.list.mock.mockImplementation(()=>read.promise);
+  const save=f.browser.review(62,'reject');await flush();const state=f.browser.getSnapshot();
+  assert.equal(state.list!.totalElements,before.totalElements-1);assert.deepEqual(state.list!.items.map(row=>row.recommendationId),[63]);assert.equal(state.refreshing,true);
+  read.resolve(await f.listRead({miningRunId:42,type:'BUNDLE',reviewStatus:'PENDING_REVIEW',pageSize:20}));await save;
+  assert.deepEqual(f.browser.getSnapshot().filters,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',pageSize:20});assert.equal(f.browser.getSnapshot().list!.totalElements,1);
+});
+
+test('failed background read keeps the confirmed card and does not replay a successful review',async t=>{
+  const f=setup(t);await f.browser.selectSource(42);f.list.mock.mockImplementation(async()=>{throw new F06ApiError(503,'Read unavailable');});
+  await f.browser.review(62,'approve');const state=f.browser.getSnapshot();
+  assert.equal(state.list!.items[0].reviewStatus,'APPROVED');assert.equal(state.refreshing,false);assert.equal(state.reviewPending,false);assert.ok(state.error);
+  const html=render(createElement(F06DashboardContent,{state,workflow:f.browser}));assert.match(html,/role="alert"/);assert.match(html,/Product recommendation cards/);
+  await f.browser.review(62,'approve');assert.equal(f.approve.mock.callCount(),1);
+});
+
+test('the last pending item on the final page is removed and the preceding page is fetched without clearing the list',async t=>{
+  const f=setup(t);for(let id=67;id<86;id++)f.records.set(id,recommendation({recommendationId:id}));
+  await f.browser.selectSource(42);await f.browser.applyFilters({type:'BUNDLE',reviewStatus:'PENDING_REVIEW',pageSize:20});await f.browser.setPage(1);
+  const id=f.browser.getSnapshot().list!.items[0].recommendationId,start=f.list.mock.callCount(),snapshots:ReturnType<typeof f.browser.getSnapshot>[]=[];
+  const unsubscribe=f.browser.subscribe(()=>snapshots.push(f.browser.getSnapshot()));t.after(unsubscribe);
+  await f.browser.review(id,'reject');
+  assert.deepEqual(f.list.mock.calls.slice(start).map(call=>call.arguments[0]?.page),[1,0]);assert.equal(f.browser.getSnapshot().page,0);
+  assert.equal(f.browser.getSnapshot().list!.items.length,20);assert.equal(f.browser.getSnapshot().list!.totalElements,20);
+  assert.ok(snapshots.every(snapshot=>snapshot.list!==null&&!snapshot.loading));assert.equal(f.reject.mock.callCount(),1);
+});
+
+test('late background reads cannot restore a previous Store or session',async t=>{
+  const f=setup(t);await f.browser.selectSource(42);const read=deferred<RecPage>();f.list.mock.mockImplementation(()=>read.promise);
+  const save=f.browser.review(62,'approve');await flush();assert.equal(f.browser.getSnapshot().refreshing,true);
+  const signal=f.list.mock.calls.at(-1)!.arguments[1];f.change(null);assert.equal(signal?.aborted,true);
+  read.resolve({items:[f.records.get(62)!],page:0,pageSize:20,totalElements:1,ordering:'RANKED_WITHIN_SOURCE_RUN'});await save;
+  assert.equal(f.browser.getSnapshot().list,null);assert.equal(f.browser.getSnapshot().reviewToast,'');assert.equal(f.browser.getSnapshot().refreshing,false);
 });
