@@ -121,7 +121,8 @@ test('successful review preserves exact ID/version/reason and Review Next opens 
   const f=setup(t);await review(f);
   assert.equal(f.browser.getSnapshot().reviewNotice,'Approved and ready for layout.');assert.equal(f.browser.getSnapshot().reviewedId,62);
   assert.deepEqual(f.approve.mock.calls[0].arguments.slice(0,2),[62,{expectedVersion:1,reason:'Reviewed the recorded evidence.'}]);
-  assert.deepEqual(f.browser.getSnapshot().list!.items.map(item=>item.recommendationId),[63]);await f.browser.reviewNext();
+  assert.deepEqual(f.browser.getSnapshot().list!.items.map(item=>item.recommendationId),[62,63]);
+  assert.equal(f.browser.getSnapshot().list!.items[0].reviewStatus,'APPROVED');await f.browser.reviewNext();
   assert.equal(f.browser.getSnapshot().detailId,63);assert.equal(f.browser.getSnapshot().detail!.reviewStatus,'PENDING_REVIEW');assert.equal(f.browser.getSnapshot().reviewedId,null);
   assert.equal(f.records.get(64)!.reviewStatus,'PENDING_REVIEW');assert.ok(f.list.mock.calls.every(call=>call.arguments[0]?.miningRunId===42&&(call.arguments[0]?.pageSize===1||!call.arguments[0]?.type||call.arguments[0]?.type==='BUNDLE')));
   const reads=f.list.mock.callCount();await f.browser.reviewNext();assert.equal(f.list.mock.callCount(),reads,'Review Next cannot skip a suggestion before a saved decision');

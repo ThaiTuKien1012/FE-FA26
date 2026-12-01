@@ -178,22 +178,28 @@ try {
   await has('45 matching recommendations'); await click('Next recommendations'); await has('Page 2 of 3'); await openDetails(62); await has('Your Decision');await until("document.querySelector('dialog')?.textContent.includes('0.692307692307692308')",'Exact expiry score retained in collapsed details');await page.evaluate("[...document.querySelectorAll('dialog summary')].find(el=>el.textContent==='More Details').click()");await has('1,234,567,890,123.123456');await has('Autumn fixture season');await has('31/10/2026');
   assert.equal(await page.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.textContent==='Approve').disabled"),true);
   await prepare('Approve'); assert.equal(writes().length,0);
+  const listReadsBeforeApproval=calls.filter(c=>c.path==='/api/recommendations').length;
   state.hold=true; await click('Confirm Approval'); await has('Saving decision...');
   assert.equal(await page.evaluate("document.querySelector('button[aria-label=\"Close recommendation details\"]').disabled"),true);
   await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});assert.equal(await page.evaluate('!!document.querySelector("dialog[open]")'),true,'Pending review blocks Escape');assert.equal(writes().length,1,'Only one explicit review write');
   state.hold=false; await has('Approved and ready for layout.'); await has('Fixture review decision');
+  assert.equal(calls.filter(c=>c.path==='/api/recommendations').length,listReadsBeforeApproval,'Approval does not refetch list');
   assert.equal(writes().length,1); assert.deepEqual(writes()[0].payload,{expectedVersion:1,reason:'Fixture review decision'});
   assert.equal(await page.evaluate("!!document.querySelector('#f06-review-reason')"),false);
   assert.equal(await page.evaluate("document.querySelector('dialog [data-readiness]').getAttribute('data-readiness')"),'ready');
-  await capture('review-approved'); await close('recommendation details'); await has('Page 2 of 3');
+  await capture('review-approved-1440');
+  await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:844,deviceScaleFactor:1,mobile:true});
+  await capture('review-approved-390');
+  await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
+  await close('recommendation details'); await has('Page 2 of 3');
   checks.push('AD05 completed source → generate → browse → confirm approve → backend review history; page retained; duplicate blocked');
 
-  state.review='PENDING_REVIEW';state.version=3;state.eligibility='INELIGIBLE';await openDetails(62);await has('Approval is unavailable');await prepare('Reject');await click('Confirm Rejection');await has('Recommendation rejected');await close('recommendation details');
+  state.review='PENDING_REVIEW';state.version=3;state.eligibility='INELIGIBLE';await openDetails(62);await has('Approval is unavailable');await prepare('Reject');const readsBeforeReject=calls.filter(c=>c.path==='/api/recommendations').length;await click('Confirm Rejection');await has('Recommendation rejected');assert.equal(calls.filter(c=>c.path==='/api/recommendations').length,readsBeforeReject,'Rejection does not refetch list');await close('recommendation details');
   state.review='PENDING_REVIEW';state.version=5;state.eligibility='NEEDS_RECHECK';await openDetails(62);await has('Approval is unavailable');await close('recommendation details');
-  state.eligibility='ELIGIBLE';state.mode='conflict';await openDetails(62);await has('Your Decision');await prepare('Approve');await click('Confirm Approval');await has('This recommendation has changed');await has('Approval is unavailable');
+  state.eligibility='ELIGIBLE';state.mode='conflict';await openDetails(62);await has('Your Decision');await prepare('Approve');const readsBeforeConflict=calls.filter(c=>c.path==='/api/recommendations').length;await click('Confirm Approval');await has('This recommendation has changed');await has('Approval is unavailable');assert.equal(calls.filter(c=>c.path==='/api/recommendations').length,readsBeforeConflict,'Conflict reads the item without refreshing list');
   const afterConflict=writes().length;await sleep(200);assert.equal(writes().length,afterConflict);assert.equal(await page.evaluate("!!document.querySelector('[aria-label=\"Confirm recommendation review\"]')"),false);
   state.mode='normal';await prepare('Reject');await click('Confirm Rejection');await has('Recommendation rejected');assert.equal(writes().at(-1).payload.expectedVersion,6);await close('recommendation details');
-  state.review='PENDING_REVIEW';state.version=9;state.eligibility='ELIGIBLE';state.mode='lost';await openDetails(62);await has('Your Decision');await prepare('Approve');await click('Confirm Approval');await has('Approved and ready for layout.');
+  state.review='PENDING_REVIEW';state.version=9;state.eligibility='ELIGIBLE';state.mode='lost';await openDetails(62);await has('Your Decision');await prepare('Approve');const readsBeforeLost=calls.filter(c=>c.path==='/api/recommendations').length;await click('Confirm Approval');await has('Approved and ready for layout.');assert.equal(calls.filter(c=>c.path==='/api/recommendations').length,readsBeforeLost,'Unknown result reads the item without refreshing list');
   await until("!document.querySelector('#f06-review-reason')",'reconciled final approval');assert.equal(await page.evaluate("document.querySelector('dialog [data-readiness]').getAttribute('data-readiness')"),'ready');
   const afterLost=writes().length;await sleep(200);assert.equal(writes().length,afterLost);
   state.eligibility='INELIGIBLE';await click('Refresh details');await until("document.querySelector('dialog [data-readiness]')?.getAttribute('data-readiness')==='not-ready'",'approved but unready');await close('recommendation details');
@@ -285,9 +291,11 @@ try {
   await prepare('Reject');await click('Confirm Rejection');await has('Recommendation rejected');await click('Review Next');await has('No pending recommendations remain for this analysis and type.');
   assert.equal(state.groupRecords.get(63).reviewStatus,'PENDING_REVIEW','Review Next never crosses to Cross-sell');
   assert.equal(calls.some(call=>/^\/api\/(layouts|campaigns)/.test(call.path)),false,'No fake Layout/Campaign creation or handoff');
-  await click('Back to Recommendations');await has('No recommendations match the selected review status.');
+  await click('Back to Recommendations');
+  await until("Boolean(document.querySelector('[data-recommendation-card] [data-status=APPROVED]') && document.querySelector('[data-recommendation-card] [data-status=REJECTED]'))", 'Both updated rows remain visible with their saved statuses');
+  assert.equal(await page.evaluate("document.querySelector('#f06-filter-review').value"), 'PENDING_REVIEW', 'Review filter is preserved');
   assert.equal(writes().at(-2).payload.expectedVersion,21);assert.equal(writes().at(-1).payload.expectedVersion,25);
-  checks.push('Review Next: exact versions/reasons, filtered page removal, fresh same-type pending GET, no pending state, required 1000-character limit, Backend readiness notice only, no Layout handoff action or campaign/layout calls');
+  checks.push('Review Next: exact versions/reasons, updated rows retained, fresh same-type pending GET, no pending state, required 1000-character limit, Backend readiness notice only, no Layout handoff action or campaign/layout calls');
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);
   console.log(JSON.stringify({result:'PASS (controlled browser fixtures)',checks,apiCoverage:8,realBackendWrites:0,artifacts},null,2));
 } catch(error) {

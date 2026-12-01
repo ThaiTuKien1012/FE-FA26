@@ -69,11 +69,13 @@ test('double confirmation is fenced synchronously and pending review cannot clos
   assert.equal(f.workflow.getSnapshot().detailId, 62); assert.equal(f.get.mock.callCount(), 1); assert.equal(f.approve.mock.callCount(), 1);
   wait.resolve(f.decision('APPROVED')); await Promise.all([first, second]);
 });
-test('successful review refetches server ranking without replacing it with null detail rank or losing filters/page', async t => {
+test('successful review retains server ranking and filters/page without refetching', async t => {
   const f = setup(t); await open(f.workflow);
   await f.workflow.selectSource(42);
   await f.workflow.applyFilters({ type: 'BUNDLE', reviewStatus: 'PENDING_REVIEW', pageSize: 20 }); await f.workflow.setPage(1); await f.workflow.openDetail(62);
+  const reads = f.list.mock.callCount();
   f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  assert.equal(f.list.mock.callCount(), reads);
   assert.equal(f.workflow.getSnapshot().page, 1); assert.equal(f.workflow.getSnapshot().filters.type, 'BUNDLE');
   assert.equal(f.workflow.getSnapshot().detailId, 62); assert.equal(f.workflow.getSnapshot().detail!.rank, null);
   assert.equal(f.list.mock.calls.at(-1)!.arguments[0]?.page, 1);
@@ -117,4 +119,44 @@ test('session change/unmount discard late mutation results and abort requests', 
   f.workflow.prepareReview('approve', reason); const submit = f.workflow.confirmReview(); f.change(null, 'signed-out');
   assert.equal(f.approve.mock.calls[0].arguments[2]?.aborted, true); wait.resolve(f.decision('APPROVED')); await submit;
   assert.equal(f.workflow.getSnapshot().detail, null); assert.equal(f.workflow.getSnapshot().reviewPending, false);
+});
+
+test('successful decision updates the visible row without another list request', async t => {
+  const f = setup(t);
+  f.workflow.start();
+  await f.workflow.selectSource(42);
+  await f.workflow.openDetail(62);
+  const reads = f.list.mock.callCount();
+  const rank = f.workflow.getSnapshot().list!.items[0].rank;
+  f.workflow.prepareReview('approve', reason);
+  const reviewStarted = performance.now();
+  await f.workflow.confirmReview();
+  console.info('Fixture approval elapsed ms:', (performance.now() - reviewStarted).toFixed(2), 'writes:', f.approve.mock.callCount(), 'list refetches:', f.list.mock.callCount() - reads);
+  assert.equal(f.list.mock.callCount(), reads);
+  assert.equal(f.workflow.getSnapshot().list!.items[0].reviewStatus, 'APPROVED');
+  assert.equal(f.workflow.getSnapshot().list!.items[0].version, 2);
+  assert.equal(f.workflow.getSnapshot().list!.items[0].rank, rank);
+});
+
+test('a conflict refetches only the reviewed item and reconciles the visible row', async t => {
+  const f = setup(t); f.workflow.start(); await f.workflow.selectSource(42); await f.workflow.openDetail(62);
+  const reads = f.list.mock.callCount();
+  f.approve.mock.mockImplementation(async () => { throw new F06ApiError(409, 'Changed'); });
+  f.get.mock.mockImplementation(async () => f.decision('REJECTED'));
+  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  assert.equal(f.list.mock.callCount(), reads);
+  assert.equal(f.approve.mock.callCount(), 1);
+  assert.equal(f.workflow.getSnapshot().list!.items[0].reviewStatus, 'REJECTED');
+  assert.equal(f.workflow.getSnapshot().detail!.version, 2);
+});
+
+test('unknown write outcome reads only that item and does not retry the write', async t => {
+  const f = setup(t); f.workflow.start(); await f.workflow.selectSource(42); await f.workflow.openDetail(62);
+  const reads = f.list.mock.callCount();
+  f.approve.mock.mockImplementation(async () => { throw new F06ApiError(null, 'Offline'); });
+  f.get.mock.mockImplementation(async () => f.decision('APPROVED'));
+  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  assert.equal(f.list.mock.callCount(), reads);
+  assert.equal(f.approve.mock.callCount(), 1);
+  assert.equal(f.workflow.getSnapshot().list!.items[0].reviewStatus, 'APPROVED');
 });
