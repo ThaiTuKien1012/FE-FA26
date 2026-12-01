@@ -37,8 +37,8 @@ test('multiple completed results show actual completion/count/reference and excl
 });
 test('generation modal keeps the selected analysis, four native choices and explicit fixed footer without another selector',t=>{
  setup(t);const html=render(h(F06GenerationPanel,{source:{request,run},onGenerated:()=>{},onPendingChange:()=>{},onClose:()=>{},onCheckSaved:()=>{}}));
- for(const text of ['<dialog','Generate Recommendations','Analysis #17','87','Choose the recommendation types you want to generate.','Recommendations will follow your store','data-generation-body'])assert.ok((html.includes(text)||html.replace(/<[^>]*>/g,'').includes(text)),text);
- assert.equal((html.match(/type="checkbox"/g)||[]).length,4);assert.equal((html.match(/checked=""/g)||[]).length,4);assert.match(html,/<footer/);assert.doesNotMatch(html,/<select|Refresh Rules|Store rules.*Read-only/);
+ for(const text of ['<dialog','Generate Recommendations','Analysis #17','87','Generate product suggestions from your selected analysis.','Recommendations follow your store','data-generation-body'])assert.ok((html.includes(text)||html.replace(/<[^>]*>/g,'').includes(text)),text);
+ assert.equal((html.match(/type="checkbox"/g)||[]).length,0);assert.equal((html.match(/data-generation-type=/g)||[]).length,4);assert.ok(html.includes('All 4 types included'));assert.match(html,/<footer/);assert.doesNotMatch(html,/<select|Refresh Rules|Store rules.*Read-only/);
 });
 test('run-wide empty presentation is role-specific and has no central refresh, filters or duplicate generation',t=>{
  setup(t);const workflow=new RecommendationBrowser(),base={...workflow.getSnapshot(),request,sourceRun:run,miningRunId:42,runTotal:0};

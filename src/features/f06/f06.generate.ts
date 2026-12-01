@@ -41,12 +41,6 @@ const initial = (): GenerationState => ({
 });
 
 export function generationErrorMessage(error:unknown):string { return recommendationError(error,'generate'); }
-export function defaultGenerationTypes(additional:boolean,counts:Partial<Record<RecType,number>>):RecType[]{
-  if(!additional||!REC_TYPES.every(type=>{const count=counts[type];return typeof count==='number'&&Number.isSafeInteger(count)&&count>=0;}))return [...REC_TYPES];
-  const missing=REC_TYPES.filter(type=>counts[type]===0);
-  return missing.length?missing:[...REC_TYPES];
-}
-
 /** Owns one visible workflow, never a background job. All writes are explicit.
  * Separate abort controllers cancel superseded reads; context fences also drop
  * late responses from servers/mocks that do not honor abort.

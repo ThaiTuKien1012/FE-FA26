@@ -12,9 +12,8 @@ import { F06ExpiryBatchCard, MissingPushDayWarnings } from './F06ExpiryPriority'
 import { useF06Expiry } from './F06ExpiryContext';
 
 const utilityAction='inline-flex h-9 shrink-0 items-center justify-center rounded-lg border border-[#E7E2D8] bg-white px-2.5 text-xs font-semibold text-[#1E3A2F] transition-colors hover:bg-[#EDF5F0] sm:px-3 sm:text-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:opacity-50';
-const pageUtilityAction='inline-flex h-9 shrink-0 items-center justify-center gap-2 whitespace-nowrap rounded-lg border border-[#DDE5DF] bg-white px-3 text-sm font-medium leading-5 text-[#315445] transition-colors hover:border-[#9CB7A7] hover:bg-[#EDF5F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54]';
 export function F06StoreRulesButton({merchant,onClick}:{merchant:boolean;onClick:()=>void}){
-  return <button type="button" title={merchant?'View Store Rules':'Manage Store Rules'} className={pageUtilityAction} onClick={onClick}><Settings2 aria-hidden="true" className="h-3.5 w-3.5 shrink-0"/>Store Rules</button>;
+  return <button type="button" title={merchant?'View Store Rules':'Manage Store Rules'} className="inline-flex h-12 min-w-[174px] max-w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#1E3A2F] px-5 text-base font-semibold text-white transition-colors hover:bg-[#294B3D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#356B54] focus-visible:ring-offset-2" onClick={onClick}><Settings2 aria-hidden="true" className="h-5 w-5 shrink-0"/>Store Rules</button>;
 }
 function Panel({title,subtitle,busy=false,onClose,actions,footer,children}:{title:string;subtitle?:string;busy?:boolean;onClose:()=>void;actions?:ReactNode;footer?:ReactNode;children:ReactNode}){
   const dialog=useRef<HTMLDialogElement>(null),descriptionId=useId();
