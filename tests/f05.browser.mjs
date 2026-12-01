@@ -183,7 +183,7 @@ try{
 
 
   if(process.env.F05_CONVERSION_ONLY !== 'true') {
-  await session(null,'/admin/lambda-policy');await textIncludes('Sign in to the system');await session(null);await textIncludes('Sign in to the system');checks.push('guest direct routes return Login');
+  await session(null,'/admin/lambda-policy');await textIncludes('Sign in to your account');await session(null);await textIncludes('Sign in to your account');checks.push('guest direct routes return Login');
   state.holdConfig=true;await session('System Admin');await textIncludes('Loading...');
   state.holdConfig=false;await expectRoute('/admin/overview','Mining Overview');await textIncludes("Mining settings haven't been configured yet.");
   assert.equal(await evaluate("[...document.querySelectorAll('main form,main input')].filter(e=>e.getClientRects().length).length"),0);
@@ -567,7 +567,9 @@ try{
   await session('System Admin','/admin/api-connections');await expectRoute('/admin/overview','Mining Overview');
   assert.equal(state.calls.some(x=>/connection/i.test(x.path)),false);
   await click('Mining History');await click('Mining Settings');await evaluate('history.back()');await expectRoute('/admin/mining/history','Mining History');await evaluate('history.forward()');await expectRoute('/admin/setup','Mining Settings');
-  await evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");await click('Sign out');await textIncludes('Sign in to the system');
+  await evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");await click('Sign out');
+  await until("location.pathname==='/login' && !!document.querySelector('#identifier')",'Login after System Admin logout');
+  await textIncludes('Signed out successfully.');
   checks.push('Store Admin read-only and legacy HUI/dual-run rendering; Merchandiser reads and F03 permissions; Customer/admin isolation, back/forward and Logout preserved');
 
   assert.equal(state.calls.some(x=>x.path.endsWith('/benchmark')),false);

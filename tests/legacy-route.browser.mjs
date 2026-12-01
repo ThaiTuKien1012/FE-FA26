@@ -2,7 +2,7 @@
 // Smoke-test defects #2 and #6 (2026-11-27), in a real (headless) browser with all API traffic intercepted:
 //   1. a signed-in Merchandiser or Store Admin who opens the legacy URL /merchandiser/recommendations lands on the
 //      working /recommendations screen and never sees "Permission Required";
-//   2. the sign-in page is one language (English): no Vietnamese text, including the video controls and the footer.
+//   2. the sign-in page is English, retains its silent looping background video and has no retired cinema controls.
 // Any request outside the fixtures lands in `unexpected` and fails the test.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -117,11 +117,11 @@ try {
   await until('!!document.querySelector("#identifier")', 'sign-in form');
   const login = await bodyText();
   assert.doesNotMatch(login, VIETNAMESE, 'The sign-in page contains no Vietnamese text');
-  assert.match(login, /Sign in to the system/); assert.match(login, /Watch video full screen/); assert.match(login, /Smart retail operations platform/);
-  await page.evaluate('[...document.querySelectorAll("button")].find(b=>b.innerText.includes("Watch video full screen")).click()');
-  await until('document.body.innerText.includes("Back to sign-in form")', 'video mode button');
-  assert.doesNotMatch(await bodyText(), VIETNAMESE, 'The video-mode controls contain no Vietnamese text');
-  checks.push('Sign-in page and its video controls are English only');
+  assert.match(login, /Sign in to your account/); assert.match(login, /Smart retail operations platform/);
+  assert.equal(await page.evaluate("(()=>{const video=document.querySelector('video');return !!video && video.autoplay && video.muted && video.loop && video.playsInline && !video.controls})()"), true, 'Background video remains autoplaying, muted and looping without native controls');
+  assert.equal(await page.evaluate("!!document.querySelector('.login-video-controls') || [...document.querySelectorAll('button')].some(b=>/Watch video full screen|Back to sign-in form|Turn sound on|Turn sound off/.test(b.textContent+' '+b.title))"), false, 'Retired cinema and sound controls stay removed');
+  assert.equal(await page.evaluate("document.querySelector('.login-back')?.getAttribute('href')"), '/customer-home', 'Login retains Back to home navigation');
+  checks.push('Sign-in page and footer are English; silent looping background video retained; retired cinema controls absent; Back to home retained');
 
   // 2. The legacy URL leads Merchandisers and Store Admins to /recommendations.
   for (const [role, label] of [['MERCHANDISER', 'Merchandiser'], ['STORE_ADMIN', 'Store Admin']]) {

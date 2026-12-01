@@ -1,0 +1,46 @@
+.auth-flow-card .login-back { margin-bottom: 4px; }
+.auth-flow-card label { font-size: 12px; }
+.auth-flow-card form > div > p { line-height: 1.5; }
+.auth-flow-card .login-input { background: #f8faf8; border-color: #dce3dd; }
+.auth-flow-card .login-input:focus { background: white; border-color: var(--login-primary-secondary); }
+.auth-flow-card input:not([type=checkbox]):not([id$=password]):not([id$=confirm]) { font-size: 14px; }
+.auth-flow-card .login-button { background: linear-gradient(110deg, var(--login-primary), var(--login-primary-secondary)); }
+.auth-flow-otp-error { margin: 0 0 10px; color: #9d3025; font-size: 12px; line-height: 1.5; }
+
+.auth-flow-page .login-auth-container { max-width: 520px; }
+.auth-flow-page .auth-flow-card { padding: 24px 28px; border-radius: 24px; }
+.auth-flow-page .auth-flow-card h1 { font-size: clamp(28px, 2.3vw, 30px); }
+.auth-flow-page .auth-flow-card .login-input { height: 46px; }
+.auth-flow-page .auth-flow-card .login-button { min-height: 46px; }
+.auth-flow-page .auth-flow-card .login-subtitle { margin: 6px 0 10px; }
+.auth-flow-card .login-back { margin-bottom: 4px; }
+.auth-flow-steps { display: flex; margin: 0 0 10px; padding: 0; list-style: none; }
+.auth-flow-steps li { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 5px; text-align: center; font-size: 12px; color: #77827b; }
+.auth-flow-steps li:not(:last-child)::after { content: ''; position: absolute; top: 16px; left: calc(50% + 24px); width: calc(100% - 48px); height: 1px; background: #dce3dd; }
+.auth-step-circle { display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: #f0f3f0; font-size: 14px; font-weight: 600; }
+.auth-step-circle svg { width: 18px; height: 18px; }
+.auth-flow-steps [aria-current=step] { color: #193d30; font-weight: 600; }
+.auth-flow-steps [aria-current=step] .auth-step-circle { background: #193d30; color: #fff; }
+.auth-flow-steps [data-completed=true] .auth-step-circle { background: #e2f0e6; color: #28643e; }
+.auth-password-rules { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 4px 10px; margin: 8px 0; padding: 0; list-style: none; font-size: 12px; color: #77827b; }
+.auth-password-rules li { display: flex; gap: 6px; align-items: center; }
+.auth-password-rules svg { width: 14px; height: 14px; flex-shrink: 0; opacity: .3; }
+.auth-password-rules [data-met=true] { color: #28643e; }
+.auth-password-rules [data-met=true] svg { opacity: 1; }
+.auth-otp { position: relative; margin-block: 8px; }
+.auth-otp-native { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: text; }
+.auth-otp-cells { display: grid; grid-template-columns: repeat(6,minmax(0,1fr)); gap: 8px; pointer-events: none; }
+.auth-otp-cells span { display: grid; place-items: center; height: 46px; border: 1px solid #dce3dd; border-radius: 10px; background: #f8faf8; font-size: 20px; color: #24382d; }
+.auth-otp:focus-within [data-active=true] { border-color: #2e5844; box-shadow: 0 0 0 3px rgb(46 88 68 / 12%); }
+.auth-otp:has([aria-invalid=true]) .auth-otp-cells span { border-color: #d7a79f; }
+@media (min-width:1200px) { .auth-flow-page .login-content { grid-template-columns: minmax(0,1fr) minmax(480px,520px); } .auth-flow-page [data-purpose=hero-text] h2 { font-size: clamp(32px,3vw,46px); } }
+@media (min-width:1024px) and (max-width:1199px) { .auth-flow-page .login-content { grid-template-columns: 1fr; } .auth-flow-page [data-purpose=hero-text] { display:none; } .auth-flow-page .login-auth-container { margin-inline:auto; } }
+@media (max-width:599px) { .auth-flow-page .auth-flow-card { padding: 24px 20px; } .auth-otp-cells { gap:6px; } .auth-step-label { font-size:11px; } }
+
+.auth-flow-page .login-screen { height: auto; min-height: 100dvh; grid-template-rows: auto 1fr auto; }
+.auth-flow-page .login-content { overflow: visible; }
+.auth-flow-email-row { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 10px; font-size: 12px; color: var(--login-muted); }
+.auth-flow-email-row span { overflow-wrap: anywhere; min-width: 0; }
+.auth-flow-email-row button { min-height: 32px; flex-shrink: 0; color: var(--login-primary); font-weight: 600; }
+.auth-flow-card form.space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; }
+.auth-flow-page .auth-flow-card .login-button { padding-block: 9px; }

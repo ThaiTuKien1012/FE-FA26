@@ -39,9 +39,13 @@ test('auth responses ignore raw Backend text and handle empty or non-JSON respon
 // Every auth screen announces its one alert area to screen readers (role="alert" for errors, role="status" for notices).
 test('each auth screen announces its error and notice areas', () => {
   for (const view of ['LoginView', 'RegisterView', 'ActivateView', 'ForgotPasswordView']) {
-    const source = readFileSync(new URL(`../src/features/auth/components/${view}.tsx`, import.meta.url), 'utf8');
+    let source = readFileSync(new URL(`../src/features/auth/components/${view}.tsx`, import.meta.url), 'utf8');
+    if (source.includes('AuthFlowFeedback')) {
+      source += readFileSync(new URL('../src/features/auth/components/AuthFlowLayout.tsx', import.meta.url), 'utf8');
+      source += readFileSync(new URL('../src/features/auth/components/AuthToast.tsx', import.meta.url), 'utf8');
+    }
     assert.match(source, /role="alert"/, `${view} has an alert area`);
-    assert.match(source, /role="status"/, `${view} has a status area`);
+    assert.match(source, /role="status"|\? 'status'|\? 'status' :/, `${view} has a status area`);
   }
 });
 
