@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react';
-import { RefreshCw, X, CalendarCheck, TriangleAlert } from 'lucide-react';
+import { RefreshCw, X, ChartColumn, ChevronDown, Package } from 'lucide-react';
 import { formatDate } from '../../../utils/dateTime';
 import { miningButton, miningDate } from '../../f05/f05.display';
 import type { EligibilityEvidence, RecView } from '../f06.types';
@@ -9,7 +9,7 @@ import { detailPercentage } from '../f06.details.presentation';
 import { F06ProductImage } from './F06ProductImage';
 import { F06ReviewActions, F06ReviewForm } from './F06ReviewForm';
 import { F06SellingPriority } from './F06ExpiryPriority';
-import { RecommendationBadge, RecommendationFields, recommendationLabel as label, recommendationNumber } from './F06ReadShared';
+import { RecommendationBadge, recommendationLabel as label, recommendationNumber } from './F06ReadShared';
 
 function AvailabilityWarnings({check,names}:{check:EligibilityEvidence;names:Record<number,string>}){
   const productMessages=new Set(check.products.flatMap(product=>product.warnings.flatMap(message=>[message,`Product ${product.productId}: ${message}`])));
@@ -28,40 +28,31 @@ export function F06EligibilityCheck({title,check,names={},children}:{title:strin
   </section>;
 }
 function HistoricalAvailability({title,check,names}:{title:string;check:EligibilityEvidence;names:Record<number,string>}){
-  return <div className="space-y-2 text-xs"><h4 className="font-semibold">{title}</h4><p>{label(check.status)} - {miningDate(check.checkedAt)}</p><ul className="space-y-2">{check.products.map(product=><li key={product.productId} className="break-words"><span className="font-medium">{names[product.productId]||'Product name unavailable'}</span>: {recommendationNumber(product.sellableQuantity)} sellable {product.sellableQuantity===1?'unit':'units'}; {label(product.status).toLowerCase()}.{'expiryPushDays' in product&&<span> Saved reminder period: {product.expiryPushDays} days.</span>}{product.expiryStatus!=='NOT_APPLICABLE'&&product.expiryPriorityScore!==null&&<span> Saved expiry priority: {recommendationNumber(product.expiryPriorityScore)}.</span>}{product.warnings.length>0&&<ul className="mt-1 space-y-1 text-amber-900">{[...new Set(product.warnings)].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}</li>)}</ul><AvailabilityWarnings check={check} names={names}/></div>;
+ return <section aria-label={title} className="space-y-3"><div><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">{title}</h4><RecommendationBadge status={check.status}/></div><p className="mt-1 text-xs text-[#6D7974]">Checked {miningDate(check.checkedAt)}</p></div>
+ <ul className="divide-y divide-[#E7E2D8] rounded-xl bg-[#F5F6F3] px-3">{check.products.map(product=><li key={product.productId} className="py-3"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-2"><Package aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#6D7974]"/><p className="break-words text-sm font-medium">{names[product.productId]||'Product name unavailable'}</p></div><p className="shrink-0 text-right text-sm font-semibold">{recommendationNumber(product.sellableQuantity)} <span className="text-xs font-normal text-[#6D7974]">{product.sellableQuantity===1?'unit':'units'}</span></p></div>
+ {product.status!==check.status&&<div className="mt-2"><RecommendationBadge status={product.status}/></div>}
+ {product.productStatus!=='ACTIVE'&&<p className="mt-1 text-xs text-amber-900">{label(product.productStatus)} product</p>}
+ {product.warnings.length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(product.warnings)].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}
+ </li>)}</ul><AvailabilityWarnings check={check} names={names}/></section>;
 }
 function Percent({value}:{value:Parameters<typeof detailPercentage>[0]}){const percent=detailPercentage(value);return <span title={'Recorded value: '+percent.exact}>{percent.display}</span>;}
-/** Only explicitly confirmed API season lists are displayed; dates never determine status here. */
-export function F06SeasonInformation({item}:{item:RecView}){
- const source=item as RecView & {activeSeasons?:unknown};
- const rows:(ReactNode)[]=[];
- for(const [ended,list] of [[false,source.activeSeasons],[true,item.endedSeasons]] as const){
-  if(!Array.isArray(list))continue;
-  for(const raw of list){
-   if(!raw||typeof raw!=='object')continue;
-   const season=raw as {seasonId?:unknown;name?:unknown;startDate?:unknown;endDate?:unknown};
-   if(typeof season.name!=='string'||typeof season.endDate!=='string'||!/^\d{4}-\d{2}-\d{2}$/.test(season.endDate))continue;
-   const start=typeof season.startDate==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(season.startDate)?formatDate(season.startDate):'Start date unavailable';
-   const Icon=ended?TriangleAlert:CalendarCheck;
-   rows.push(<div key={String(ended)+String(season.seasonId)+season.name} className={'flex gap-3 rounded-xl p-3 '+(ended?'bg-[#FCF7EB] text-[#A36717]':'bg-[#EFF7F0] text-[#27764B]')}><Icon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0"/><div className="min-w-0 text-sm"><p className="font-semibold">{ended?'Season has ended':'Active season'} ? {season.name}</p><p className="mt-1">{start} ? {formatDate(season.endDate)}</p>{ended&&<p className="mt-1 text-xs">Check current availability before use.</p>}</div></div>);
-  }
- }
- return rows.length?<section aria-label="Season information" className="space-y-2">{rows}</section>:null;
-}
 export function F06RecommendationDetailContent({item,names={},images={},savedNotice}:{compact?:boolean;technical?:boolean;item:RecView;names?:Record<number,string>;images?:Record<number,string>;reviewContent?:ReactNode;savedNotice?:string}){
  const direction=crossSellDirection(item),evidence=recommendationPurchaseEvidence(item,names),single=item.productIds.length===1,check=item.currentEligibility;
- const fields:[string,ReactNode][]=[[single?'Transactions containing this product':'Bought together',evidence.countsAvailable?recommendationNumber(item.evidence.supportCount)+' / '+recommendationNumber(item.evidence.totalTransactions):'Unavailable'],['Purchase frequency',evidence.countsAvailable&&item.evidence.supportRatio!==null?<Percent value={item.evidence.supportRatio}/>:'Unavailable']];
- if(direction)fields.push(['Add-on purchase rate',evidence.directionalAvailable?<Percent value={item.evidence.confidence}/>:'Unavailable']);
+ const fields:[string,ReactNode,string][]=[
+  [single?'Times purchased':'Bought together',evidence.countsAvailable?recommendationNumber(item.evidence.supportCount)+' transactions':'Unavailable',evidence.countsAvailable?'Out of '+recommendationNumber(item.evidence.totalTransactions)+' analyzed':'Historical purchase data unavailable'],
+  ['Purchase frequency',evidence.countsAvailable&&item.evidence.supportRatio!==null?<Percent value={item.evidence.supportRatio}/>:'Unavailable','Of all analyzed transactions']
+ ];
+ if(direction)fields.push(['Add-on purchase rate',evidence.directionalAvailable?<Percent value={item.evidence.confidence}/>:'Unavailable',evidence.directionalAvailable?recommendationNumber(item.evidence.supportCount)+' of '+recommendationNumber(item.evidence.anchorSupportCount)+' purchases included add-ons':'Add-on purchase data unavailable']);
  return <div data-readiness={item.readyForConsumption?'ready':'not-ready'} className="space-y-5">
   <section aria-label="Recommended products"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Recommended products</h3><RecommendationBadge status={check.status}/></div>
    <ul aria-label="Products in this suggestion" className="mt-3 divide-y divide-[#E7E2D8]">{item.productIds.map(id=>{const product=check.products.find(p=>p.productId===id);return <li key={id} className="flex min-w-0 items-start gap-3 py-3"><div className="w-14 shrink-0"><F06ProductImage compactFallback id={id} name={names[id]||'Product name unavailable'} imageUrl={images[id]}/></div><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{names[id]||'Product name unavailable'}</p>{direction&&<p className="mt-1 text-xs text-[#356B54]">{id===direction.anchor?'Starting product':'Suggested additions'}</p>}<p className="mt-1 text-xs text-[#6D7974]">Sellable stock: {product?recommendationNumber(product.sellableQuantity):'Unavailable'} units</p>{product&&<><div className="mt-2"><RecommendationBadge status={product.status}/></div>{product.productStatus!=='ACTIVE'&&<p className="mt-1 text-xs text-amber-900">{label(product.productStatus)} product</p>}{product.warnings.length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(product.warnings)].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}{product.expiryStatus==='MISSING_METADATA'&&!product.warnings.length&&<p className="mt-1 text-xs text-amber-900">Required expiry information needs checking.</p>}</>}</div></li>;})}</ul>
    <p className="mt-2 text-xs text-[#6D7974]">Stock checked {miningDate(check.checkedAt)}</p><AvailabilityWarnings check={check} names={names}/>
    <div className="mt-3 empty:hidden"><F06SellingPriority ids={item.productIds} names={names}/></div>
   </section>
-  <section aria-label="Historical purchase evidence" data-evidence-status={item.evidence.status}><h3 className="text-base font-semibold">Why this recommendation?</h3><dl className="mt-3 grid grid-cols-2 gap-2 sm:grid-cols-3">{fields.map(([title,value])=><div key={title} className="min-w-0 rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd></div>)}</dl></section>
-  <F06SeasonInformation item={item}/>
+  <section aria-label="Historical purchase evidence" data-evidence-status={item.evidence.status}><h3 className="text-base font-semibold">Why this recommendation?</h3><dl className={'mt-3 grid auto-rows-fr gap-2 '+(fields.length===3?'grid-cols-1 sm:grid-cols-3':'grid-cols-2')}>{fields.map(([title,value,caption])=><div key={title} className="flex min-w-0 flex-col rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd><dd className="mt-auto pt-2 text-xs leading-5 text-[#586C60]">{caption}</dd></div>)}</dl></section>
   {item.reviewStatus!=='PENDING_REVIEW'&&<section aria-label="Saved Decision" className="rounded-xl bg-[#F6F8F5] p-3"><p className="text-sm font-semibold">{label(item.reviewStatus)}{item.reviewedAt&&<span className="ml-2 text-xs font-normal text-[#6D7974]">{miningDate(item.reviewedAt)}</span>}</p><p role="status" className="mt-1 text-xs text-[#6D7974]">{item.reviewStatus==='APPROVED'?(item.readyForConsumption?'Approved and ready for layout.':'Saved approval is not currently ready for Layout. Check current availability.') :savedNotice??'Recommendation rejected. Your decision has been saved.'}</p></section>}
-  <details className="border-t border-[#E7E2D8] pt-3"><summary className="cursor-pointer text-sm font-semibold">Analysis information</summary><div className="mt-3 space-y-4"><RecommendationFields fields={[[ 'Historical utility',recommendationNumber(item.utility)],['Analysis date',item.sources[0]?formatDate(item.sources[0].analysisDate):'Not recorded']]}/><p className="text-xs text-[#6D7974]">Utility Score is not revenue or profit.</p><HistoricalAvailability title="Availability when created" check={item.generationEligibility} names={names}/></div></details>
+  <details className="group/analysis border-t border-[#E7E2D8] pt-3"><summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg py-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#356B54] [&::-webkit-details-marker]:hidden"><ChartColumn aria-hidden="true" className="h-4 w-4 shrink-0 text-[#6D7974]"/><span className="flex-1">Analysis information</span><ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-[#6D7974] transition-transform group-open/analysis:rotate-180"/></summary><div className="mt-3 space-y-4"><dl className="grid auto-rows-fr grid-cols-2 gap-2">{[['Historical utility',recommendationNumber(item.utility)],['Analysis date',item.sources[0]?formatDate(item.sources[0].analysisDate):'Not recorded']].map(([title,value])=><div key={title} className="min-w-0 rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd></div>)}</dl><p className="text-xs text-[#6D7974]">Utility score is not revenue or profit.</p><HistoricalAvailability title="Stock at creation" check={item.generationEligibility} names={names}/></div></details>
+
  </div>;
 }
 export function F06RecommendationDetails({state,workflow}:{state:RecommendationBrowseState;workflow:RecommendationBrowser}){

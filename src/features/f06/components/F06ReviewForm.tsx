@@ -3,9 +3,9 @@ import { Check, X } from 'lucide-react';
 import { miningButton } from '../../f05/f05.display';
 import type { RecommendationBrowseState, RecommendationBrowser } from '../f06.browse';
 import { productNames } from '../f06.presentation';
-const reviewButton='inline-flex items-center justify-center gap-2 rounded-xl border border-transparent px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
-export const reviewRejectButton=reviewButton+' bg-[#FEE2E2] text-[#B91C1C] hover:enabled:bg-[#FECACA] active:enabled:bg-[#FCA5A5] focus-visible:ring-[#B91C1C]';
-export const reviewApproveButton=reviewButton+' bg-[#DCFCE7] text-[#166534] hover:enabled:bg-[#BBF7D0] active:enabled:bg-[#86EFAC] focus-visible:ring-[#166534]';
+const reviewButton='inline-flex items-center justify-center gap-2 rounded-xl border px-4 py-2 text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50';
+export const reviewRejectButton=reviewButton+' bg-[#F8EAEA] border-[#EDD5D5] text-[#A63D40] hover:enabled:bg-[#F1DDDD] hover:enabled:border-[#E3C3C3] active:enabled:bg-[#EAD0D0] focus-visible:ring-[#A63D40]';
+export const reviewApproveButton=reviewButton+' bg-[#E5F0E8] border-[#D1E3D5] text-[#356B54] hover:enabled:bg-[#D9E9DE] hover:enabled:border-[#BDD5C4] active:enabled:bg-[#CDE0D3] focus-visible:ring-[#356B54]';
 type Props={state:RecommendationBrowseState;workflow:RecommendationBrowser};
 export function F06ReviewActions({state,workflow}:Props){
  const detail=state.detail;

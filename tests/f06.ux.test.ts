@@ -27,7 +27,7 @@ test('F06 pager hides a single page and shows exact server page size with compac
     assert.equal(html,'');
   }
   const html=renderToStaticMarkup(createElement(F06Pages,{data:{items:Array(20),totalElements:45,page:1,pageSize:20},label:'recommendations',onPage:()=>{}}));
-  assert.ok(html.includes('Showing 21–40 of 45 recommendations'));assert.ok(html.includes('Page 2 of 3'));
+  assert.ok(html.replace(/<[^>]*>/g,'').includes('Showing 21'+String.fromCharCode(8211)+'40 of 45 recommendations'));assert.ok(html.includes('Page 2 of 3'));
   assert.ok(html.includes('aria-current="page">2'));
 });
 test('F06 details keep supplementary history collapsed and retain references without raw dumps',()=>{
