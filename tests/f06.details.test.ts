@@ -56,9 +56,9 @@ test('actionable product and overall warnings remain visible without duplicate p
 });
 test('four primary sections, compact header refresh and linked footer review controls',()=>{
  const html=modal(recommendation({currentEligibility:available()}));
- for(const text of ['Recommendation Details','Recommendation summary','Why this recommendation?','Current Availability','Your Decision','Decision actions','Reason for your decision *','rows="2"','maxLength="1000"','aria-label="Refresh details"','title="Refresh details"'])assert.ok(html.includes(text),text);
+ for(const text of ['Recommendation Details','Recommendation summary','Why this recommendation?','Current Availability','Your Decision','Decision actions','aria-label="Refresh details"','title="Refresh details"'])assert.ok(html.includes(text),text);
  assert.equal((html.match(/data-status="PENDING_REVIEW"/g)||[]).length,1);assert.equal((html.match(/<details/g)||[]).length,2);assert.match(html,/<footer[^>]*aria-label="Decision actions"/);
- assert.ok(html.indexOf('Your Decision')<html.indexOf('More Details'));assert.ok(html.includes('max-w-[960px]'));
+ assert.doesNotMatch(html,/textarea|Unsaved review|Reason for your decision/);assert.ok(html.includes('max-w-[960px]'));
 });
 test('Store Admin sees pending read-only guidance and saved decisions without review controls',()=>{
  for(const reviewStatus of ['PENDING_REVIEW','APPROVED','REJECTED'] as const){const html=modal(recommendation({reviewStatus}), 'Store Admin');assert.doesNotMatch(html,/<textarea|>Approve<|>Reject<|Confirm Approval|Confirm Rejection/);assert.ok(html.includes(reviewStatus==='PENDING_REVIEW'?'Review decisions are managed by the Merchandiser.':'Saved Decision'));}
@@ -67,7 +67,7 @@ test('saved approval and rejection keep reasons and timestamps; layout wording r
  const item=recommendation({reviewStatus:'APPROVED',reviewReason:'Suitable for promotion.',reviewedAt:'2026-11-24T02:33:00Z',currentEligibility:eligibility('INELIGIBLE')});
  const html=content(item);for(const text of ['Saved Decision','Reason: Suitable for promotion.','24/11/2026','Currently unavailable','not currently ready for Layout'])assert.ok(html.includes(text),text);assert.equal(html.includes('Approved and ready for layout.'),false);
  assert.ok(content({...item,readyForConsumption:true}).includes('Approved and ready for layout.'));
- const rejected=content({...item,reviewStatus:'REJECTED'});assert.match(rejected,/text-red-800[^>]*>Rejected/);assert.equal(rejected.includes('Approved and ready for layout.'),false);
+ const rejected=content({...item,reviewStatus:'REJECTED'});assert.match(rejected,/text-red-800[^>]*>[\s\S]*?Rejected/);assert.equal(rejected.includes('Approved and ready for layout.'),false);
  const stale=render(h(F06RecommendationDetailContent,{item,savedNotice:'Approved and ready for layout.'}));assert.equal(stale.includes('Approved and ready for layout.'),false);
 });
 test('both secondary sections stay collapsed, historical evidence remains intact and no technical records leak',()=>{
@@ -77,10 +77,10 @@ test('both secondary sections stay collapsed, historical evidence remains intact
 });
 test('review footer preserves blank, length, eligibility, refresh, pending and read-only restrictions',()=>{
  const workflow=new RecommendationBrowser(),base={...workflow.getSnapshot(),role:'Merchandiser' as const,detail:recommendation(),detailId:62};
- const actions=(reason:string,state:RecommendationBrowseState=base)=>render(h(F06ReviewActions,{state,workflow,reason}));
- for(const reason of ['', '   ', 'a'.repeat(1001)])assert.equal((actions(reason).match(/ disabled=""/g)||[]).length,2);
+ const actions=(reason:string,state:RecommendationBrowseState=base)=>render(h(F06ReviewActions,{state,workflow}));
+ assert.doesNotMatch(actions(''),/textarea|required=|maxLength=/);
  assert.equal(actions('Good reason').includes(' disabled='),false);
- const ineligible=actions('Good reason',{...base,detail:recommendation({currentEligibility:eligibility('INELIGIBLE')})});assert.match(ineligible,/ disabled=""[^>]*>Approve/);assert.doesNotMatch(ineligible,/ disabled=""[^>]*>Reject/);
+ const ineligible=actions('Good reason',{...base,detail:recommendation({currentEligibility:eligibility('INELIGIBLE')})});assert.match(ineligible,/ disabled=""[^>]*>[\s\S]*?Approve/);assert.doesNotMatch(ineligible,/ disabled=""[^>]*>[\s\S]*?Reject/);
  for(const change of [{reviewNeedsRefresh:true},{reviewPending:true},{detailLoading:true}])assert.equal((actions('Reason',{...base,...change}).match(/ disabled=""/g)||[]).length,2);
  assert.equal(actions('Reason',{...base,role:'Store Admin'}),'');
 });

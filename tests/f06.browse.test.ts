@@ -59,9 +59,9 @@ test('selected-run list preserves backend order and cached product names without
   assert.equal(f.list.mock.calls[0].arguments[0]?.miningRunId, 42); assert.equal(f.products.mock.callCount(), 2);
   const html = table(f.workflow.getSnapshot().list!);
   assert.ok(html.indexOf('data-candidate-id="80"') < html.indexOf('data-candidate-id="62"')); assert.equal(html.includes('>Rank<'), false);
-  for (const label of ['Purchase frequency','Bought together']) assert.ok(html.includes(label));
+  for (const label of ['Purchase frequency','Bought together']) assert.ok(!html.includes(label));
   const options=renderToStaticMarkup(createElement(F06RecommendationOptions,{items,onSelect:()=>{}}));
-  for(const label of ['Needs review','Available','View Details'])assert.ok(options.includes(label));
+  for(const label of ['Needs review','Available'])assert.ok(options.includes(label));
 });
 test('opening group candidates retains cached product images; explicit refresh reloads them and session change clears them', async t => {
   const f=setup(t);
@@ -271,8 +271,8 @@ test('mobile cards preserve important data and confidence is only shown when app
   const bundle = recommendation({ reviewStatus: 'PENDING_REVIEW', currentEligibility: eligibility() });
   const html = table(resultPage({}, [bundle]));
   assert.ok(html.includes('aria-label="Product recommendation cards"')); assert.ok(html.includes('data-product-group'));
-  for (const text of ['these products','Bought together in 2 of 6','33.3333%']) assert.ok(html.includes(text));
-  assert.ok(html.includes('data-status="PENDING_REVIEW"'));assert.ok(html.includes('View Details'));assert.equal(/Suggestion #|Snapshot #|Historical utility/.test(html),false);
+  for (const text of ['these products']) assert.ok(html.includes(text));
+  assert.ok(html.includes('data-status="PENDING_REVIEW"'));assert.ok(!html.includes('View Details'));assert.ok(html.includes('Open recommendation:'));assert.equal(/Suggestion #|Snapshot #|Historical utility/.test(html),false);
   const options=renderToStaticMarkup(createElement(F06RecommendationOptions,{items:[bundle],onSelect:()=>{}}));
   assert.ok(options.includes('Needs review'));assert.ok(options.includes('View Details'));
   assert.equal(content(bundle).includes('>Add-on purchase rate</dt>'), false);
@@ -285,7 +285,7 @@ test('Store Admin list stays focused on business status and preserves backend ev
   const item = recommendation({ reviewStatus: 'APPROVED', currentEligibility: eligibility('INELIGIBLE'), readyForConsumption: false });
   const original = JSON.stringify(item);
   const html = renderToStaticMarkup(createElement(F06RecommendationTable, { data: resultPage({}, [item]), compact: true, onOpen: () => {} }));
-  for (const text of ['Bought together in 2 of 6','Purchase frequency']) assert.ok(html.includes(text));
+  for (const text of ['Bought together in 2 of 6','Purchase frequency']) assert.ok(!html.includes(text));
   assert.equal(html.includes('Snapshot #'),false);
   assert.ok(html.includes('Approved'));assert.ok(html.includes('Currently unavailable'));const options=renderToStaticMarkup(createElement(F06RecommendationOptions,{items:[item],onSelect:()=>{}}));assert.ok(options.includes('Approved'));assert.ok(options.includes('Currently unavailable'));
   const dashboard=renderToStaticMarkup(createElement(F06DashboardContent,{state:{...f.workflow.getSnapshot(),sourceRun:runFixture('COMPLETED'),request:requestFixture(),miningRunId:42,runTotal:1},workflow:f.workflow}));

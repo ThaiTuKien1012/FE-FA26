@@ -90,7 +90,7 @@ test('source change cancels a pending review and ignores a late write response w
   const f=setup(t);f.browser.start(false);await f.browser.selectSource(42);
   t.mock.method(f06Api,'get',async()=>recommendation());const pending=deferred<RecView>();
   const approve=t.mock.method(f06Api,'approve',()=>pending.promise);
-  await f.browser.openDetail(62);f.browser.prepareReview('approve','Review this exact suggestion.');const write=f.browser.confirmReview();
+  await f.browser.openDetail(62);f.browser.prepareReview('approve');const write=f.browser.confirmReview();
   const signal=approve.mock.calls[0].arguments[2];assert.equal(f.browser.getSnapshot().reviewPending,true);
   await f.browser.selectSource(43);pending.resolve(recommendation({reviewStatus:'APPROVED',version:2}));await write;
   assert.equal(signal?.aborted,true);assert.equal(approve.mock.callCount(),1);assert.equal(f.browser.getSnapshot().miningRunId,43);assert.equal(f.browser.getSnapshot().detail,null);assert.equal(f.browser.getSnapshot().reviewNotice,'');

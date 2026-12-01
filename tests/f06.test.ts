@@ -20,7 +20,7 @@ function actor(t: TestContext, role: AuthUser['role'] = 'Merchandiser') {
   });
   return { calls, respond: (fn: typeof respond) => { respond = fn; }, body: (data: unknown) => { respond = async () => Response.json(data); } };
 }
-const decision: RecReviewRequest = { expectedVersion: 1, reason: 'Reviewed frozen evidence and current inventory' };
+const decision: RecReviewRequest = { expectedVersion: 1 };
 const generateRequest: RecGenerateRequest = { miningRunId: 42, types: ['BUNDLE', 'CROSS_SELL', 'FBT', 'BANNER'] };
 const page = (items: RecView[] = [], ordering = 'CREATED_DESC', index = 0, size = 20, total = items.length) =>
   ({ items, page: index, pageSize: size, totalElements: total, ordering });
@@ -35,7 +35,7 @@ test('all eight operations use the authenticated transport, exact paths and JSON
     if (path.includes('?')) return Response.json(page());
     if (path.endsWith('/approve') || path.endsWith('/reject')) return Response.json(recommendation({
       reviewStatus: path.endsWith('/approve') ? 'APPROVED' : 'REJECTED', version: 2,
-      reviewedBy: 7, reviewedAt: '2026-11-07T01:00:00Z', reviewReason: decision.reason,
+      reviewedBy: 7, reviewedAt: '2026-11-07T01:00:00Z', reviewReason: 'Historical decision',
       readyForConsumption: path.endsWith('/approve')
     }));
     return Response.json(recommendation());
@@ -148,9 +148,9 @@ test('approved can become unready; reject is allowed while ineligible; historica
   const f = actor(t);
   const result = recommendation({ reviewStatus: 'APPROVED', version: 2, inventoryChanged: true,
     currentEligibility: eligibility('INELIGIBLE'), readyForConsumption: false, reviewedBy: 7,
-    reviewedAt: '2026-11-07T01:00:00Z', reviewReason: decision.reason,
+    reviewedAt: '2026-11-07T01:00:00Z', reviewReason: 'Historical decision',
     reviewHistory: [{ oldStatus: 'PENDING_REVIEW', newStatus: 'APPROVED', reviewedBy: 7,
-      reviewedAt: '2026-11-07T01:00:00Z', reason: decision.reason, resultingVersion: 2, eligibilityCheck: eligibility() }] });
+      reviewedAt: '2026-11-07T01:00:00Z', reason: 'Historical decision', resultingVersion: 2, eligibilityCheck: eligibility() }] });
   f.body(result); assert.deepEqual(await f06Api.get(62), result);
   const rejected = { ...result, reviewStatus: 'REJECTED' }; f.body(rejected);
   assert.deepEqual(await f06Api.reject(62, decision), rejected);

@@ -47,14 +47,14 @@ function setup(t:TestContext,role:AuthUser['role']='Merchandiser') {
     const current=records.get(id)!;assert.equal(version,current.version);
     const result={...current,reviewStatus:status,version:version+1,reviewReason:reason,reviewedAt:'2026-11-25T00:00:00Z',reviewedBy:12,readyForConsumption:status==='APPROVED',reviewHistory:[{oldStatus:'PENDING_REVIEW' as const,newStatus:status,reviewedBy:12,reviewedAt:'2026-11-25T00:00:00Z',reason,resultingVersion:version+1,eligibilityCheck:eligibility()}]};records.set(id,result);return result;
   };
-  const approve=t.mock.method(f06Api,'approve',async(id:number,request:RecReviewRequest)=>save(id,'APPROVED',request.expectedVersion,request.reason));
-  const reject=t.mock.method(f06Api,'reject',async(id:number,request:RecReviewRequest)=>save(id,'REJECTED',request.expectedVersion,request.reason));
+  const approve=t.mock.method(f06Api,'approve',async(id:number,request:RecReviewRequest)=>save(id,'APPROVED',request.expectedVersion,''));
+  const reject=t.mock.method(f06Api,'reject',async(id:number,request:RecReviewRequest)=>save(id,'REJECTED',request.expectedVersion,''));
   const browser=new RecommendationBrowser();browser.start(false);t.after(browser.stop);
   return{browser,records,list,get,listRead,getRead,approve,reject,change:(next:AuthUser|null)=>{actor=next;epoch+='-changed';notify();}};
 }
 async function review(f:ReturnType<typeof setup>,id=62,action:'approve'|'reject'='approve') {
   await f.browser.selectSource(42);await f.browser.applyFilters({type:'BUNDLE',reviewStatus:'PENDING_REVIEW'});await f.browser.openDetail(id);
-  f.browser.prepareReview(action,'Reviewed the recorded evidence.');await f.browser.confirmReview();
+  f.browser.prepareReview(action);await f.browser.confirmReview();
 }
 
 test('retail proposals use names, correct conjunctions and no invented commercial outcomes',()=>{
@@ -120,7 +120,7 @@ test('changing type aborts old list/details and cannot display another type afte
 test('successful review preserves exact ID/version/reason and Review Next opens fresh pending within current type/run',async t=>{
   const f=setup(t);await review(f);
   assert.equal(f.browser.getSnapshot().reviewNotice,'Approved and ready for layout.');assert.equal(f.browser.getSnapshot().reviewedId,62);
-  assert.deepEqual(f.approve.mock.calls[0].arguments.slice(0,2),[62,{expectedVersion:1,reason:'Reviewed the recorded evidence.'}]);
+  assert.deepEqual(f.approve.mock.calls[0].arguments.slice(0,2),[62,{expectedVersion:1}]);
   assert.deepEqual(f.browser.getSnapshot().list!.items.map(item=>item.recommendationId),[63]);await f.browser.reviewNext();
   assert.equal(f.browser.getSnapshot().detailId,63);assert.equal(f.browser.getSnapshot().detail!.reviewStatus,'PENDING_REVIEW');assert.equal(f.browser.getSnapshot().reviewedId,null);
   assert.equal(f.records.get(64)!.reviewStatus,'PENDING_REVIEW');assert.ok(f.list.mock.calls.every(call=>call.arguments[0]?.miningRunId===42&&(call.arguments[0]?.pageSize===1||!call.arguments[0]?.type||call.arguments[0]?.type==='BUNDLE')));
@@ -135,7 +135,7 @@ test('Review Next skips a candidate whose decision changed between list and fres
 test('a returned review decision for another type is not displayed and is reconciled without retry',async t=>{
   const f=setup(t);await f.browser.selectSource(42);await f.browser.openDetail(62);
   f.approve.mock.mockImplementation(async()=>({...f.records.get(62)!,type:'BANNER' as const,reviewStatus:'APPROVED' as const}));
-  f.browser.prepareReview('approve','Verify the saved decision.');await f.browser.confirmReview();
+  f.browser.prepareReview('approve');await f.browser.confirmReview();
   assert.equal(f.approve.mock.callCount(),1);assert.equal(f.browser.getSnapshot().detail!.type,'BUNDLE');
   assert.equal(f.browser.getSnapshot().detail!.reviewStatus,'PENDING_REVIEW');assert.equal(f.browser.getSnapshot().reviewedId,null);
   assert.match(f.browser.getSnapshot().reviewError,/could not be verified.*no automatic retry/);
@@ -161,7 +161,7 @@ test('Review Next follows server pages in order and bounds concurrent-change sca
   f.get.mock.mockImplementation(async(id:number)=>id===63?{...f.records.get(63)!,reviewStatus:'REJECTED' as const}:f.getRead(id));
   await f.browser.reviewNext();assert.equal(f.browser.getSnapshot().detailId,67);
   assert.deepEqual(f.list.mock.calls.slice(start).map(call=>call.arguments[0]?.page),[0,1]);
-  f.browser.prepareReview('reject','No longer suitable.');await f.browser.confirmReview();
+  f.browser.prepareReview('reject');await f.browser.confirmReview();
   f.list.mock.mockImplementation(async(params:RecListParams={}):Promise<RecPage>=>({items:Array.from({length:20},(_,index)=>recommendation({recommendationId:100+(params.page??0)*20+index})),page:params.page??0,pageSize:20,totalElements:1000,ordering:'RANKED_WITHIN_SOURCE_RUN'}));
   f.get.mock.mockImplementation(async(id:number)=>recommendation({recommendationId:id,reviewStatus:'APPROVED'}));
   const beforeLists=f.list.mock.callCount(),beforeGets=f.get.mock.callCount();await f.browser.reviewNext();
@@ -177,14 +177,14 @@ test('Review Next cancels on close/logout, ignores late reads and is unavailable
 });
 test('Approve/Reject UI keeps required reason, final confirmation and eligibility without showing versions',async t=>{
   const f=setup(t);await f.browser.selectSource(42);await f.browser.openDetail(62);
-  let html=render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser,reason:' '}));assert.match(html,/required=""/);assert.match(html,/maxLength="1000"/);assert.match(html,/disabled=""[^>]*>Approve/);assert.match(html,/disabled=""[^>]*>Reject/);
-  f.browser.prepareReview('approve','Confirmed recorded purchases.');html=render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser}));
+  let html=render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser}));assert.doesNotMatch(html,/textarea|required=""|maxLength=/);assert.doesNotMatch(html,/disabled=""[^>]*>[\s\S]*?Approve/);
+  f.browser.prepareReview('approve');html=render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser}));
   assert.ok(html.includes('Approve this recommendation?'));assert.doesNotMatch(html,/expectedVersion|Version 1|Recommendation #62/);assert.equal(f.approve.mock.callCount(),0);
   f.browser.cancelReview();f.records.set(62,{...f.records.get(62)!,currentEligibility:eligibility('INELIGIBLE')});await f.browser.openDetail(62);
-  html=render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser,reason:'Stock needs checking.'}));assert.match(html,/disabled=""[^>]*>Approve/);assert.equal(html.match(/<button[^>]*>Reject<\/button>/)![0].includes(' disabled=""'),false);
+  html=render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser}));assert.match(html,/disabled=""[^>]*>[\s\S]*?Approve/);assert.equal(html.match(/<button[^>]*>[\s\S]*?Reject<\/button>/)![0].includes(' disabled=""'),false);
 });
 test('Store Admin has no review/generation controls, including Review Next invoked directly',async t=>{
-  const f=setup(t,'Store Admin');await f.browser.selectSource(42);await f.browser.openDetail(62);const reads=f.list.mock.callCount();await f.browser.reviewNext();f.browser.prepareReview('approve','Not allowed');await f.browser.confirmReview();
+  const f=setup(t,'Store Admin');await f.browser.selectSource(42);await f.browser.openDetail(62);const reads=f.list.mock.callCount();await f.browser.reviewNext();f.browser.prepareReview('approve');await f.browser.confirmReview();
   assert.equal(f.list.mock.callCount(),reads);assert.equal(f.approve.mock.callCount(),0);assert.equal(render(createElement(F06ReviewForm,{state:f.browser.getSnapshot(),workflow:f.browser})), '');
 });
 test('ready-for-layout follows Backend flag and does not turn approval into publishing or inventory reservation',()=>{
@@ -197,7 +197,7 @@ test('ready-for-layout follows Backend flag and does not turn approval into publ
 test('approval notice follows the saved Backend readyForConsumption flag without Layout handoff',async t=>{
   const f=setup(t);await f.browser.selectSource(42);await f.browser.openDetail(62);
   f.approve.mock.mockImplementation(async()=>{const saved={...f.records.get(62)!,reviewStatus:'APPROVED' as const,version:2,readyForConsumption:false};f.records.set(62,saved);return saved;});
-  f.browser.prepareReview('approve','Check current availability.');await f.browser.confirmReview();
+  f.browser.prepareReview('approve');await f.browser.confirmReview();
   assert.equal(f.browser.getSnapshot().detail!.reviewStatus,'APPROVED');assert.equal(f.browser.getSnapshot().detail!.readyForConsumption,false);
   assert.match(f.browser.getSnapshot().reviewNotice,/not currently ready for Layout/);assert.doesNotMatch(f.browser.getSnapshot().reviewNotice,/Approved and ready for layout/);
   assert.equal(f.approve.mock.callCount(),1);assert.equal(f.browser.getSnapshot().reviewedId,62);

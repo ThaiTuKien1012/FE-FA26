@@ -36,35 +36,30 @@ async function open(workflow: RecommendationBrowser) { workflow.start(); await f
 
 test('approve requires a deliberate confirmation and sends the frozen version/reason once', async t => {
   const f = setup(t); await open(f.workflow);
-  f.workflow.prepareReview('approve', reason); assert.equal(f.approve.mock.callCount(), 0);
-  assert.deepEqual(f.workflow.getSnapshot().reviewConfirmation, { id: 62, expectedVersion: 1, reason, action: 'approve' });
+  f.workflow.prepareReview('approve'); assert.equal(f.approve.mock.callCount(), 0);
+  assert.deepEqual(f.workflow.getSnapshot().reviewConfirmation, { id: 62, expectedVersion: 1, action: 'approve' });
   await f.workflow.confirmReview();
-  assert.equal(f.approve.mock.callCount(), 1); assert.deepEqual(f.approve.mock.calls[0].arguments[1], { expectedVersion: 1, reason });
+  assert.equal(f.approve.mock.callCount(), 1); assert.deepEqual(f.approve.mock.calls[0].arguments[1], { expectedVersion: 1 });
   assert.deepEqual(f.workflow.getSnapshot().detail, f.decision('APPROVED'));
   assert.equal(f.workflow.getSnapshot().detailId, 62); assert.equal(f.workflow.getSnapshot().detail!.reviewHistory.length, 1);
 });
 for (const status of ['INELIGIBLE', 'NEEDS_RECHECK'] as const) test(`${status} blocks approval but permits a reasoned rejection`, async t => {
   const f = setup(t); f.get.mock.mockImplementation(async () => recommendation({ currentEligibility: eligibility(status) })); await open(f.workflow);
-  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview(); assert.equal(f.approve.mock.callCount(), 0);
-  f.workflow.prepareReview('reject', reason); await f.workflow.confirmReview(); assert.equal(f.reject.mock.callCount(), 1);
+  f.workflow.prepareReview('approve'); await f.workflow.confirmReview(); assert.equal(f.approve.mock.callCount(), 0);
+  f.workflow.prepareReview('reject'); await f.workflow.confirmReview(); assert.equal(f.reject.mock.callCount(), 1);
 });
 for (const status of ['APPROVED', 'REJECTED'] as const) test(`${status} is final; no review form or second decision`, async t => {
   const f = setup(t); f.get.mock.mockImplementation(async () => recommendation({ reviewStatus: status })); await open(f.workflow);
-  f.workflow.prepareReview('approve', reason); f.workflow.prepareReview('reject', reason); await f.workflow.confirmReview();
+  f.workflow.prepareReview('approve'); f.workflow.prepareReview('reject'); await f.workflow.confirmReview();
   assert.equal(f.approve.mock.callCount() + f.reject.mock.callCount(), 0);
   assert.equal(renderToStaticMarkup(createElement(F06ReviewForm, { state: f.workflow.getSnapshot(), workflow: f.workflow })), '');
 });
-test('blank/spaces/overlong reasons cannot prepare either mutation', async t => {
-  const f = setup(t); await open(f.workflow);
-  for (const text of ['', ' \t\n', 'a'.repeat(1001)]) for (const action of ['approve', 'reject'] as const) {
-    f.workflow.prepareReview(action, text); assert.equal(f.workflow.getSnapshot().reviewConfirmation, null); await f.workflow.confirmReview();
-  }
-  assert.equal(f.approve.mock.callCount() + f.reject.mock.callCount(), 0);
-  f.workflow.prepareReview('approve', 'a'.repeat(1000)); assert.ok(f.workflow.getSnapshot().reviewConfirmation);
+test('review requires only version and never a reason', async t => {
+ const f=setup(t);await open(f.workflow);f.workflow.prepareReview('approve');await f.workflow.confirmReview();assert.deepEqual(f.approve.mock.calls[0].arguments[1],{expectedVersion:1});
 });
 test('double confirmation is fenced synchronously and pending review cannot close or refresh', async t => {
   const f = setup(t); await open(f.workflow); const wait = deferred<RecView>(); f.approve.mock.mockImplementation(() => wait.promise);
-  f.workflow.prepareReview('approve', reason); const first = f.workflow.confirmReview(); const second = f.workflow.confirmReview();
+  f.workflow.prepareReview('approve'); const first = f.workflow.confirmReview(); const second = f.workflow.confirmReview();
   f.workflow.closeDetail(); await f.workflow.openDetail(63); await f.workflow.refresh();
   assert.equal(f.workflow.getSnapshot().detailId, 62); assert.equal(f.get.mock.callCount(), 1); assert.equal(f.approve.mock.callCount(), 1);
   wait.resolve(f.decision('APPROVED')); await Promise.all([first, second]);
@@ -73,7 +68,7 @@ test('successful review refetches server ranking without replacing it with null 
   const f = setup(t); await open(f.workflow);
   await f.workflow.selectSource(42);
   await f.workflow.applyFilters({ type: 'BUNDLE', reviewStatus: 'PENDING_REVIEW', pageSize: 20 }); await f.workflow.setPage(1); await f.workflow.openDetail(62);
-  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  f.workflow.prepareReview('approve'); await f.workflow.confirmReview();
   assert.equal(f.workflow.getSnapshot().page, 1); assert.equal(f.workflow.getSnapshot().filters.type, 'BUNDLE');
   assert.equal(f.workflow.getSnapshot().detailId, 62); assert.equal(f.workflow.getSnapshot().detail!.rank, null);
   assert.equal(f.list.mock.calls.at(-1)!.arguments[0]?.page, 1);
@@ -81,40 +76,40 @@ test('successful review refetches server ranking without replacing it with null 
 test('409 reloads changed version/inventory and requires a fresh human confirmation, never retries', async t => {
   const f = setup(t); await open(f.workflow); f.approve.mock.mockImplementation(async () => { throw new F06ApiError(409, 'Inventory changed'); });
   f.get.mock.mockImplementation(async () => recommendation({ version: 2, currentEligibility: eligibility('INELIGIBLE') }));
-  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview(); await flush();
+  f.workflow.prepareReview('approve'); await f.workflow.confirmReview(); await flush();
   assert.equal(f.approve.mock.callCount(), 1); assert.equal(f.get.mock.callCount(), 2);
   assert.equal(f.workflow.getSnapshot().detail!.version, 2); assert.equal(f.workflow.getSnapshot().reviewConfirmation, null);
   assert.match(f.workflow.getSnapshot().reviewError, /recommendation has changed/);
-  f.workflow.prepareReview('approve', reason); assert.equal(f.workflow.getSnapshot().reviewConfirmation, null);
-  f.workflow.prepareReview('reject', reason); assert.equal(f.workflow.getSnapshot().reviewConfirmation!.expectedVersion, 2);
+  f.workflow.prepareReview('approve'); assert.equal(f.workflow.getSnapshot().reviewConfirmation, null);
+  f.workflow.prepareReview('reject'); assert.equal(f.workflow.getSnapshot().reviewConfirmation!.expectedVersion, 2);
 });
 test('another actor resolving a 409 removes actions after GET shows the final decision', async t => {
   const f = setup(t); await open(f.workflow); f.approve.mock.mockImplementation(async () => { throw new F06ApiError(409, 'Version changed'); });
   f.get.mock.mockImplementation(async () => f.decision('REJECTED'));
-  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
-  assert.equal(f.workflow.getSnapshot().detail!.reviewStatus, 'REJECTED'); f.workflow.prepareReview('reject', reason); await f.workflow.confirmReview(); assert.equal(f.reject.mock.callCount(), 0);
+  f.workflow.prepareReview('approve'); await f.workflow.confirmReview();
+  assert.equal(f.workflow.getSnapshot().detail!.reviewStatus, 'REJECTED'); f.workflow.prepareReview('reject'); await f.workflow.confirmReview(); assert.equal(f.reject.mock.callCount(), 0);
 });
 test('lost response is reconciled via GET without claiming failure or replaying a saved decision', async t => {
   const f = setup(t); await open(f.workflow); f.approve.mock.mockImplementation(async () => { throw new F06ApiError(null, 'Response lost'); });
   f.get.mock.mockImplementation(async () => f.decision('APPROVED'));
-  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  f.workflow.prepareReview('approve'); await f.workflow.confirmReview();
   assert.equal(f.workflow.getSnapshot().detail!.reviewStatus, 'APPROVED'); assert.equal(f.workflow.getSnapshot().reviewError,'');assert.ok(f.workflow.getSnapshot().reviewNotice.includes('Recommendation approved'));
   assert.equal(f.approve.mock.callCount(), 1); assert.equal(f.workflow.getSnapshot().reviewedId,62);
 });
 test('a failed reconciliation blocks another write until a manual detail read succeeds', async t => {
   const f = setup(t); await open(f.workflow); f.approve.mock.mockImplementation(async () => { throw new F06ApiError(null, 'Offline'); });
   f.get.mock.mockImplementation(async () => { throw new F06ApiError(503, 'Still offline'); });
-  f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview(); f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  f.workflow.prepareReview('approve'); await f.workflow.confirmReview(); f.workflow.prepareReview('approve'); await f.workflow.confirmReview();
   assert.equal(f.approve.mock.callCount(), 1); assert.equal(f.workflow.getSnapshot().reviewNeedsRefresh, true);
   f.get.mock.mockImplementation(async () => recommendation()); await f.workflow.openDetail(62); assert.equal(f.workflow.getSnapshot().reviewNeedsRefresh, false);
 });
 for (const role of ['Store Admin', 'System Admin', 'End-Customer'] as const) test(`${role} cannot approve/reject in the workflow`, async t => {
-  const f = setup(t, role); await open(f.workflow); f.workflow.prepareReview('approve', reason); await f.workflow.confirmReview();
+  const f = setup(t, role); await open(f.workflow); f.workflow.prepareReview('approve'); await f.workflow.confirmReview();
   assert.equal(f.approve.mock.callCount(), 0); assert.equal(f.reject.mock.callCount(), 0);
 });
 test('session change/unmount discard late mutation results and abort requests', async t => {
   const f = setup(t); await open(f.workflow); const wait = deferred<RecView>(); f.approve.mock.mockImplementation(() => wait.promise);
-  f.workflow.prepareReview('approve', reason); const submit = f.workflow.confirmReview(); f.change(null, 'signed-out');
+  f.workflow.prepareReview('approve'); const submit = f.workflow.confirmReview(); f.change(null, 'signed-out');
   assert.equal(f.approve.mock.calls[0].arguments[2]?.aborted, true); wait.resolve(f.decision('APPROVED')); await submit;
   assert.equal(f.workflow.getSnapshot().detail, null); assert.equal(f.workflow.getSnapshot().reviewPending, false);
 });

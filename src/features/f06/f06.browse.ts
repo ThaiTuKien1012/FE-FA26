@@ -9,7 +9,7 @@ import { f06Api, F06ApiError } from './f06.api';
 import type { RecListParams, RecPage, RecView, RecType } from './f06.types';
 import { INT32_MAX, REC_TYPES, REVIEW_STATUSES, recommendationInteger, validateReview } from './f06.validation';
 
-export interface ReviewConfirmation { id: number; expectedVersion: number; reason: string; action: 'approve' | 'reject'; }
+export interface ReviewConfirmation { id: number; expectedVersion: number; action: 'approve' | 'reject'; }
 
 export type BrowseFilters = Pick<RecListParams, 'snapshotId' | 'type' | 'reviewStatus' | 'pageSize'>;
 export interface RecommendationBrowseState {
@@ -28,6 +28,7 @@ export interface RecommendationBrowseState {
   list: RecPage | null;
   loading: boolean;
   error: string;
+  reviewOnly?: boolean;
   detailId: number | null;
   detail: RecView | null;
   detailLoading: boolean;
@@ -321,12 +322,12 @@ export class RecommendationBrowser {
     if (!this.allowed() || this.state.reviewPending || !this.state.runs.some(run => run.runId === id && run.status === 'COMPLETED')) return;
     await this.selectSource(id);
   };
-  openDetail = async (id: number, retainReviewMessage = false, refreshNames = false) => {
+  openDetail = async (id: number, retainReviewMessage = false, refreshNames = false, reviewOnly = false) => {
     if (!this.allowed() || this.state.reviewPending) return;
     this.abort('next','listNames');
     if (refreshNames) { this.productNames.clear(); this.productImages.clear(); }
     this.abort('names'); const job = this.begin('detail');
-    this.update({ detailId: id, detail: null, detailLoading: true, detailError: '', names: {}, namesLoading: false, namesUnavailable: false,
+    this.update({ reviewOnly, detailId: id, detail: null, detailLoading: true, detailError: '', names: {}, namesLoading: false, namesUnavailable: false,
       reviewConfirmation: null,nextLoading:false,nextError:'',nextMessage:'',reviewedId:this.state.reviewedId===id?id:null, ...(retainReviewMessage ? {} : { reviewError: '', reviewNotice: '' }) });
     try {
       const detail = await f06Api.get(id, job.signal);
@@ -343,14 +344,20 @@ export class RecommendationBrowser {
     this.update({ detailId: null, detail: null, detailLoading: false, detailError: '', names: {}, namesLoading: false, namesUnavailable: false,
       reviewConfirmation: null, reviewNeedsRefresh: false, reviewError: '', reviewNotice: '',reviewedId:null,nextLoading:false,nextError:'',nextMessage:'' });
   };
-  prepareReview = (action: ReviewConfirmation['action'], reason: string) => {
+  openReview = async (id: number, action: ReviewConfirmation['action']) => {
+    if (!this.allowed() || this.state.role !== 'Merchandiser' || this.state.detailLoading || this.state.reviewPending) return;
+    const scope=scopeKey();
+    await this.openDetail(id, false, false, true);
+    if (scopeKey() === scope && this.state.detailId === id) this.prepareReview(action);
+  };
+  prepareReview = (action: ReviewConfirmation['action']) => {
     if (!this.allowed() || this.state.role !== 'Merchandiser' || this.state.reviewPending || this.state.detailLoading || this.state.reviewNeedsRefresh) return;
     const detail = this.state.detail;
     if (!detail || detail.reviewStatus !== 'PENDING_REVIEW') return;
     try {
-      validateReview({ expectedVersion: detail.version, reason });
+      validateReview({ expectedVersion: detail.version });
       if (action === 'approve' && detail.currentEligibility.status !== 'ELIGIBLE') throw new F06ApiError(409, 'Approval requires eligible products. Rejection is still available.');
-      this.update({ reviewConfirmation: { id: detail.recommendationId, expectedVersion: detail.version, reason, action }, reviewError: '', reviewNotice: '' });
+      this.update({ reviewConfirmation: { id: detail.recommendationId, expectedVersion: detail.version, action }, reviewError: '', reviewNotice: '' });
     } catch (error) { this.update({ reviewConfirmation: null, reviewError: recommendationReadError(error) }); }
   };
   cancelReview = () => { if (!this.state.reviewPending) this.update({ reviewConfirmation: null }); };
@@ -362,7 +369,7 @@ export class RecommendationBrowser {
     const job = this.begin('review');
     this.update({ reviewPending: true, reviewError: '', reviewNotice: '' });
     try {
-      const result = await f06Api[confirmation.action](confirmation.id, { expectedVersion: confirmation.expectedVersion, reason: confirmation.reason }, job.signal);
+      const result = await f06Api[confirmation.action](confirmation.id, { expectedVersion: confirmation.expectedVersion }, job.signal);
       if (!job.current()) return;
       try { this.checkDetail(result); }
       catch { throw new F06ApiError(200, 'The returned decision could not be verified.'); }
@@ -375,7 +382,7 @@ export class RecommendationBrowser {
       const reconcile = !(error instanceof F06ApiError) || error.status === null || error.status === 409 || error.status === 200 || error.status >= 500;
       this.update({ reviewPending: false, reviewConfirmation: null, reviewNeedsRefresh: reconcile,
         reviewError: `${recommendationError(error,'review')}${reconcile ? ' The submission was not confirmed. Checking the saved decision; no automatic retry was made.' : ''}` });
-      if (reconcile) await this.openDetail(confirmation.id, true);
+      if (reconcile) await this.openDetail(confirmation.id, true, false, !!this.state.reviewOnly);
     }
   };
   reviewNext = async () => {
@@ -398,7 +405,7 @@ export class RecommendationBrowser {
           if(!job.current())return;this.checkDetail(candidate,type);
           if(candidate.reviewStatus!=='PENDING_REVIEW')continue;
           this.abort('detail','names');
-          this.update({detailId:candidate.recommendationId,detail:candidate,detailLoading:false,detailError:'',names:{},namesUnavailable:false,reviewConfirmation:null,reviewNeedsRefresh:false,reviewError:'',reviewNotice:'',reviewedId:null,nextLoading:false,nextError:'',nextMessage:''});
+          this.update({reviewOnly:false,detailId:candidate.recommendationId,detail:candidate,detailLoading:false,detailError:'',names:{},namesUnavailable:false,reviewConfirmation:null,reviewNeedsRefresh:false,reviewError:'',reviewNotice:'',reviewedId:null,nextLoading:false,nextError:'',nextMessage:''});
           await this.loadDetailNames(candidate);return;
         }
         if((page+1)*list.pageSize>=list.totalElements) {
