@@ -30,7 +30,7 @@ test('My Store profile banner is display only and contact placeholders are expli
  const html=render(h(MyStoreProfile,{store,icon:image,banner:image}));
  assert.ok(html.includes('No store banner uploaded'));assert.doesNotMatch(html, /View storefront|ExternalLink|<a\b|storefront\?store=/);assert.doesNotMatch(html,/<button|type="file"|Upload|Replace|Remove/);
  const contact=render(h(MyStoreContact,{store}));assert.equal((contact.match(/Not set/g)||[]).length,2);
- const saved=render(h(MyStoreProfile,{store,icon:image,banner:{...image,src:'/fixture.png',exists:true}}));assert.match(saved,/alt="Store banner"/);assert.match(saved,/object-contain/);
+ const saved=render(h(MyStoreProfile,{store,icon:image,banner:{...image,src:'/fixture.png',exists:true}}));assert.match(saved,/alt="Store banner"/);assert.match(saved,/object-cover object-center/);
 });
 test('Product sections follow requested order; expiry cards reflect the persisted boolean',()=>{
  for(const requiresExpiry of [true,false]){

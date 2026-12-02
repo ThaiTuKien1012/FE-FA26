@@ -1,9 +1,9 @@
 import { subscribeToProductDeletion } from '../f02.catalog-changes';
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { Check, ChevronDown, Loader2, Search } from 'lucide-react';
+import { Check, ChevronDown, Loader2, Search, X } from 'lucide-react';
 import { f02ErrorMessage, storeApi, type F02Product } from '../store.api';
 
-export function ProductSelector({ value, onSelect, onClear, disabled = false }: { value: F02Product | null; onSelect: (product: F02Product) => void; onClear?: () => void; disabled?: boolean }) {
+export function ProductSelector({ value, onSelect, onClear, disabled = false, inventoryContext = false }: { value: F02Product | null; onSelect: (product: F02Product) => void; onClear?: () => void; disabled?: boolean; inventoryContext?: boolean }) {
   const id = useId(), root = useRef<HTMLDivElement>(null), input = useRef<HTMLInputElement>(null);
   const version = useRef(0), pending = useRef(false), activeOption = useRef<HTMLLIElement>(null);
   const [open, setOpen] = useState(false), [query, setQuery] = useState(''), [rows, setRows] = useState<F02Product[]>([]);
@@ -53,9 +53,10 @@ export function ProductSelector({ value, onSelect, onClear, disabled = false }: 
     else if (event.key === 'Tab') { /* Allow focus to reach Load more before leaving the selector. */ }
   };
   return <div ref={root} className="relative min-w-0" onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) close(); }}>
-    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-[#315445]">Select product</label>
+    <label htmlFor={id} className="mb-1.5 block text-sm font-medium text-[#315445]">Select product{inventoryContext ? ' *' : ''}</label>
     <div className="relative"><Search aria-hidden="true" className="pointer-events-none absolute left-3 top-3 h-4 w-4 text-[#89938f]" />
-      <input id={id} ref={input} role="combobox" aria-label="Select product" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={open && rows[active] ? `${id}-option-${rows[active].id}` : undefined} autoComplete="off" placeholder="Search by product name or SKU" title={value ? `${value.sku} — ${value.name}` : undefined} disabled={disabled} value={open ? query : value?.sku || ''} onFocus={expand} onClick={expand} onKeyDown={keyDown} onChange={e => { ++version.current; pending.current = false; setLoading(true); setRows([]); setActive(-1); setQuery(e.target.value); setOpen(true); }} className="h-11 w-full rounded-lg border border-[#e7e2d8] bg-white pl-9 pr-10 text-sm outline-none focus:border-[#315445] focus:ring-2 focus:ring-[#e5f3eb] disabled:opacity-50" />
+      <input id={id} ref={input} role="combobox" aria-required={inventoryContext || undefined} aria-label="Select product" aria-expanded={open} aria-controls={`${id}-list`} aria-autocomplete="list" aria-activedescendant={open && rows[active] ? `${id}-option-${rows[active].id}` : undefined} autoComplete="off" placeholder="Search by product name or SKU" title={value ? `${value.sku} — ${value.name}` : undefined} disabled={disabled} value={open ? query : value ? inventoryContext ? `${value.name} · ${value.sku}` : value.sku : ''} onFocus={expand} onClick={expand} onKeyDown={keyDown} onChange={e => { ++version.current; pending.current = false; setLoading(true); setRows([]); setActive(-1); setQuery(e.target.value); setOpen(true); }} className={"h-11 w-full rounded-lg border border-[#e7e2d8] bg-white pl-9 text-sm outline-none focus:border-[#315445] focus:ring-2 focus:ring-[#e5f3eb] disabled:opacity-50"+(inventoryContext && value ? ' pr-18' : ' pr-10')} />
+      {inventoryContext && value && onClear && <button type="button" aria-label="Clear selected product" disabled={disabled} onClick={()=>{if(disabled)return;close();setQuery('');onClear();}} className="absolute right-8 top-1 flex h-9 w-8 items-center justify-center rounded text-[#6d7974] hover:bg-[#f3f6f2] focus-visible:outline-2 focus-visible:outline-[#356b54] disabled:opacity-40"><X aria-hidden="true" size={16}/></button>}
       {loading && open ? <Loader2 aria-hidden="true" className="pointer-events-none absolute right-3 top-3 h-4 w-4 animate-spin text-[#6d7974]" /> : <ChevronDown aria-hidden="true" className="pointer-events-none absolute right-3 top-3 h-4 w-4 text-[#89938f]" />}
     </div>
     {open && <div className="absolute inset-x-0 top-full z-20 mt-2 max-h-80 overflow-y-auto overscroll-contain rounded-xl border border-[#e7e2d8] bg-white shadow-lg">
