@@ -110,8 +110,8 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
       <F02FilterSummary active={Boolean(query || categoryId || status)} onClearAll={clearFilters} />
     </div>
     <div className="f02-product-responsive"><F02TableFrame label="Products" loading={loading} hasData={products.length > 0}>
-      <table className="f02-data-table f02-product-table" style={{ '--f02-row-height': '76px' } as React.CSSProperties}>
-        <colgroup>{(canManage ? [29, 13, 13, 13, 8, 9, 15] : [32, 16, 16, 16, 10, 10]).map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup>
+      <table className="f02-data-table f02-product-table" style={{ '--f02-row-height': '64px' } as React.CSSProperties}>
+        <colgroup>{(canManage ? [27, 16, 11, 11, 8, 9, 18] : [32, 16, 16, 16, 10, 10]).map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup>
         <thead><tr>{([['Product', 'name', 'Product name'], ['Category', 'category', 'Category'], ['Cost price', 'costPrice', 'Cost price'], ['Selling price', 'sellingPrice', 'Selling price'], ['Stock', 'stockQuantity', 'Total stock'], ['Status', 'status', 'Status']] as const).map(([label, field, description]) => <ProductTableHeader key={field} label={label} description={description} column={field} sort={{ by: sortBy, direction: sortDirection }} onSort={sort} disabled={busy} />)}{canManage && <th scope="col">Actions</th>}</tr></thead>
         <tbody>{products.map(product => <tr key={product.id}>
           <td><span className="f02-cell-text font-semibold" title={product.name}>{product.name}</span><span className="f02-product-sku mt-1 font-mono text-xs text-[#6D7974]" title={product.sku}>{product.sku}</span></td>
