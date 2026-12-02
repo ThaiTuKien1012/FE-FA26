@@ -1,7 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
 import { customerApi } from '../customer.api';
-import { placementProducts } from '../customerPlacements';
+import { cartCrossSellCompanions } from '../customerCompanions';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { formatCustomerMoney as money } from '../customerMoney';
 import type { useCustomerCart } from '../hooks/useCustomerCart';
@@ -17,10 +17,7 @@ export function CustomerCartContents({ state, onLogin, showSubtotal = true }: {
   const storeSlug = state.cart?.store.storeSlug;
   const loadHome = useCallback((signal: AbortSignal) => storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [storeSlug]);
   const home = useCustomerResource(loadHome);
-  const inCart = new Set(state.cart?.items.map(item => item.productId) ?? []);
-  const seen = new Set<number>();
-  const crossSell = (state.cart?.items.length ? placementProducts(home.data, 'CROSS_SELL') : [])
-    .filter(product => { if (inCart.has(product.productId) || seen.has(product.productId) || product.availability !== 'AVAILABLE') return false; seen.add(product.productId); return true; }).slice(0, 4);
+  const crossSell = cartCrossSellCompanions(home.data, state.cart?.items.map(item => item.productId) ?? []);
   return (
       <div className="fm-cart-content" aria-busy={state.pending}>
         {state.message && <p role="status" className="mb-3 rounded-lg bg-[#f5f8f5] px-3 py-2 text-xs text-[#436858]">{state.message}</p>}

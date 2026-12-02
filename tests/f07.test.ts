@@ -122,10 +122,16 @@ test('F07 reads all recommendation pages, preserves Store scope and submits only
 
 test('campaign creation sends the selected Analysis and its F06 sources to Backend', async t => {
   const f = transport(t);
+  f.respond(() => Response.json({ items: [{ miningRunId: 9, snapshotId: 4 }], totalElements: 1, page: 0, pageSize: 100 }));
+  const analyses = await f07f08Api.analyses();
+  assert.equal(analyses.items[0].miningRunId, 9);
+  assert.equal(f.calls[0].path, '/api/layouts/analyses?page=0&pageSize=100');
+  await f07f08Api.recommendations({ miningRunId: 9 });
+  assert.match(f.calls[1].path, /miningRunId=9/);
   f.respond(() => Response.json({ campaignId: 12 }));
   await f07f08Api.createCampaign('Weekend essentials', 214, [101, 102]);
-  assert.equal(f.calls[0].path, '/api/campaigns');
-  assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), {
+  assert.equal(f.calls[2].path, '/api/campaigns');
+  assert.deepEqual(JSON.parse(String(f.calls[2].init.body)), {
     name: 'Weekend essentials', miningRunId: 214, recommendationIds: [101, 102],
   });
 });
