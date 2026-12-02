@@ -44,7 +44,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         <ShoppingBag size={40} className="text-[#088178]" /><h2 className="text-xl font-semibold">Đăng nhập để xem giỏ hàng</h2><p className="text-sm text-[#65796d]">Giỏ hàng được lưu theo tài khoản và cửa hàng của bạn.</p><button onClick={navigation.onLogin} className="rounded-full bg-[#088178] px-6 py-3 text-sm font-semibold text-white">Đăng nhập</button>
       </section> : <div className="customer-cart-layout"><section className="rounded-2xl border border-[#e2ebe5] bg-white p-6 max-[580px]:p-4" aria-label="Sản phẩm trong giỏ hàng">
         <div className="mb-4 flex items-center justify-between gap-3"><h2 className="text-lg font-semibold">Sản phẩm ({cart.count})</h2><button onClick={() => void cart.load()} disabled={cart.pending} className="rounded-lg border border-[#e2ebe5] px-3 py-2 text-sm text-[#088178] disabled:opacity-40">Làm mới</button></div>
-        <CustomerCartContents state={cart} onLogin={navigation.onLogin} showSubtotal={false} />
+        <CustomerCartContents state={cart} onLogin={navigation.onLogin} showSubtotal={false} showSuggestions={false} />
       </section><aside className="customer-cart-summary" aria-label="Tổng giỏ hàng"><span className="customer-eyebrow">GIỎ HÀNG CỦA BẠN</span><h2>Tóm tắt lựa chọn</h2>
         <p>{selected?.name}</p><div><span>Số lượng sản phẩm</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
         <div><span>Tạm tính</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Đang tải…' : 'Chưa tải được'}</strong></div>
