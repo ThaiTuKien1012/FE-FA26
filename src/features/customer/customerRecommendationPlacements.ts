@@ -46,9 +46,10 @@ export function featuredBannerProducts(home: StoreHome | undefined): StoreProduc
 }
 
 /** A combo needs at least two products to be a combo (same rule as the combo detail page). */
-export const isCombo = (placement: Placement) => placement.type === 'BUNDLE' && placement.products.length >= 2;
+export const isCombo = (placement: Placement) => placement.type === 'BUNDLE' && (placement.products.length >= 2
+  || (placement.products.length === 1 && Boolean(placement.bundleKey)));
 
-/** Store page: BUNDLE blocks shown as combos (at most 4). */
+/** Store page: BUNDLE blocks shown as combos, including valid blocks with one public member (at most 4). */
 export function storeCombos(home: StoreHome | undefined): Placement[] {
   return placementsOf(home, 'BUNDLE').filter(isCombo).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
 }

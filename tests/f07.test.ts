@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -161,4 +161,13 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
   const url = new URL(f.calls[0].path, 'http://localhost');
   assert.equal(url.pathname, '/api/layouts/products');
   assert.deepEqual(Object.fromEntries(url.searchParams), { snapshotId: '5', q: 'tea & milk', page: '2', pageSize: '20' });
+});
+
+
+test('reports the incomplete block without disallowing a draft save', () => {
+  const first: DraftPlacement = { ...manual, zone: 'BUNDLE', blockNo: 8 };
+  const error = 'BUNDLE block 8: A bundle must contain at least two different products.';
+  assert.deepEqual(draftErrors([first], policy), []);
+  assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
+  assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
 });

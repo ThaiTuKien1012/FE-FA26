@@ -1,3 +1,4 @@
+import { isCombo } from '../customerRecommendationPlacements';
 import { useCallback } from 'react';
 import { ArrowLeft, ArrowRight, PackageOpen, ShoppingBag } from 'lucide-react';
 import type { CustomerNavigation } from './CustomerStorefrontView';
@@ -17,8 +18,8 @@ type Props = CustomerNavigation & { storeSlug: string; blockNo: number; onProduc
 export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
   const home = useCustomerResource(useCallback(signal => customerApi.home(storeSlug, signal), [storeSlug]));
   const cart = useCustomerCart(storeSlug, user);
-  const placement = home.data?.zones.find(zone => zone.name === 'BUNDLE')?.placements.find(item => item.blockNo === blockNo);
-  const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && item.products.length >= 2) : []) ?? [];
+  const placement = home.data?.zones.find(zone => zone.name === 'BUNDLE')?.placements.find(item => item.blockNo === blockNo && isCombo(item));
+  const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && isCombo(item)) : []) ?? [];
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
   const total = products.reduce((sum, product) => sum + product.sellingPrice, 0);

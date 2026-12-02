@@ -1,3 +1,4 @@
+import { isCombo } from '../customerRecommendationPlacements';
 import { ArrowRight, PackageOpen } from 'lucide-react';
 import type { StoreData } from '../customerHomeModel';
 import { formatCustomerMoney } from '../customerMoney';
@@ -9,7 +10,7 @@ export function CustomerHomeBundles({ bundles, onBundle, onProduct }: {
   onProduct: (slug: string, productId: number) => void;
 }) {
   return <div className="customer-home-bundle-grid">{bundles.flatMap(({ store, home }) =>
-    home?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(placement => placement.products.length >= 2).map(placement => {
+    home?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(isCombo).map(placement => {
       const products = placement.products;
       const available = products.filter(product => product.availability === 'AVAILABLE').length;
       const total = products.reduce((sum, product) => sum + product.sellingPrice, 0);

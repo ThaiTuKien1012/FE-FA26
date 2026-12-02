@@ -109,7 +109,12 @@ async function fixture({ requestId, request }) {
     } else {
       b.version++; b.status = 'DRAFT';
       b.placements = value.placements.map(row => ({ ...placement(row.productId, options.find(item => item.recommendationId === row.sourceRecommendationId)), ...row }));
-      b.valid = b.placements.length > 0; b.validationErrors = []; b.weightedUtilityScore = b.placements.length * 18000;
+      const bundleBlocks = new Map();
+      b.placements.filter(row => row.zone === 'BUNDLE').forEach(row =>
+        bundleBlocks.set(row.blockNo, new Set([...(bundleBlocks.get(row.blockNo) || []), row.productId])));
+      b.validationErrors = [...bundleBlocks].filter(([, ids]) => ids.size < 2)
+        .map(([blockNo]) => `BUNDLE block ${blockNo}: A bundle must contain at least two different products.`);
+      b.valid = b.placements.length > 0 && b.validationErrors.length === 0; b.weightedUtilityScore = b.placements.length * 18000;
       b.equalSizeProductCount = b.placements.length; b.equalSizeBaselineScore = b.placements.length * 17000;
       b.priorityCoverage = 0; b.priorityCoverageDenominator = b.placements.length;
       campaign.version++; campaign.decision = null; body = b;
@@ -209,6 +214,21 @@ try {
   assert.deepEqual(first.placements.find(row => row.productId === 11), { productId: 11, zone: 'BANNER', blockNo: 2, position: 2, sourceRecommendationId: null });
   assert.ok(!first.placements.some(row => row.productId === 2), 'removed recommendation member is not recreated');
   assert.ok(first.placements.find(row => row.productId === 9).position > first.placements.find(row => row.productId === 10).position);
+  await click('Validate');
+  await until("document.body.innerText.includes('BUNDLE block 1: A bundle must contain at least two different products.')");
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Mark ready').disabled"), true);
+  const dragRecommendationProduct = (from, to) => dispatch => evaluate(`(() => {
+    const item = document.querySelector(${JSON.stringify(from)}).parentElement;
+    const block = document.querySelector(${JSON.stringify(to)});
+    const dataTransfer = new DataTransfer();
+    ( ${JSON.stringify(dispatch)} === 'dragstart' ? item : block )
+      .dispatchEvent(new DragEvent(${JSON.stringify(dispatch)}, {bubbles:true, dataTransfer}));
+  })()`);
+  const restoreBundle = dragRecommendationProduct('[aria-label="Add product 2 from recommendation 101"]', '[aria-label="BUNDLE zone"] .f07-canvas-block');
+  await restoreBundle('dragstart'); await restoreBundle('drop');
+  await until("Boolean(document.querySelector('[aria-label=\"Remove product 2\"]'))");
+  await click('Save Layout B'); await until("document.body.innerText.includes('Layout B saved.')");
+  assert.equal(b.placements.find(row => row.productId === 2).blockNo, 1);
   await click('Validate'); await until("document.body.innerText.includes('Saved layout is valid')");
   await click('Mark ready'); await until("document.body.innerText.includes('Layout B is ready for')");
   checks.push('per-product save, sourced and manual provenance, duplicate prevention, individual reorder, preview and READY');
