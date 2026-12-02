@@ -47,6 +47,7 @@ export function F07F08WorkspaceView() {
   const [analysisId, setAnalysisId] = useState('');
   const [createRecommendations, setCreateRecommendations] = useState<{ miningRunId: number; items: RecommendationOption[] } | null>(null);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
+  const [recommendationRefresh, setRecommendationRefresh] = useState(0);
   const [recommendationsError, setRecommendationsError] = useState('');
   const detailRequest = useRef<AbortController | null>(null);
   const actionLock = useRef(false);
@@ -144,7 +145,7 @@ export function F07F08WorkspaceView() {
       })
       .finally(() => { if (!controller.signal.aborted) setRecommendationsLoading(false); });
     return () => controller.abort();
-  }, [createOpen, analysisId, loadAnalyses]);
+  }, [createOpen, analysisId, loadAnalyses, recommendationRefresh]);
 
   const run = async (action: () => Promise<void>, onError?: (error: unknown) => boolean) => {
     if (actionLock.current) return;
@@ -231,6 +232,12 @@ export function F07F08WorkspaceView() {
       // Creation errors stay in the dialog; they never reload the selected campaign.
       setError(message(e, true));
       if (shouldReloadAnalyses(e)) void loadAnalyses();
+      // Availability can change after opening the dialog even if the Analysis stays valid.
+      const failure = e as { status?: number; code?: string };
+      if (failure.status === 409 && !failure.code) {
+        setCreateRecommendations(null);
+        setRecommendationRefresh(value => value + 1);
+      }
       return true;
     });
   };
