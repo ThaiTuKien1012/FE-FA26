@@ -85,6 +85,7 @@ export interface LayoutView extends LayoutSummary {
 export interface CampaignView {
   campaignId: number;
   snapshotId: number;
+  sourceMiningRunId?: number | null;
   name: string;
   status: CampaignStatus;
   version: number;
@@ -98,6 +99,16 @@ export interface CampaignView {
   activatedAt: string | null;
   endedAt: string | null;
   reportIds: number[];
+}
+
+export interface LayoutAnalysis {
+  miningRunId: number;
+  requestId: number;
+  snapshotId: number;
+  completedAt: string | null;
+  snapshotRangeStart: string;
+  snapshotRangeEnd: string;
+  approvedRecommendationCount: number;
 }
 
 export type CampaignSummary = Omit<CampaignView, 'reportIds' | 'layoutAId' | 'layoutBId'> & {
@@ -199,7 +210,8 @@ async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>>
 
 export const f07f08Api = {
   policy: (signal?: AbortSignal) => request<LayoutPolicy>('/api/layouts/policy', { signal }),
-  recommendations: (snapshotId: number, signal?: AbortSignal) => allPages<RecommendationOption>(`/api/layouts/recommendations?snapshotId=${encodeURIComponent(snapshotId)}`, signal),
+  recommendations: (snapshotId: number, signal?: AbortSignal, miningRunId?: number | null) => allPages<RecommendationOption>(`/api/layouts/recommendations?snapshotId=${encodeURIComponent(snapshotId)}${miningRunId ? `&miningRunId=${encodeURIComponent(miningRunId)}` : ''}`, signal),
+  analyses: (signal?: AbortSignal) => allPages<LayoutAnalysis>('/api/layouts/analyses', signal),
   snapshots: (signal?: AbortSignal) => allPages<LayoutSnapshot>('/api/mining/snapshots', signal),
   snapshotProducts: (snapshotId: number, q: string, page: number, pageSize: number, signal?: AbortSignal) => {
     const query = new URLSearchParams({ snapshotId: String(snapshotId), q, page: String(page), pageSize: String(pageSize) });
@@ -217,7 +229,7 @@ export const f07f08Api = {
   ready: (id: number, expectedVersion: number) => request<LayoutView>(`/api/layouts/${id}/ready`, json('POST', { expectedVersion })),
   campaigns: (signal?: AbortSignal) => allPages<CampaignView>('/api/campaigns', signal),
   campaign: (id: number, signal?: AbortSignal) => request<CampaignView>(`/api/campaigns/${id}`, { signal }),
-  createCampaign: (name: string, snapshotId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, snapshotId, recommendationIds })),
+  createCampaign: (name: string, miningRunId: number, snapshotId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, snapshotId, recommendationIds })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),
   reports: (id: number, signal?: AbortSignal) => allPages<CampaignReport>(`/api/campaigns/${id}/reports`, signal),

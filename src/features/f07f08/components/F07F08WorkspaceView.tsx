@@ -4,7 +4,7 @@ import { NoTransactionDataOr, NoTransactionDataPanel } from '../../guidance/NoTr
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, LayoutGrid, Loader2, Plus, RefreshCw, Rocket, X } from 'lucide-react';
 import { authService } from '../../../services/authService';
-import { f07f08Api, type ActiveLayout, type CampaignReport, type CampaignView, type LayoutPolicy, type LayoutSnapshot, type LayoutView, type RecommendationOption } from '../f07f08.api';
+import { f07f08Api, type ActiveLayout, type CampaignReport, type CampaignView, type LayoutAnalysis, type LayoutPolicy, type LayoutSnapshot, type LayoutView, type RecommendationOption } from '../f07f08.api';
 import { addPlacements, draftErrors, initialRecommendationIds, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
@@ -29,6 +29,8 @@ export function F07F08WorkspaceView() {
   const [campaigns, setCampaigns] = useState<CampaignView[]>([]);
   const [snapshots, setSnapshots] = useState<LayoutSnapshot[]>([]);
   const [snapshotError, setSnapshotError] = useState('');
+  const [analyses, setAnalyses] = useState<LayoutAnalysis[]>([]);
+  const [analysesError, setAnalysesError] = useState('');
   const [active, setActive] = useState<ActiveLayout | null>(null);
   const [selectedId, setSelectedId] = useState<number | null>(null);
   const [bundle, setBundle] = useState<Bundle | null>(null);
@@ -41,8 +43,9 @@ export function F07F08WorkspaceView() {
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
   const [name, setName] = useState('');
-  const [snapshotId, setSnapshotId] = useState('');
-  const [createRecommendations, setCreateRecommendations] = useState<{ snapshotId: number; items: RecommendationOption[] } | null>(null);
+  const [miningRunId, setMiningRunId] = useState('');
+  const selectedAnalysis = analyses.find(item => item.miningRunId === Number(miningRunId));
+  const [createRecommendations, setCreateRecommendations] = useState<{ miningRunId: number; items: RecommendationOption[] } | null>(null);
   const [recommendationsLoading, setRecommendationsLoading] = useState(false);
   const [recommendationsError, setRecommendationsError] = useState('');
   const detailRequest = useRef<AbortController | null>(null);
@@ -65,9 +68,22 @@ export function F07F08WorkspaceView() {
       const result = await f07f08Api.snapshots(signal);
       if (!alive.current || signal?.aborted) return;
       const ready = result.items.filter(item => item.status === 'READY');
-      setSnapshots(ready); setSnapshotId(current => current || (requestedSnapshot ? (ready.some(item => item.snapshotId === requestedSnapshot) ? String(requestedSnapshot) : '') : String(ready[0]?.snapshotId || ''))); setSnapshotError('');
+      setSnapshots(ready); setSnapshotError('');
     } catch (e) { if (alive.current && !signal?.aborted) setSnapshotError(message(e)); }
   }, [requestedSnapshot]);
+
+  const loadAnalyses = useCallback(async (signal?: AbortSignal) => {
+    try {
+      const result = await f07f08Api.analyses(signal);
+      if (!alive.current || signal?.aborted) return;
+      setAnalyses(result.items);
+      setMiningRunId(current => result.items.some(item => item.miningRunId === Number(current)) ? current
+        : String(result.items.find(item => item.miningRunId === sourceRun)?.miningRunId
+          ?? result.items.find(item => item.snapshotId === requestedSnapshot)?.miningRunId
+          ?? result.items[0]?.miningRunId ?? ''));
+      setAnalysesError('');
+    } catch (e) { if (alive.current && !signal?.aborted) setAnalysesError(message(e)); }
+  }, [requestedSnapshot, sourceRun]);
 
   const loadDetails = useCallback(async (id: number) => {
     detailRequest.current?.abort();
@@ -78,7 +94,7 @@ export function F07F08WorkspaceView() {
       const campaign = await f07f08Api.campaign(id, signal);
       const [a, b, recommendations, reports] = await Promise.all([
         f07f08Api.layout(campaign.layoutAId, signal), f07f08Api.layout(campaign.layoutBId, signal),
-        f07f08Api.recommendations(campaign.snapshotId, signal), f07f08Api.reports(id, signal)
+        f07f08Api.recommendations(campaign.snapshotId, signal, campaign.sourceMiningRunId), f07f08Api.reports(id, signal)
       ]);
       signal.throwIfAborted();
       if (!alive.current) return;
@@ -97,8 +113,9 @@ export function F07F08WorkspaceView() {
     const controller = new AbortController();
     void overview(controller.signal).catch(e => { if (!controller.signal.aborted) setError(message(e)); }).finally(() => { if (!controller.signal.aborted) setLoading(false); });
     void loadSnapshots(controller.signal);
+    void loadAnalyses(controller.signal);
     return () => { alive.current = false; controller.abort(); detailRequest.current?.abort(); };
-  }, [overview, loadSnapshots]);
+  }, [overview, loadSnapshots, loadAnalyses]);
   useEffect(() => { if (selectedId !== null) void loadDetails(selectedId); }, [selectedId, loadDetails]);
   useEffect(() => {
     if (!dirty) return;
@@ -111,15 +128,15 @@ export function F07F08WorkspaceView() {
     else dialog.current?.close();
   }, [createOpen]);
   useEffect(() => {
-    if (!createOpen || !snapshotId) return;
+    if (!createOpen || !selectedAnalysis) return;
     const controller = new AbortController();
     setCreateRecommendations(null); setRecommendationsError(''); setRecommendationsLoading(true);
-    void f07f08Api.recommendations(Number(snapshotId), controller.signal)
-      .then(result => { if (!controller.signal.aborted) setCreateRecommendations({ snapshotId: Number(snapshotId), items: result.items }); })
+    void f07f08Api.recommendations(selectedAnalysis.snapshotId, controller.signal, selectedAnalysis.miningRunId)
+      .then(result => { if (!controller.signal.aborted) setCreateRecommendations({ miningRunId: selectedAnalysis.miningRunId, items: result.items }); })
       .catch(error => { if (!controller.signal.aborted) setRecommendationsError(message(error)); })
       .finally(() => { if (!controller.signal.aborted) setRecommendationsLoading(false); });
     return () => controller.abort();
-  }, [createOpen, snapshotId]);
+  }, [createOpen, selectedAnalysis?.miningRunId, selectedAnalysis?.snapshotId]);
 
   const run = async (action: () => Promise<void>) => {
     if (actionLock.current) return;
@@ -137,7 +154,7 @@ export function F07F08WorkspaceView() {
     finally { actionLock.current = false; if (alive.current) setBusy(false); }
   };
   const discardAllowed = () => !dirty || window.confirm('Discard unsaved Layout B changes?');
-  const refresh = () => { if (!discardAllowed()) return; void run(async () => { await overview(); await loadSnapshots(); if (selectedId !== null) await loadDetails(selectedId); }); };
+  const refresh = () => { if (!discardAllowed()) return; void run(async () => { await overview(); await Promise.all([loadSnapshots(), loadAnalyses()]); if (selectedId !== null) await loadDetails(selectedId); }); };
   const chooseCampaign = (id: number) => { if (!discardAllowed()) return; setError(''); setNotice(''); setSelectedId(id); };
   const reloadCampaign = async (id: number) => {
     const [loaded] = await Promise.all([loadDetails(id), overview()]);
@@ -182,17 +199,17 @@ export function F07F08WorkspaceView() {
   };
   const preview = () => { if (!bundle || dirty) return; void run(async () => {
     const b = await f07f08Api.preview(bundle.b.layoutId);
-    const options = await f07f08Api.recommendations(bundle.campaign.snapshotId);
+    const options = await f07f08Api.recommendations(bundle.campaign.snapshotId, undefined, bundle.campaign.sourceMiningRunId);
     setBundle({ ...bundle, b, recommendations: options.items }); setPlacements(b.placements);
     setNotice(b.valid ? 'Saved layout is valid. Recommendations were rechecked.' : 'Validation found issues. Review the highlighted blocks.');
   }); };
   const create = (event: React.FormEvent) => {
     event.preventDefault();
-    if (!name.trim() || !policy || !snapshots.some(item => item.snapshotId === Number(snapshotId))
-      || createRecommendations?.snapshotId !== Number(snapshotId)) return;
+    if (!name.trim() || !policy || !selectedAnalysis
+      || createRecommendations?.miningRunId !== selectedAnalysis.miningRunId) return;
     const recommendationIds = initialRecommendationIds(createRecommendations.items, policy);
     void run(async () => {
-      const created = await f07f08Api.createCampaign(name.trim(), Number(snapshotId), recommendationIds);
+      const created = await f07f08Api.createCampaign(name.trim(), selectedAnalysis.miningRunId, selectedAnalysis.snapshotId, recommendationIds);
       setCreateOpen(false); setName(''); await overview(); setSelectedId(created.campaignId); setTab('layout');
       setNotice(recommendationIds.length
         ? `Campaign created with ${recommendationIds.length} approved recommendation ${recommendationIds.length === 1 ? 'group' : 'groups'} in Layout B. Review the arrangement before marking it ready.`
@@ -229,6 +246,7 @@ export function F07F08WorkspaceView() {
     <header className="f07-page-heading"><div><button type="button" className="f07-source-link" onClick={()=>{if(!discardAllowed())return;window.history.pushState({screen:'f06-recommendations'},'',sourceHref);window.dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);}}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1><p className="f07-page-subtitle">{tab === 'layout' ? 'Arrange products for this store.' : 'Choose a layout, publish, then activate it for shoppers.'}</p></div><div className="f07-actions"><button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>{merchant && <button ref={createFocus} className="f07-button" disabled={working} onClick={() => { if (discardAllowed()) setCreateOpen(true); }}><Plus size={16} />New campaign</button>}</div></header>
     {error && <div role="alert" className="f07-alert"><AlertCircle size={17} /><span>{error}</span></div>}
     {notice && <div role="status" className="f07-success"><CheckCircle2 size={16} /><span>{notice}</span></div>}
+    {dirty && <div role="status" className="f07-unsaved-banner"><AlertCircle size={18} /><div><strong>Layout B có thay đổi chưa lưu</strong><span>Thay đổi sản phẩm, vị trí hoặc block hiện chỉ đang ở màn hình này. Hãy bấm <b>Save Layout B</b> để lưu; nếu chuyển campaign, refresh hoặc rời trang mà không lưu, các thay đổi sẽ bị mất.</span></div></div>}
     {loading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading your layouts…</p> : <>
       <div className="f07-context"><div><label className="f07-context-label" htmlFor="f07-campaign">CAMPAIGN</label><select id="f07-campaign" aria-label="Working campaign" value={selectedId ?? ''} disabled={working || !campaigns.length} onChange={e => chooseCampaign(Number(e.target.value))}>{!campaigns.length && <option value="">No campaigns yet</option>}{campaigns.map(item => <option key={item.campaignId} value={item.campaignId}>{item.name} · #{item.campaignId} · {item.status}</option>)}</select></div><div className="f07-context-meta">{bundle && <><LayoutStatus value={bundle.campaign.status} /><span>Snapshot #{bundle.campaign.snapshotId}</span></>}<span>{active?.defaultLayout ? 'Store: default layout' : 'Live on store: ' + (active?.campaign?.name || '—')}</span></div></div>
       {requestedSnapshot && bundle && bundle.campaign.snapshotId !== requestedSnapshot && <div className="f07-source-hint" role="status">The F06 source uses Snapshot #{requestedSnapshot}. This campaign uses Snapshot #{bundle.campaign.snapshotId}. Select a matching campaign or create a new one.</div>}
@@ -243,14 +261,16 @@ export function F07F08WorkspaceView() {
         {error && !isNoTransactionDataMessage(error) && <p role="alert" className="f07-alert">{error}</p>}
         {error && isNoTransactionDataMessage(error) && <NoTransactionDataPanel />}
         <label className="f07-field">Campaign name<input autoFocus required maxLength={150} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="e.g. Weekend essentials" /></label>
-        <label className="f07-field">Ready snapshot<select required aria-label="Ready snapshot" value={snapshotId} disabled={busy || !snapshots.length} onChange={e => setSnapshotId(e.target.value)}><option value="" disabled>Select a snapshot</option>{snapshots.map(item => <option key={item.snapshotId} value={item.snapshotId}>Snapshot #{item.snapshotId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>
+        <label className="f07-field">Completed analysis<select required aria-label="Completed analysis" value={miningRunId} disabled={busy || !analyses.length} onChange={e => setMiningRunId(e.target.value)}><option value="" disabled>Select an analysis</option>{analyses.map(item => <option key={item.miningRunId} value={item.miningRunId}>Analysis #{item.miningRunId} · Snapshot #{item.snapshotId} · {item.snapshotRangeStart} – {item.snapshotRangeEnd}</option>)}</select></label>
         {recommendationsLoading && <p role="status" className="f07-muted">Checking approved recommendations…</p>}
         {recommendationsError && <p role="alert" className="f07-warning">Could not load recommendations: {recommendationsError}</p>}
-        {createRecommendations?.snapshotId === Number(snapshotId) && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, policy).length} approved groups ready for Layout B</p>}
+        {createRecommendations && createRecommendations.miningRunId === selectedAnalysis?.miningRunId && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, policy).length} approved groups ready for Layout B</p>}
+        {analysesError && <div role="alert" className="f07-warning">{analysesError}<button type="button" className="f07-button" disabled={busy} onClick={() => void loadAnalyses()}>Retry</button></div>}
+        {!analyses.length && !analysesError && <p className="f07-warning">No completed analysis is available. Run an analysis before creating a campaign.</p>}
         {snapshotError && <div role="alert" className="f07-warning">{snapshotError}<button type="button" className="f07-button" disabled={busy} onClick={() => void loadSnapshots()}>Retry</button></div>}
         {requestedSnapshot && snapshots.length > 0 && !snapshots.some(item => item.snapshotId === requestedSnapshot) && <p role="alert" className="f07-warning">Snapshot #{requestedSnapshot} from F06 is no longer ready. Check the F06 source or choose another snapshot before creating a campaign.</p>}
         {!snapshots.length && !snapshotError && <NoTransactionDataOr><p className="f07-warning">No ready snapshot is available. Create one in Utility Planner first.</p></NoTransactionDataOr>}
-        <div className="f07-actions"><button type="button" className="f07-button" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button className="f07-button f07-primary" disabled={busy || !name.trim() || !snapshotId || !snapshots.length || !policy || createRecommendations?.snapshotId !== Number(snapshotId)}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Create campaign</button></div>
+        <div className="f07-actions"><button type="button" className="f07-button" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button className="f07-button f07-primary" disabled={busy || !name.trim() || !selectedAnalysis || !policy || recommendationsLoading || !!recommendationsError || createRecommendations?.miningRunId !== selectedAnalysis.miningRunId}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Create campaign</button></div>
       </form>
     </dialog>
   </div>;
