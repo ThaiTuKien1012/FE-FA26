@@ -71,6 +71,13 @@ describe('product detail', () => {
 });
 
 describe('Store page', () => {
+  it('uses a server-issued key for a valid bundle with a hidden component', () => {
+    const partial = block('BUNDLE', 1, [12], { bundleKey: 'valid-persisted-block' });
+    const invalid = block('BUNDLE', 2, [13]);
+    expect(storeCombos(home(partial, invalid)).map(item => item.blockNo)).toEqual([1]);
+    expect(productCombos(home(partial, invalid), 12)).toEqual([partial]);
+  });
+
   it('featured: BANNER products in response order, deduped, at most three', () => {
     expect(ids(featuredBannerProducts(home(block('BANNER', 1, [4, 2]), block('BANNER', 2, [2, 6, 7]))))).toEqual([4, 2, 6]);
     expect(featuredBannerProducts(home())).toEqual([]);

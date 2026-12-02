@@ -4,7 +4,7 @@ import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
-import { addPlacements, capacityFeedback, draftErrors, editableZone, formatUtility, groupedPlacements, movePlacement, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, editableZone, formatUtility, groupedPlacements, movePlacement, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
 import { formatPriorityCoverage } from '../f08.simulation';
 import './F07Workspace.css';
 
@@ -46,8 +46,9 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const editableZones = policy.zones.filter(zone => editableZone(zone.zone));
   const targetZone = editableZones.find(zone => zone.zone === manualZone)?.zone ?? editableZones[0]?.zone;
-  const errors = draftErrors(placements, policy);
-  const arrangementErrors = [...new Set([...errors, ...(!dirty ? b.validationErrors : [])])]
+  const saveErrors = draftErrors(placements, policy);
+  const bundleErrors = bundleValidationErrors(placements);
+  const arrangementErrors = [...new Set([...saveErrors, ...bundleErrors, ...(!dirty ? b.validationErrors : [])])]
     .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.');
   const edit = canEdit && role === 'B' && !busy;
   const products = new Map(results?.items.map(item => [item.productId, item]));
@@ -228,8 +229,8 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
             <button className="f07-button" disabled={busy || !dirty} onClick={onReset} title="Undo unsaved changes and return to the latest saved layout"><RotateCcw size={15} />Undo changes</button>
             <button className="f07-button" disabled={busy || dirty} onClick={() => { setValidationRequested(true); onPreview(); }}><Eye size={15} />{busy && validationRequested ? 'Checking…' : 'Check layout'}</button>
             <button className="f07-button f07-primary" disabled={busy || dirty} onClick={onNext}>Next: campaign <ArrowRight size={16} /></button>
-            {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || errors.length > 0} onClick={onSave}><Save size={15} />Save Layout B</button>
-              <button className="f07-button" disabled={busy || dirty || !b.valid || !placements.length || b.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
+            {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || saveErrors.length > 0} onClick={onSave}><Save size={15} />Save Layout B</button>
+              <button className="f07-button" disabled={busy || dirty || !b.valid || bundleErrors.length > 0 || !placements.length || b.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
           </div>
         </div>}
         {role === 'B' && arrangementErrors.length > 0 && <div className="f07-validation" role="status"><strong>Review this arrangement</strong><ul>{arrangementErrors.map(error => <li key={error}>{error}</li>)}</ul></div>}
