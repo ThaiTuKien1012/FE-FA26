@@ -317,6 +317,11 @@ try {
     assert.equal(calls.filter(c => c.path === '/api/layouts/analyses').length > pickerReads, reloads, (errorCode || status) + ' picker reload');
     assert.equal(calls.filter(c => c.path === '/api/campaigns/1').length, campaignReads, 'a create error does not reload the selected campaign');
   }
+  createError = { status: 409, code: null };
+  const priorOptionReads = calls.filter(c => c.path === '/api/layouts/recommendations').length;
+  await click('Create campaign');
+  for (let i = 0; i < 50 && calls.filter(c => c.path === '/api/layouts/recommendations').length === priorOptionReads; i++) await sleep(20);
+  assert.ok(calls.filter(c => c.path === '/api/layouts/recommendations').length > priorOptionReads, 'A stale approved recommendation must refresh options for the same Analysis');
   createError = null;
   const created = calls.filter(c => c.path === '/api/campaigns' && c.method === 'POST').length;
   await click('Create campaign'); await until("document.body.innerText.includes('Campaign created with')", 'campaign created');
