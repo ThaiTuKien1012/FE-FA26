@@ -257,7 +257,13 @@ try {
     assert.deepEqual(metrics.map(item => item['Captured utility']), ['50%', '50%']);
   };
   await checkReportUtility();
-  await click('Choose B'); await until("document.body.innerText.includes('Campaign decision saved')");
+  await until(`(() => {
+    const button = [...document.querySelectorAll('button.f07-layout-choice')]
+      .find(choice => choice.querySelector('strong')?.textContent === 'Choose Layout B');
+    if (!button || button.disabled) return false;
+    button.click();
+    return true;
+  })()`, 'Select Layout B'); await until("document.body.innerText.includes('Campaign decision saved')");
   await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
   await capture('f08-campaign'); await click('Layout design');
   checks.push('offline simulation, matching report decision and publishing use current versions');
