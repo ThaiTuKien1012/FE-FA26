@@ -243,8 +243,20 @@ export function F07F08WorkspaceView() {
   const campaignAction = (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback') => {
     if (!bundle || dirty) return;
     void run(async () => {
-      await f07f08Api[kind](bundle.campaign.campaignId, bundle.campaign.version);
-      await reloadCampaign(bundle.campaign.campaignId); setNotice('Campaign ' + kind + ' completed.');
+      const restored = kind === 'rollback'
+        ? await f07f08Api.rollback(bundle.campaign.campaignId, bundle.campaign.version)
+        : (await f07f08Api[kind](bundle.campaign.campaignId, bundle.campaign.version), null);
+      await reloadCampaign(bundle.campaign.campaignId);
+      const notices = {
+        publish: 'Campaign published. A Store Admin can now make it live in the store.',
+        withdraw: 'Campaign returned to draft. Choose a layout again before publishing.',
+        activate: 'Campaign is now live in your store.',
+        end: 'Campaign ended. Your store is showing its usual product catalogue.',
+        rollback: restored?.defaultLayout
+          ? 'Campaign stopped. Your store is showing its usual product catalogue.'
+          : `Previous campaign restored. Customers are now seeing ${restored?.campaign?.name ?? 'the previous campaign'}.`,
+      };
+      setNotice(notices[kind]);
     });
   };
   const simulate = (rangeStart: string, rangeEnd: string) => {

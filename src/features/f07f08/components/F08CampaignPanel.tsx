@@ -49,15 +49,15 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         </div>
         {!campaign.decision && <p className="f07-layout-choice-prompt">Choose one layout before publishing the campaign.</p>}
       </div></div>
-      <div className="f07-step"><span>03</span><div><h3>Publish & activate</h3><div className="f07-actions">
+      <div className="f07-step"><span>03</span><div><h3>{campaign.status === 'ACTIVE' ? 'Live on your store' : 'Publish & activate'}</h3><div className="f07-actions">
         {merchant && campaign.status === 'DRAFT' && <button className="f07-button f07-primary" disabled={disabled || !campaign.decision || !selected?.valid || selected.status !== 'READY'} onClick={() => onAction('publish')}><Send size={14} />Publish campaign</button>}
         {merchant && campaign.status === 'PUBLISHED' && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}><RotateCcw size={14} />Withdraw to draft</button>}
         {!merchant && campaign.status === 'PUBLISHED' && <button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={14} />Activate campaign</button>}
         {!merchant && campaign.status === 'ACTIVE' && <><button className="f07-button" disabled={disabled} onClick={() => onAction('end')}>End campaign</button><button className="f07-button" disabled={disabled} onClick={() => onAction('rollback')}><RotateCcw size={14} />Restore previous campaign</button></>}
-        {campaign.status === 'ENDED' && <p className="f07-muted">This campaign has ended. Create a new campaign to plan another arrangement.</p>}
+        {campaign.status === 'ENDED' && <p className="f07-muted">This campaign is no longer shown in your store. {active?.defaultLayout ? 'Your store is showing its usual product catalogue.' : `Customers are now seeing ${active?.campaign?.name ?? 'another campaign'}.`} To show a new layout, create a new campaign.</p>}
         {!merchant && campaign.status === 'DRAFT' && <p className="f07-muted">Waiting for a Merchandiser to choose and publish a layout.</p>}
         {merchant && campaign.status === 'PUBLISHED' && <p className="f07-success">Published successfully. A Store Admin must activate this campaign before shoppers can see it.</p>}
-        {merchant && campaign.status === 'ACTIVE' && <p className="f07-muted">The Store Admin can end or roll back this active campaign.</p>}
+        {merchant && campaign.status === 'ACTIVE' && <p className="f07-muted">Customers can now see this campaign in your store. To stop it or bring back the previous campaign, contact your Store Admin.</p>}
       </div>{feedbackError && <p role="alert" className="f07-alert">{feedbackError}</p>}{feedbackNotice && <p role="status" className="f07-success">{feedbackNotice}</p>}</div></div>
     </div>
     <div className="f07-panel f07-campaign-card">

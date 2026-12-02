@@ -33,7 +33,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
     store,
     categories: homeCategories((model?.products ?? []).filter(product => product.storeSlug === store.storeSlug)).slice(0, 6),
   }));
-  const heroStores = stores.slice(0, 2);
+  const heroStores = stores;
   const activeHeroStore = heroStores.length ? heroStores[bannerIndex % heroStores.length] : null;
   const bannerStores = stores.filter(store => model?.featured.some(product => product.storeSlug === store.storeSlug));
   const selectedBannerStore = bannerStores.some(store => store.storeSlug === bannerStore) ? bannerStore : bannerStores[0]?.storeSlug;
@@ -98,7 +98,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
           </div>
           {heroStores.length > 1 && <div className="freshora-banner-controls" aria-label="Store banners">
             <button aria-label="Previous store banner" onClick={() => setBannerIndex(index => (index - 1 + heroStores.length) % heroStores.length)}><ArrowLeft size={17} /></button>
-            <span>{bannerIndex + 1} / {heroStores.length}</span>
+            <span>{bannerIndex % heroStores.length + 1} / {heroStores.length}</span>
             <button aria-label="Next store banner" onClick={() => setBannerIndex(index => (index + 1) % heroStores.length)}><ArrowRight size={17} /></button>
           </div>}
         </div>
