@@ -1,3 +1,4 @@
+import {campaignForSource} from '../src/features/f07f08/f07.source';
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
@@ -169,3 +170,16 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
  await f07f08Api.campaignRecommendations({snapshotId:1,miningRunId:42});assert.ok(f.calls.at(-1)!.path.includes('miningRunId=42'));
  await f07f08Api.campaignRecommendations({snapshotId:1,miningRunId:null});assert.ok(f.calls.at(-1)!.path.includes('snapshotId=1'));
  });
+
+test('F06 handoff never falls back to another Analysis sharing the Snapshot; Sidebar keeps normal selection',()=>{
+ const campaigns=[{campaignId:1,miningRunId:41,snapshotId:9},{campaignId:2,miningRunId:42,snapshotId:9},{campaignId:3,miningRunId:null,snapshotId:9}];
+ assert.equal(campaignForSource(campaigns,null,42),2);assert.equal(campaignForSource(campaigns,1,42),2);assert.equal(campaignForSource(campaigns,2,42),2);
+ assert.equal(campaignForSource(campaigns,1,43),null);assert.equal(campaignForSource([campaigns[2]],null,42),null);
+ assert.equal(campaignForSource(campaigns,null,null),1);assert.equal(campaignForSource(campaigns,3,null),3);
+});
+
+test('F06 layout availability uses totalElements from one run-scoped first page, never items or approved count',async t=>{
+ const f=transport(t);f.respond(()=>Response.json({items:[],page:0,pageSize:1,totalElements:7}));assert.equal(await f07f08Api.analysisRecommendationCount(42),7);assert.equal(f.calls[0].path,'/api/layouts/recommendations?miningRunId=42&page=0&pageSize=1');assert.equal(f.calls.length,1);
+ f.respond(()=>Response.json({error:'Unavailable'},{status:503}));await assert.rejects(f07f08Api.analysisRecommendationCount(42));
+ f.respond(()=>Response.json({items:[],totalElements:-1}));await assert.rejects(f07f08Api.analysisRecommendationCount(42));
+});

@@ -206,6 +206,11 @@ export const f07f08Api = {
   policy: (signal?: AbortSignal) => request<LayoutPolicy>('/api/layouts/policy', { signal }),
   recommendations: (snapshotId: number, signal?: AbortSignal) => allPages<RecommendationOption>(`/api/layouts/recommendations?snapshotId=${encodeURIComponent(snapshotId)}`, signal),
   analyses: (signal?:AbortSignal) => allPages<AnalysisOption>('/api/layouts/analyses',signal),
+  analysisRecommendationCount: async(miningRunId:number,signal?:AbortSignal)=>{
+    const result=await request<Page<RecommendationOption>>('/api/layouts/recommendations?miningRunId='+encodeURIComponent(miningRunId)+'&page=0&pageSize=1',{signal});
+    if(!Number.isSafeInteger(result.totalElements)||result.totalElements<0)throw new Error('Layout recommendation count is unavailable.');
+    return result.totalElements;
+  },
   analysisRecommendations: (miningRunId:number,signal?:AbortSignal) => allPages<RecommendationOption>('/api/layouts/recommendations?miningRunId='+encodeURIComponent(miningRunId),signal),
   campaignRecommendations: (campaign:Pick<CampaignView,'miningRunId'|'snapshotId'>,signal?:AbortSignal) => allPages<RecommendationOption>('/api/layouts/recommendations?'+(campaign.miningRunId!=null?'miningRunId='+encodeURIComponent(campaign.miningRunId):'snapshotId='+encodeURIComponent(campaign.snapshotId)),signal),
   snapshots: (signal?: AbortSignal) => allPages<LayoutSnapshot>('/api/mining/snapshots', signal),

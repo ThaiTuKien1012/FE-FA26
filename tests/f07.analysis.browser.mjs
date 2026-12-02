@@ -137,6 +137,10 @@ try {
   assert.equal(await evaluate('(async()=> (await ' + service + ".login({email:'fixture@example.invalid',password:'fixture'})).success)()"), true);
 
   const setField=async(selector,value)=>evaluate(`(()=>{const e=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(e.tagName==='SELECT'?HTMLSelectElement.prototype:HTMLInputElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event(e.tagName==='SELECT'?'change':'input',{bubbles:true}));})()`);
+  await go('/layouts-campaigns?miningRunId=42');await until('document.body.innerText.includes("No campaign for this Analysis")');
+  assert.equal(calls.filter(c=>c.path==='/api/campaigns/1').length,0,'No unrelated campaign detail is opened');assert.equal(calls.filter(c=>c.path==='/api/campaigns'&&c.method==='POST').length,0,'No automatic creation');
+  await click('New campaign');await until(`document.querySelector('select[aria-label="Select analysis"]')?.value==='42'`);await click('Cancel');
+  await go('/layouts-campaigns?miningRunId=41');await until('document.querySelector(".f07-context-meta")?.textContent.includes("Analysis #41")');
   await go('/layouts-campaigns');await until('!!document.querySelector(".f07-context-meta")');await click('New campaign');
   await until(`document.querySelector('select[aria-label="Select analysis"]')?.options.length===3`);
   assert.ok(calls.some(c=>c.path==='/api/layouts/analyses'&&c.query.includes('page=1')));
@@ -154,7 +158,22 @@ try {
   await sleep(200);assert.ok(calls.filter(c=>c.path==='/api/layouts/recommendations').at(-1).query.includes('snapshotId=1'));assert.equal(campaign.miningRunId,null);
   analysesEmpty=true;await go('/layouts-campaigns');await click('New campaign');await until('document.querySelector("dialog").textContent.includes("No eligible completed Analysis")');await click('Cancel');
   analysesEmpty=false;analysesFailure=true;await go('/layouts-campaigns');await click('New campaign');await until('document.querySelector("dialog").textContent.includes("Retry analyses")');analysesFailure=false;await click('Retry analyses');await until(`document.querySelector('select[aria-label="Select analysis"]').options.length===3`);await click('Cancel');
-  analysesEmpty=false;emptyRecommendations=true;await go('/layouts-campaigns');await click('New campaign');await until('document.querySelector("dialog").textContent.includes("0 approved groups")');await setField('dialog input','Empty eligible recommendations');await click('Create campaign');await until('!document.querySelector("dialog").open');assert.deepEqual(JSON.parse(calls.filter(c=>c.path==='/api/campaigns'&&c.method==='POST').at(-1).body).recommendationIds,[]);
+  analysesEmpty=false;emptyRecommendations=true;await go('/layouts-campaigns');await click('New campaign');await until('document.querySelector("dialog").textContent.includes("0 approved groups")');assert.ok(await evaluate('document.querySelector("dialog").textContent.includes("No approved recommendations available")'));assert.ok(await evaluate('document.querySelector("dialog").textContent.includes("You can build your layout manually or use approved recommendations when available.")'));await setField('dialog input','Empty eligible recommendations');await click('Create campaign');await until('!document.querySelector("dialog").open');assert.deepEqual(JSON.parse(calls.filter(c=>c.path==='/api/campaigns'&&c.method==='POST').at(-1).body).recommendationIds,[]);
+  await click('Refresh');await until('document.querySelector(".f07-context-meta")?.textContent.includes("Analysis #41")');
+  await until(`!!document.querySelector('[aria-label="Add manual product 11"]')`);
+  await click('Layout A');
+  assert.equal(await evaluate(`(!document.querySelector('[aria-label="Add manual product 11"]')||document.querySelector('[aria-label="Add manual product 11"]').disabled)`),true,'Baseline A stays read-only without recommendations');
+  await click('Layout B');await click('Add manual product 11');await click('Save Layout B');await until('document.body.innerText.includes("Layout B saved.")');
+  assert.equal(b.placements.length,1);assert.equal(b.placements[0].sourceRecommendationId,null);
+  await click('Mark ready');await until('document.body.innerText.includes("Layout B is ready")');
+  await click('Campaign & launch');
+  await setField('[aria-label="Evaluation start"]','2026-11-11');await setField('[aria-label="Evaluation end"]','2026-11-20');
+  await click('Run offline simulation');await until('document.body.innerText.includes("Offline simulation report saved")');
+  assert.ok(calls.some(c=>c.path.endsWith('/simulations')),'Manual-only ready Layout B supports simulation');
+  await click('Layout design');emptyRecommendations=false;await click('Refresh');await until(`!!document.querySelector('[aria-label="Add recommendation 101"]')`);
+  assert.ok(calls.filter(c=>c.path==='/api/layouts/recommendations').at(-1).query.includes('miningRunId=41'));
+  role='STORE_ADMIN';await go('/layouts-campaigns');await until('!!document.querySelector(".f07-context-meta")');
+  assert.equal(await evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent.trim()==="Save Layout B"||b.textContent.trim()==="New campaign")'),false);
   assert.deepEqual(unexpected,[]);assert.deepEqual(errors,[]);
-  console.log(JSON.stringify({result:'PASS',checks:['paginated analyses sharing Snapshot','create miningRunId payload and run-specific recommendations','switch source clears stale results','recommendation error and retry','campaign reload scope','legacy snapshot fallback','empty analyses and empty eligible recommendations'],realBackendWrites:0},null,2));
+  console.log(JSON.stringify({result:'PASS',checks:['paginated analyses sharing Snapshot','create miningRunId payload and run-specific recommendations','switch source clears stale results','recommendation error and retry','campaign reload scope','legacy snapshot fallback','empty analyses and empty eligible recommendations','read-only baseline without recommendations','manual-only Layout B save, ready and F08 simulation','refresh newly approved recommendations','Store Admin read-only'],realBackendWrites:0},null,2));
 } catch(e){console.log(JSON.stringify({result:'FAIL',error:e.stack||JSON.stringify(e),context:await evaluate('document.body.innerText'),calls:calls.slice(-12),unexpected,errors},null,2));process.exitCode=1;} finally {ws?.close();chrome.kill();}

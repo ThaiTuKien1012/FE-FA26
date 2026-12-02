@@ -55,3 +55,8 @@ test('source validation still rejects cross-Store, wrong snapshot and non-comple
  for(const value of [{...run,storeId:2},{...run,status:'RUNNING' as const},{...run,snapshotId:999}]){current=value as typeof run;await assert.rejects(readRecommendationSource(42,new AbortController().signal));}
  assert.equal(get.mock.callCount(),3);assert.equal(post.mock.callCount(),0);
 });
+
+test('Selected Analysis keeps the existing layout button and links by run only, even for a shared Snapshot',t=>{
+ setup(t);const workflow=new RecommendationBrowser();
+ for(const runId of [42,43]){const state={...workflow.getSnapshot(),sourceRun:{...run,runId},request};const html=render(h(F06RankedSource,{state,workflow}));assert.ok(html.includes('data-layout-href="/layouts-campaigns?miningRunId='+runId+'"'));assert.ok(html.includes('Open layout design'));assert.equal((html.match(/data-layout-href=/g)||[]).length,1);assert.doesNotMatch(html,/layouts-campaigns?snapshotId=/);}
+});

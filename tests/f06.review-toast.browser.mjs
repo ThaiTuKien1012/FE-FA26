@@ -130,6 +130,10 @@ async function fixture({ requestId, request }) {
       state.review = path.endsWith('/approve') ? 'APPROVED' : 'REJECTED'; state.version++; body = item();
       if (state.mode === 'lost') return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' });
     }
+  } else if(path==='/api/layouts/recommendations'){
+    assert.equal(url.searchParams.has('snapshotId'),false);assert.equal(url.searchParams.get('pageSize'),'1');
+    const rows=(state.groupRecords?[...state.groupRecords.keys()].map(id=>item(id)):[item()]).filter(row=>row.readyForConsumption);
+    body={items:[],page:0,pageSize:1,totalElements:rows.length};
   } else if (path === '/api/recommendations/config') {
     if (request.method === 'PUT') {
       assert.equal(state.role, 'STORE_ADMIN'); const input = JSON.parse(request.postData);
@@ -202,7 +206,7 @@ try {
     await page.evaluate(`document.querySelector('[data-candidate-id="100"]').scrollIntoView({block:'center',behavior:'instant'})`);await settle();const before=await page.evaluate('scrollY');
     state.hold=true;await page.evaluate(`document.querySelector('[data-candidate-id="100"]').closest('article').querySelector('footer button:last-child').click()`);await has('Saving...');
     assert.equal(await page.evaluate(`!!document.querySelector('${toast}:popover-open')`),false,'No success before Backend responds');
-    state.hold=false;await visible('approved');await verify('approved',false);await settle();assert.equal(await page.evaluate('scrollY'),before);
+    state.hold=false;await visible('approved');await verify('approved',false);await until('document.querySelector("button[data-layout-href]")?.disabled===false','First approved eligible recommendation enables layout');await settle();assert.equal(await page.evaluate('scrollY'),before);
     await capture('toast-approved-'+width);await dismiss();assert.equal(await page.evaluate('scrollY'),before,'Dismiss causes no scrolling');
     await page.evaluate(`document.querySelector('[data-candidate-id="110"]').scrollIntoView({block:'center',behavior:'instant'})`);await openDetails(110);await has('Recommended products');
     await page.evaluate(`(()=>{document.querySelector('dialog details').open=true;const body=document.querySelector('[data-detail-body]');body.scrollTop=Math.floor(body.scrollHeight/2);})()`);await settle();

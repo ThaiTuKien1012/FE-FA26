@@ -80,7 +80,7 @@ async function chooseSource(requestId=17,runId=42){
    const selector='[data-select-analysis="'+requestId+'"]';await until('!!document.querySelector('+JSON.stringify(selector)+')','Analysis row');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
    const run='[data-select-run="'+runId+'"]';await until('!!document.querySelector('+JSON.stringify(run)+')||(!document.querySelector("[data-analysis-picker]")&&!!document.querySelector('+JSON.stringify('[data-selected-run="'+runId+'"]')+'))','Auto selected or explicit completed result');
    if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 matching recommendations');
-   assert.equal(await page.evaluate('(()=>{const selected=document.querySelector("[data-selected-run]");const button=document.querySelector("button[data-layout-href]");return button?.dataset.layoutHref===`/layouts-campaigns?snapshotId=${selected.dataset.selectedSnapshot}&miningRunId=${selected.dataset.selectedRun}`})()'), true, 'F06 offers direct F07 navigation with the selected snapshot and run');
+   assert.equal(await page.evaluate('(()=>{const selected=document.querySelector("[data-selected-run]");const button=document.querySelector("button[data-layout-href]");return button?.dataset.layoutHref===`/layouts-campaigns?miningRunId=${selected.dataset.selectedRun}`})()'), true, 'F06 offers direct F07 navigation with the selected snapshot and run');
   }
 async function selectCompleted() {
   if(!await page.evaluate('!!document.querySelector("[aria-label=\\"Selected analysis\\"]")'))await chooseSource();
@@ -148,6 +148,7 @@ async function fixture({ requestId, request }) {
   else if (url.pathname === '/api/categories' || url.pathname === '/api/system/stores') body = [];
   else if (url.pathname === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
   else if (url.pathname === '/api/utility/config') body = { config: { enableStock: true, enableExpiry: true, enableSeason: true, alpha: 1, beta: 1, gamma: 1, lambda: 0.1, expiryWindowDays: null, version: 1, scoringVersion: 'v1.2' }, lambdaPolicy: { lambdaMin: 0, lambdaMax: 0.5, version: 1 }, lambdaValid: true };
+  else if (url.pathname === '/api/layouts/recommendations') { assert.equal(url.searchParams.get('miningRunId'),'42'); assert.equal(url.searchParams.has('snapshotId'),false); body={items:[],page:0,pageSize:1,totalElements:state.mode==='reused'&&!state.savedEmpty?1:0}; }
   else if (url.pathname === '/api/layouts/policy') body = { utilityScoreLabel: 'Weighted utility', utilityScoreDefinition: 'Snapshot score', capacityPolicy: 'UNCONFIGURED_LIMITS_ARE_UNBOUNDED', zones: ['BASELINE','BANNER','BUNDLE','CROSS_SELL','FBT'].map(zone => ({ zone, recommendationType: zone === 'BASELINE' ? null : zone, maxBlocks: 4, maxProducts: 16 })) };
   else if (url.pathname === '/api/campaigns') body = { items: [], page: 0, pageSize: 100, totalElements: 0 };
   else if (url.pathname === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
