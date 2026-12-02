@@ -3,6 +3,7 @@ import { ArrowUpRight, CheckCircle2, FlaskConical, Play, RotateCcw, Send } from 
 import type { ActiveLayout, CampaignReport, CampaignView, LayoutSnapshot, LayoutView } from '../f07f08.api';
 import { matchingReport } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
+import { reportSourceLabel } from '../f07.analysis';
 import { F08ReportDetails } from './F08ReportDetails';
 import { LayoutStatus } from './F07LayoutDesigner';
 
@@ -71,7 +72,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       </form>}
       {reports.length > 0 && <label className="f07-field">Saved reports<select aria-label="Saved simulation reports" value={report?.reportId} onChange={e => setReportId(Number(e.target.value))}>{reports.map(item => <option key={item.reportId} value={item.reportId}>Report #{item.reportId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>}
       {report ? <>
-        <div className="f07-actions"><span className="f07-status">{report.simulated ? 'SIMULATED' : 'REPORT'}</span><small className="f07-muted">{report.evaluationCount} evaluation transactions</small></div>
+        <div className="f07-actions"><span className="f07-status">{report.simulated ? 'SIMULATED' : 'REPORT'}</span><small className="f07-muted">{report.evaluationCount} evaluation transactions</small><small className="f07-muted" data-report-source>Source: {reportSourceLabel(report)}</small></div>
         {!currentReport && <p className="f07-warning">Historical report: A/B versions differ from the current layouts.</p>}
         <F08ReportDetails report={report} snapshotUtility={currentReport ? {
           A: report.algorithmVersion === 'OFFLINE_REPLAY_V1' ? a.weightedUtilityScore

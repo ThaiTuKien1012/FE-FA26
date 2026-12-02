@@ -101,10 +101,11 @@ function transport(t: TestContext) {
 test('F07 reads all recommendation pages, preserves Store scope and submits only contract fields', async t => {
   const f = transport(t);
   f.respond(path => Response.json({ items: path.includes('page=0&') ? recommendations.slice(0, 2) : recommendations.slice(2), totalElements: 5, page: 0, pageSize: 2 }));
-  const page = await f07f08Api.recommendations(1);
+  const page = await f07f08Api.recommendations({ miningRunId: 1 });
   assert.equal(page.items.length, 5);
   assert.equal(f.calls.length, 2);
   assert.ok(f.calls.every(call => !call.path.includes('storeId')));
+  assert.ok(f.calls.every(call => call.path.startsWith('/api/layouts/recommendations?miningRunId=1&')));
   f.respond(() => Response.json(empty));
   const placements = [
     { productId: 1, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
@@ -119,19 +120,19 @@ test('F07 reads all recommendation pages, preserves Store scope and submits only
   assert.equal(f.calls.at(-1)!.path, '/api/layouts/2/preview');
 });
 
-test('campaign creation sends selected F06 sources to Backend', async t => {
+test('campaign creation sends the selected Analysis and its F06 sources to Backend', async t => {
   const f = transport(t);
   f.respond(() => Response.json({ items: [{ miningRunId: 9, snapshotId: 4 }], totalElements: 1, page: 0, pageSize: 100 }));
   const analyses = await f07f08Api.analyses();
   assert.equal(analyses.items[0].miningRunId, 9);
   assert.equal(f.calls[0].path, '/api/layouts/analyses?page=0&pageSize=100');
-  await f07f08Api.recommendations(4, undefined, 9);
-  assert.match(f.calls[1].path, /snapshotId=4&miningRunId=9/);
+  await f07f08Api.recommendations({ miningRunId: 9 });
+  assert.match(f.calls[1].path, /miningRunId=9/);
   f.respond(() => Response.json({ campaignId: 12 }));
-  await f07f08Api.createCampaign('Weekend essentials', 9, 4, [101, 102]);
+  await f07f08Api.createCampaign('Weekend essentials', 214, [101, 102]);
   assert.equal(f.calls[2].path, '/api/campaigns');
   assert.deepEqual(JSON.parse(String(f.calls[2].init.body)), {
-    name: 'Weekend essentials', miningRunId: 9, snapshotId: 4, recommendationIds: [101, 102],
+    name: 'Weekend essentials', miningRunId: 214, recommendationIds: [101, 102],
   });
 });
 
