@@ -36,6 +36,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const [manualZone, setManualZone] = useState<RecommendationType>('BUNDLE');
   const [feedback, setFeedback] = useState('');
   const [feedbackZone, setFeedbackZone] = useState<string | null>(null);
+  const [validationRequested, setValidationRequested] = useState(false);
   const [dragged, setDragged] = useState<
     | { kind: 'placed'; productId: number }
     | { kind: 'product'; productId: number; source: RecommendationOption | null }
@@ -46,6 +47,8 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const editableZones = policy.zones.filter(zone => editableZone(zone.zone));
   const targetZone = editableZones.find(zone => zone.zone === manualZone)?.zone ?? editableZones[0]?.zone;
   const errors = draftErrors(placements, policy);
+  const arrangementErrors = [...new Set([...errors, ...(!dirty ? b.validationErrors : [])])]
+    .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.');
   const edit = canEdit && role === 'B' && !busy;
   const products = new Map(results?.items.map(item => [item.productId, item]));
   const details: { names: Record<number, string>; images: Record<number, string> } = presentation?.scope === scope ? presentation : { names: {}, images: {} };
@@ -75,6 +78,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
     }, 180);
     return () => { window.clearTimeout(timeout); controller.abort(); };
   }, [canEdit, b.snapshotId, b.version, productQuery, page]);
+  useEffect(() => { if (dirty) setValidationRequested(false); }, [dirty]);
 
   function apply(next: DraftPlacement[]) {
     const capacity = capacityFeedback(next, policy);
@@ -219,16 +223,16 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
           })}
         </div>
         {role === 'B' && <div className="f07-savebar">
-          <div><strong>{dirty ? 'Changes not saved' : `Saved layout · version ${b.version}`}</strong><small>{dirty ? 'Save to update utility and validate your arrangement.' : b.valid ? 'The saved layout passed validation.' : 'Add valid products before marking this layout ready.'}</small></div>
+          <div><strong>{dirty ? 'Changes not saved' : `Saved layout · version ${b.version}`}</strong><small>{dirty ? 'Save to update utility and validate your arrangement.' : b.valid ? 'The saved layout passed validation.' : 'Add valid products before marking this layout ready.'}</small>{validationRequested && <span role="status" className={busy ? 'f07-check-status' : b.valid ? 'f07-check-status is-valid' : 'f07-check-status is-invalid'}>{busy ? 'Checking the saved layout…' : b.valid ? 'Layout checked — no issues found.' : 'Layout checked — review the issues below.'}</span>}</div>
           <div className="f07-actions">
-            <button className="f07-button" disabled={busy || !dirty} onClick={onReset}><RotateCcw size={15} />Discard</button>
-            <button className="f07-button" disabled={busy || dirty} onClick={onPreview}><Eye size={15} />Validate</button>
+            <button className="f07-button" disabled={busy || !dirty} onClick={onReset} title="Undo unsaved changes and return to the latest saved layout"><RotateCcw size={15} />Undo changes</button>
+            <button className="f07-button" disabled={busy || dirty} onClick={() => { setValidationRequested(true); onPreview(); }}><Eye size={15} />{busy && validationRequested ? 'Checking…' : 'Check layout'}</button>
             <button className="f07-button f07-primary" disabled={busy || dirty} onClick={onNext}>Next: campaign <ArrowRight size={16} /></button>
             {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || errors.length > 0} onClick={onSave}><Save size={15} />Save Layout B</button>
               <button className="f07-button" disabled={busy || dirty || !b.valid || !placements.length || b.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
           </div>
         </div>}
-        {role === 'B' && (errors.length > 0 || !dirty && b.validationErrors.length > 0) && <div className="f07-validation" role="status"><strong>Review this arrangement</strong><ul>{[...new Set([...errors, ...(!dirty ? b.validationErrors : [])])].map(error => <li key={error}>{error}</li>)}</ul></div>}
+        {role === 'B' && arrangementErrors.length > 0 && <div className="f07-validation" role="status"><strong>Review this arrangement</strong><ul>{arrangementErrors.map(error => <li key={error}>{error}</li>)}</ul></div>}
       </div>
     </div>
   </section>;

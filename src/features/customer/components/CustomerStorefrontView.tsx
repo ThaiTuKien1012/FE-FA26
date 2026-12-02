@@ -7,7 +7,6 @@ import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { StoreImage } from './CustomerMedia';
@@ -16,6 +15,7 @@ import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
 import { CustomerComboDetailView } from './CustomerComboDetailView';
 import { CustomerHomeBundles } from './CustomerHomeBundles';
+import { matchingProductNames } from '../customerHomeModel';
 import '../customer-freshora.css';
 import '../customer-store.css';
 export { StoreImage } from './CustomerMedia';
@@ -123,17 +123,23 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const highlights = highlightSections(home.data);
   const bundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(placement => placement.products.length >= 2) : []) ?? [];
   const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name === 'BANNER') };
+  const searchableProducts = new Map<number, StoreProduct>();
+  home.data?.catalog.forEach(group => group.products.forEach(product => searchableProducts.set(product.productId, product)));
+  home.data?.zones.forEach(zone => zone.placements.forEach(placement => placement.products.forEach(product => searchableProducts.set(product.productId, product))));
+  products.data?.items.forEach(product => searchableProducts.set(product.productId, product));
+  const searchMatches = matchingProductNames([...searchableProducts.values()], query).map(product => ({
+    key: String(product.productId), label: product.name, detail: store?.name, imageUrl: product.imageUrl,
+  }));
   return <>
     <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
+      searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
       savedCount={saved.filter(item => item.startsWith(`${storeSlug}/`)).length} savedOnly={savedOnly}
       toggleSavedOnly={store ? () => { setSavedOnly(!savedOnly); document.getElementById('shop-products')?.scrollIntoView(); } : undefined}
       cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
     <main id="shop-main" className="pb-14">
       <div className={`${containerClass} customer-store-topline`}>
         <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> All stores</button>
-        <CustomerRefreshButton english loading={home.loading || products.loading || catalogCategories.loading}
-          onRefresh={() => { home.reload(); products.reload(); catalogCategories.reload(); }} />
         {stores.length > 0 && <select aria-label="Choose store" value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
           onChange={event => onStore(event.target.value)}
           className="customer-store-switch">

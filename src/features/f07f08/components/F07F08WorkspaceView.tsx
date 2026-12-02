@@ -42,6 +42,7 @@ export function F07F08WorkspaceView() {
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [createOpen, setCreateOpen] = useState(false);
+  const [discardOpen, setDiscardOpen] = useState(false);
   const [name, setName] = useState('');
   const [miningRunId, setMiningRunId] = useState('');
   const selectedAnalysis = analyses.find(item => item.miningRunId === Number(miningRunId));
@@ -53,6 +54,8 @@ export function F07F08WorkspaceView() {
   const alive = useRef(true);
   const createFocus = useRef<HTMLButtonElement | null>(null);
   const dialog = useRef<HTMLDialogElement | null>(null);
+  const discardDialog = useRef<HTMLDialogElement | null>(null);
+  const pendingDiscard = useRef<(() => void) | null>(null);
   const dirty = !!bundle && !samePlacements(placements, bundle.b.placements);
   const working = loading || detailLoading || busy;
 
@@ -128,6 +131,10 @@ export function F07F08WorkspaceView() {
     else dialog.current?.close();
   }, [createOpen]);
   useEffect(() => {
+    if (discardOpen) discardDialog.current?.showModal();
+    else discardDialog.current?.close();
+  }, [discardOpen]);
+  useEffect(() => {
     if (!createOpen || !selectedAnalysis) return;
     const controller = new AbortController();
     setCreateRecommendations(null); setRecommendationsError(''); setRecommendationsLoading(true);
@@ -153,9 +160,16 @@ export function F07F08WorkspaceView() {
     }
     finally { actionLock.current = false; if (alive.current) setBusy(false); }
   };
-  const discardAllowed = () => !dirty || window.confirm('Discard unsaved Layout B changes?');
-  const refresh = () => { if (!discardAllowed()) return; void run(async () => { await overview(); await Promise.all([loadSnapshots(), loadAnalyses()]); if (selectedId !== null) await loadDetails(selectedId); }); };
-  const chooseCampaign = (id: number) => { if (!discardAllowed()) return; setError(''); setNotice(''); setSelectedId(id); };
+  const requestDiscard = (action: () => void) => {
+    if (!dirty) { action(); return; }
+    pendingDiscard.current = action; setDiscardOpen(true);
+  };
+  const cancelDiscard = () => { pendingDiscard.current = null; setDiscardOpen(false); };
+  const confirmDiscard = () => {
+    const action = pendingDiscard.current; pendingDiscard.current = null; setDiscardOpen(false); action?.();
+  };
+  const refresh = () => requestDiscard(() => { void run(async () => { await overview(); await Promise.all([loadSnapshots(), loadAnalyses()]); if (selectedId !== null) await loadDetails(selectedId); }); });
+  const chooseCampaign = (id: number) => requestDiscard(() => { setError(''); setNotice(''); setSelectedId(id); });
   const reloadCampaign = async (id: number) => {
     const [loaded] = await Promise.all([loadDetails(id), overview()]);
     if (!loaded) throw new Error('The change may have been saved, but its current state could not be loaded. Refresh before submitting another change.');
@@ -217,10 +231,13 @@ export function F07F08WorkspaceView() {
     });
   };
   const decide = (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => {
-    if (!bundle || dirty) return;
+    if (!bundle || dirty || bundle.campaign.decision === decision) return;
     void run(async () => {
-      await f07f08Api.decision(bundle.campaign.campaignId, bundle.campaign.version, decision, matchingReport(report, bundle.a, bundle.b) ? report!.reportId : undefined);
-      await reloadCampaign(bundle.campaign.campaignId); setNotice('Campaign decision saved.');
+      const campaign = await f07f08Api.decision(bundle.campaign.campaignId, bundle.campaign.version, decision, matchingReport(report, bundle.a, bundle.b) ? report!.reportId : undefined);
+      if (!alive.current) return;
+      setBundle(current => current && current.campaign.campaignId === campaign.campaignId ? { ...current, campaign } : current);
+      setCampaigns(current => current.map(item => item.campaignId === campaign.campaignId ? campaign : item));
+      setNotice('Campaign decision saved.');
     });
   };
   const campaignAction = (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback') => {
@@ -243,7 +260,7 @@ export function F07F08WorkspaceView() {
 
   if (!user || !['Merchandiser', 'Store Admin'].includes(user.role)) return <p role="alert">Sign in with a Store staff account to view layouts.</p>;
   return <div className="f07-workspace">
-    <header className="f07-page-heading"><div><button type="button" className="f07-source-link" onClick={()=>{if(!discardAllowed())return;window.history.pushState({screen:'f06-recommendations'},'',sourceHref);window.dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);}}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1><p className="f07-page-subtitle">{tab === 'layout' ? 'Arrange products for this store.' : 'Choose a layout, publish, then activate it for shoppers.'}</p></div><div className="f07-actions"><button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>{merchant && <button ref={createFocus} className="f07-button" disabled={working} onClick={() => { if (discardAllowed()) setCreateOpen(true); }}><Plus size={16} />New campaign</button>}</div></header>
+    <header className="f07-page-heading"><div><button type="button" className="f07-source-link" onClick={()=>requestDiscard(()=>{window.history.pushState({screen:'f06-recommendations'},'',sourceHref);window.dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);})}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1><p className="f07-page-subtitle">{tab === 'layout' ? 'Arrange products for this store.' : 'Choose a layout, publish, then activate it for shoppers.'}</p></div><div className="f07-actions"><button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>{merchant && <button ref={createFocus} className="f07-button" disabled={working} onClick={() => requestDiscard(() => setCreateOpen(true))}><Plus size={16} />New campaign</button>}</div></header>
     {error && <div role="alert" className="f07-alert"><AlertCircle size={17} /><span>{error}</span></div>}
     {notice && <div role="status" className="f07-success"><CheckCircle2 size={16} /><span>{notice}</span></div>}
     {dirty && <div role="status" className="f07-unsaved-banner"><AlertCircle size={18} /><div><strong>Layout B có thay đổi chưa lưu</strong><span>Thay đổi sản phẩm, vị trí hoặc block hiện chỉ đang ở màn hình này. Hãy bấm <b>Save Layout B</b> để lưu; nếu chuyển campaign, refresh hoặc rời trang mà không lưu, các thay đổi sẽ bị mất.</span></div></div>}
@@ -252,7 +269,7 @@ export function F07F08WorkspaceView() {
       {requestedSnapshot && bundle && bundle.campaign.snapshotId !== requestedSnapshot && <div className="f07-source-hint" role="status">The F06 source uses Snapshot #{requestedSnapshot}. This campaign uses Snapshot #{bundle.campaign.snapshotId}. Select a matching campaign or create a new one.</div>}
       <div className="f07-journey"><nav className="f07-tabs" aria-label="Layout and campaign views"><button role="tab" aria-selected={tab === 'layout'} onClick={() => setTab('layout')}><LayoutGrid size={17} />Layout design</button><button role="tab" aria-selected={tab === 'campaign'} onClick={() => setTab('campaign')}><Rocket size={17} />Campaign & launch</button></nav></div>
       {detailLoading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading this campaign…</p> : bundle && policy ? (tab === 'layout' ?
-        <F07LayoutDesigner key={bundle.campaign.campaignId} a={bundle.a} b={bundle.b} policy={policy} recommendations={bundle.recommendations} placements={placements} dirty={dirty} canEdit={merchant && bundle.campaign.status === 'DRAFT'} campaignStatus={bundle.campaign.status} busy={working} onNext={() => { setTab('campaign'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onAutoFill={autoFill} onReset={() => { if (discardAllowed()) setPlacements(bundle.b.placements); }} /> :
+        <F07LayoutDesigner key={bundle.campaign.campaignId} a={bundle.a} b={bundle.b} policy={policy} recommendations={bundle.recommendations} placements={placements} dirty={dirty} canEdit={merchant && bundle.campaign.status === 'DRAFT'} campaignStatus={bundle.campaign.status} busy={working} onNext={() => { setTab('campaign'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onAutoFill={autoFill} onReset={() => requestDiscard(() => setPlacements(bundle.b.placements))} /> :
         <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} active={active} feedbackError={error} feedbackNotice={notice} onDecide={decide} onAction={campaignAction} onSimulate={simulate} onDesign={() => setTab('layout')} />
       ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Create a campaign from a ready snapshot. Baseline A is generated automatically, then you can build Layout B with approved F06 recommendations.' : 'A Merchandiser can create a campaign. Its A/B layouts will appear here for review.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
@@ -272,6 +289,11 @@ export function F07F08WorkspaceView() {
         {!snapshots.length && !snapshotError && <NoTransactionDataOr><p className="f07-warning">No ready snapshot is available. Create one in Utility Planner first.</p></NoTransactionDataOr>}
         <div className="f07-actions"><button type="button" className="f07-button" disabled={busy} onClick={() => setCreateOpen(false)}>Cancel</button><button className="f07-button f07-primary" disabled={busy || !name.trim() || !selectedAnalysis || !policy || recommendationsLoading || !!recommendationsError || createRecommendations?.miningRunId !== selectedAnalysis.miningRunId}>{busy ? <Loader2 size={15} className="animate-spin" /> : <Plus size={15} />}Create campaign</button></div>
       </form>
+    </dialog>
+    <dialog ref={discardDialog} className="f07-modal f07-panel" aria-labelledby="f07-discard-title" onCancel={event => { event.preventDefault(); cancelDiscard(); }} onClose={() => { if (discardOpen) cancelDiscard(); }}>
+      <div className="f07-panel-heading"><div><h2 id="f07-discard-title">Bỏ các thay đổi chưa lưu?</h2></div><button type="button" className="f07-icon-button" aria-label="Đóng" onClick={cancelDiscard}><X size={18} /></button></div>
+      <p className="f07-muted">Những thay đổi bạn vừa thực hiện trên Layout B chưa được lưu. Nếu bỏ thay đổi, bố cục sẽ quay lại phiên bản đã lưu gần nhất.</p>
+      <div className="f07-actions"><button type="button" className="f07-button" onClick={cancelDiscard}>Tiếp tục chỉnh sửa</button><button type="button" className="f07-button f07-primary" onClick={confirmDiscard}>Bỏ thay đổi</button></div>
     </dialog>
   </div>;
 }
