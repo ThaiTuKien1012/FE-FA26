@@ -214,7 +214,7 @@ try {
   assert.deepEqual(first.placements.find(row => row.productId === 11), { productId: 11, zone: 'BANNER', blockNo: 2, position: 2, sourceRecommendationId: null });
   assert.ok(!first.placements.some(row => row.productId === 2), 'removed recommendation member is not recreated');
   assert.ok(first.placements.find(row => row.productId === 9).position > first.placements.find(row => row.productId === 10).position);
-  await click('Validate');
+  await click('Check layout');
   await until("document.body.innerText.includes('BUNDLE block 1: A bundle must contain at least two different products.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Mark ready').disabled"), true);
   const dragRecommendationProduct = (from, to) => dispatch => evaluate(`(() => {
@@ -229,7 +229,7 @@ try {
   await until("Boolean(document.querySelector('[aria-label=\"Remove product 2\"]'))");
   await click('Save Layout B'); await until("document.body.innerText.includes('Layout B saved.')");
   assert.equal(b.placements.find(row => row.productId === 2).blockNo, 1);
-  await click('Validate'); await until("document.body.innerText.includes('Saved layout is valid')");
+  await click('Check layout'); await until("document.body.innerText.includes('Saved layout is valid')");
   await click('Mark ready'); await until("document.body.innerText.includes('Layout B is ready for')");
   checks.push('per-product save, sourced and manual provenance, duplicate prevention, individual reorder, preview and READY');
   await capture('f07-saved-desktop');
