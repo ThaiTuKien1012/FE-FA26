@@ -77,3 +77,18 @@ export function paginationRange(page: number, total: number, count: number, page
   const shown = Math.max(0, Math.min(count, pageSize, total - offset));
   return shown ? { from: offset + 1, to: offset + shown } : { from: 0, to: 0 };
 }
+
+export type BatchQuickFilter = 'all' | 'sellable' | 'expired' | 'blocked' | 'expiring';
+export const batchQuickFilterLabels:Record<BatchQuickFilter,string>={all:'Total stock',sellable:'Sellable',expired:'Expired',blocked:'Blocked',expiring:'Expiring in 7 days'};
+export function batchQuickFilterRows(rows:readonly F02Batch[],filter:BatchQuickFilter):F02Batch[]{
+ const filtered=rows.filter(row=>{
+  switch(filter){
+   case 'sellable':return row.effectiveStatus==='ACTIVE'&&row.remainingQuantity>0;
+   case 'expired':return row.effectiveStatus==='EXPIRED';
+   case 'blocked':return row.effectiveStatus==='BLOCKED';
+   case 'expiring':return row.effectiveStatus==='ACTIVE'&&row.remainingQuantity>0&&!!row.expiryDate&&row.daysToExpiry!==null&&row.daysToExpiry>=0&&row.daysToExpiry<=7;
+   default:return true;
+  }
+ });
+ return filter==='expiring'?sortTableRows(filtered,'asc',row=>row.daysToExpiry):filtered;
+}

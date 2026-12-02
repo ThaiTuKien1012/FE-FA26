@@ -1,7 +1,7 @@
 import { ProductImageEditor } from './ProductImageEditor';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
 import React, { useEffect, useRef, useState } from 'react';
-import { AlertTriangle, Check, Package, Plus, RefreshCw, X, type LucideIcon } from 'lucide-react';
+import { AlertTriangle, Check, Package, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { ProductTableHeader } from '../../../components/common/ProductTableHeader';
 import { canManageCatalog, f02ErrorMessage, storeApi, type F02Category, type F02Product, type F02Status } from '../store.api';
 import { emptyProductForm, money, productRequest, type ProductForm } from '../f02.forms';
@@ -96,7 +96,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
   };
   const emptyMessage = loading ? 'Loading products...' : loadError ? 'Product data is unavailable. Please retry.' : query || status || categoryId ? 'No matching products.' : 'This store has no products yet.';
   return <div className="f02-product-view f02-wide-table-view mx-auto max-w-[1680px] space-y-6 bg-[#F8F7F4] text-[#191c1b]">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold tracking-tight">Product Management</h1><p className="mt-1 text-[#6d7974]">Manage your store's products and pricing.</p></div><div className="flex gap-2"><button aria-label="Refresh products" disabled={busy || loading || stats.loading} onClick={() => void Promise.all([load(), stats.refresh()])} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading || Boolean(loadError)} onClick={() => { setCreated(null);setImageFile(null);setUploadError('');setForm(emptyProductForm); setFormError(''); productSave.reset(); setNotice(null); setShowForm(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#1e3a2f] px-4 py-2 font-semibold text-white shadow-sm disabled:opacity-40"><Plus className="h-4 w-4" /> Add product</button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold tracking-tight">Product Management</h1><p className="mt-1 text-[#6d7974]">Manage your store's products and pricing.</p></div><div className="flex gap-2"><button aria-label="Refresh products" disabled={busy || loading || stats.loading} onClick={() => void Promise.all([load(), stats.refresh()])} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading || Boolean(loadError)} onClick={() => { setCreated(null);setImageFile(null);setUploadError('');setForm(emptyProductForm); setFormError(''); productSave.reset(); setNotice(null); setShowForm(true); }} className="f02-add-button">Add product</button>}</div></div>
     {notice && <div role={notice.type === 'error' ? 'alert' : 'status'} className={`flex items-center justify-between rounded-xl border px-4 py-3 ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss message" onClick={() => setNotice(null)}><X className="h-4 w-4" /></button></div>}
     {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{loadError} {products.length > 0 && <span>Showing the previous results. </span>}<button disabled={loading || busy} onClick={() => void load()} className="ml-2 underline">Retry products</button></p>}
     <section aria-label="Store product statistics" aria-busy={stats.loading}>
@@ -110,8 +110,8 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
       <F02FilterSummary active={Boolean(query || categoryId || status)} onClearAll={clearFilters} />
     </div>
     <div className="f02-product-responsive"><F02TableFrame label="Products" loading={loading} hasData={products.length > 0}>
-      <table className="f02-data-table f02-product-table" style={{ '--f02-row-height': '76px' } as React.CSSProperties}>
-        <colgroup>{(canManage ? [29, 13, 13, 13, 8, 9, 15] : [32, 16, 16, 16, 10, 10]).map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup>
+      <table className="f02-data-table f02-product-table" style={{ '--f02-row-height': '64px' } as React.CSSProperties}>
+        <colgroup>{(canManage ? [27, 16, 11, 11, 8, 9, 18] : [32, 16, 16, 16, 10, 10]).map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup>
         <thead><tr>{([['Product', 'name', 'Product name'], ['Category', 'category', 'Category'], ['Cost price', 'costPrice', 'Cost price'], ['Selling price', 'sellingPrice', 'Selling price'], ['Stock', 'stockQuantity', 'Total stock'], ['Status', 'status', 'Status']] as const).map(([label, field, description]) => <ProductTableHeader key={field} label={label} description={description} column={field} sort={{ by: sortBy, direction: sortDirection }} onSort={sort} disabled={busy} />)}{canManage && <th scope="col">Actions</th>}</tr></thead>
         <tbody>{products.map(product => <tr key={product.id}>
           <td><span className="f02-cell-text font-semibold" title={product.name}>{product.name}</span><span className="f02-product-sku mt-1 font-mono text-xs text-[#6D7974]" title={product.sku}>{product.sku}</span></td>

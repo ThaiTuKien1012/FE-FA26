@@ -6,3 +6,11 @@ body:has([data-my-store]) main { background: #f8f7f4; }
     max-height: 240px;
   }
 }
+
+.my-store-profile-heading { display:flex; align-items:center; gap:16px; padding:0 20px 16px; }
+.my-store-profile-icon { position:relative; flex:0 0 96px; width:96px; height:96px; margin-top:-28px; padding:4px; border:1px solid #E7E2D8; border-radius:16px; background:white; box-shadow:0 3px 10px rgb(30 58 47 / 10%); }
+.my-store-profile-icon > div { width:100%; height:100%; }
+.my-store-profile-icon img { padding:0; object-fit:contain; }
+.my-store-profile-title { min-width:0; flex:1; }
+@media (min-width:640px) { .my-store-profile-heading { padding-inline:24px; gap:24px; } .my-store-profile-icon { flex-basis:128px; width:128px; height:128px; margin-top:-40px; } }
+@media (min-width:1024px) { .my-store-profile-icon { flex-basis:160px; width:160px; height:160px; margin-top:-56px; } .my-store-profile-title h2 { font-size:26px; line-height:34px; } }
