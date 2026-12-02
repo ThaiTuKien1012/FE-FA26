@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./components/common/AppTimePicker.css";
 @import "./components/common/AppDatePicker.css";
 @import "./features/store/components/F02Table.css";
 @import "./features/storeManagement/MyStoreProfile.css";

@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Plus, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import type { ActiveNavScreen } from '../../../types/mining';
 import { canManageCatalog, f02ErrorMessage, storeApi, type F02Category, type F02Status } from '../store.api';
 import { categoryRequest } from '../f02.forms';
@@ -44,7 +44,7 @@ export const StoreCategoriesView: React.FC<{ onNavigate?: (screen: ActiveNavScre
     void mutate(async () => { const body = categoryRequest(form); if (editing) await storeApi.updateCategory(editing.id, body); else await storeApi.createCategory(body); setOpen(false); setSuccess(editing ? 'Category updated successfully.' : 'Category created successfully.'); await load(); });
   };
   return <div className="f02-category-view mx-auto max-w-5xl space-y-6 text-[#191c1b]">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold">Category Management</h1><p className="mt-1 text-[#6d7974]">Organize your store’s products into categories.</p></div><div className="flex gap-2"><button aria-label="Refresh categories" disabled={busy || loading} onClick={() => void load()} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading} onClick={() => { setEditing(null); setForm({ name: '', status: 'ACTIVE' }); setFormError(''); setSuccess(''); setOpen(true); }} className="inline-flex items-center gap-2 rounded-lg bg-[#1e3a2f] px-4 py-2 font-semibold text-white disabled:opacity-40"><Plus className="h-4 w-4" /> Add category</button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold">Category Management</h1><p className="mt-1 text-[#6d7974]">Organize your store’s products into categories.</p></div><div className="flex gap-2"><button aria-label="Refresh categories" disabled={busy || loading} onClick={() => void load()} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading} onClick={() => { setEditing(null); setForm({ name: '', status: 'ACTIVE' }); setFormError(''); setSuccess(''); setOpen(true); }} className="f02-add-button">Add category</button>}</div></div>
     {error && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{error} <button disabled={busy || loading} onClick={() => void load()} className="underline">Retry categories</button></p>}
     {success && <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-emerald-700">{success}</p>}
     <div className="f02-toolbar" role="search" aria-label="Category filters">
