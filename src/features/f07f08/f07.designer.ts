@@ -27,6 +27,12 @@ function positiveInteger(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+export function bundleValidationErrors(rows: DraftPlacement[]): string[] {
+  return groupedPlacements(rows, 'BUNDLE')
+    .filter(block => new Set(block.products.map(product => product.productId)).size < 2)
+    .map(block => `BUNDLE block ${block.blockNo}: A bundle must contain at least two different products.`);
+}
+
 export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkEligibility = true): string[] {
   const errors = new Set<string>();
   const productIds = new Set<number>();

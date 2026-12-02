@@ -93,6 +93,15 @@ export function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 }
 
+export function matchingProductNames<T extends Pick<StoreProduct, 'name'>>(products: readonly T[], query: string, limit = 6): T[] {
+  const normalized = normalizeSearch(query);
+  if (!normalized) return [];
+  return products.filter(product => normalizeSearch(product.name).includes(normalized))
+    .sort((left, right) => Number(!normalizeSearch(left.name).startsWith(normalized)) - Number(!normalizeSearch(right.name).startsWith(normalized))
+      || left.name.localeCompare(right.name, 'vi'))
+    .slice(0, limit);
+}
+
 export type HomeFilter = { query: string; category: string | null; storeSlug: string | null; savedOnly: boolean };
 
 export function filterHomeProducts(products: HomeProduct[], filter: HomeFilter, saved: string[]): HomeProduct[] {

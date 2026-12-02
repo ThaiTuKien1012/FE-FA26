@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
-  homeCategories, homeSavedKey, loadCustomerHome, normalizeSearch, promoProducts, type HomeProduct,
+  homeCategories, homeSavedKey, loadCustomerHome, matchingProductNames, normalizeSearch, promoProducts, type HomeProduct,
 } from '../../src/features/customer/customerHomeModel';
 import { BANNER_ART } from '../../src/features/customer/data/customerBanners';
 import { formatCustomerMoney } from '../../src/features/customer/customerMoney';
@@ -177,6 +177,13 @@ describe('customer home filters and categories', () => {
   it('shows prices with the shared formatter: whole đồng, HALF_UP', () => {
     expect(formatCustomerMoney(STOREFRONT_PRODUCT.sellingPrice)).toBe('32.001 ₫');
     expect(formatCustomerMoney(32000.49)).toBe('32.000 ₫');
+  });
+
+  it('suggests product names without accents and prioritizes names that start with the query', () => {
+    const products = [product(1, { name: 'Trà xanh túi lọc' }), product(2, { name: 'Bánh trà xanh' }), product(3, { name: 'Cà phê rang xay' })];
+    expect(matchingProductNames(products, 'tra xanh').map(item => item.productId)).toEqual([1, 2]);
+    expect(matchingProductNames(products, 'ca phe').map(item => item.productId)).toEqual([3]);
+    expect(matchingProductNames(products, '   ')).toEqual([]);
   });
 });
 

@@ -141,7 +141,9 @@ async function newPage(targetId) {
   page.on('Runtime.exceptionThrown', event => errors.push(event.exceptionDetails.exception?.description || event.exceptionDetails.text));
   await page.call('Page.enable'); await page.call('Runtime.enable');
   await page.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
-  await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `window.fixtureDocumentId=crypto.randomUUID();window.fixtureOffset=0;const originalNow=Date.now;Date.now=()=>originalNow()+window.fixtureOffset;
+  // Vite dev serves every module as a resource; the default 250-entry Resource Timing buffer fills before the
+  // snapshot request this test looks for (KI-02 in docs/BROWSER_TESTS.md), so make it large enough.
+  await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `performance.setResourceTimingBufferSize(5000);window.fixtureDocumentId=crypto.randomUUID();window.fixtureOffset=0;const originalNow=Date.now;Date.now=()=>originalNow()+window.fixtureOffset;
     window.google={accounts:{id:{initialize:({callback})=>{window.googleCallback=callback},prompt:()=>window.googleCallback({credential:'fixture-google-only'})}}};` });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   return page;

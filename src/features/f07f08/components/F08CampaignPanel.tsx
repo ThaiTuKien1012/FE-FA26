@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { ArrowUpRight, FlaskConical, Play, RotateCcw, Send } from 'lucide-react';
+import { ArrowUpRight, CheckCircle2, FlaskConical, Play, RotateCcw, Send } from 'lucide-react';
 import type { ActiveLayout, CampaignReport, CampaignView, LayoutSnapshot, LayoutView } from '../f07f08.api';
 import { matchingReport } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
+import { reportSourceLabel } from '../f07.analysis';
 import { F08ReportDetails } from './F08ReportDetails';
 import { LayoutStatus } from './F07LayoutDesigner';
 
@@ -27,13 +28,28 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
   const simulationReason = simulationUnavailableReason({ campaign, a, b, merchant, busy, dirty });
   const simulationDatesDisabled = busy || campaign.status !== 'DRAFT';
   const selected = campaign.selectedLayoutId === b.layoutId ? b : campaign.selectedLayoutId === a.layoutId ? a : null;
+  const canChoose = merchant && campaign.status === 'DRAFT';
   return <section className="f07-campaign-grid" aria-label="F08 Campaign and simulation">
     <div className="f07-panel f07-campaign-card">
       <div className="f07-campaign-heading"><div><span className="f07-eyebrow">CAMPAIGN WORKFLOW</span><h2>{campaign.name}</h2></div><LayoutStatus value={campaign.status} /></div>
       <p className="f07-muted">{active?.defaultLayout ? 'The default layout is active on the storefront.' : 'Active storefront campaign: ' + active?.campaign?.name}</p>
       {dirty && <p role="status" className="f07-warning">Save or discard your Layout B changes before making campaign decisions.</p>}
       <div className="f07-step"><span>01</span><div><h3>Layout</h3><div className="f07-actions"><small>A</small><LayoutStatus value={a.status} /><small>B</small><LayoutStatus value={b.status} /><button className="f07-button" onClick={onDesign}>Open layout<ArrowUpRight size={14} /></button></div></div></div>
-      <div className="f07-step"><span>02</span><div><h3>Choose a layout</h3>{report && !currentReport && <p className="f07-warning">Report is from an older layout.</p>}<div className="f07-actions">{merchant && campaign.status === 'DRAFT' ? <><button className="f07-button" aria-pressed={campaign.decision === 'KEEP_A'} disabled={disabled || !a.valid || a.status !== 'READY'} onClick={() => onDecide('KEEP_A', report)}>Keep A</button><button className="f07-button f07-primary" aria-pressed={campaign.decision === 'CHOOSE_B'} disabled={disabled || !b.valid || b.status !== 'READY'} onClick={() => onDecide('CHOOSE_B', report)}>Choose B</button></> : <p className="f07-muted">Decision: {campaign.decision?.replaceAll('_', ' ') || 'None'}</p>}</div></div></div>
+      <div className="f07-step"><span>02</span><div><h3>Choose the storefront layout</h3><p className="f07-layout-choice-help">Select the layout shoppers will see when this campaign is activated.</p>{report && !currentReport && <p className="f07-warning">Report is from an older layout.</p>}
+        <div className="f07-layout-choices" role="group" aria-label="Choose storefront layout">
+          <button type="button" className={`f07-layout-choice ${campaign.decision === 'KEEP_A' ? 'is-selected' : ''}`} aria-pressed={campaign.decision === 'KEEP_A'} disabled={!canChoose || disabled || !a.valid || a.status !== 'READY'} onClick={() => onDecide('KEEP_A', report)}>
+            <span className="f07-layout-choice-top"><span className="f07-layout-letter">A</span><LayoutStatus value={a.status} /></span>
+            <strong>Keep Layout A</strong><small>Use the baseline layout ranked by purchase frequency.</small>
+            <span className="f07-layout-choice-selection"><CheckCircle2 size={17} />{campaign.decision === 'KEEP_A' ? 'Selected for campaign' : 'Select Layout A'}</span>
+          </button>
+          <button type="button" className={`f07-layout-choice ${campaign.decision === 'CHOOSE_B' ? 'is-selected' : ''}`} aria-pressed={campaign.decision === 'CHOOSE_B'} disabled={!canChoose || disabled || !b.valid || b.status !== 'READY'} onClick={() => onDecide('CHOOSE_B', report)}>
+            <span className="f07-layout-choice-top"><span className="f07-layout-letter">B</span><LayoutStatus value={b.status} /></span>
+            <strong>Choose Layout B</strong><small>Use the weighted-utility layout prepared for this campaign.</small>
+            <span className="f07-layout-choice-selection"><CheckCircle2 size={17} />{campaign.decision === 'CHOOSE_B' ? 'Selected for campaign' : 'Select Layout B'}</span>
+          </button>
+        </div>
+        {!campaign.decision && <p className="f07-layout-choice-prompt">Choose one layout before publishing the campaign.</p>}
+      </div></div>
       <div className="f07-step"><span>03</span><div><h3>Publish & activate</h3><div className="f07-actions">
         {merchant && campaign.status === 'DRAFT' && <button className="f07-button f07-primary" disabled={disabled || !campaign.decision || !selected?.valid || selected.status !== 'READY'} onClick={() => onAction('publish')}><Send size={14} />Publish campaign</button>}
         {merchant && campaign.status === 'PUBLISHED' && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}><RotateCcw size={14} />Withdraw to draft</button>}
@@ -41,6 +57,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         {!merchant && campaign.status === 'ACTIVE' && <><button className="f07-button" disabled={disabled} onClick={() => onAction('end')}>End campaign</button><button className="f07-button" disabled={disabled} onClick={() => onAction('rollback')}><RotateCcw size={14} />Restore previous campaign</button></>}
         {campaign.status === 'ENDED' && <p className="f07-muted">This campaign has ended. Create a new campaign to plan another arrangement.</p>}
         {!merchant && campaign.status === 'DRAFT' && <p className="f07-muted">Waiting for a Merchandiser to choose and publish a layout.</p>}
+        {merchant && campaign.status === 'PUBLISHED' && <p className="f07-success">Published successfully. A Store Admin must activate this campaign before shoppers can see it.</p>}
         {merchant && campaign.status === 'ACTIVE' && <p className="f07-muted">The Store Admin can end or roll back this active campaign.</p>}
       </div>{feedbackError && <p role="alert" className="f07-alert">{feedbackError}</p>}{feedbackNotice && <p role="status" className="f07-success">{feedbackNotice}</p>}</div></div>
     </div>
@@ -55,7 +72,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       </form>}
       {reports.length > 0 && <label className="f07-field">Saved reports<select aria-label="Saved simulation reports" value={report?.reportId} onChange={e => setReportId(Number(e.target.value))}>{reports.map(item => <option key={item.reportId} value={item.reportId}>Report #{item.reportId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>}
       {report ? <>
-        <div className="f07-actions"><span className="f07-status">{report.simulated ? 'SIMULATED' : 'REPORT'}</span><small className="f07-muted">{report.evaluationCount} evaluation transactions</small></div>
+        <div className="f07-actions"><span className="f07-status">{report.simulated ? 'SIMULATED' : 'REPORT'}</span><small className="f07-muted">{report.evaluationCount} evaluation transactions</small><small className="f07-muted" data-report-source>Source: {reportSourceLabel(report)}</small></div>
         {!currentReport && <p className="f07-warning">Historical report: A/B versions differ from the current layouts.</p>}
         <F08ReportDetails report={report} snapshotUtility={currentReport ? {
           A: report.algorithmVersion === 'OFFLINE_REPLAY_V1' ? a.weightedUtilityScore
