@@ -4,14 +4,18 @@ import { AuthToast } from './AuthToast';
 import { authCopy, authRequestMessage } from '../authMessages';
 import './LoginCard.css';
 import './AuthFlowLayout.css';
-export function AuthFlowLayout({children,title,subtitle,steps,step,onNavigateLogin,completedThrough = step - 1}: {children:React.ReactNode;title:string;subtitle:string;steps:string[];step:number;onNavigateLogin:()=>void;onNavigateHome:()=>void;completedThrough?:number}) {
+export function AuthFlowLayout({children,title,subtitle,steps,step,onNavigateLogin,onNavigateHome,completedThrough = step - 1}: {children:React.ReactNode;title:string;subtitle:string;steps:string[];step:number;onNavigateLogin:()=>void;onNavigateHome:()=>void;completedThrough?:number}) {
 return <div className="login-page auth-flow-page relative bg-[#102019] text-[#191C1B] antialiased font-sans">
 <video className="fixed inset-0 w-full h-full object-cover z-0" src="/videos/login-hero.mp4" autoPlay muted loop playsInline preload="auto" />
 <div className="fixed inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#0B1812]/80 via-[#0B1812]/25 to-transparent" />
 <div className="fixed inset-x-0 bottom-0 h-1/3 z-0 pointer-events-none bg-gradient-to-t from-[#0B1812]/75 to-transparent" />
 <div className="login-screen relative z-10">
         <header className="login-header flex items-center justify-between" data-purpose="brand-header">
-          <div className="flex items-center gap-3 text-white">
+          <a href="/customer-home" className="login-brand flex items-center gap-3 text-white" onClick={event => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            onNavigateHome();
+          }}>
             <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-lg">
               <svg className="w-5 h-5 text-emerald-100" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zm-9 9h7v7H4v-7zm9 0h7v7h-7v-7z"></path>
@@ -21,7 +25,7 @@ return <div className="login-page auth-flow-page relative bg-[#102019] text-[#19
               <span className="block text-sm font-bold tracking-[0.2em] uppercase leading-tight">RetailSpace</span>
               <span className="block text-[10px] font-medium tracking-wide uppercase text-white/65">Operations Platform</span>
             </div>
-          </div>
+          </a>
           <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
             Online system
@@ -59,7 +63,7 @@ return <div className="login-page auth-flow-page relative bg-[#102019] text-[#19
   if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
   event.preventDefault();
   onNavigateLogin();
-}}><ArrowLeft aria-hidden="true" className="h-4 w-4" />Back to sign in</a>
+}}><span className="login-back-icon"><ArrowLeft aria-hidden="true" /></span>Back to sign in</a>
 <ol className="auth-flow-steps" aria-label="Progress">{steps.map((label,index)=><li key={label} data-completed={index < completedThrough || undefined} aria-current={step===index+1?'step':undefined}><span className="auth-step-circle">{index < completedThrough ? <Check aria-hidden="true"/> : index+1}</span><span className="auth-step-label">{label}</span></li>)}</ol>
 <h1>{title}</h1><p className="login-subtitle">{subtitle}</p>{children}
 </div></main></div><footer className="login-footer text-xs text-white/60 border-t border-white/10"><p>RetailSpace Operations Platform &copy; 2026 | Smart retail operations platform</p></footer></div></div>;

@@ -370,7 +370,7 @@ async function tableChecks() {
   assert.ok((await rowCells('Inventory batch')).every(row=>row[0].includes('20261119')&&row[2].startsWith('Not set')&&row[5]==='Blocked'));
   assert.deepEqual(await summaryValues(),summary); await click('Clear filters');
   await input('Search batch code','BATCH-20261119-003'); await ariaClick('Sort by Remaining / Initial');
-  await batchAction('BATCH-20261119-003','Edit'); await input('Remaining quantity','5'); await click('Save batch'); await has('Batch updated successfully.'); await settled('Inventory batch');
+  await batchAction('BATCH-20261119-003','Edit'); await input('Remaining quantity','5'); await click('Save changes'); await has('Batch updated successfully.'); await settled('Inventory batch');
   assert.ok((await rowCells('Inventory batch'))[0][4].startsWith('5 /'));
   await batchAction('BATCH-20261119-003','Block'); await has('Batch blocked successfully.'); await batchAction('BATCH-20261119-003','Unblock'); await has('Batch unblocked successfully.');
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Search batch code\"]').value"),'BATCH-20261119-003');

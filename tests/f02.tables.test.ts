@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { batchExpiryLabel, batchTableRows, categoryTableRows, emptyBatchFilters, emptyCategoryFilters, nextTableSort, sortTableRows, tablePage } from '../src/features/store/f02.tables';
+import { batchQuickFilterRows, batchExpiryLabel, batchTableRows, categoryTableRows, emptyBatchFilters, emptyCategoryFilters, nextTableSort, sortTableRows, tablePage } from '../src/features/store/f02.tables';
 import type { F02Batch, F02Category } from '../src/features/store/store.api';
 
 const categories: F02Category[] = [
@@ -104,4 +104,22 @@ test('batch expiry label and Status filtering and sorting follow effective backe
   const rows = [expired, batches[1], batch];
   assert.deepEqual(ids(batchTableRows(rows, { ...emptyBatchFilters(), status: { choice: 'EXPIRED' } }, null)), [5]);
   assert.deepEqual(ids(batchTableRows(rows, emptyBatchFilters(), { by: 'status', direction: 'asc' })), [1, 2, 5]);
+});
+
+test('Summary quick filters use BE effective status and day boundaries without date arithmetic',()=>{
+ const rows:F02Batch[]=[
+ {...batch,id:1,daysToExpiry:7}, {...batch,id:2,daysToExpiry:0}, {...batch,id:3,daysToExpiry:8},
+ {...batch,id:4,daysToExpiry:null,expiryDate:null}, {...batch,id:5,daysToExpiry:1,remainingQuantity:0},
+ {...batch,id:6,effectiveStatus:'EXPIRED',daysToExpiry:-1}, {...batch,id:7,status:'BLOCKED',effectiveStatus:'BLOCKED',daysToExpiry:3},
+ {...batch,id:8,expiryDate:null,daysToExpiry:1}, {...batch,id:9,daysToExpiry:-1}
+ ];
+ const before=structuredClone(rows);
+ assert.deepEqual(ids(batchQuickFilterRows(rows,'all')),[1,2,3,4,5,6,7,8,9]);
+ assert.deepEqual(ids(batchQuickFilterRows(rows,'sellable')),[1,2,3,4,8,9]);
+ assert.deepEqual(ids(batchQuickFilterRows(rows,'expired')),[6]);assert.deepEqual(ids(batchQuickFilterRows(rows,'blocked')),[7]);
+ assert.deepEqual(ids(batchQuickFilterRows(rows,'expiring')),[2,1]);
+ assert.deepEqual(rows,before);
+ const filters=emptyBatchFilters();filters.batchCode={text:'BATCH'};filters.status={choice:'ACTIVE'};
+ assert.deepEqual(ids(batchTableRows(batchQuickFilterRows(rows,'expiring'),filters,null)),[2,1]);
+ assert.deepEqual(batchQuickFilterRows([],'expiring'),[]);
 });

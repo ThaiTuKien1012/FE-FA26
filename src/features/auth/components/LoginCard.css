@@ -6,15 +6,21 @@
   --login-muted: #68776d;
   position: relative;
   width: 100%;
-  padding: 16px 28px;
+  padding: 24px 28px;
   border: 1px solid #e7ece7;
   border-radius: 24px;
   background: #fff;
   color: var(--login-body);
   box-shadow: 0 12px 36px rgb(4 24 14 / 12%), 0 2px 6px rgb(4 24 14 / 4%);
 }
-.login-card .login-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: -8px 0 0 -8px; padding: 0 8px; border-radius: 8px; color: var(--login-muted); font-size: 12px; font-weight: 500; text-decoration: none; }
-.login-card .login-back:hover { background: #f3f7f2; color: var(--login-primary); }
+.login-card .login-back { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin: 0 0 16px; padding: 0; border-radius: 8px; color: #294d3d; font-size: 14px; font-weight: 500; text-decoration: none; cursor: pointer; }
+.login-back-icon { display: grid; place-items: center; flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%; background: #f0f4f0; transition: background-color .15s; }
+.login-back-icon svg { width: 16px; height: 16px; }
+.login-card .login-back:hover .login-back-icon { background: #dce7de; }
+.login-card .login-back:focus-visible { outline: 2px solid #193d30; outline-offset: 4px; }
+.login-page .login-brand { cursor: pointer; text-decoration: none; border-radius: 12px; transition: opacity .15s; }
+.login-page .login-brand:hover { opacity: .85; }
+.login-page .login-brand:focus-visible { outline: 2px solid #fff; outline-offset: 5px; }
 .login-card h1 { margin: 0; color: var(--login-heading); font-size: clamp(23px, 2.1vw, 27px); font-weight: 650; line-height: 1.25; letter-spacing: -.8px; }
 .login-card .login-subtitle { margin: 4px 0 14px; color: var(--login-muted); font-size: 13px; line-height: 1.55; }
 .login-card .login-field + .login-field { margin-top: 10px; }
@@ -101,7 +107,7 @@ body:has(.login-card[data-session-notice-inline=true]) [data-session-notice] { d
   .login-header { min-height: 56px; padding-block: 6px; }
   .login-footer { min-height: 36px; padding-block: 8px; }
   .login-content { padding-block: 2px; }
-  .login-card { padding-block: 12px; }
+  .login-card { padding-bottom: 12px; }
   .login-card .login-subtitle { margin-bottom: 10px; }
   .login-card .login-divider { margin-block: 8px; }
   .login-card .login-register { margin-block: 4px; }
@@ -125,19 +131,14 @@ body:has(.login-card[data-session-notice-inline=true]) [data-session-notice] { d
   .login-content [data-purpose="hero-text"] > div { grid-auto-rows: 1fr; }
 }
 
-.login-page:not(.auth-flow-page) .login-auth-container { max-width: 436px; }
-.login-page:not(.auth-flow-page) .login-card { padding-top: 12px; }
-.login-page:not(.auth-flow-page) .login-subtitle { margin-bottom: 24px; }
-.login-page:not(.auth-flow-page) .login-divider { margin-block: 14px; }
-.login-page:not(.auth-flow-page) .login-register { margin-block: 12px; }
-.login-page:not(.auth-flow-page) .login-invitation { flex-direction: column; row-gap: 2px; padding-block: 6px; }
+.login-page:not(.auth-flow-page) .login-auth-container { max-width: 480px; }
+.login-page:not(.auth-flow-page) .login-card { padding-block: 20px; }
+.login-page:not(.auth-flow-page) .login-back { margin-bottom: 8px; }
+.login-page:not(.auth-flow-page) .login-card > h1,
+.login-page:not(.auth-flow-page) .login-card > .login-subtitle { text-align: center; }
+.login-page:not(.auth-flow-page) .login-subtitle { margin-bottom: 12px; }
+.login-page:not(.auth-flow-page) .login-field + .login-field { margin-top: 8px; }
+.login-page:not(.auth-flow-page) .login-divider { margin-block: 8px; }
+.login-page:not(.auth-flow-page) .login-register { margin-block: 6px; }
+.login-page:not(.auth-flow-page) .login-invitation { flex-direction: column; row-gap: 2px; padding-block: 4px; }
 .login-page:not(.auth-flow-page) .login-invitation .login-text-action { min-height: 24px; }
-@media (min-width: 1024px) and (max-height: 800px) {
-  .login-page:not(.auth-flow-page) .login-card { padding-top: 8px; }
-  .login-page:not(.auth-flow-page) .login-subtitle { margin-bottom: 20px; }
-  .login-page:not(.auth-flow-page) .login-divider { margin-block: 10px; }
-  .login-page:not(.auth-flow-page) .login-register { margin-block: 8px; }
-}
-@media (max-width: 580px) {
-  .login-page:not(.auth-flow-page) .login-card { padding-top: 14px; }
-}

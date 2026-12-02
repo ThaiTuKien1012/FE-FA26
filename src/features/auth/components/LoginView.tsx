@@ -271,7 +271,8 @@ export const LoginView: React.FC<LoginViewProps> = ({
       <div className="login-screen relative z-10">
         {/* BEGIN: MainHeader */}
         <header className="login-header flex items-center justify-between" data-purpose="brand-header">
-          <div className="flex items-center gap-3 text-white">
+          <a href="/customer-home" className="login-brand flex items-center gap-3 text-white"
+            onClick={event => { if (onNavigateHome && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigateHome(); } }}>
             <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-lg">
               <svg className="w-5 h-5 text-emerald-100" fill="currentColor" viewBox="0 0 24 24">
                 <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zm-9 9h7v7H4v-7zm9 0h7v7h-7v-7z"></path>
@@ -281,7 +282,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <span className="block text-sm font-bold tracking-[0.2em] uppercase leading-tight">RetailSpace</span>
               <span className="block text-[10px] font-medium tracking-wide uppercase text-white/65">Operations Platform</span>
             </div>
-          </div>
+          </a>
           <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
             Online system
@@ -322,7 +323,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
             <div className="login-card" data-purpose="login-card" data-session-notice-inline={ownsSessionNotice || undefined}>
               <a href="/customer-home" className="login-back" aria-disabled={Boolean(busy)} tabIndex={busy ? -1 : undefined}
                 onClick={event => { if (busy) { event.preventDefault(); return; } if (onNavigateHome && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigateHome(); } }}>
-                <ArrowLeft aria-hidden="true" className="h-4 w-4" /> Back to home
+                <span className="login-back-icon"><ArrowLeft aria-hidden="true" /></span>Back to home
               </a>
               <h1>Sign in to your account</h1>
               <p className="login-subtitle">Enter your email and password to continue.</p>
