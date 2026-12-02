@@ -29,7 +29,7 @@ export function F06ProductImage({ id, name, imageUrl, compactFallback=false }: {
     return()=>{controller.abort();if(objectUrl)URL.revokeObjectURL(objectUrl);};
   },[source,key,id]);
   const image=loaded.key===key&&!loaded.failed?loaded.url:undefined;
-  return <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#E7E2D8] bg-[#F3F5F2]">
+  return <div className="flex aspect-square w-full items-center justify-center overflow-hidden rounded-xl border border-[#E2E7E1] bg-[#F4F6F3]">
     {image?<img src={image} alt={name} loading="lazy" referrerPolicy="no-referrer" className="h-full w-full object-cover" onError={()=>setLoaded({key,failed:true})} />:<span role={compactFallback?'img':undefined} aria-label={'Image unavailable for '+name} className="flex flex-col items-center gap-1 p-2 text-[#809087]"><Package aria-hidden="true" className="h-7 w-7" />{!compactFallback&&<span className="text-[10px]">No image</span>}</span>}
   </div>;
 }

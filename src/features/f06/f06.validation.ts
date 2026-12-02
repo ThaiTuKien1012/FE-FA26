@@ -29,11 +29,9 @@ export function validateGeneration(request: RecGenerateRequest): void {
   }
 }
 export function validateReview(request: RecReviewRequest): void {
-  recommendationFields(request, ['expectedVersion', 'reason']);
+  recommendationFields(request, ['expectedVersion']);
   recommendationInteger(request.expectedVersion, 'expectedVersion');
-  if (typeof request.reason !== 'string' || !request.reason.trim() || request.reason.length > 1000) {
-    throw new F06ApiError(400, 'A nonblank review reason of at most 1000 characters is required.');
-  }
+
 }
 export function validatePolicy(request: RecPolicyRequest): void {
   recommendationFields(request, ['expectedVersion', 'maxBundleSize', 'minSupportCount', 'minSupportRatio', 'minConfidence', 'minimumSellableQuantity']);

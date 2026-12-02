@@ -49,7 +49,7 @@ const source = shape({
 });
 const review = shape({
   oldStatus: reviewStatus, newStatus: reviewStatus, reviewedBy: int32Id, reviewedAt: text,
-  reason: text, resultingVersion: id, eligibilityCheck: eligibility
+  reason: nullable(text), resultingVersion: id, eligibilityCheck: eligibility
 });
 const view = shape({
   recommendationId: id, storeId: int32Id, snapshotId: int32Id, type: recType, productIds: array(int32Id),

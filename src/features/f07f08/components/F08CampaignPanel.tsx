@@ -10,13 +10,13 @@ import { LayoutStatus } from './F07LayoutDesigner';
 const nextDay = (date: string) => { const day = new Date(date + 'T00:00:00Z'); day.setUTCDate(day.getUTCDate() + 1); return day.toISOString().slice(0, 10); };
 interface Props {
   campaign: CampaignView; a: LayoutView; b: LayoutView; reports: CampaignReport[]; snapshot?: LayoutSnapshot;
-  merchant: boolean; busy: boolean; dirty: boolean; active: ActiveLayout | null;
+  merchant: boolean; busy: boolean; dirty: boolean; active: ActiveLayout | null; feedbackError: string; feedbackNotice: string;
   onDecide: (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => void;
   onAction: (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback') => void;
   onSimulate: (start: string, end: string) => void; onDesign: () => void;
 }
 
-export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, busy, dirty, active, onDecide, onAction, onSimulate, onDesign }: Props) {
+export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, busy, dirty, active, feedbackError, feedbackNotice, onDecide, onAction, onSimulate, onDesign }: Props) {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reportId, setReportId] = useState<number | null>(null);
@@ -33,9 +33,9 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       <div className="f07-campaign-heading"><div><span className="f07-eyebrow">CAMPAIGN WORKFLOW</span><h2>{campaign.name}</h2></div><LayoutStatus value={campaign.status} /></div>
       <p className="f07-muted">{active?.defaultLayout ? 'The default layout is active on the storefront.' : 'Active storefront campaign: ' + active?.campaign?.name}</p>
       {dirty && <p role="status" className="f07-warning">Save or discard your Layout B changes before making campaign decisions.</p>}
-      <div className="f07-step"><span>01</span><div><h3>Prepare the arrangement</h3><p>Baseline A is read-only. Save Layout B, validate its placements and mark it ready.</p><div className="f07-actions"><LayoutStatus value={a.status} /><small>A</small><LayoutStatus value={b.status} /><small>B</small><button className="f07-button" onClick={onDesign}>Open layout design<ArrowUpRight size={14} /></button></div></div></div>
-      <div className="f07-step"><span>02</span><div><h3>Choose a layout</h3><p>A simulation is optional. {report && !currentReport ? 'The displayed report uses older layout versions and will not be attached to a new decision.' : report ? 'The current report can support this decision.' : 'You can record a decision without a report.'}</p><div className="f07-actions">{merchant && campaign.status === 'DRAFT' ? <><button className="f07-button" aria-pressed={campaign.decision === 'KEEP_A'} disabled={disabled || !a.valid || a.status !== 'READY'} onClick={() => onDecide('KEEP_A', report)}>Keep baseline A</button><button className="f07-button f07-primary" aria-pressed={campaign.decision === 'CHOOSE_B'} disabled={disabled || !b.valid || b.status !== 'READY'} onClick={() => onDecide('CHOOSE_B', report)}>Choose Layout B</button></> : <p className="f07-muted">Decision: {campaign.decision?.replaceAll('_', ' ') || 'Not recorded yet'}</p>}</div></div></div>
-      <div className="f07-step"><span>03</span><div><h3>Publish & activate</h3><p>The Merchandiser publishes the selected layout. The Store Admin activates it for the storefront.</p><div className="f07-actions">
+      <div className="f07-step"><span>01</span><div><h3>Layout</h3><div className="f07-actions"><small>A</small><LayoutStatus value={a.status} /><small>B</small><LayoutStatus value={b.status} /><button className="f07-button" onClick={onDesign}>Open layout<ArrowUpRight size={14} /></button></div></div></div>
+      <div className="f07-step"><span>02</span><div><h3>Choose a layout</h3>{report && !currentReport && <p className="f07-warning">Report is from an older layout.</p>}<div className="f07-actions">{merchant && campaign.status === 'DRAFT' ? <><button className="f07-button" aria-pressed={campaign.decision === 'KEEP_A'} disabled={disabled || !a.valid || a.status !== 'READY'} onClick={() => onDecide('KEEP_A', report)}>Keep A</button><button className="f07-button f07-primary" aria-pressed={campaign.decision === 'CHOOSE_B'} disabled={disabled || !b.valid || b.status !== 'READY'} onClick={() => onDecide('CHOOSE_B', report)}>Choose B</button></> : <p className="f07-muted">Decision: {campaign.decision?.replaceAll('_', ' ') || 'None'}</p>}</div></div></div>
+      <div className="f07-step"><span>03</span><div><h3>Publish & activate</h3><div className="f07-actions">
         {merchant && campaign.status === 'DRAFT' && <button className="f07-button f07-primary" disabled={disabled || !campaign.decision || !selected?.valid || selected.status !== 'READY'} onClick={() => onAction('publish')}><Send size={14} />Publish campaign</button>}
         {merchant && campaign.status === 'PUBLISHED' && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}><RotateCcw size={14} />Withdraw to draft</button>}
         {!merchant && campaign.status === 'PUBLISHED' && <button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={14} />Activate campaign</button>}
@@ -43,11 +43,11 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         {campaign.status === 'ENDED' && <p className="f07-muted">This campaign has ended. Create a new campaign to plan another arrangement.</p>}
         {!merchant && campaign.status === 'DRAFT' && <p className="f07-muted">Waiting for a Merchandiser to choose and publish a layout.</p>}
         {merchant && campaign.status === 'ACTIVE' && <p className="f07-muted">The Store Admin can end or roll back this active campaign.</p>}
-      </div></div></div>
+      </div>{feedbackError && <p role="alert" className="f07-alert">{feedbackError}</p>}{feedbackNotice && <p role="status" className="f07-success">{feedbackNotice}</p>}</div></div>
     </div>
     <div className="f07-panel f07-campaign-card">
       <div className="f07-panel-heading"><div><span className="f07-eyebrow">OFFLINE EVALUATION</span><h2>A/B simulation</h2></div><FlaskConical size={22} /></div>
-      <p className="f07-muted">Replay historical transactions after the snapshot training period. This report does not measure a live customer experiment.</p>
+      <p className="f07-muted">Estimate using past purchases</p>
       {merchant && <form onSubmit={event => { event.preventDefault(); if (datesValid && !simulationReason) onSimulate(start, end); }}>
         {snapshot && <p className="f07-muted">Training: {snapshot.rangeStart} – {snapshot.rangeEnd}. Evaluation starts from {minimumDate}.</p>}
         <div className="f07-date-grid"><label className="f07-field">Evaluation start<input aria-label="Evaluation start" type="date" min={minimumDate} required value={start} disabled={simulationDatesDisabled} onChange={e => setStart(e.target.value)} /></label><label className="f07-field">Evaluation end<input aria-label="Evaluation end" type="date" min={start || minimumDate} required value={end} disabled={simulationDatesDisabled} onChange={e => setEnd(e.target.value)} /></label></div>

@@ -162,14 +162,14 @@ try {
   await click('Cancel');
   checks.push('F06 to F07 link carries the run: the Analysis picker preselects it (rows show snapshot range, minUtil, completed time, approved count; 0 approved disabled); mismatch is visible');
   await go('/layouts-campaigns');
-  await until("document.body.innerText.includes('Layout Simulator')", 'layout loaded before back navigation');
+  await until("document.body.innerText.includes('Design layout')", 'layout loaded before back navigation');
   const navigationEntry = await evaluate('performance.getEntriesByType("navigation")[0].name');
-  await click('← Back to F06 recommendations');
+  await click('← Recommendations');
   await until('location.pathname==="/recommendations"', 'back to F06 without page reload');
   assert.equal(await evaluate('performance.getEntriesByType("navigation")[0].name'), navigationEntry, 'Back uses SPA navigation');
   assert.equal(await evaluate('document.querySelector("#identifier")===null'), true, 'Merchandiser stays signed in');
   await evaluate('history.back()');
-  await until("location.pathname==='/layouts-campaigns'&&document.body.innerText.includes('Layout Simulator')", 'return to F07');
+  await until("location.pathname==='/layouts-campaigns'&&document.body.innerText.includes('Design layout')", 'return to F07');
   checks.push('F07 back to F06 keeps the Merchandiser session and browser history');
   await click('Fill Layout B');
   await until('document.body.innerText.includes("approved recommendation groups were added")', 'automatic F06 fill saved');
@@ -223,9 +223,9 @@ try {
   await until("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))");
   assert.equal(writes().length, writesBeforeConflict + 1, '409 must not replay writes');
   checks.push('400 retains edits, 409 reloads current server state without retrying the write');
-  await click('A · Baseline'); assert.equal(await evaluate("document.querySelector('[aria-label=\"Add recommendation 101\"]')===null||document.querySelector('[aria-label=\"Add recommendation 101\"]').disabled"), true);
-  await capture('f07-baseline'); await click('B · Recommendations');
-  await click('F08 · Campaign & simulation');
+  await click('Layout A'); assert.equal(await evaluate("document.querySelector('[aria-label=\"Add recommendation 101\"]')===null||document.querySelector('[aria-label=\"Add recommendation 101\"]').disabled"), true);
+  await capture('f07-baseline'); await click('Layout B');
+  await click('Campaign & launch');
   await evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
   await click('Run offline simulation'); await until("document.body.innerText.includes('Offline simulation report saved')");
   const checkReportUtility = async () => {
@@ -237,17 +237,17 @@ try {
     assert.deepEqual(metrics.map(item => item['Captured utility']), ['50%', '50%']);
   };
   await checkReportUtility();
-  await click('Choose Layout B'); await until("document.body.innerText.includes('Campaign decision saved')");
+  await click('Choose B'); await until("document.body.innerText.includes('Campaign decision saved')");
   await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
-  await capture('f08-campaign'); await click('F07 · Layout design');
+  await capture('f08-campaign'); await click('Layout design');
   checks.push('offline simulation, matching report decision and publishing use current versions');
   // Keep dates valid: empty date fields used to hide the missing campaign-state guard.
   const fillSimulationDates = async () => evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
   for (const status of ['PUBLISHED', 'ACTIVE', 'ENDED']) {
     campaign.status = status;
     await go('/layouts-campaigns');
-    await until("document.body.innerText.includes('F06 #101')");
-    await click('F08 · Campaign & simulation');
+    await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
+    await click('Campaign & launch');
     await fillSimulationDates();
     await until("document.querySelector('[aria-label=\"Evaluation end\"]').value==='2026-11-20'");
     assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Run offline simulation').disabled"), true, status + ' must disable simulation even with valid dates and READY layouts');
@@ -260,19 +260,19 @@ try {
   checks.push('PUBLISHED, ACTIVE and ENDED block simulation with valid dates, including direct form submission; reports remain readable');
   campaign.status = 'PUBLISHED';
   await go('/layouts-campaigns');
-  await until("document.body.innerText.includes('F06 #101')");
+  await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await capture('f07-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No mobile page overflow');
   await checkScoreDescriptions('mobile');
-  await click('F08 · Campaign & simulation');
+  await click('Campaign & launch');
   await capture('f08-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No F08 mobile page overflow');
   checks.push('A/B Product counts and Priority coverage use separate non-overlapping lines on desktop and mobile');
   checks.push('read-only A and mobile layout');
-  role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('View-only.')");
+  role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('View only.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
-  await click('F08 · Campaign & simulation'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await click('Campaign & launch'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
   await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
   checks.push('Store Admin activation and rollback consume their correct response types');
   // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.
@@ -326,17 +326,17 @@ try {
   checks.push('each Analysis error code (400 MINING_RUN_REQUIRED, 404, 409 ANALYSIS_NOT_COMPLETED, 409 ANALYSIS_SNAPSHOT_NOT_READY, 400 ANALYSIS_SNAPSHOT_MISMATCH, 400 RECOMMENDATION_NOT_FROM_ANALYSIS) shows its English message; create sends miningRunId');
   // Legacy campaign: legacy label in the campaign and report views, Layout B options by snapshot.
   const optionReads = () => calls.filter(c => c.path === '/api/layouts/recommendations').map(c => c.query);
-  await go('/layouts-campaigns'); await until("document.body.innerText.includes('F06 #101')");
+  await go('/layouts-campaigns'); await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   assert.equal(optionReads().at(-1), 'miningRunId=42&page=0&pageSize=100', 'Layout B options use the campaign Analysis');
-  await click('F08 · Campaign & simulation'); await until("document.querySelector('[data-report-source]')?.textContent === 'Source: Analysis #42'", 'report source');
+  await click('Campaign & launch'); await until("document.querySelector('[data-report-source]')?.textContent === 'Source: Analysis #42'", 'report source');
   campaign.miningRunId = null; campaign.analysis = null; for (const report of reports) report.miningRunId = null;
   await go('/layouts-campaigns'); await until("document.querySelector('[data-campaign-source]')?.textContent === 'Legacy (no Analysis source)'", 'legacy label');
   assert.equal(optionReads().at(-1), 'snapshotId=1&page=0&pageSize=100', 'a legacy campaign keeps the snapshot-scoped options');
-  await click('F08 · Campaign & simulation'); await until("document.querySelector('[data-report-source]')?.textContent === 'Source: Legacy (no Analysis source)'", 'legacy report source');
+  await click('Campaign & launch'); await until("document.querySelector('[data-report-source]')?.textContent === 'Source: Legacy (no Analysis source)'", 'legacy report source');
   campaign.miningRunId = 42; campaign.analysis = analysisSummary(42, 1, '2026-11-01', '2026-11-10');
   checks.push('campaign and report views show the Analysis source or "Legacy (no Analysis source)"; Layout B options use miningRunId, legacy uses snapshotId');
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
-  await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.body.innerText.includes('F06 #101')");
+  await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   checks.push('saved rows still render without a recommendation picker match and display server validation');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS', checks, realBackendWrites: 0, artifacts }, null, 2));

@@ -328,14 +328,15 @@ try {
   state.bundle = false;
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');
 
-  // A customer signs out to the public home, not the sign-in form.
+  // Every role, including End-Customer, signs out to Login.
   await clickText('Account menu');
   await clickText('Sign out');
-  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after customer logout');
-  await until("!!document.querySelector('button[aria-label=\"Sign in\"]')", 'guest sign-in action');
-  assert.equal(await page.evaluate('!!document.querySelector("#identifier")'), false, 'Customer logout does not show the sign-in form');
+  await until('location.pathname==="/login" && !!document.querySelector("#identifier")', 'Login after customer logout');
+  await has('Signed out successfully.');
   assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
-  checks.push('End-Customer logout returns to guest home and clears the signed-in header');
+  await page.evaluate("document.querySelector('[data-purpose=login-card] a[href=\"/customer-home\"]').click()");
+  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'Back to homepage after logout');
+  checks.push('End-Customer logout returns to Login with success notice; Back to homepage opens Guest Homepage');
 
   // 3. Guest on a F06 run URL -> sign in as Merchandiser -> same F06 run.
   await signOutLocally();
@@ -363,10 +364,10 @@ try {
   await clickText('Sign out all devices');
   await until('!!document.querySelector("dialog")', 'sign-out-all confirmation');
   await page.evaluate("[...document.querySelectorAll('dialog button')].find(button=>button.textContent.trim()==='Sign out all devices').click()");
-  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'guest home after sign-out-all');
-  await until("!!document.querySelector('button[aria-label=\"Sign in\"]')", 'guest home after all-device logout');
+  await until('location.pathname==="/login" && !!document.querySelector("#identifier")', 'Login after sign-out-all');
+  await has('Signed out from all devices.');
   assert.ok(calls.some(call => call.path === '/api/auth/logout-all' && call.method === 'POST'));
-  checks.push('End-Customer sign-out-all also returns to guest home');
+  checks.push('End-Customer sign-out-all also returns to Login with success notice');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));

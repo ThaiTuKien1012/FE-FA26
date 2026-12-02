@@ -3,7 +3,6 @@ import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingCart, Store } from '
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import { relatedPlacementProducts } from '../customerPlacements';
 import { customerPath } from '../customerRoutes';
-import { customerCompanions } from '../customerCompanions';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -12,7 +11,6 @@ import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerRefreshButton } from './CustomerRefreshButton';
-import { CustomerRecommendations } from './CustomerRecommendations';
 import { ProductImage } from './CustomerMedia';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';
@@ -25,7 +23,6 @@ interface Props extends CustomerNavigation {
 
 const RELATED_SECTIONS = [
   { type: 'FBT', title: 'Thường được mua cùng', headingId: 'product-fbt-title' },
-  { type: 'CROSS_SELL', title: 'Có thể bạn cũng thích', headingId: 'product-cross-sell-title' },
 ] as const;
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
@@ -39,8 +36,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const product = result.data;
   const loadHome = useCallback((signal: AbortSignal) => product && storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [Boolean(product), storeSlug]);
   const home = useCustomerResource(loadHome);
-  const companions = home.data ? customerCompanions(home.data, id) : undefined;
-  const hasCompanions = Boolean(companions?.zones.length);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'Cửa hàng';
   const { saved, toggle } = useSavedCustomerProducts();
@@ -140,13 +135,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             </div>
           </section>;
         })}
-        {home.data?.fallbackType === null && !hasCompanions && <section className="mt-10" aria-label="Đề xuất đang hiển thị tại cửa hàng">
-          <div className="customer-section-heading"><h2>Đề xuất từ {storeName}</h2></div>
-          <CustomerRecommendations home={home.data} onProduct={onProduct}
-            onStore={() => onStore(storeSlug)} card={item => <ProductCard key={item.productId} product={item} quantity={0}
-              saved={saved.includes(`${storeSlug}/${item.productId}`)} onSave={() => toggle(`${storeSlug}/${item.productId}`)}
-              onOpen={() => onProduct(item.productId)} />} />
-        </section>}
         <CustomerCartDialog dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} />
       </>}
     </main>

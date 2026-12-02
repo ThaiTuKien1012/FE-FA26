@@ -84,7 +84,7 @@ async function chooseSource(requestId=17,runId=42){
   }
 async function selectCompleted() {
   if(!await page.evaluate('!!document.querySelector("[aria-label=\\"Selected analysis\\"]")'))await chooseSource();
-  await click(await page.evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent==="Generate More"&&b.getClientRects().length)')?'Generate More':'Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','Selected source reused for generation');
+  await click('Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','Selected source reused for generation');
 }
 async function signInThroughForm() {
   await until('!!document.querySelector("#identifier")','Sign-in form');await select('identifier','fixture@example.invalid');await select('passcode','Fixture-password-2026!');
@@ -260,10 +260,8 @@ try {
   }
   await navigate('/recommendations?miningRunId=42');await has('1 matching recommendations');
   assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,0,'Existing saved suggestions never auto-generate');
-  state.holdCounts=true;await click('Refresh');await has('1 matching recommendations');await selectCompleted();
-  await has('Generate More Recommendations');await has('Recommendation count unavailable');assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),4,'Unknown counts fall back to all four');
-  await click('Deselect all');await page.evaluate('document.querySelector("input[value=BUNDLE]").click();document.querySelector("input[value=FBT]").click()');state.holdCounts=false;await has('No saved recommendations');await until('document.querySelectorAll("[data-saved-count]").length===4&&!document.querySelector("dialog").innerText.includes("Recommendation count unavailable")','Type counts finish');assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),2,'Late counts do not override manual choices');await click('Cancel');await selectCompleted();
-  assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),1,'Additional generation defaults to the one zero-count type');assert.equal(await page.evaluate('document.querySelector("input[value=BANNER]").checked'),true);await click('Select all');
+  assert.equal(await page.evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent==="Generate More")'),false);
+  state.savedEmpty=true;await click('Refresh');await selectCompleted();
   assert.equal(await page.evaluate('document.querySelector("main h1").parentElement.firstElementChild.tagName'),'H1');
   assert.equal(await page.evaluate('!!document.querySelector("nav[aria-label=Breadcrumb]")'),false);
   assert.equal(await page.evaluate('!!document.querySelector("#f06-request")'),false,'Generation reuses selected source');

@@ -1,5 +1,8 @@
-import { useState } from 'react';
+import { useCallback, useState } from 'react';
 import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import { customerApi } from '../customer.api';
+import { placementProducts } from '../customerPlacements';
+import { useCustomerResource } from '../hooks/useCustomerResource';
 import { formatCustomerMoney as money } from '../customerMoney';
 import type { useCustomerCart } from '../hooks/useCustomerCart';
 import { ProductImage } from './CustomerMedia';
@@ -11,6 +14,13 @@ export function CustomerCartContents({ state, onLogin, showSubtotal = true }: {
   showSubtotal?: boolean;
 }) {
   const [confirmClear, setConfirmClear] = useState(false);
+  const storeSlug = state.cart?.store.storeSlug;
+  const loadHome = useCallback((signal: AbortSignal) => storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [storeSlug]);
+  const home = useCustomerResource(loadHome);
+  const inCart = new Set(state.cart?.items.map(item => item.productId) ?? []);
+  const seen = new Set<number>();
+  const crossSell = (state.cart?.items.length ? placementProducts(home.data, 'CROSS_SELL') : [])
+    .filter(product => { if (inCart.has(product.productId) || seen.has(product.productId) || product.availability !== 'AVAILABLE') return false; seen.add(product.productId); return true; }).slice(0, 4);
   return (
       <div className="fm-cart-content" aria-busy={state.pending}>
         {state.message && <p role="status" className="mb-3 rounded-lg bg-[#f5f8f5] px-3 py-2 text-xs text-[#436858]">{state.message}</p>}
@@ -58,6 +68,7 @@ export function CustomerCartContents({ state, onLogin, showSubtotal = true }: {
               <button className="rounded-lg border border-[#dce6df] px-3 py-2 text-sm" onClick={() => setConfirmClear(false)}>Hủy</button>
             </div>}
         </div>}
+        {crossSell.length > 0 && <section className="mt-5 border-t border-[#e7eeea] pt-4" aria-label="Gợi ý mua kèm"><h3 className="mb-3 text-sm font-semibold">Gợi ý mua kèm</h3><div className="grid gap-2 sm:grid-cols-2">{crossSell.map(product => <div key={product.productId} className="flex items-center gap-3 rounded-xl border border-[#e2ebe5] p-2"><ProductImage src={product.imageUrl} name={product.name} className="size-12 shrink-0 rounded-lg object-contain"/><div className="min-w-0 flex-1"><strong className="block truncate text-xs">{product.name}</strong><span className="text-xs text-[#65796d]">{money(product.sellingPrice)}</span></div><button type="button" className="rounded-lg bg-[#088178] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40" disabled={state.blocked} onClick={() => void state.mutate({ kind: 'add', productId: product.productId, quantity: 1 })}>Thêm</button></div>)}</div></section>}
         {showSubtotal && state.cart && <div className="mt-3 flex items-center justify-between border-t border-[#e7eeea] pt-4">
           <span className="text-sm">Tạm tính</span><strong className="text-lg text-[#088178]">{money(state.cart.subtotal)}</strong>
         </div>}

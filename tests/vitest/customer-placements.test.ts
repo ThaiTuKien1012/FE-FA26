@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildHomeModel } from '../../src/features/customer/customerHomeModel';
-import { relatedPlacementProducts } from '../../src/features/customer/customerPlacements';
+import { placementProducts, relatedPlacementProducts } from '../../src/features/customer/customerPlacements';
 import type { Placement, StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
@@ -49,5 +49,11 @@ describe('public storefront placements', () => {
     expect(relatedPlacementProducts(undefined, 'FBT', 1)).toEqual([]);
     expect(relatedPlacementProducts(home(), 'FBT', 1)).toEqual([]);
     expect(relatedPlacementProducts(home(placement('CROSS_SELL', 1, 1, 1)), 'CROSS_SELL', 1)).toEqual([]);
+  });
+
+  it('includes singleton Cross-sell blocks without requiring a cart product in the same block', () => {
+    const view = home(placement('CROSS_SELL', 1, 12), placement('CROSS_SELL', 2, 13), placement('FBT', 3, 12, 14));
+    expect(placementProducts(view, 'CROSS_SELL').map(item => item.productId)).toEqual([12, 13]);
+    expect(relatedPlacementProducts(view, 'CROSS_SELL', 14)).toEqual([]);
   });
 });

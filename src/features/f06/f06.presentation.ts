@@ -32,7 +32,7 @@ export function recommendationRationale(item: RecView, names: Record<number, str
       if(!direction)return 'The starting product or suggested additions could not be identified. Review the saved products before use.';
       return `Suggest ${productNames(direction.targets,names)} when customers select ${names[direction.anchor]?.trim()||'the starting product'}.`;
     }
-    case 'FBT':return `Display ${products} together based on past purchases.`;
+    case 'FBT':return `Recommend ${products} together to encourage joint purchases.`;
     case 'BANNER':return `Feature ${products} in a promotional banner.`;
   }
 }

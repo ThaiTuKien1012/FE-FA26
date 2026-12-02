@@ -1,6 +1,9 @@
 import type {StoreInput} from './storeManagement.api';
 
 export type StoreFields = {name:string;slug:string;address:string;phone:string};
+export const myStorePhoneError = (phone:string) => phone === '' || (phone.length===10 && acceptsMyStorePhone(phone)) ? undefined : 'Enter a 10-digit phone number.';
+// Reject the entire edit: truncating a paste could save a different phone number.
+export const acceptsMyStorePhone = (phone:string) => phone.length<=10 && !/[^0-9]/.test(phone);
 export function suggestStoreSlug(name:string):string {
   return name.normalize('NFD').replace(/[\u0300-\u036f]/g,'').replace(/[đĐ]/g,'d').toLowerCase()
     .replace(/[^a-z0-9]+/g,'-').replace(/^-+|-+$/g,'').slice(0,50).replace(/-+$/g,'');

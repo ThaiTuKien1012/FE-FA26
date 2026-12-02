@@ -1,3 +1,4 @@
+import { CompactSnapshotWarnings } from '../../f03/components/SnapshotWarnings';
 import { isMerchandiser, merchandiserMessage } from '../../../utils/merchandiserCopy';
 import { storeAdminMessage } from '../../../utils/storeAdminCopy';
 import { useEffect, useRef } from 'react';
@@ -6,7 +7,7 @@ import { formatDateRange } from '../../../utils/dateTime';
 import { algorithmName, formatMiningNumber, miningButton, miningPrimaryButton, miningDate } from '../f05.display';
 import { authService } from '../../../services/authService';
 import { openRunRecommendations } from '../../f06/f06.navigation';
-import { analysisFailure, analysisRoundingNote, friendlyAnalysisText } from '../f05.presentation';
+import { analysisFailure, analysisRoundingNote } from '../f05.presentation';
 import type { MiningProgress } from '../f05.progress';
 import { MiningPatternsView } from './MiningPatternsView';
 import { MiningProgressCard } from './MiningProgressCard';
@@ -38,7 +39,7 @@ export function StoreAnalysisContent({ data, selectedRunId, onRun, onReadError }
     {!isMerchandiser() && note && <p className="mt-4 rounded-lg bg-[#FAF8F5] p-3 text-sm text-[#6D7974]">{storeAdminMessage(note)}</p>}
     {isMerchandiser() && request.status === 'COMPLETED' && runs.length > 0 && runs.every(run => run.status === 'COMPLETED' && run.patternCount === 0) && <p className="mt-4 rounded-lg bg-[#FAF8F5] p-3 text-sm text-[#6D7974]">Zero product combinations is a valid result. Try another sales period or ask System Admin to review the analysis settings. Your saved snapshot is unchanged.</p>}
     <MiningProgressCard simple progress={progress} snapshotId={request.snapshotId} />
-    {request.snapshot.warnings.length > 0 && <details className="mt-4 text-sm"><summary className="cursor-pointer font-medium text-amber-900">Snapshot warnings ({request.snapshot.warnings.length})</summary><ul className="mt-2 list-disc space-y-2 pl-5">{request.snapshot.warnings.map((warning,index)=><li className="break-words" key={index}>{friendlyAnalysisText(warning)}</li>)}</ul></details>}
+    {request.snapshot.warnings.length > 0 && <div className="mt-4"><CompactSnapshotWarnings snapshot={request.snapshot}/></div>}
     {completedRuns.length>1&&<label className="mt-5 block text-sm font-semibold" htmlFor="f05-result-run">Analysis result<select id="f05-result-run" className="mt-2 block w-full rounded-lg border border-[#E7E2D8] bg-white px-3 py-2 font-normal sm:w-auto" value={selectedRunId??''} onChange={event=>onRun(Number(event.target.value))}><option value="" disabled>Select a result</option>{completedRuns.map(run=><option key={run.runId} value={run.runId}>{algorithmName(run.algorithm)} · Run #{run.runId}</option>)}</select></label>}
     {runs.length===1&&runs[0].algorithm==='HUI_MINER'&&<p className="mt-5 text-sm text-[#6D7974]">{algorithmName(runs[0].algorithm)} results</p>}
     {!runs.length&&<p className="mt-3 text-sm text-[#6D7974]">{request.status==='COMPLETED'?'No saved results are available for this historical analysis.':request.status==='FAILED'?'This analysis failed before results were saved. Refresh Details or contact System Admin.':'Results will appear when the analysis finishes.'}</p>}

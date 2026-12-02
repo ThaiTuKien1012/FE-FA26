@@ -241,11 +241,11 @@ async function statsChecks() {
   await ariaClick('Sort by Product name'); await settled('Product');
   await ariaClick('Change status for Stats product 1'); await settled('Product'); await statsReady([360, 239, 121]);
   assert.equal(statsCalls().length - count, 3); count = statsCalls().length;
-  await click('Add product'); await input('Product name', 'Stats added'); await input('Unit', 'Box'); await input('Selling price', '12'); await input('Cost price', '10'); await click('Save product');
+  await click('Add product'); await input('Product name', 'Stats added'); await input('Unit', 'Box'); await input('Selling price', '12'); await input('Cost price', '10'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
   await has('Product created successfully.'); await settled('Product'); await statsReady([361, 240, 121]);
   assert.equal(statsCalls().length - count, 3); count = statsCalls().length;
-  await input('Search name or SKU', 'Stats added'); await settled('Product'); await click('Edit'); await input('Product name', 'Stats edited'); await click('Save product');
-  await has('Product updated successfully.'); await settled('Product'); await statsReady([361, 240, 121]);
+  await input('Search name or SKU', 'Stats added'); await settled('Product'); await click('Manage'); await has('Product information'); await input('Product name', 'Stats edited'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes');
+  await has('Product updated successfully.'); await click('Back to products'); await settled('Product'); await statsReady([361, 240, 121]);
   assert.equal(statsCalls().length - count, 3);
   state.empty = true; await ariaClick('Refresh products'); await settled('Product'); await statsReady([0, 0, 0]);
   state.empty = false; state.statsError = true;
@@ -295,7 +295,7 @@ async function tableChecks() {
   assert.equal(await page.evaluate("[...document.querySelectorAll('.f02-product-table thead th')].every(e=>getComputedStyle(e).fontSize==='13px'&&getComputedStyle(e).fontWeight==='600')&&[...document.querySelectorAll('.f02-product-table .paspm-product-sort')].every(e=>getComputedStyle(e).color==='rgb(75, 85, 99)'&&getComputedStyle(e).backgroundColor==='rgba(0, 0, 0, 0)'&&getComputedStyle(e).fontWeight===(e.dataset.active==='true'?'700':'600'))"),true,'Clear neutral headers without selected green background');
   assert.equal(await page.evaluate("document.querySelectorAll('.f02-product-sort,select[aria-label=\"Product sort field\"],button[aria-label=\"Toggle product sort direction\"]').length"),0,'Sorting is only in product headers');
   assert.equal(await page.evaluate("[...document.querySelectorAll('.f02-product-table .paspm-product-sort svg')].every(e=>getComputedStyle(e).width==='14px'&&getComputedStyle(e).height==='14px')"),true,'Shared product sort icons have stable dimensions');
-  for (const [label,field] of [['SKU','sku'],['Product name','name'],['Category','category'],['Cost price','costPrice'],['Selling price','sellingPrice'],['Expiry tracking','requiresExpiry'],['Total stock','stockQuantity'],['Status','status']]) {
+  for (const [label,field] of [['Product name','name'],['Category','category'],['Cost price','costPrice'],['Selling price','sellingPrice'],['Total stock','stockQuantity'],['Status','status']]) {
     await ariaClick('Sort by '+label);
     await settled('Product'); let query=new URLSearchParams(calls.filter(c=>c.path==='/api/products'&&c.method==='GET').at(-1).query);
     assert.equal(query.get('sortBy'),field);
@@ -317,18 +317,24 @@ async function tableChecks() {
   const during=await metrics(); before.widths.forEach((w,i)=>closeEnough(w,during.widths[i],'Held width')); closeEnough(before.height,during.height,'Held height');
   state.heldSearches.delete(''); await settled('Product'); const after=await metrics();
   before.widths.forEach((w,i)=>closeEnough(w,after.widths[i],'Sorted width')); closeEnough(before.height,after.height,'Refetch height'); closeEnough(before.y,after.y,'Window scroll'); closeEnough(before.scroll,after.scroll,'Horizontal scroll');
-  await input('Search name or SKU','FM26-0002'); await settled('Product'); await click('Edit'); await until("document.querySelector('input[aria-label=SKU]')?.value==='FM26-0002'",'Read-only legacy SKU');
-  assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]').readOnly"),true); await click('Cancel'); await click('Clear filters'); await settled('Product');
+  await input('Search name or SKU','FM26-0002'); await settled('Product'); await click('Manage'); await has('Product information'); await until("document.querySelector('[aria-label=\"Product overview\"]')?.textContent.includes('FM26-0002')",'Saved legacy SKU');
+  assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]')===null"),true); await click('Back to products'); await settled('Product'); await click('Clear filters'); await settled('Product');
   await page.call('Emulation.setDeviceMetricsOverride',{width:1280,height:900,deviceScaleFactor:1,mobile:false});
   const fullPageHeight=(await metrics()).height;
   await input('Search name or SKU',products.find(product=>product.id===3).sku); await settled('Product');
-  assert.equal(await page.evaluate("(()=>{const r=document.querySelector('[aria-label=\"Product table\"]'),cells=r.querySelector('tbody tr').cells;return r.scrollWidth<=r.clientWidth+1&&cells[3].querySelector('[title]').title==='987.654.321 ₫'&&cells[4].querySelector('[title]').title==='1.234.567.891 ₫'&&cells[8].querySelector('button').getBoundingClientRect().right<=innerWidth})()"),true,'Large distinct prices retain full tooltips and visible Edit');
+  assert.equal(await page.evaluate("(()=>{const r=document.querySelector('[aria-label=\"Product table\"]'),cells=r.querySelector('tbody tr').cells;return r.scrollWidth<=r.clientWidth+1&&cells[2].querySelector('[title]').title==='987.654.321 ₫'&&cells[3].querySelector('[title]').title==='1.234.567.891 ₫'&&cells[6].querySelector('button').getBoundingClientRect().right<=innerWidth})()"),true,'Large distinct prices retain full tooltips and visible Edit');
   assert.equal(await page.evaluate("[...document.querySelectorAll('.f02-product-table .f02-cell-amount')].every(e=>e.scrollWidth<=e.clientWidth+1)"),true,'Large amounts remain fully readable without clipping');
   assert.ok((await metrics()).height < fullPageHeight / 2, 'One-row page shrinks to its content'); await capture('products-large-prices-1280');
   await click('Clear filters'); await settled('Product'); await page.call('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
-  checks.push('All 8 displayed Backend sort fields use single-action headers; toolbar queries whitelist; DOM/width/height/focus/scroll stable through held refetch; legacy SKU preserved');
+  checks.push('All 6 displayed Backend sort fields use single-action headers; toolbar queries whitelist; DOM/width/height/focus/scroll stable through held refetch; legacy SKU preserved');
 
   await click('Add product'); await has('Choose a previous unit or enter a new one.');
+  const dropdowns=await page.evaluate(`(()=>{const fields=['Unit','Category','Product status'].map(label=>document.querySelector('[aria-label="'+label+'"]'));return fields.map(e=>{const s=getComputedStyle(e),r=e.getBoundingClientRect(),svg=e.parentElement.querySelector('svg'),icon=svg.getBoundingClientRect();return{style:[s.height,s.borderColor,s.borderRadius,s.padding,s.color,s.fontSize],top:r.top,appearance:s.appearance,icon:[icon.width,icon.height,svg.getAttribute('stroke-width'),r.right-icon.right]};});})()`);
+  for(const field of dropdowns.slice(1)){assert.deepEqual(field.style,dropdowns[0].style,'Select matches Unit field styling');assert.deepEqual(field.icon,dropdowns[0].icon,'Chevron matches Unit');assert.equal(field.appearance,'none');}
+  assert.ok(Math.abs(dropdowns[0].top-dropdowns[1].top)<1,'Category and Unit align');
+  const focusStyles=await page.evaluate(`(()=>{const result=['Unit','Category','Product status'].map(label=>{const e=document.querySelector('[aria-label="'+label+'"]');e.focus();const s=getComputedStyle(e);return [s.outlineColor,s.outlineStyle,s.outlineWidth,s.outlineOffset,s.boxShadow];});document.activeElement.blur();return result;})()`);
+  for(const focus of focusStyles.slice(1))assert.deepEqual(focus,focusStyles[0],'Select focus matches Unit');
+
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]').readOnly"),true);
   await has('SKU is generated automatically when the product is saved.'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=SKU]').value"),'Generated after saving');
   const unitReads=calls.slice(tableStart).filter(c=>c.path==='/api/products'&&new URLSearchParams(c.query).get('pageSize')==='100');
@@ -343,16 +349,17 @@ async function tableChecks() {
   await input('Unit',''); for(let index=0;index<9;index++) await unitKey('ArrowDown');
   assert.equal(await page.evaluate("(()=>{const o=document.querySelector('[aria-label=\"Previous units\"] [aria-selected=true]'),r=o.getBoundingClientRect(),p=o.parentElement.getBoundingClientRect();return r.top>=p.top&&r.bottom<=p.bottom+1})()"),true,'Keyboard keeps active unit visible without scrolling the page'); await unitKey('Escape');
   await input('Product name','A new custom unit product'); await input('Unit','Custom tray'); await input('Cost price','11'); await input('Selling price','15');
-  await capture('add-product-desktop'); await click('Save product'); await has('Product created successfully.'); await settled('Product');
+  await capture('add-product-desktop'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product created successfully.'); await settled('Product');
   assert.equal(writes().at(-1).body.unit,'Custom tray'); assert.equal(Object.hasOwn(writes().at(-1).body,'sku'),false);
   await click('Add product'); await has('Choose a previous unit or enter a new one.'); await input('Unit','Custom'); await page.evaluate("document.querySelector('input[aria-label=Unit]').focus()");
   await until("document.querySelector('[aria-label=\"Previous units\"]')?.textContent.includes('Custom tray')",'Saved custom unit cached');
   assert.equal(calls.slice(tableStart).filter(c=>c.path==='/api/products'&&new URLSearchParams(c.query).get('pageSize')==='100').length,2,'Reopening uses cache');
   await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true}); await capture('add-product-mobile'); await click('Cancel');
   await page.call('Emulation.setDeviceMetricsOverride',{width:1366,height:900,deviceScaleFactor:1,mobile:false});
-  await input('Search name or SKU',products.find(p=>p.name==='A new custom unit product').sku); await settled('Product'); await click('Edit');
+  await input('Search name or SKU',products.find(p=>p.name==='A new custom unit product').sku); await settled('Product'); await click('Manage'); await has('Product information');
+  await until(`document.querySelector('input[aria-label="Unit"]')?.value==='Custom tray'`,'Details has the saved custom unit');
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=Unit]').value"),'Custom tray');
-  await input('Product name','Edited custom unit product'); await click('Save product'); await has('Product updated successfully.'); assert.equal(writes().at(-1).body.unit,'Custom tray');
+  await input('Product name','Edited custom unit product'); await click(await page.evaluate("Boolean(document.querySelector('dialog[aria-label=\"Add product\"]'))")?'Add product':'Save changes'); await has('Product updated successfully.'); await click('Back to products'); await settled('Product'); assert.equal(writes().at(-1).body.unit,'Custom tray');
   await click('Clear filters'); await settled('Product');
   checks.push('Automatic SKU helper and read-only legacy SKU; Unit full paged Store history, dedup/search/mouse/keyboard/free entry, cache, custom unit after save and unchanged Unit on edit');
 
@@ -385,7 +392,7 @@ try {
   await page.call('Page.enable'); await page.call('Runtime.enable'); await page.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await page.call('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
-  await page.call('Page.navigate', { url: origin + '/login' }); await has('Sign in to the system'); await login(); await navigate('/store/inventory'); await has('Product Management'); await settled('Product');
+  await page.call('Page.navigate', { url: origin + '/login' }); await has('Sign in to your account'); await login(); await navigate('/store/inventory'); await has('Product Management'); await settled('Product');
   await statsChecks();
   await tableChecks();
   const measurements=[];
@@ -396,16 +403,16 @@ try {
       assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,name+' page fits '+width);
       await noHeaderFilters();
       if(name==='products') {
-        const layout=await page.evaluate('(()=>{const r=document.querySelector(\'[aria-label="Product table"]\'),t=r.querySelector("table"),cards=r.querySelector(".f02-product-cards"),desktop=t.getClientRects().length>0;return {desktop,width:r.clientWidth,scrollWidth:r.scrollWidth,tableWidth:t.getBoundingClientRect().width,sku:[...r.querySelectorAll(desktop?"tbody tr:not(.f02-table-empty) .f02-product-sku":".f02-product-card .f02-product-sku")].every(e=>e.scrollWidth<=e.clientWidth+1),edits:[...r.querySelectorAll(desktop?"table .f02-product-edit":".f02-product-cards .f02-product-edit")].every(e=>{const b=e.getBoundingClientRect(),c=e.closest(desktop?"td":"article").getBoundingClientRect();return b.width>20&&b.left>=c.left&&b.right<=c.right&&b.right<=innerWidth}),headers:[...t.querySelectorAll("th")].map(e=>e.innerText.trim())}})()');
+        const layout=await page.evaluate('(()=>{const r=document.querySelector(\'[aria-label="Product table"]\'),t=r.querySelector("table"),cards=r.querySelector(".f02-product-cards"),desktop=t.getClientRects().length>0;return {desktop,width:r.clientWidth,scrollWidth:r.scrollWidth,tableWidth:t.getBoundingClientRect().width,sku:[...r.querySelectorAll(desktop?"tbody tr:not(.f02-table-empty) .f02-product-sku":".f02-product-card .f02-product-sku")].every(e=>e.scrollWidth<=e.clientWidth+1),edits:[...r.querySelectorAll(desktop?"table .f02-product-actions button":".f02-product-cards .f02-product-actions button")].every(e=>{const b=e.getBoundingClientRect(),c=e.closest(desktop?"td":"article").getBoundingClientRect();return b.width>20&&b.left>=c.left&&b.right<=c.right&&b.right<=innerWidth}),headers:[...t.querySelectorAll("th")].map(e=>e.innerText.trim())}})()');
         assert.equal(layout.desktop,width>=1280,'Table on desktop; cards on smaller widths');
         assert.equal(layout.scrollWidth<=layout.width+1,true,'No horizontal Product scroll '+width); assert.equal(layout.sku,true,'Full SKU visible '+width); assert.equal(layout.edits,true,'Edit fits its cell/card and viewport '+width);
-        if(width>=1280) assert.deepEqual(layout.headers,['SKU','Product','Category','Cost','Selling','Expiry','Stock','Status','Actions']);
-        if(width>=1280) assert.equal(await page.evaluate("(()=>{const t=document.querySelector('.f02-product-table'),r=t.tBodies[0].rows[0],name=r.cells[1].querySelector('.f02-cell-text'),unit=r.cells[1].querySelector('.f02-product-unit'),edit=r.querySelector('.f02-product-edit');return r.cells[1].getBoundingClientRect().width/t.getBoundingClientRect().width<.21&&getComputedStyle(name).webkitLineClamp==='2'&&unit.getBoundingClientRect().top>=name.getBoundingClientRect().bottom&&edit.innerText==='Edit'&&!edit.querySelector('svg')&&getComputedStyle(edit).borderTopWidth==='1px'&&getComputedStyle(edit).whiteSpace==='nowrap'})()"),true,'Balanced Product column, two-line name, Unit below and bordered text-only Edit '+width);
+        if(width>=1280) assert.deepEqual(layout.headers,['Product','Category','Cost price','Selling price','Stock','Status','Actions']);
+        if(width>=1280) assert.equal(await page.evaluate("(()=>{const t=document.querySelector('.f02-product-table'),r=t.tBodies[0].rows[0],name=r.cells[0].querySelector('.f02-cell-text'),unit=r.cells[0].querySelector('.f02-product-sku'),edit=r.querySelector('.f02-product-manage');return r.cells[0].getBoundingClientRect().width/t.getBoundingClientRect().width>.25&&getComputedStyle(name).webkitLineClamp==='2'&&unit.getBoundingClientRect().top>=name.getBoundingClientRect().bottom&&edit.innerText==='Manage'&&!edit.querySelector('svg')&&getComputedStyle(edit).borderTopWidth==='1px'&&getComputedStyle(edit).whiteSpace==='nowrap'})()"),true,'Balanced Product column, two-line name, SKU below and bordered text-only Manage '+width);
         measurements.push({viewport:width,...layout});
         if(width===1366) {
-          await page.evaluate("document.querySelector('.f02-product-edit').scrollIntoView({block:'center'})");
-          const button=await page.evaluate("(()=>{const r=document.querySelector('.f02-product-edit').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
-          await page.call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...button}); await page.call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...button}); await has('Edit product'); await click('Cancel');
+          await page.evaluate("document.querySelector('.f02-product-manage').scrollIntoView({block:'center'})");
+          const button=await page.evaluate("(()=>{const r=document.querySelector('.f02-product-manage').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+          await page.call('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...button}); await page.call('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...button}); await has('Product information'); await click('Back to products'); await settled('Product');
         }
       }
       await page.evaluate('window.scrollTo(0,0)'); await capture(name+'-'+width);

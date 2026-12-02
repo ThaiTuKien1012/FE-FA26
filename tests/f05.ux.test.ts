@@ -9,11 +9,12 @@ import { MiningProgressCard } from '../src/features/f05/components/MiningProgres
 import { AnalysisPages } from '../src/features/f05/components/AnalysisPages';
 import { analysisErrorMessage, analysisFailure, analysisRoundingNote, analysisStage } from '../src/features/f05/f05.presentation';
 import { F05ApiError } from '../src/features/f05/f05.api';
-import { requestFixture, runFixture } from './f05.fixtures';
+import { requestFixture, runFixture, user } from './f05.fixtures';
+import { authService } from '../src/services/authService';
 import type { MiningProgressView } from '../src/features/f05/f05.types';
 import { snapshot, matrix } from './f03.fixtures';
 import { Matrix, FrozenConfiguration } from '../src/features/f03/components/UtilityMatrix';
-import { SnapshotWarnings } from '../src/features/f03/components/SnapshotWarnings';
+import { SnapshotWarnings, CompactSnapshotWarnings } from '../src/features/f03/components/SnapshotWarnings';
 import { F06RecommendationDetailContent } from '../src/features/f06/components/F06RecommendationDetails';
 import { recommendation } from './f06.fixtures';
 
@@ -84,7 +85,22 @@ test('Merchandiser recommendation details hide source diagnostics while retainin
   const html=render(createElement(F06RecommendationDetailContent,{item,technical:false}));
   assert.equal(/Technical stock reference|<pre/.test(html),false);
   assert.doesNotMatch(html,/Technical source references|Input hash|Matrix hash|SPMF threshold|Library version/);
-  assert.match(html,/<details[^>]*><summary[^>]*>More Details/);
-  for(const label of ['Why this recommendation?','Current Availability','Availability when created','Review History','Historical utility'])assert.ok(html.includes(label),label);
+  assert.match(html,/<details[^>]*><summary[^>]*>[\s\S]*?Analysis information/);
+  for(const label of ['Why this recommendation?','Recommended products','Stock at creation','Analysis information','Historical utility'])assert.ok(html.includes(label),label);
   assert.equal(JSON.stringify(item),before);
+});
+
+
+test('analysis overview reuses collapsed F03 warnings, preserves duplicate counts and saved evidence for both Store roles',t=>{
+  let role: 'Merchandiser'|'Store Admin'='Merchandiser';t.mock.method(authService,'getCurrentUser',()=>({...user,role}));
+  const warnings=['Product 7: MISSING_PUSH_DAY','Product 7: MISSING_PUSH_DAY','Product 999: PUSH_DAY_REACHED','Unmatched historical evidence'];
+  const request={...requestFixture('COMPLETED'),snapshot:{...requestFixture('COMPLETED').snapshot,warnings}};
+  const data={request,runs:[runFixture('COMPLETED')],runDetail:null,progress:progress('COMPLETED',100)},before=JSON.stringify(data);
+  for(role of ['Merchandiser','Store Admin'] as const){
+    const html=render(createElement(StoreAnalysisContent,{data,selectedRunId:null,onRun(){},onReadError(){}}));
+    assert.match(html,/<details data-snapshot-warnings/);assert.doesNotMatch(html,/<details[^>]* open/);
+    for(const text of ['Snapshot Warnings','4 warnings','Repeated 2 times','Product 7:','Product 999:','Some batches have no Push Day','The batch has reached its Push Day.','Unmatched historical evidence'])assert.ok(html.includes(text),text);
+    assert.ok(html.includes(render(createElement(CompactSnapshotWarnings,{snapshot:{status:request.snapshot.status,warnings}}))),'Same F03 markup using only required fields');
+    assert.equal(JSON.stringify(data),before);
+  }
 });

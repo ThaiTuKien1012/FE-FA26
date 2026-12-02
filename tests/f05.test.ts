@@ -336,9 +336,10 @@ test('workspace RBAC and result actions match all four actors; old drafts never 
   actor(t);globals(t,'sessionStorage',new MemoryStorage());globals(t,'window',{location:{search:''}});
   for(const role of ['System Admin','Store Admin','Merchandiser','End-Customer'] as const){
     const html=renderToStaticMarkup(createElement(F05WorkspaceView,{currentUser:{...user,role}}));
+    if(role==='Merchandiser'||role==='Store Admin'){assert.ok(html.includes('Product Analysis'));assert.ok(html.includes(role==='Merchandiser'?'Discover valuable product combinations to support your merchandising decisions.':'View and monitor previous product analyses.'));assert.equal(html.includes('Product Combination Analysis'),false);}
     if(role==='End-Customer')assert.equal(html,'');
     else if(role==='System Admin'){assert.ok(html.includes('Mining Overview'));}
-    else if(role==='Store Admin'){assert.ok(html.includes('Analysis History'));assert.ok(html.includes('Read-only access'));assert.equal(html.includes('Run Analysis'),false);assert.equal(html.includes('Request history'),false);assert.equal(html.includes('Run Analysis'),false);}
+    else if(role==='Store Admin'){assert.equal(html.includes('aria-label="Mining workspace"'),false);assert.ok(html.includes('Analysis History'));assert.ok(html.includes('Read-only access'));assert.equal(html.includes('Run Analysis'),false);assert.equal(html.includes('Request history'),false);assert.equal(html.includes('Run Analysis'),false);}
     else {assert.ok(html.includes('Run Analysis'));assert.ok(html.includes('Analysis History'));assert.equal(html.includes('Read-only access'),false);}
   }
   for(const reader of [storeMiningReader,systemMiningReader(1)]){

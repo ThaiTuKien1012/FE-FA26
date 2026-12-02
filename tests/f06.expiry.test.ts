@@ -168,7 +168,7 @@ test('optional expiry failure cannot block review or alter historical evidence, 
   t.mock.method(authService,'request',async()=>new Response(null,{status:404}));
   t.mock.method(f06Api,'list',async(params:RecListParams={})=>({items:[item],page:params.page??0,pageSize:params.pageSize??20,totalElements:1,ordering:'RANKED_WITHIN_SOURCE_RUN' as const}));t.mock.method(f06Api,'get',async()=>item);
   const approve=t.mock.method(f06Api,'approve',async()=>({...item,reviewStatus:'APPROVED' as const,version:2,readyForConsumption:false}));
-  const browser=new RecommendationBrowser();browser.start(false);t.after(browser.stop);await browser.selectSource(42);await browser.openDetail(62);browser.prepareReview('approve','Current availability checked.');await browser.confirmReview();
+  const browser=new RecommendationBrowser();browser.start(false);t.after(browser.stop);await browser.selectSource(42);await browser.openDetail(62);await browser.review(62,'approve');
   assert.equal(approve.mock.callCount(),1);assert.equal(browser.getSnapshot().detail!.reviewStatus,'APPROVED');assert.equal(browser.getSnapshot().detail!.readyForConsumption,false);assert.equal(JSON.stringify(item),before);
 });
 

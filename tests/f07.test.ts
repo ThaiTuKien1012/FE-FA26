@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -55,6 +55,30 @@ test('adds one recommendation product independently and will not recreate absent
     { productId: 1, zone: 'BUNDLE', blockNo: 5, position: 4, sourceRecommendationId: 1 }]);
   assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 1);
   assert.equal(addPlacements(rows, 'BUNDLE', [99], new Map(), null).length, rows.length, 'manual product needs eligible snapshot data');
+});
+
+test('dropping library products into an existing block keeps that block and avoids duplicates', () => {
+  const recommended = addPlacements([manual], 'BUNDLE', [1, 2], new Map(), recommendations[0], 4);
+  assert.deepEqual(recommended.map(row => row.blockNo), [4, 4, 4]);
+  assert.deepEqual(recommended.map(row => row.position), [3, 4, 5]);
+  assert.deepEqual(recommended.slice(1).map(row => row.sourceRecommendationId), [1, 1]);
+  assert.deepEqual(draftErrors(recommended, policy), []);
+  assert.equal(addPlacements(recommended, 'BUNDLE', [1], new Map(), recommendations[0], 4).length, recommended.length);
+  const manualProduct = { productId: 9, eligible: true, productName: 'Nine', sku: 'SKU-9' } as any;
+  const withManual = addPlacements(recommended, 'BUNDLE', [9], new Map([[9, manualProduct]]), null, 4);
+  assert.equal(withManual.at(-1)?.blockNo, 4);
+  assert.equal(withManual.at(-1)?.sourceRecommendationId, null);
+  assert.deepEqual(draftErrors(withManual, policy), []);
+});
+
+test('capacity feedback explains both product and block limits before the layout changes', () => {
+  const productLimit = { ...policy, zones: [{ ...policy.zones[0], maxProducts: 2 }] };
+  const threeProducts = [manual, sourced, { ...manual, productId: 9, position: 6 }];
+  assert.match(capacityFeedback(threeProducts, productLimit)?.message ?? '', /tối đa 2 sản phẩm.*thành 3/);
+  assert.equal(capacityFeedback(threeProducts, productLimit)?.zone, 'BUNDLE');
+  const blockLimit = { ...policy, zones: [{ ...policy.zones[0], maxBlocks: 1 }] };
+  assert.match(capacityFeedback([manual, { ...sourced, blockNo: 5 }], blockLimit)?.message ?? '', /tối đa 1 block/);
+  assert.equal(capacityFeedback([manual, sourced], policy), null);
 });
 
 test('campaign decisions attach a report only for the exact current A/B versions', () => {

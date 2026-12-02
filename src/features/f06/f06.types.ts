@@ -11,7 +11,7 @@ export type ReviewStatus = 'PENDING_REVIEW' | 'APPROVED' | 'REJECTED';
 export type EligibilityStatus = 'ELIGIBLE' | 'NEEDS_RECHECK' | 'INELIGIBLE';
 
 export interface RecGenerateRequest { miningRunId: Int64; types: RecType[]; }
-export interface RecReviewRequest { expectedVersion: Int64; reason: string; }
+export interface RecReviewRequest { expectedVersion: Int64; }
 export interface RecPolicyRequest {
   expectedVersion: Int64;
   maxBundleSize: Int32;
@@ -99,7 +99,7 @@ export interface RecReview {
   newStatus: ReviewStatus;
   reviewedBy: Int32;
   reviewedAt: string;
-  reason: string;
+  reason: string | null;
   resultingVersion: Int64;
   eligibilityCheck: EligibilityEvidence;
 }
