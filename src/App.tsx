@@ -231,6 +231,8 @@ export default function App() {
   };
 
   const handleLoginSuccess = (user: AuthUser, destinationScreen: ActiveNavScreen) => {
+    // A delayed Login callback must not navigate after the user has signed out.
+    if (authService.getCurrentUser()?.id !== user.id) return;
     // The session boundary remounts App when login changes the session. Its new
     // instance consumes the URL destination before an old login callback fires.
     if (currentScreen === 'login' && window.location.pathname !== '/login') return;
@@ -253,20 +255,14 @@ export default function App() {
   };
 
   const logoutToDestination = (all: boolean) => {
-    const customer = currentUser?.role === 'End-Customer';
-    if (customer) {
-      // Set the public destination before the session boundary remounts App.
-      syncBrowserUrl('customer-home');
-      setCustomerStoreSlug(null);
-      setCustomerProductId(null);
-      setCurrentScreen('customer-home');
-    }
+    // Set the sign-in destination before the session boundary remounts App.
+    syncBrowserUrl('login');
+    setCustomerStoreSlug(null);
+    setCustomerProductId(null);
+    setCustomerBundleNo(null);
+    setCurrentScreen('login');
     void authService.logout(all);
     setCurrentUser(null);
-    if (!customer) {
-      syncBrowserUrl('login');
-      setCurrentScreen('login');
-    }
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   const handleLogout = () => logoutToDestination(false);
@@ -290,6 +286,7 @@ export default function App() {
     return (
       <LoginView
         onLoginSuccess={handleLoginSuccess}
+        onNavigateHome={() => handleNavigate('customer-home')}
         onNavigateRegister={() => {
           syncBrowserUrl('register');
           setCurrentScreen('register');

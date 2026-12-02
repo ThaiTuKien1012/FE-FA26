@@ -38,9 +38,9 @@ export function recommendationReadiness(item: Pick<RecView, 'readyForConsumption
  * Never change the API value or use the percentage to re-evaluate a rule.
  */
 export function RecommendationBadge({ status }: { status: string }) {
-  const color = status === 'APPROVED' || status === 'ELIGIBLE' ? 'bg-emerald-50 text-emerald-800' :
+  const color = status === 'APPROVED' || status === 'ELIGIBLE' || status === 'AVAILABLE' ? 'bg-[#E7F2E9] text-[#356B54]' :
     status === 'REJECTED' || status === 'INELIGIBLE' ? 'bg-red-50 text-red-800' :
-    status === 'PENDING_REVIEW' || status === 'NEEDS_RECHECK' ? 'bg-amber-50 text-amber-900' : 'bg-[#F3F5F4] text-[#57534E]';
+    status === 'PENDING_REVIEW' || status === 'NEEDS_RECHECK' ? 'bg-[#F9F1DF] text-[#96601C]' : 'bg-[#F3F5F4] text-[#57534E]';
   return <span data-status={status} className={`inline-flex whitespace-nowrap rounded-full px-2.5 py-1 text-xs font-semibold ${color}`}>{recommendationLabel(status)}</span>;
 }
 export function RecommendationFields({ fields }: { fields: [string, ReactNode][] }) {

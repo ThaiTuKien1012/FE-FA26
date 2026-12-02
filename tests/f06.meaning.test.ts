@@ -12,7 +12,7 @@ import { eligibility, legacyEligibility, policy, recommendation } from './f06.fi
 import type { RecType } from '../src/features/f06/f06.types';
 
 test('all four types have practical meanings grounded in their individual recorded evidence', () => {
-  const expected = { BUNDLE: 'Offer Milk and Bread as a bundle.', CROSS_SELL: 'Suggest Bread when customers select Milk.', FBT: 'Display Milk and Bread together based on past purchases.', BANNER: 'Feature Milk and Bread in a promotional banner.' };
+  const expected = { BUNDLE: 'Offer Milk and Bread as a bundle.', CROSS_SELL: 'Suggest Bread when customers select Milk.', FBT: 'Recommend Milk and Bread together to encourage joint purchases.', BANNER: 'Feature Milk and Bread in a promotional banner.' };
   for (const type of Object.keys(expected) as RecType[]) {
     const item = recommendation({ type, anchorProductId: type === 'CROSS_SELL' ? 31 : null,
       evidence: { ...recommendation().evidence, anchorSupportCount: type === 'CROSS_SELL' ? 4 : null, confidence: type === 'CROSS_SELL' ? 0.5 : null } });
@@ -42,7 +42,7 @@ test('cross-sell explains its own direction and never shows directional confiden
     const invalid = { ...item, anchorProductId };
     assert.equal(crossSellDirection(invalid), null);
     const html = render(createElement(F06RecommendationDetailContent, { item: invalid }));
-    assert.match(html, /starting product or suggested additions could not be identified/);
+    assert.ok(html.includes('Recommended products'));assert.doesNotMatch(html,/Starting product|Suggested additions|Add-on purchase rate/);
     assert.equal(html.includes('Suggest alongside'), false);
     assert.equal(html.includes('<dt class="text-xs text-[#6D7974]">Confidence</dt>'), false);
     const card = render(createElement(F06RecommendationCards, { data: { items: [invalid], page: 0, pageSize: 20, totalElements: 1, ordering: 'CREATED_DESC' }, onOpen: () => {} }));
@@ -64,20 +64,20 @@ test('type qualification uses loaded policy values, with neutral configured-rule
   assert.match(unknown, /configured minimum/);assert.equal(unknown.includes('50%'), false);
 });
 
-test('historical V1 creation and review evidence stays readable beside W2 current availability', () => {
+test('historical V1 creation stays readable and hidden review evidence remains unchanged beside current stock', () => {
   const item = recommendation({ generationEligibility: legacyEligibility(), reviewHistory: [{ oldStatus: 'PENDING_REVIEW', newStatus: 'APPROVED', reviewedBy: 3, reviewedAt: '2026-11-07T01:00:00Z', reason: 'Original decision', resultingVersion: 2, eligibilityCheck: legacyEligibility() }] });
   assert.equal(isRecView(item), true);
   const before = JSON.stringify(item), html = render(createElement(F06RecommendationDetailContent, { item, technical: false }));
-  for(const text of ['Saved reminder period: 7','Original decision','Historical utility','Review History'])assert.ok(html.includes(text),text);
+  for(const text of ['Stock at creation','Historical utility','Analysis information'])assert.ok(html.includes(text),text);
   for(const text of ['HUI-Miner','Technical source references','Fingerprint'])assert.equal(html.includes(text),false);
   assert.equal(item.sources[0].algorithm,'HUI_MINER');
   assert.equal(JSON.stringify(item), before);
 });
 
-test('season warnings remain historical; readyForConsumption and original eligibility enums stay authoritative', () => {
+test('hidden season evidence remains historical; readiness and eligibility stay authoritative', () => {
   const item = recommendation({ seasonEnded: true, endedSeasons: [{ seasonId: 7, name: 'Old holiday', endDate: '2026-10-31' }], reviewStatus: 'APPROVED', readyForConsumption: false, currentEligibility: eligibility('INELIGIBLE') });
   const html = render(createElement(F06RecommendationDetailContent, { item }));
-  for(const text of ['Old holiday','31/10/2026','saved suggestion is retained','data-status="INELIGIBLE"','Currently unavailable'])assert.ok(html.includes(text),text);
+  for(const text of ['data-status="INELIGIBLE"','Currently unavailable','data-readiness="not-ready"'])assert.ok(html.includes(text),text);
   assert.match(recommendationReadiness(item),/Approved. Currently unavailable/);
   assert.match(recommendationReadiness(recommendation()),/Needs review/);
   assert.match(recommendationReadiness({...item,currentEligibility:eligibility('NEEDS_RECHECK')}),/availability needs rechecking/);

@@ -57,6 +57,21 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
   return [...errors];
 }
 
+export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): { zone: string; message: string } | null {
+  for (const limit of policy.zones.filter(item => editableZone(item.zone))) {
+    const items = rows.filter(row => row.zone === limit.zone);
+    const label = ZONE_LABELS[limit.zone];
+    if (limit.maxProducts !== null && items.length > limit.maxProducts) {
+      return { zone: limit.zone, message: `${label} chỉ được tối đa ${limit.maxProducts} sản phẩm. Thao tác này sẽ thành ${items.length}; hãy bỏ bớt sản phẩm trước khi thêm.` };
+    }
+    const blocks = new Set(items.map(row => row.blockNo)).size;
+    if (limit.maxBlocks !== null && blocks > limit.maxBlocks) {
+      return { zone: limit.zone, message: `${label} chỉ được tối đa ${limit.maxBlocks} block. Hãy thả vào block đang có hoặc bỏ bớt block.` };
+    }
+  }
+  return null;
+}
+
 /** Pick whole approved F06 groups for a new Layout B without duplicate products or exceeded zone limits. */
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
   const selected: number[] = [];
@@ -111,9 +126,9 @@ export function shiftPlacement(rows: DraftPlacement[], id: number, direction: -1
 }
 
 export function addPlacements(rows: DraftPlacement[], zone: RecommendationType, productIds: readonly number[],
-  products: ReadonlyMap<number, SnapshotProductOption>, source: RecommendationOption | null): DraftPlacement[] {
+  products: ReadonlyMap<number, SnapshotProductOption>, source: RecommendationOption | null, targetBlockNo?: number): DraftPlacement[] {
   const existing = new Set(rows.map(row => row.productId));
-  const blockNo = afterLast(rows, zone, 'blockNo');
+  const blockNo = targetBlockNo ?? afterLast(rows, zone, 'blockNo');
   let position = afterLast(rows, zone, 'position');
   const additions: DraftPlacement[] = [];
   for (const productId of new Set(productIds)) {

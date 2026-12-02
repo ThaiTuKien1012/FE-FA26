@@ -1,7 +1,7 @@
 import {useId,useRef,useState,type FormEvent} from 'react';
 import {customerPath} from '../customer/customerRoutes';
 import type {StoreView,StoreInput} from './storeManagement.api';
-import {storeFieldErrors,storeInput,suggestStoreSlug,type StoreFields} from './storeManagement.presentation';
+import {acceptsMyStorePhone,myStorePhoneError,storeFieldErrors,storeInput,suggestStoreSlug,type StoreFields} from './storeManagement.presentation';
 import {ErrorNotice} from './StoreManagementShared';
 
 const field='mt-2 h-11 w-full rounded-xl border border-[#DDE4DC] bg-white px-3.5 text-sm text-[#243C2D] outline-none transition focus:border-[#689477] focus:ring-2 focus:ring-[#356B54]/10 disabled:bg-[#F4F5F1] disabled:text-[#879180]';
@@ -12,6 +12,7 @@ export function StoreManagementForm({store,identity,busy,serverError,onSubmit,on
  const initial=useRef<StoreFields>({name:store?.name??'',slug:store?.slug??'',address:store?.address??'',phone:store?.phone??''});
  const [values,setValues]=useState(initial.current),[automatic,setAutomatic]=useState(!store),[errors,setErrors]=useState<Partial<Record<keyof StoreFields,string>>>({});
  const id=useId(),creating=!store,normalized=storeInput(values),baseline=storeInput(initial.current),liveErrors=storeFieldErrors(values,identity);
+ if(!identity){delete liveErrors.phone;const phoneError=myStorePhoneError(values.phone);if(phoneError)liveErrors.phone=phoneError;}
  const dirty=identity?JSON.stringify(normalized)!==JSON.stringify(baseline):normalized.address!==baseline.address||normalized.phone!==baseline.phone;
  const requiredInvalid=identity&&Boolean(liveErrors.name||liveErrors.slug);
  const duplicate=serverError==='Store name already exists'?'name':serverError==='Store slug already exists'?'slug':null;
@@ -47,8 +48,13 @@ export function StoreManagementForm({store,identity,busy,serverError,onSubmit,on
    </fieldset>}
    <fieldset disabled={busy} className={'min-w-0 space-y-3 '+(identity?'border-t border-[#E7EADF] pt-3':'')}>
     {identity&&<legend className="mb-2 pr-2 text-sm font-semibold text-[#2E4733]">Contact Information</legend>}
-    {input('address','Address','Enter store address')}
-    {input('phone','Phone Number','Enter phone number')}
+    {identity?<>{input('address','Address','Enter store address')}{input('phone','Phone Number','Enter phone number')}</>:<>
+     <div><label htmlFor={id+'-address'} className="text-sm font-medium text-[#405447]">Address</label><textarea id={id+'-address'} className={field+' !h-auto py-3'} rows={3} maxLength={255} value={values.address} aria-invalid={!!errors.address||undefined} aria-describedby={id+'-address-counter'+(errors.address?' '+id+'-address-error':'')} onChange={event=>{setValues(current=>({...current,address:event.target.value}));setErrors(current=>({...current,address:undefined}));}}/><p id={id+'-address-counter'} className="mt-1 text-right text-xs tabular-nums text-[#6D7974]">{values.address.length}/255</p>{errors.address&&<p id={id+'-address-error'} role="alert" className="text-xs text-[#962626]">{errors.address}</p>}</div>
+     <div><label htmlFor={id+'-phone'} className="text-sm font-medium text-[#405447]">Phone Number</label><input id={id+'-phone'} className={field} type="tel" inputMode="numeric" pattern="[0-9]{10}" autoComplete="tel-national" placeholder="Enter 10-digit phone number" value={values.phone} aria-invalid={!!errors.phone||undefined} aria-describedby={errors.phone?id+'-phone-error':undefined}
+      onPaste={event=>{const input=event.currentTarget,next=values.phone.slice(0,input.selectionStart??0)+event.clipboardData.getData('text')+values.phone.slice(input.selectionEnd??values.phone.length);if(!acceptsMyStorePhone(next)){event.preventDefault();setErrors(current=>({...current,phone:'Enter a 10-digit phone number.'}));}}}
+      onChange={event=>{const phone=event.target.value;if(!acceptsMyStorePhone(phone)){setErrors(current=>({...current,phone:'Enter a 10-digit phone number.'}));return;}setValues(current=>({...current,phone}));setErrors(current=>({...current,phone:myStorePhoneError(phone)}));}}
+      onBlur={()=>setErrors(current=>({...current,phone:current.phone||myStorePhoneError(values.phone)}))}/>{errors.phone&&<p id={id+'-phone-error'} role="alert" className="mt-1 text-xs text-[#962626]">{errors.phone}</p>}</div>
+    </>}
    </fieldset>
    {creating&&<p className="text-xs leading-5 text-[#6D7974]">New stores are active by default.</p>}
    {serverError&&!duplicate&&<ErrorNotice message={serverError}/>}

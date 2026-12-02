@@ -90,7 +90,7 @@ test('source change cancels a pending review and ignores a late write response w
   const f=setup(t);f.browser.start(false);await f.browser.selectSource(42);
   t.mock.method(f06Api,'get',async()=>recommendation());const pending=deferred<RecView>();
   const approve=t.mock.method(f06Api,'approve',()=>pending.promise);
-  await f.browser.openDetail(62);f.browser.prepareReview('approve','Review this exact suggestion.');const write=f.browser.confirmReview();
+  await f.browser.openDetail(62);const write=f.browser.review(62,'approve');
   const signal=approve.mock.calls[0].arguments[2];assert.equal(f.browser.getSnapshot().reviewPending,true);
   await f.browser.selectSource(43);pending.resolve(recommendation({reviewStatus:'APPROVED',version:2}));await write;
   assert.equal(signal?.aborted,true);assert.equal(approve.mock.callCount(),1);assert.equal(f.browser.getSnapshot().miningRunId,43);assert.equal(f.browser.getSnapshot().detail,null);assert.equal(f.browser.getSnapshot().reviewNotice,'');
@@ -124,7 +124,7 @@ test('reused approved candidates retain their identity, decision, source relatio
   const f=setup(t);const saved=recommendation({recommendationId:900,reviewStatus:'APPROVED',version:8,utility:(parseRecommendationJson('{"utility":12345678901.123456}') as RecView).utility,sources:[...recommendation().sources,{...recommendation().sources[0],runId:43}]});
   const frozen=JSON.stringify({...saved,utility:String(saved.utility)});f.list.mock.mockImplementation(async()=>({items:[saved],page:0,pageSize:20,totalElements:1,ordering:'RANKED_WITHIN_SOURCE_RUN' as const}));f.browser.start(false);await f.browser.selectSource(43);
   assert.equal(f.browser.getSnapshot().list?.items[0],saved);assert.equal(JSON.stringify({...saved,utility:String(saved.utility)}),frozen);assert.equal(f.generate.mock.callCount(),0);
-  const html=renderToStaticMarkup(createElement(F06GenerationSummary,{result:{...generation,createdCount:0,reusedCount:1}}));assert.ok(html.includes('No new recommendations were added.'));assert.ok(html.includes('keep their review decisions'));assert.equal(html.includes('recommendation references'),false);
+  const html=renderToStaticMarkup(createElement(F06GenerationSummary,{result:{...generation,createdCount:0,reusedCount:1}}));assert.ok(html.includes('No new recommendations added.'));assert.ok(html.includes('Review decisions are unchanged.'));assert.equal(html.includes('recommendation references'),false);
 });
 test('F05 completed displayed run exposes primary navigation only to its own Store roles',t=>{
   for(const role of ['Merchandiser','Store Admin','System Admin','End-Customer'] as const)for(const status of ['COMPLETED','RUNNING','FAILED','TIMED_OUT'] as const){

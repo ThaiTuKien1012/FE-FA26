@@ -126,4 +126,3 @@ export function CustomerSuggestionItem({ storeSlug, product, blocked, onAdd, onP
       onClick={() => onAdd(product)} aria-label={`Thêm ${product.name} vào giỏ`}><Plus size={16} aria-hidden="true" />Thêm</button>
   </article>;
 }
-

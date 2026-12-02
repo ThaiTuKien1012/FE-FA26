@@ -2,8 +2,10 @@ import type { F03ExactSnapshot as F03Snapshot } from '../f03.api';
 import { useUtilityProductNames } from '../f03.products';
 import { groupSnapshotWarnings, snapshotWarningExplanation, snapshotWarningProductId } from '../f03.snapshot-warnings';
 
+type SnapshotWarningSource = Pick<F03Snapshot, 'warnings' | 'status'>;
+
 /** Full saved warnings belong in Snapshot Details, never in a table popup. */
-export function SnapshotWarnings({ snapshot, originals = false, compact = false }: { snapshot: F03Snapshot; originals?: boolean; compact?: boolean }) {
+export function SnapshotWarnings({ snapshot, originals = false, compact = false }: { snapshot: SnapshotWarningSource; originals?: boolean; compact?: boolean }) {
   const warnings = snapshot.warnings ?? [];
   const groups = groupSnapshotWarnings(warnings);
   const ids = groups.map(group => snapshotWarningProductId(group.original)).filter((id): id is number => id !== null);
@@ -17,7 +19,7 @@ export function SnapshotWarnings({ snapshot, originals = false, compact = false 
   </div>;
 }
 
-export function CompactSnapshotWarnings({ snapshot }: { snapshot: F03Snapshot }) {
+export function CompactSnapshotWarnings({ snapshot }: { snapshot: SnapshotWarningSource }) {
   const count = snapshot.warnings?.length ?? 0;
   if (!count) return null;
   return <details data-snapshot-warnings className="rounded-xl border border-amber-200 bg-amber-50/50 text-sm">

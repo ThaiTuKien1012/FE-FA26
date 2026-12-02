@@ -84,7 +84,7 @@ async function chooseSource(requestId=17,runId=42){
   }
 async function selectCompleted() {
   if(!await page.evaluate('!!document.querySelector("[aria-label=\\"Selected analysis\\"]")'))await chooseSource();
-  await click(await page.evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent==="Generate More"&&b.getClientRects().length)')?'Generate More':'Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','Selected source reused for generation');
+  await click('Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','Selected source reused for generation');
 }
 async function signInThroughForm() {
   await until('!!document.querySelector("#identifier")','Sign-in form');await select('identifier','fixture@example.invalid');await select('passcode','Fixture-password-2026!');
@@ -151,6 +151,8 @@ async function fixture({ requestId, request }) {
   else if (url.pathname === '/api/layouts/policy') body = { utilityScoreLabel: 'Weighted utility', utilityScoreDefinition: 'Snapshot score', capacityPolicy: 'UNCONFIGURED_LIMITS_ARE_UNBOUNDED', zones: ['BASELINE','BANNER','BUNDLE','CROSS_SELL','FBT'].map(zone => ({ zone, recommendationType: zone === 'BASELINE' ? null : zone, maxBlocks: 4, maxProducts: 16 })) };
   else if (url.pathname === '/api/campaigns') body = { items: [], page: 0, pageSize: 100, totalElements: 0 };
   else if (url.pathname === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
+  // F07 create-campaign picker (BE DEC-20261130-04): the F06 run as a COMPLETED Analysis.
+  else if (url.pathname === '/api/layouts/analyses') body = { items: [{ miningRunId: run.runId, requestId: 1, snapshotId: run.snapshotId, minUtilMode: 'PERCENTAGE', minUtilValue: 0.5, completedAt: '2026-11-21T03:00:00Z', snapshotRangeStart: '2026-11-01', snapshotRangeEnd: '2026-11-10', approvedRecommendationCount: 1 }], page: 0, pageSize: 100, totalElements: 1 };
   else if (url.pathname === '/api/mining/snapshots') body = { items: [{ snapshotId: run.snapshotId, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }], page: 0, pageSize: 100, totalElements: 1 };
   else if (front = storefrontFixture(url.pathname, request.method)) { responseCode = front.status; body = front.body; } else { unexpected.push(url.pathname); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
@@ -258,10 +260,8 @@ try {
   }
   await navigate('/recommendations?miningRunId=42');await has('1 matching recommendations');
   assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,0,'Existing saved suggestions never auto-generate');
-  state.holdCounts=true;await click('Refresh');await has('1 matching recommendations');await selectCompleted();
-  await has('Generate More Recommendations');await has('Recommendation count unavailable');assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),4,'Unknown counts fall back to all four');
-  await click('Deselect all');await page.evaluate('document.querySelector("input[value=BUNDLE]").click();document.querySelector("input[value=FBT]").click()');state.holdCounts=false;await has('No saved recommendations');await until('document.querySelectorAll("[data-saved-count]").length===4&&!document.querySelector("dialog").innerText.includes("Recommendation count unavailable")','Type counts finish');assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),2,'Late counts do not override manual choices');await click('Cancel');await selectCompleted();
-  assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),1,'Additional generation defaults to the one zero-count type');assert.equal(await page.evaluate('document.querySelector("input[value=BANNER]").checked'),true);await click('Select all');
+  assert.equal(await page.evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent==="Generate More")'),false);
+  state.savedEmpty=true;await click('Refresh');await selectCompleted();
   assert.equal(await page.evaluate('document.querySelector("main h1").parentElement.firstElementChild.tagName'),'H1');
   assert.equal(await page.evaluate('!!document.querySelector("nav[aria-label=Breadcrumb]")'),false);
   assert.equal(await page.evaluate('!!document.querySelector("#f06-request")'),false,'Generation reuses selected source');

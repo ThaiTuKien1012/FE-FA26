@@ -13,7 +13,7 @@ import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce'
 import { StoreImage } from './CustomerMedia';
 import { highlightSections } from '../customerHighlights';
 import { CustomerHighlights } from './CustomerHighlights';
-import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
+import { CustomerRecommendations } from './CustomerRecommendations';
 import { CustomerComboDetailView } from './CustomerComboDetailView';
 import { CustomerBundleResult, CustomerComboCard, CustomerFeaturedBanners } from './CustomerPlacementModules';
 import { featuredBannerProducts, storeCombos } from '../customerRecommendationPlacements';
@@ -122,7 +122,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
   for (const item of products.data?.items ?? []) if (item.category) categoryOptions.set(item.category.categoryId, item.category.name);
   const visible = products.data?.items.filter(item => !savedOnly || saved.includes(savedKey(item.productId))) ?? [];
-  const showCategoryGroups = hasFullCatalog && !search && categoryId === undefined && sort === 'name' && !savedOnly && page === 0;
   const categories = [...categoryOptions];
   const highlights = highlightSections(home.data);
   const combos = storeCombos(home.data);
@@ -170,9 +169,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
             className="customer-store-banner" />
         </section>
-        {categories.length > 0 && <nav className={`${containerClass} customer-store-category-rail`} aria-label="Shop by category">
-          <span>Shop by category</span><div><button className={categoryId === undefined ? 'is-active' : ''} onClick={() => { setCategoryId(undefined); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>All products</button>
-          {categories.map(([id, name]) => <button key={id} className={categoryId === id ? 'is-active' : ''} onClick={() => { setCategoryId(id); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>{name}</button>)}</div></nav>}
         {cart.message && !comboFeedback && <div role="status" className={`${containerClass} mt-4 rounded-xl bg-[#f5faf6] px-4 py-3 text-xs text-[#436858]`}>
           <p>{cart.message}</p>
           {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Đăng nhập</button>}
@@ -193,11 +189,9 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug} placement={placement}
             signedIn={Boolean(navigation.user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </div></section>}
-        {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section className={`${containerClass} customer-store-layout`}>
-          <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Discover more</h2></div></div>
-          <CustomerRecommendations home={featuredHome} card={card} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
-        </section>}
-        <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
+        {categories.length > 0 && <nav className={`${containerClass} customer-store-category-rail`} aria-label="Shop by category">
+          <span>Shop by category</span><div><button className={categoryId === undefined ? 'is-active' : ''} onClick={() => { setCategoryId(undefined); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>All products</button>
+          {categories.map(([id, name]) => <button key={id} className={categoryId === id ? 'is-active' : ''} onClick={() => { setCategoryId(id); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>{name}</button>)}</div></nav>}
         <section id="shop-products" className="storefront-catalog">
           <div className={containerClass}>
             <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
@@ -221,9 +215,8 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
             {products.loading && <p role="status">Loading products…</p>}
             {products.error && <StoreMessage text={products.error.message} retry={products.reload} />}
             {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />No products found.</p>}
-            {showCategoryGroups && home.data ? <CustomerDefaultCatalog home={home.data} card={card} english />
-              : <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>}
-            {!showCategoryGroups && products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
+            <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>
+            {products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
               <nav aria-label="Product pages" className="customer-store-pagination">
                 <button onClick={() => setPage(page - 1)} disabled={page === 0}>Previous</button>
                 <span>Page {page + 1} of {Math.ceil(products.data.totalElements / products.data.pageSize)}</span>
@@ -232,6 +225,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
               </nav>}
           </div>
         </section>
+        <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
         <CustomerCartDialog dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} />
       </>}
     </main>

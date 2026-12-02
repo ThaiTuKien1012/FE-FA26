@@ -250,12 +250,12 @@ try {
   checks.push('Store Admin Sales list/details: ready for analysis is not already analyzed; cancelled/refunded/partial refund/below-cost reasons, product codes and responsive details retained');
   await login('STORE_ADMIN', 2); await has('Upload CSV'); assert.equal(await page.evaluate("!!document.querySelector('[role=progressbar]')"), false);
   await login('MERCHANDISER', 1); await has('Permission Required'); await navigate('/store/transactions/history'); await has('legacy.csv');
-  assert.equal(await page.evaluate("[...document.querySelectorAll('.f04h-details-button')].every(b=>b.textContent==='View Details'&&!!b.querySelector('.lucide-eye'))"),true,'Merchandiser Import History retains its existing Eye icon');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.f04h-details-button')].every(b=>b.textContent==='View Details'&&!b.querySelector('svg'))"),true,'Merchandiser Import History uses the shared text-only action');
   await page.evaluate("document.querySelector('[aria-label=\"View details for batch 41\"]').click()"); await has('Your import is queued');
   assert.equal(await page.evaluate("document.body.innerText.includes('Import CSV')"), false);
   await page.evaluate("document.querySelector('[aria-label=\"Close import details\"]').click()");
-  await navigate('/store/transactions');await has('Eligible');
-  assert.equal(await page.evaluate("[...document.querySelectorAll('.f04s-details-button')].every(b=>b.textContent==='View Details'&&!!b.querySelector('.lucide-eye'))"),true,'Merchandiser Sales Records retains its existing Eye icon');
+  await navigate('/store/transactions');await has('Can be analyzed');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.f04s-details-button')].every(b=>b.textContent==='View Details'&&!b.querySelector('svg'))"),true,'Merchandiser Sales Records retains its existing Eye icon');
   await login('END_CUSTOMER', 1); await has('Permission Required');
   checks.push('failure renders safe text, network uncertainty retains original key, Store isolation, Merchandiser progress and restricted actors');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);

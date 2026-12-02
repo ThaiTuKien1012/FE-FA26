@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -57,6 +57,30 @@ test('adds one recommendation product independently and will not recreate absent
   assert.equal(addPlacements(rows, 'BUNDLE', [99], new Map(), null).length, rows.length, 'manual product needs eligible snapshot data');
 });
 
+test('dropping library products into an existing block keeps that block and avoids duplicates', () => {
+  const recommended = addPlacements([manual], 'BUNDLE', [1, 2], new Map(), recommendations[0], 4);
+  assert.deepEqual(recommended.map(row => row.blockNo), [4, 4, 4]);
+  assert.deepEqual(recommended.map(row => row.position), [3, 4, 5]);
+  assert.deepEqual(recommended.slice(1).map(row => row.sourceRecommendationId), [1, 1]);
+  assert.deepEqual(draftErrors(recommended, policy), []);
+  assert.equal(addPlacements(recommended, 'BUNDLE', [1], new Map(), recommendations[0], 4).length, recommended.length);
+  const manualProduct = { productId: 9, eligible: true, productName: 'Nine', sku: 'SKU-9' } as any;
+  const withManual = addPlacements(recommended, 'BUNDLE', [9], new Map([[9, manualProduct]]), null, 4);
+  assert.equal(withManual.at(-1)?.blockNo, 4);
+  assert.equal(withManual.at(-1)?.sourceRecommendationId, null);
+  assert.deepEqual(draftErrors(withManual, policy), []);
+});
+
+test('capacity feedback explains both product and block limits before the layout changes', () => {
+  const productLimit = { ...policy, zones: [{ ...policy.zones[0], maxProducts: 2 }] };
+  const threeProducts = [manual, sourced, { ...manual, productId: 9, position: 6 }];
+  assert.match(capacityFeedback(threeProducts, productLimit)?.message ?? '', /tối đa 2 sản phẩm.*thành 3/);
+  assert.equal(capacityFeedback(threeProducts, productLimit)?.zone, 'BUNDLE');
+  const blockLimit = { ...policy, zones: [{ ...policy.zones[0], maxBlocks: 1 }] };
+  assert.match(capacityFeedback([manual, { ...sourced, blockNo: 5 }], blockLimit)?.message ?? '', /tối đa 1 block/);
+  assert.equal(capacityFeedback([manual, sourced], policy), null);
+});
+
 test('campaign decisions attach a report only for the exact current A/B versions', () => {
   const a = { ...empty, layoutId: 1, version: 3 };
   const report = { layouts: [{ layoutId: 1, layoutVersion: 3 }, { layoutId: 2, layoutVersion: 1 }] } as any;
@@ -77,10 +101,11 @@ function transport(t: TestContext) {
 test('F07 reads all recommendation pages, preserves Store scope and submits only contract fields', async t => {
   const f = transport(t);
   f.respond(path => Response.json({ items: path.includes('page=0&') ? recommendations.slice(0, 2) : recommendations.slice(2), totalElements: 5, page: 0, pageSize: 2 }));
-  const page = await f07f08Api.recommendations(1);
+  const page = await f07f08Api.recommendations({ miningRunId: 1 });
   assert.equal(page.items.length, 5);
   assert.equal(f.calls.length, 2);
   assert.ok(f.calls.every(call => !call.path.includes('storeId')));
+  assert.ok(f.calls.every(call => call.path.startsWith('/api/layouts/recommendations?miningRunId=1&')));
   f.respond(() => Response.json(empty));
   const placements = [
     { productId: 1, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
@@ -95,13 +120,13 @@ test('F07 reads all recommendation pages, preserves Store scope and submits only
   assert.equal(f.calls.at(-1)!.path, '/api/layouts/2/preview');
 });
 
-test('campaign creation sends selected F06 sources to Backend', async t => {
+test('campaign creation sends the selected Analysis and its F06 sources to Backend', async t => {
   const f = transport(t);
   f.respond(() => Response.json({ campaignId: 12 }));
-  await f07f08Api.createCampaign('Weekend essentials', 4, [101, 102]);
+  await f07f08Api.createCampaign('Weekend essentials', 214, [101, 102]);
   assert.equal(f.calls[0].path, '/api/campaigns');
   assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), {
-    name: 'Weekend essentials', snapshotId: 4, recommendationIds: [101, 102],
+    name: 'Weekend essentials', miningRunId: 214, recommendationIds: [101, 102],
   });
 });
 

@@ -84,7 +84,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
   // Full name & First name (Đúng tên người dùng)
   const fullName = currentUser?.name || (isStoreAdmin ? 'Lan Nguyen' : isSystemAdmin ? 'Kenji Takahashi' : isMerchandiser ? 'Minh Tran' : 'Quynh Le');
-  const firstName = fullName.split(' ')[0];
 
   // Specific role title (Đúng role)
   const displayRole = currentUser?.department || (
@@ -129,7 +128,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <>
                 <SidebarSection title="PRODUCT ANALYTICS">
                   <SidebarItem screen="f03-utility" label="Utility Planner" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
-                  <SidebarItem screen="f05-mining" label="Product Combination Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
+                  <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
                   <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
@@ -155,7 +154,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 </SidebarSection>
                 <SidebarSection title="PRODUCT ANALYTICS">
                   <SidebarItem screen="f03-product-scores" label="Product Priorities" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
-                  <SidebarItem screen="f05-mining" label="Analysis History" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
+                  <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
                   <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
@@ -240,7 +239,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
           {/* Left: Dynamic Time Greeting + User Name + Role Title */}
           <div className="flex flex-1 flex-col justify-center min-w-0">
             <h2 className="text-sm sm:text-base font-bold text-[#191C1B] tracking-tight leading-tight flex items-center gap-1.5 truncate">
-              <span>{getGreeting()}, {firstName}!</span>
+              <span className="min-w-0 truncate" title={fullName}>{getGreeting()}, {fullName}!</span>
             </h2>
             <span className="text-[11px] font-medium text-[#707973] truncate leading-tight mt-0.5">
               {displayRole}

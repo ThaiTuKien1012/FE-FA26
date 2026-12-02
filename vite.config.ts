@@ -18,7 +18,7 @@ export default defineConfig(({ command, isPreview }) => {
       proxy: {
         '/api': {
           target: 'http://localhost:8080',
-          changeOrigin: true,
+          changeOrigin: false,
         },
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.

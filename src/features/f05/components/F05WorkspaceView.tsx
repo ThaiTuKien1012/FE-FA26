@@ -1,4 +1,4 @@
-import { storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
+import { Eye } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { authService, type AuthUser } from '../../../services/authService';
 import { useMiningLocation, type MiningView } from '../f05.navigation';
@@ -10,6 +10,7 @@ import { SnapshotPicker } from './SnapshotPicker';
 import { SystemMiningWorkspace } from './SystemMiningWorkspace';
 import { MiningSubmissionPanel, restoreMiningSubmission } from './MiningSubmissionPanel';
 import { loadAnalysisSnapshot, requestedAnalysisSnapshot } from '../f05.snapshot-handoff';
+const analysisTab=(active:boolean)=>'flex h-10 min-w-0 items-center justify-center rounded-lg px-3 text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] '+(active?'bg-[#1E3A2F] text-white':'bg-white text-[#6D7974] hover:bg-[#FAF8F5]');
 interface Props { currentUser: AuthUser; initialView?: MiningView; }
 function StoreWorkspace({currentUser}:Props) {
   const merchant=currentUser.role==='Merchandiser';
@@ -32,11 +33,11 @@ function StoreWorkspace({currentUser}:Props) {
   },[merchant,tab,locked,target.id,handoffRevision]);
   const selecting=target.id!==null&&(handoff.id!==target.id||handoff.loading);
   return <div className="mx-auto max-w-6xl space-y-5 text-[#191C1B]">
-    <header><h1 className="text-2xl font-semibold sm:text-3xl">{merchant?'Product Combination Analysis':'Analysis History'}</h1><p className="mt-2 text-sm text-[#6D7974]">{merchant?'Discover valuable product combinations from your saved utility snapshots.':'View previous and ongoing product analyses.'}</p>{!merchant&&<p className="mt-2 text-xs text-[#6D7974]">Store Admin · Read-only access</p>}</header>
-    <nav aria-label={copy('Mining workspace','Analysis navigation')} className="flex flex-wrap gap-2">
-      {merchant&&<button className={miningButton} aria-current={tab==='setup'?'page':undefined} onClick={()=>navigate('setup')}>Run Analysis</button>}
-      <button className={miningButton} aria-current={tab==='history'?'page':undefined} onClick={()=>navigate('history')}>Analysis History</button>
-    </nav>
+    <header><h1 className="text-2xl font-semibold sm:text-3xl">Product Analysis</h1><p className="mt-2 text-sm text-[#6D7974]">{merchant?'Discover valuable product combinations to support your merchandising decisions.':'View and monitor previous product analyses.'}</p>{!merchant&&<span className="mt-2 inline-flex items-center gap-1.5 rounded-md bg-[#EDF0EC] px-2 py-1 text-xs font-medium text-[#6D7974]"><Eye aria-hidden="true" className="h-3.5 w-3.5"/>Read-only access</span>}</header>
+    {merchant&&<nav aria-label="Mining workspace" className="grid w-full grid-cols-2 gap-1 rounded-xl border border-[#E7E2D8] bg-white p-1.5 shadow-sm">
+      {merchant&&<button type="button" className={analysisTab(tab==='setup')} aria-current={tab==='setup'?'page':undefined} onClick={()=>navigate('setup')}>Run Analysis</button>}
+      <button type="button" className={analysisTab(tab==='history')} aria-current={tab==='history'?'page':undefined} onClick={()=>navigate('history')}>Analysis History</button>
+    </nav>}
     {receipt&&tab==='history'&&<p role="status" className="rounded-xl bg-[#EDF5F0] p-3 text-sm">Analysis #{receipt.requestId} accepted. Follow its progress below.</p>}
     {tab==='setup'&&merchant&&<>
       {target.error&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{target.error}</p>}

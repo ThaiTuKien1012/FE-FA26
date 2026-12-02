@@ -13,8 +13,9 @@ import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerRecommendations } from './CustomerRecommendations';
+
+import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { ProductImage } from './CustomerMedia';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView';

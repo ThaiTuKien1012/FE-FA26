@@ -78,7 +78,7 @@ async function fixture(page, { requestId, request }) {
     return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }) });
   }
   const path = url.pathname, method = request.method;
-  calls.push({ path, method });
+  calls.push({ path, method, search: url.search });
   let code = 200, body, headers = [{ name: 'Content-Type', value: 'application/json' }];
   const header = name => Object.entries(request.headers).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
   try {
@@ -160,7 +160,7 @@ async function authenticated(page) {
   await until(page, `(async()=>${session}.getSnapshot().status==='authenticated')()`, 'authenticated');
 }
 async function emailLogin(page) {
-  await has(page, 'Sign in to the system');
+  await has(page, 'Sign in to your account');
   await input(page, 'input[type=email]', 'fixture@example.invalid'); await input(page, 'input[type=password]', 'FixturePassword12');
   await page.evaluate("document.querySelector('input[type=password]').form.requestSubmit()");
   await authenticated(page);
@@ -177,14 +177,16 @@ try {
   const [portText, browserPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/); port = Number(portText);
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
   await navigate(first, '/login'); await emailLogin(first);
-  // LoginView schedules its redirect 350ms after publishing the session.
-  await sleep(400); await has(first, 'Weight Settings');
+  await has(first, 'Weight Settings');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
   await has(first, '219,430001'); await has(first, '2026-11-24');
   await click(first, 'Next page'); await has(first, '#17'); await click(first, 'Previous page'); await has(first, '#18');
   await input(first, 'input[type=number]', '18');
   await click(first, 'Find snapshot');
-  await until(first, `performance.getEntriesByType('resource').some(e=>e.name.includes('/api/dashboard/snapshot-utilities?')&&e.name.includes('snapshotId=18'))`, 'snapshot-specific API request');
+  const snapshotRequestDeadline = Date.now() + 12000;
+  const foundSnapshotRequest = () => calls.some(call => call.path === '/api/dashboard/snapshot-utilities' && new URLSearchParams(call.search).get('snapshotId') === '18');
+  while (!foundSnapshotRequest() && Date.now() < snapshotRequestDeadline) await sleep(50);
+  assert.ok(foundSnapshotRequest(), 'snapshot-specific API request');
   await has(first, '219,430001');
   await click(first, 'Clear snapshot filter');
   await has(first, '219,430001');

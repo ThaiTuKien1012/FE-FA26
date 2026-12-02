@@ -189,8 +189,8 @@ test('Add/Edit Product labels mark required fields, retain optional Category and
   for (const selected of [undefined, product]) {
     const html = renderToStaticMarkup(createElement(ProductFields, { form: productForm(), categories, product: selected, onChange: () => {} }));
     for (const label of ['Product name', 'Unit', 'Status', 'Cost price', 'Selling price']) assert.ok(html.includes(`${label} *`), label);
-    assert.match(html, />Category<select/); assert.ok(html.includes('No category'));
-    assert.match(html, />SKU<input/); assert.ok(html.includes('Expiry tracking</label>'));
+    assert.match(html, />Category<span[^>]*><select/); assert.ok(html.includes('No category'));
+    assert.match(html, />SKU<input/); assert.ok(html.includes('Expiry date requirement')); assert.equal((html.match(/type="radio"/g)||[]).length,2);
     assert.doesNotMatch(html, /\(optional\)|Category \*|SKU \*|Expiry tracking \*/);
     assert.equal(productRequest({ ...productForm(), categoryId: '' }, categories).categoryId, null);
   }
@@ -437,12 +437,12 @@ test('product form keeps a managed (relative) image apart from the external link
   assert.equal(none.imageUrl, ''); assert.equal(none.currentImageUrl, null);
   assert.equal(productRequest({ ...none, name: 'Milk', unit: 'Bottle' }, categories).imageUrl, null);
 });
-test('ProductImageEditor: placeholder, current relative image, and upload only after the product exists', () => {
+test('ProductImageEditor: placeholder, current relative image, and file selection before the product exists', () => {
   const noop = () => undefined;
   const render = (editor: Parameters<typeof ProductImageEditor>[0]) => renderToStaticMarkup(createElement(ProductImageEditor, editor));
   const unsaved = render({ product: null, form: emptyProductForm, onChange: noop, onProduct: noop, onBusyChange: noop });
-  assert.match(unsaved, /Save the product before uploading an image/); assert.match(unsaved, /aria-label="No product image"/);
-  assert.match(unsaved, /<input[^>]*aria-label="Choose image file"[^>]*disabled/); assert.doesNotMatch(unsaved, /Remove image/);
+  assert.match(unsaved, /Choose image/); assert.match(unsaved, /aria-label="No product image"/);
+  assert.doesNotMatch(unsaved, /<input[^>]*aria-label="Choose image file"[^>]*disabled/); assert.doesNotMatch(unsaved, /Remove image/);
   assert.match(unsaved, /PNG or JPEG/); assert.match(unsaved, /2 MiB/);
   const saved = render({ product: { ...product, imageUrl: relativeImage }, form: { ...emptyProductForm, currentImageUrl: relativeImage }, onChange: noop, onProduct: noop, onBusyChange: noop });
   assert.match(saved, /<img src="\/api\/public\/products\/4\/images\/abc\.png"/); assert.match(saved, /Remove image/);
