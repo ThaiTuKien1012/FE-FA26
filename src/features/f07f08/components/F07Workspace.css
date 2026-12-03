@@ -42,3 +42,7 @@
 .f07-check-status{display:block;margin-top:7px;color:#6d7974;font-size:12px;font-weight:600}
 .f07-check-status.is-valid{color:#356b54}
 .f07-check-status.is-invalid{color:#a25f19}
+
+.f07-reject { color: #8f3028; border-color: #dba69e; background: #fff4f0 }
+.f07-reject:hover:not(:disabled) { background: #fce5df }
+.f07-modal textarea { width: 100%; min-height: 100px; resize: vertical; padding: 10px 12px; border: 1px solid #c8d8cc; border-radius: 8px; background: #fff; color: inherit; font: inherit }

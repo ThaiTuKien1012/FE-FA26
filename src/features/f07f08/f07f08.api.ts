@@ -132,6 +132,30 @@ export type CampaignSummary = Omit<CampaignView, 'reportIds' | 'layoutAId' | 'la
   layoutBId: number | null;
 };
 
+export interface CampaignRejection {
+  historyId: number;
+  campaignId: number;
+  campaignVersion: number;
+  layoutId: number;
+  layoutVersion: number;
+  actorId: number;
+  actorRole: 'STORE_ADMIN';
+  feedback: string;
+  previousStatus: 'PUBLISHED';
+  newStatus: 'DRAFT';
+  occurredAt: string;
+}
+
+// The backend also treats Java's information separators as whitespace.
+export function trimCampaignRejectionFeedback(feedback: string) {
+  return feedback.replace(/^[\s\u001c-\u001f]+|[\s\u001c-\u001f]+$/g, '');
+}
+
+interface CampaignRejectRequest {
+  expectedVersion: number;
+  feedback: string;
+}
+
 export interface CampaignReport {
   reportId: number;
   campaignId: number;
@@ -174,7 +198,7 @@ export interface ActiveLayout {
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const user = authService.getCurrentUser();
   const write = init.method && init.method !== 'GET';
-  const adminAction = /\/(activate|end|rollback)$/.test(path);
+  const adminAction = /\/(activate|end|rollback|reject)$/.test(path);
   if (!user || !['Merchandiser', 'Store Admin'].includes(user.role)) throw new Error('Please sign in with a Store staff account.');
   if (write && user.role !== (adminAction ? 'Store Admin' : 'Merchandiser')) throw new Error('This action is not available to your role.');
   const scope = JSON.stringify([authService.getSessionId(), user.id, user.storeId, user.role]);
@@ -255,6 +279,11 @@ export const f07f08Api = {
   reports: (id: number, signal?: AbortSignal) => allPages<CampaignReport>(`/api/campaigns/${id}/reports`, signal),
   publish: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/publish`, json('POST', { expectedVersion })),
   withdraw: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/withdraw`, json('POST', { expectedVersion })),
+  reject: (id: number, expectedVersion: number, feedback: string) => {
+    const body: CampaignRejectRequest = { expectedVersion, feedback: trimCampaignRejectionFeedback(feedback) };
+    return request<CampaignView>(`/api/campaigns/${id}/reject`, json('POST', body));
+  },
+  rejections: (id: number, signal?: AbortSignal) => request<CampaignRejection[]>(`/api/campaigns/${id}/rejections`, { signal }),
   activate: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/activate`, json('POST', { expectedVersion })),
   end: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/end`, json('POST', { expectedVersion })),
   rollback: (id: number, expectedVersion: number) => request<ActiveLayout>(`/api/campaigns/${id}/rollback`, json('POST', { expectedVersion })),

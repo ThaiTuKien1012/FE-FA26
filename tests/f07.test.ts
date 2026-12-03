@@ -202,3 +202,37 @@ test('reports the incomplete block without disallowing a draft save', () => {
   assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
   assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
 });
+
+test('F08 rejection uses the reviewed version and trimmed feedback and is limited to Store Admins', async t => {
+  const f = transport(t);
+  await assert.rejects(f07f08Api.reject(31, 7, 'Review shelf placement.'), /role/);
+  assert.equal(f.calls.length, 0);
+
+  t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', storeId: 1, role: 'Store Admin' }) as any);
+  f.respond(() => Response.json({ campaignId: 31, status: 'DRAFT', version: 8 }));
+  const draft = await f07f08Api.reject(31, 7, '\u001c  Review shelf placement.  \u00a0');
+  assert.equal(draft.status, 'DRAFT');
+  assert.equal(f.calls[0].path, '/api/campaigns/31/reject');
+  assert.equal(f.calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), { expectedVersion: 7, feedback: 'Review shelf placement.' });
+  assert.equal(f.calls.length, 1);
+});
+
+test('F08 history preserves immutable rejection records for Store staff only', async t => {
+  const f = transport(t);
+  const history = [{
+    historyId: 15, campaignId: 31, campaignVersion: 7, layoutId: 19, layoutVersion: 2,
+    actorId: 8, actorRole: 'STORE_ADMIN', feedback: 'Review shelf placement.',
+    previousStatus: 'PUBLISHED', newStatus: 'DRAFT', occurredAt: '2026-12-03T00:00:00Z',
+  }];
+  f.respond(() => Response.json(history));
+  assert.deepEqual(await f07f08Api.rejections(31), history);
+
+  t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', storeId: 1, role: 'Store Admin' }) as any);
+  assert.deepEqual(await f07f08Api.rejections(31), history);
+  assert.ok(f.calls.every(call => call.path === '/api/campaigns/31/rejections' && !call.init.method));
+
+  t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', role: 'System Admin' }) as any);
+  await assert.rejects(f07f08Api.rejections(31), /Store staff account/);
+  assert.equal(f.calls.length, 2);
+});
