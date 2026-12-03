@@ -47,6 +47,7 @@ class CDP {
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
 let activeCampaign = false;
+let holdSevenDays = false, bundleCampaignMissing = false;
 let missingUtilitySnapshot;
 const state = { noTransactions: false, holdDashboard: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
@@ -130,8 +131,27 @@ async function fixture(page, { requestId, request }) {
     }
     else if (path === '/api/dashboard/bundle-additions') {
       if (state.additionNetwork) return page.call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
-      code = state.additionStatus;
-      body = code === 200 ? { from: '2026-11-24', to: '2026-11-25', timeZone: 'Asia/Ho_Chi_Minh', campaignId: null, totalAddActions: 3, addActionsByOrigin: { MINED: 1, MANUAL: 2 }, totalAddedProductUnits: 7, days: [{ date: '2026-11-24', addActionsByOrigin: { MINED: 0, MANUAL: 0 }, addedProductUnits: 0 }, { date: '2026-11-25', addActionsByOrigin: { MINED: 1, MANUAL: 2 }, addedProductUnits: 7 }] } : { error: 'Fixture filter failure' };
+      const from = url.searchParams.get('from'), to = url.searchParams.get('to');
+      assert.ok(from && to, 'Bundle Activity supplies both dates');
+      const campaignId = Number(url.searchParams.get('campaignId')) || null;
+      const start = Date.parse(from + 'T00:00:00Z'), count = 1 + (Date.parse(to + 'T00:00:00Z') - start) / 86400000;
+      assert.ok(count >= 1 && count <= 90, 'Pushed only valid inclusive date windows');
+      while (count === 7 && holdSevenDays) await sleep(20);
+      code = campaignId && bundleCampaignMissing ? 404 : state.additionStatus;
+      const days = Array.from({ length: count }, (_, index) => {
+        const offset = count - 1 - index;
+        const recent = count > 1 && offset < 7;
+        const MINED = recent ? [3, 5, 2, 4, 0, 2, 1][offset] : 0;
+        const MANUAL = recent ? [2, 2, 2, 1, 0, 3, 0][offset] : 0;
+        return { date: new Date(start + index * 86400000).toISOString().slice(0, 10), addActionsByOrigin: { MINED, MANUAL }, addedProductUnits: MINED * 3 + MANUAL * 2 };
+      });
+      const total = field => days.reduce((sum, day) => sum + field(day), 0);
+      body = code === 200 ? {
+        from, to, campaignId, timeZone: 'Asia/Ho_Chi_Minh', days,
+        totalAddActions: total(day => day.addActionsByOrigin.MINED + day.addActionsByOrigin.MANUAL),
+        totalAddedProductUnits: total(day => day.addedProductUnits),
+        addActionsByOrigin: { MINED: total(day => day.addActionsByOrigin.MINED), MANUAL: total(day => day.addActionsByOrigin.MANUAL) },
+      } : { error: 'Fixture filter failure' };
     }
     else if (path === '/api/campaigns') body = { items: [{ campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' }, ...(activeCampaign ? [activeFixture] : [])], page: 0, pageSize: 100, totalElements: activeCampaign ? 2 : 1 };
     else if (path === '/api/campaigns/43/reports') body = { items: [], page: 0, pageSize: 100, totalElements: 0 };
@@ -188,8 +208,8 @@ const utilityFixtures = [
 ];
 const activeFixture = { campaignId: 43, name: 'Weekend essentials', status: 'ACTIVE', activatedAt: '2026-11-25T03:30:00Z' };
 const reportFixture = { reportId: 72, campaignId: 42, snapshotId: 18, evaluationCount: 12, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', rangeStart: '2026-11-01', rangeEnd: '2026-11-25', datasetHash: 'fixture-only', assumptions: { nExceedsBaseline: true, baselineProductsCompared: 2, comparedProductCountN: 3 }, layouts: ['A','B'].map((role,index) => ({ layoutId: 91+index, layoutVersion: 1+index, role, hitRate: { numerator: 0, denominator: 12, rate: 0 }, bundleConversion: { numerator: 0, denominator: 0, rate: null }, capturedUtility: { numerator: 30, denominator: 120, rate: 0.25 }, priorityCoverage: index ? null : 0, priorityCoverageDenominator: index ? null : 2 })) };
-async function select(page, label, value) {
-  await page.evaluate(`(()=>{const e=[...document.querySelectorAll('label')].find(e=>e.textContent.startsWith(${JSON.stringify(label)})).querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+async function select(page, label, value, scope = 'document') {
+  await page.evaluate(`(()=>{const e=[...${scope}.querySelectorAll('label')].find(e=>e.textContent.startsWith(${JSON.stringify(label)})).querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 }
 try {
   const end = Date.now() + 15000;
@@ -253,8 +273,39 @@ try {
   await click(first, 'Previous page'); await has(first, 'Page 1');
   await utilityScore('0');
   checks.push('Latest snapshot, dropdown and history selection, server pagination and a true zero score');
+  const bundlePath = '/api/dashboard/bundle-additions';
+  const bundleScope = "document.querySelector('#f11-2-panel')";
+  const bundlePreset = value => select(first, 'Date range', value, bundleScope);
+  const bundleRows = count => until(first, `document.querySelectorAll('.f11-bundle-breakdown tbody tr').length === ${count}`, 'Bundle Activity contains ' + count + ' days');
+  assert.equal(calls.filter(call => call.path === bundlePath).length, 0, 'Bundle data loads only when visited');
   await tab('Bundle Activity');
-  await select(first, 'Campaign filter', '42'); await click(first, 'Apply filters');
+  await bundleRows(30);
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-bundle-activity .f11-kpi strong')].map(node=>node.textContent)"), ['27', '71', '17', '10']);
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-bundle-breakdown tbody tr:first-child td')].map(node=>node.textContent)"), ['3','2','5','13']);
+  await until(first, "document.querySelector('.f11-bundle-hit').getClientRects().length > 0", 'Chart targets visible');
+  await first.evaluate("document.querySelector('.f11-bundle-hit').focus()");
+  await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await has(first, 'Recommended bundles: 0');
+  await first.evaluate("document.querySelector('.f11-bundle-breakdown summary').click()");
+  assert.equal(await first.evaluate("document.querySelector('.f11-bundle-breakdown').open"), false);
+  await first.evaluate("document.querySelector('.f11-bundle-breakdown summary').click()");
+  holdSevenDays = true;
+  const beforeSlow = calls.length;
+  await bundlePreset('7');
+  await until(first, "!document.querySelector('.f11-bundle-breakdown')", 'Stale table hidden on filter change');
+  for (let attempt = 0; attempt < 100 && calls.length === beforeSlow; attempt++) await sleep(50);
+  assert.ok(calls.slice(beforeSlow).some(call => call.path === bundlePath), 'Slow request was in flight');
+  await bundlePreset('90');
+  await bundleRows(90);
+  holdSevenDays = false;
+  await sleep(150);
+  await bundleRows(90);
+  await bundlePreset('7');
+  await bundleRows(7);
+  await select(first, 'Campaign filter', '42');
+  await bundleRows(7);
+  assert.ok(calls.some(call => call.path === bundlePath && new URLSearchParams(call.search).get('campaignId') === '42'));
+  checks.push('Bundle lazy load, 7/30/90 presets, KPI and daily mapping, keyboard chart, collapse, campaign and stale response protection');
   await tab('Campaign Performance');
   await has(first, 'Layout Comparison');
   await has(first, 'Simulated results');
@@ -269,7 +320,7 @@ try {
   const refreshed=calls.slice(reads);
   for(const path of ['/api/campaigns','/api/storefront/active-layout','/api/utility/expiry-push-batches','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
   assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/snapshot-utilities').length,3);
-  assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/bundle-additions').length,2);
+  assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/bundle-additions').length,1);
   assert.equal(new Set(refreshed.map(c=>c.path+c.search)).size,refreshed.length);
   assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
   checks.push('Refresh all panels once, preserve filters and report selection, block double click');
@@ -298,6 +349,13 @@ try {
       await first.evaluate('window.scrollTo(0,0)');
       await capture(first, 'utility-analysis-'+width);
     }
+    await tab('Bundle Activity');
+    assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Bundle Activity has no page overflow '+width);
+    if (width === 390 || width === 1440) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 1750 : 1450, deviceScaleFactor: 1, mobile: false });
+      await first.evaluate('window.scrollTo(0,0)');
+      await capture(first, 'bundle-activity-'+width);
+    }
     await tab('Overview');await capture(first, 'dashboard-'+width);
     for (const [index, name] of ['revenue','current-campaign','top-selling','inventory'].entries()) {
       await first.evaluate(`document.querySelectorAll('.f11-panel')[${index}].scrollIntoView({block:'start'})`);
@@ -308,14 +366,40 @@ try {
   checks.push('No document overflow at 1440, 1024, 768, 390; screenshots captured');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await tab('Bundle Activity');
+  await bundlePreset('custom');
   await input(first, '[aria-label="From"]', '01/01/2026');
-  const invalidReads=calls.length;await click(first,'Apply filters');await sleep(100);assert.equal(calls.length,invalidReads);
-  await click(first,'Reset to last 30 days');await has(first,'2026-11-24');
-  state.additionStatus=400;await click(first,'Apply filters');await has(first,'server rejected');
-  state.additionStatus=200;await click(first,'Retry loading');await has(first,'2026-11-24');
+  await input(first, '[aria-label="To"]', '01/04/2026');
+  await has(first, 'Choose 1–90 days');
+  await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Dashboard idle after invalid draft');
+  const invalidReads = calls.length;
+  await select(first, 'Campaign filter', '');
+  await sleep(100);
+  assert.ok(!calls.slice(invalidReads).some(call => call.path === bundlePath), 'No request while the custom range is invalid');
+  await input(first, '[aria-label="To"]', '31/03/2026');
+  await bundleRows(90);
+  await input(first, '[aria-label="To"]', '01/01/2026');
+  await bundleRows(1);
+  await has(first, 'No bundle additions in this period.');
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-bundle-activity .f11-kpi strong')].map(node=>node.textContent)"), ['0','0','0','0']);
+  assert.equal(await first.evaluate("document.querySelectorAll('.f11-bundle-dot').length"), 2);
+  bundleCampaignMissing = true;
+  const campaignReads = calls.filter(call => call.path === '/api/campaigns').length;
+  await select(first, 'Campaign filter', '42');
+  await has(first, 'The selected campaign is no longer available.');
+  for (let attempt = 0; attempt < 100 && calls.filter(call => call.path === '/api/campaigns').length === campaignReads; attempt++) await sleep(50);
+  assert.ok(calls.filter(call => call.path === '/api/campaigns').length > campaignReads);
+  await click(first, 'Show all campaigns');
+  await bundleRows(1);
+  bundleCampaignMissing = false;
+  state.additionStatus = 400;
+  await bundlePreset('30');
+  await has(first, 'server rejected');
+  state.additionStatus = 200;
+  await click(first, 'Retry loading');
+  await bundleRows(30);
   await tab('Campaign Performance');await has(first,'Transactions used for evaluation: 12');
   state.reportStatus=404;await select(first,'Simulation report','');await select(first,'Simulation report','72');await has(first,'selected report was not found');
-  checks.push('91-day picker blocked, backend 400 preserves inputs and other panels, retry succeeds, report 404 clears selection and reloads list');
+  checks.push('Bundle custom 1/90/91 days, zero and one-day chart, campaign 404, retry, and saved report 404');
   state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Utility Analysis'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
   state.snapshotStatus = 403; await reload(first); await has(first, '2026-11-24'); await tab('Utility Analysis'); await has(first, 'do not have permission');
@@ -331,8 +415,8 @@ try {
   // The Store has sales data: the plain message stays and no guidance claims missing data.
   state.noTransactions = false; await reload(first);await tab('Utility Analysis'); await has(first, 'No completed snapshots.');
   assert.equal(await first.evaluate("!document.querySelector('[data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
-  await tab('Bundle Activity');state.additionNetwork = true; await click(first, 'Apply filters'); await has(first, 'Check your connection');
-  state.additionNetwork = false; await click(first, 'Retry loading'); await has(first, '2026-11-24');
+  state.additionNetwork = true; await tab('Bundle Activity'); await has(first, 'Check your connection');
+  state.additionNetwork = false; await click(first, 'Retry loading'); await bundleRows(30);
   checks.push('Independent 403 permission state, empty snapshots, network failure and retry');
   if (!process.argv.includes('--production')) {
     await tab('Overview');
@@ -365,6 +449,7 @@ try {
   console.log(JSON.stringify({ result: 'FAIL', error: error.stack, checks, unexpected, errors, artifacts }, null, 2)); process.exitCode = 1;
 } finally {
   closing = true;
+  holdSevenDays = false;
   state.holdLogout = false; state.holdRefresh = false;state.holdDashboard=false;
   if (browser) { try { await browser.call('Browser.close'); } catch { /* Already closed. */ } browser.ws.close(); }
   pages.forEach(page => page.ws.close());

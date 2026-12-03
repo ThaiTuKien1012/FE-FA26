@@ -1,3 +1,4 @@
+import { displayDateToIso } from '../../utils/dateTime';
 import { authService } from '../../services/authService';
 import { OverviewKpi, OverviewRange, RevenueOverview, SalesKpis, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
 import { getPathForScreen } from '../../utils/navigationRouter';
@@ -11,7 +12,7 @@ import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { f11Api } from './f11.api';
 import { defaultPeriod, dashboardError, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
 import { BundleActivity } from './BundleActivity';
-import type { AdditionFilter, BundleAdditions, SnapshotUtility } from './f11.types';
+import type { Period, SnapshotUtility } from './f11.types';
 import '../f07f08/components/F07Workspace.css';
 import './f11.css';
 
@@ -153,33 +154,66 @@ function CampaignPicker({ campaigns, value, onChange, optional = false, label }:
     {campaigns.data?.items.length === 0 && <p>No Store campaigns yet.</p>}
   </>;
 }
-function AdditionsPanel({ campaigns, defaults }: { campaigns: CampaignResource; defaults: Resource<BundleAdditions> }) {
-  const [period, setPeriod] = useState(defaultPeriod);
-  const [dateReset, setDateReset] = useState(0);
+function AdditionsPanel({ campaigns }: { campaigns: CampaignResource }) {
+  const [preset, setPreset] = useState('30');
+  const [custom, setCustom] = useState(defaultPeriod);
+  const [invalidDraft, setInvalidDraft] = useState({ from: false, to: false });
   const [campaign, setCampaign] = useState('');
-  const [filter, setFilter] = useState<AdditionFilter>({});
-  const filtered = Boolean(filter.from || filter.campaignId);
-  const custom = useResource(useCallback((signal: AbortSignal) => f11Api.additions(filter, signal), [filter]), filtered);
-  const resource = filtered ? custom : defaults;
-  const validation = periodError(period.from, period.to);
+  const today = defaultPeriod().to;
+  const { from, to } = preset === 'custom' ? custom : { from: shiftDate(today, 1 - Number(preset)), to: today };
+  const validation = preset === 'custom'
+    ? invalidDraft.from || invalidDraft.to ? 'Enter both valid dates.' : periodError(from, to)
+    : null;
+  const knownCampaign = campaigns.data?.items.find(item => String(item.campaignId) === campaign);
+  const campaignMissing = !!campaign && !!campaigns.data && !campaigns.loading && !knownCampaign;
+  const resource = useResource(useCallback((signal: AbortSignal) => f11Api.additions({
+    from, to, ...(campaign ? { campaignId: Number(campaign) } : {}),
+  }, signal), [from, to, campaign]), !validation && !campaignMissing);
+  const notFound = !!campaign && (resource.error as { status?: number })?.status === 404;
   useEffect(() => {
-    if ((resource.error as { status?: number })?.status === 404 && filter.campaignId !== undefined) {
-      setCampaign('');
-      campaigns.retry();
-    }
-  // Only react to the failed request, not to campaign list refreshes.
-  }, [resource.error]);
-  return <Panel title="Bundle Activity">
-    <p className="f11-muted">Successful bundle actions and Product units actually added. Dates use Asia/Ho_Chi_Minh.</p>
-    <form onSubmit={event => { event.preventDefault(); if (!validation) setFilter({ ...period, ...(campaign ? { campaignId: Number(campaign) } : {}) }); }}>
-      <div className="f11-filters"><label className="f11-field">From<AppDatePicker aria-label="From" resetKey={dateReset} required value={period.from} min={shiftDate(period.to, -89)} max={period.to} onChange={from => setPeriod({ ...period, from })} /></label><label className="f11-field">To<AppDatePicker aria-label="To" resetKey={dateReset} required value={period.to} min={period.from} max={shiftDate(period.from, 89)} onChange={to => setPeriod({ ...period, to })} /></label><CampaignPicker campaigns={campaigns} value={campaign} onChange={setCampaign} optional label="Campaign filter (all statuses)" /></div>
-      {validation && <p role="alert" className="f11-error">{validation}</p>}
-      <div className="f11-actions"><button className="f11-button f11-primary" disabled={!!validation}>Apply filters</button><button type="button" className="f11-button" onClick={() => { setPeriod(defaultPeriod()); setDateReset(value => value + 1); setCampaign(''); setFilter({}); }}>Reset to last 30 days</button></div>
-    </form>
-    {resource.loading && <p role="status">Loading bundle activity…</p>}
-    {!!resource.error && <Failure error={resource.error} retry={() => { if ((resource.error as { status?: number }).status === 404) setFilter({ ...period }); else resource.retry(); }} />}
-    {resource.data && <BundleActivity data={resource.data} />}
-  </Panel>;
+    if (notFound) campaigns.retry();
+  }, [notFound]);
+  const unavailable = campaignMissing || notFound;
+  const data = !validation && !unavailable ? resource.data : undefined;
+  function dateInput(field: keyof Period, label: string) {
+    return <label className="f11-field">{label}<AppDatePicker aria-label={label} required value={custom[field]}
+      onDraftChange={value => setInvalidDraft(previous => ({ ...previous, [field]: !displayDateToIso(value) }))}
+      onChange={value => setCustom(previous => ({ ...previous, [field]: value }))} /></label>;
+  }
+  return <div className="f11-bundle-activity">
+    <Panel title="Bundle Activity">
+      <div className="f11-bundle-filters">
+        <label className="f11-field">Date range
+          <select value={preset} onChange={event => {
+            if (event.target.value !== 'custom') setInvalidDraft({ from: false, to: false });
+            setPreset(event.target.value);
+          }}>
+            <option value="7">Last 7 days</option><option value="30">Last 30 days</option>
+            <option value="90">Last 90 days</option><option value="custom">Custom range</option>
+          </select>
+        </label>
+        {preset === 'custom' && <>{dateInput('from', 'From')}{dateInput('to', 'To')}</>}
+        <label className="f11-field">Campaign filter
+          <select value={campaign} onChange={event => setCampaign(event.target.value)}>
+            <option value="">All campaigns</option>
+            {campaign && !knownCampaign && <option value={campaign} disabled>Selected campaign unavailable</option>}
+            {campaigns.data?.items.map(item => <option value={item.campaignId} key={item.campaignId}>{item.name} · {item.status}</option>)}
+          </select>
+        </label>
+      </div>
+      {campaigns.loading && <p className="f11-muted" role="status">Loading Store campaigns…</p>}
+      {!!campaigns.error && <Failure error={campaigns.error} retry={campaigns.retry} />}
+      {validation && <p className="f11-error" role="alert">{validation}</p>}
+      {unavailable && <div className="f11-error" role="alert">
+        <p>The selected campaign is no longer available.</p>
+        <button type="button" className="f11-button" onClick={() => setCampaign('')}>Show all campaigns</button>
+      </div>}
+      {!validation && !unavailable && resource.loading && <p role="status">Loading bundle activity…</p>}
+      {!validation && !unavailable && !!resource.error && <><p className="f11-muted">Bundle activity data unavailable.</p><Failure error={resource.error} retry={resource.retry} /></>}
+      {data && <p className="f11-muted">Showing {formatUtilityDate(data.from)} – {formatUtilityDate(data.to)} · Store local time</p>}
+    </Panel>
+    <BundleActivity data={data} />
+  </div>;
 }
 function ReportSelection({ campaignId, onMissing }: { campaignId: number; onMissing: () => void }) {
   const [reportId, setReportId] = useState('');
@@ -306,7 +340,6 @@ function DashboardContent({refreshing,onRefresh,salesForPeriod}:{refreshing:bool
   const [reportCampaign, setReportCampaign] = useState('');
   const [visited, setVisited] = useState<Tab[]>(['Overview']);
   const campaigns = useResource(useCallback((signal: AbortSignal) => f07f08Api.campaigns(signal), []));
-  const defaults = useResource(useCallback((signal: AbortSignal) => f11Api.additions({}, signal), []), visited.includes('Bundle Activity'));
   const activate = (next: Tab) => {
     setTab(next);
     setVisited(previous => previous.includes(next) ? previous : [...previous, next]);
@@ -344,7 +377,7 @@ function DashboardContent({refreshing,onRefresh,salesForPeriod}:{refreshing:bool
       {visited.includes('Utility Analysis') && <SnapshotPanel />}
     </div>
     <div role="tabpanel" id={tabId('Bundle Activity') + '-panel'} aria-labelledby={tabId('Bundle Activity')} hidden={tab !== 'Bundle Activity'}>
-      {visited.includes('Bundle Activity') && <AdditionsPanel campaigns={campaigns} defaults={defaults} />}
+      {visited.includes('Bundle Activity') && <AdditionsPanel campaigns={campaigns} />}
     </div>
   </div>;
 }
