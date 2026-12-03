@@ -1,7 +1,7 @@
 import { authService } from '../../services/authService';
 import { OverviewKpi, OverviewRange, RevenueOverview, SalesKpis, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
 import { getPathForScreen } from '../../utils/navigationRouter';
-import { RefreshCw } from 'lucide-react';
+import { Info, RefreshCw } from 'lucide-react';
 import { isMerchandiser, merchandiserError, merchandiserCopy } from '../../utils/merchandiserCopy';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -9,9 +9,9 @@ import { f07f08Api, type CampaignView } from '../f07f08/f07f08.api';
 import { comparisonLabel } from '../f07f08/f08.simulation';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { f11Api } from './f11.api';
-import { defaultPeriod, dashboardError, formatCount, formatScore, periodError, shiftDate } from './f11.model';
+import { defaultPeriod, dashboardError, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
 import { BundleActivity } from './BundleActivity';
-import type { AdditionFilter, BundleAdditions } from './f11.types';
+import type { AdditionFilter, BundleAdditions, SnapshotUtility } from './f11.types';
 import '../f07f08/components/F07Workspace.css';
 import './f11.css';
 
@@ -43,35 +43,105 @@ function Failure({ error, retry }: { error: unknown; retry: () => void }) {
 function Panel({ title, children }: { title: string; children: ReactNode }) {
   return <section className="f11-panel" aria-label={title}><h2>{title}</h2>{children}</section>;
 }
+const utilityHelp = 'Utility calculated from historical transactions and adjusted using business priorities. It is not actual profit.';
+const transactionPeriod = (snapshot: SnapshotUtility) =>
+  formatUtilityDate(snapshot.rangeStart) + ' – ' + formatUtilityDate(snapshot.rangeEnd);
+
+function UtilitySummaryValues({ snapshot }: { snapshot: SnapshotUtility }) {
+  return <>
+    <div className="f11-utility-score">
+      <h3>Weighted Utility Score <span className="f11-info">
+        <button type="button" aria-label={utilityHelp}><Info size={15} aria-hidden="true" /></button>
+        <span role="tooltip">{utilityHelp}</span>
+      </span></h3>
+      <strong>{formatScore(snapshot.totalWeightedUtility)}</strong>
+    </div>
+    <dl className="f11-utility-meta">
+      <div><dt>Transaction period</dt><dd>{transactionPeriod(snapshot)}</dd></div>
+      <div><dt>Priority assessment date</dt><dd>{formatUtilityDate(snapshot.analysisDate)}</dd></div>
+      <div><dt>Snapshot created</dt><dd>{formatUtilityDate(snapshot.createdAt, true)}</dd></div>
+      <div><dt>Status</dt><dd><span className="f11-utility-badge">Completed</span></dd></div>
+    </dl>
+    <p className="f11-muted">The priority assessment date is when priority factors were evaluated. Product Analysis (Mining) is a separate step.</p>
+  </>;
+}
+
 function SnapshotPanel() {
   const [page, setPage] = useState(0);
   const [size, setSize] = useState(20);
-  const [snapshotInput, setSnapshotInput] = useState('');
-  const [snapshotId, setSnapshotId] = useState<number>();
-  const [missingSnapshot, setMissingSnapshot] = useState(false);
-  const resource = useResource(useCallback((signal: AbortSignal) => f11Api.snapshots(page, size, signal, snapshotId), [page, size, snapshotId]));
-  const reset = () => { setSnapshotInput(''); setSnapshotId(undefined); setPage(0); setMissingSnapshot(false); };
-  useEffect(() => {
-    if ((resource.error as { status?: number })?.status === 404 && snapshotId !== undefined) {
-      setSnapshotInput(''); setSnapshotId(undefined); setPage(0); setMissingSnapshot(true);
-    }
-  }, [resource.error, snapshotId]);
-  return <Panel title="Utility Analysis">
-    <p className="f11-muted">Completed snapshots, newest first. Frozen weighted utility is a priority score, not revenue or profit.</p>
-    <form className="f11-snapshot-filter" onSubmit={event => { event.preventDefault(); setPage(0); setMissingSnapshot(false); setSnapshotId(snapshotInput ? Number(snapshotInput) : undefined); }}>
-      <label className="f11-field">Snapshot ID (optional)<input type="number" min="1" max="2147483647" step="1" value={snapshotInput} onChange={event => setSnapshotInput(event.target.value)} placeholder="All Completed snapshots" /></label>
-      <button className="f11-button f11-primary" disabled={resource.loading}>Find snapshot</button>
-      <button className="f11-button" type="button" onClick={reset}>Clear snapshot filter</button>
-    </form>
-    {missingSnapshot && <p role="status">The selected snapshot was not found. The Store snapshot list has been refreshed.</p>}
-    <label className="f11-field">Snapshots per page<select value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>{[20, 50, 100].map(value => <option key={value}>{value}</option>)}</select></label>
-    {resource.loading && <p role="status">Loading snapshots…</p>}
-    {!!resource.error && <Failure error={resource.error} retry={() => { if ((resource.error as { status?: number }).status === 404 && snapshotId !== undefined) reset(); else resource.retry(); }} />}
-    {resource.data && <>
-      {resource.data.items.length === 0 ? (snapshotId === undefined && page === 0 ? <NoTransactionDataOr><p role="status">No Completed snapshots on this page.</p></NoTransactionDataOr> : <p role="status">No Completed snapshots on this page.</p>) : <div className="f11-table-scroll" tabIndex={0} role="region" aria-label="Snapshot utility table"><table className="f11-table"><thead><tr><th scope="col">Snapshot</th><th scope="col">Window</th><th scope="col">Analysis date</th><th scope="col">Weighted utility</th></tr></thead><tbody>{resource.data.items.map(item => <tr key={item.snapshotId}><th scope="row">#{item.snapshotId}</th><td>{item.rangeStart} – {item.rangeEnd}</td><td>{item.analysisDate}</td><td>{formatScore(item.totalWeightedUtility)}</td></tr>)}</tbody></table></div>}
-    </>}
-    <div className="f11-actions f11-pagination"><button className="f11-button" disabled={page === 0 || resource.loading} onClick={() => setPage(value => value - 1)}>Previous page</button><span>Page {page + 1}{resource.data && ` · ${resource.data.totalElements} snapshots`}</span><button className="f11-button" disabled={!resource.data || resource.loading || (page + 1) * size >= resource.data.totalElements} onClick={() => setPage(value => value + 1)}>Next page</button></div>
-  </Panel>;
+  const [selection, setSelection] = useState<SnapshotUtility>();
+  const summary = useRef<HTMLDivElement>(null);
+  const selectedId = selection?.snapshotId;
+  const history = useResource(useCallback((signal: AbortSignal) => f11Api.snapshots(page, size, signal), [page, size]));
+  const latest = useResource(useCallback((signal: AbortSignal) => f11Api.snapshots(0, 1, signal), []));
+  const selected = useResource(useCallback((signal: AbortSignal) => f11Api.snapshots(0, 1, signal, selectedId), [selectedId]), selectedId !== undefined);
+  const latestSnapshot = latest.data?.items[0];
+  const current = selection ? selected : latest;
+  const currentSnapshot = selection ? selected.data?.items.find(item => item.snapshotId === selectedId) : latestSnapshot;
+  const requestedId = selectedId ?? latestSnapshot?.snapshotId;
+  const missing = !!selection && !selected.loading && ((selected.error as { status?: number })?.status === 404 || (!!selected.data && !currentSnapshot));
+  const options = new Map<number, SnapshotUtility>();
+  for (const item of [latestSnapshot, ...history.data?.items ?? [], currentSnapshot ?? selection]) {
+    if (item) options.set(item.snapshotId, item);
+  }
+  return <div className="f11-utility">
+    <div ref={summary} tabIndex={-1} aria-label="Selected utility snapshot">
+      <Panel title="Utility summary">
+        <p className="f11-muted">Weighted Utility reflects historical product utility adjusted for inventory and seasonal priorities. It does not represent actual revenue or profit.</p>
+        {options.size > 0 && <label className="f11-field f11-utility-picker">Utility snapshot
+          <select value={requestedId ?? ''} onChange={event => setSelection(options.get(Number(event.target.value)))}>
+            {requestedId === undefined && <option value="">Select a snapshot</option>}
+            {[...options.values()].map(item => <option value={item.snapshotId} key={item.snapshotId}>
+              {item.snapshotId === latestSnapshot?.snapshotId ? 'Latest snapshot · ' : ''}
+              {formatUtilityDate(item.createdAt, true)} · {transactionPeriod(item)} · #{item.snapshotId}
+            </option>)}
+          </select>
+        </label>}
+        {current.loading && <p role="status">Loading utility summary…</p>}
+        {missing && <p className="f11-error" role="alert">The selected snapshot is no longer available.</p>}
+        {!!current.error && !missing && <><p className="f11-muted">Utility data unavailable.</p><Failure error={current.error} retry={current.retry} /></>}
+        {selection && (missing || !!current.error || selectedId !== latestSnapshot?.snapshotId) &&
+          <button type="button" className="f11-button" onClick={() => { setSelection(undefined); if (latest.error) latest.retry(); }}>View latest snapshot</button>}
+        {currentSnapshot && <UtilitySummaryValues snapshot={currentSnapshot} />}
+        {!selection && latest.data?.items.length === 0 &&
+          <NoTransactionDataOr><p role="status">No completed snapshots.</p></NoTransactionDataOr>}
+      </Panel>
+    </div>
+    <Panel title="Snapshot history">
+      <div className="f11-utility-history-heading">
+        <p className="f11-muted">Completed utility snapshots, newest first.</p>
+        <label className="f11-field">Snapshots per page
+          <select value={size} onChange={event => { setSize(Number(event.target.value)); setPage(0); }}>
+            {[20, 50, 100].map(value => <option key={value}>{value}</option>)}
+          </select>
+        </label>
+      </div>
+      {history.loading && <p role="status">Loading snapshot history…</p>}
+      {!!history.error && <Failure error={history.error} retry={history.retry} />}
+      {history.data?.items.length === 0 && <p className="f11-muted" role="status">{page === 0 ? 'Snapshot history is empty.' : 'No snapshots on this page.'}</p>}
+      {!!history.data?.items.length && <div className="f11-table-scroll f11-utility-table" tabIndex={0} role="region" aria-label="Utility snapshots">
+        <table className="f11-table" role="table"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Snapshot created</th><th role="columnheader" scope="col">Transaction period</th><th role="columnheader" scope="col">Priority assessment date</th><th role="columnheader" scope="col">Weighted Utility Score</th><th role="columnheader" scope="col">Action</th></tr></thead>
+          <tbody role="rowgroup">{history.data.items.map(item => {
+            const viewing = requestedId === item.snapshotId && !missing && !current.error;
+            return <tr role="row" key={item.snapshotId} data-viewing={viewing || undefined}>
+              <th role="rowheader" scope="row">{formatUtilityDate(item.createdAt, true)}{item.snapshotId === latestSnapshot?.snapshotId && <span className="f11-utility-badge">Latest</span>}</th>
+              <td role="cell" data-label="Transaction period">{transactionPeriod(item)}</td><td role="cell" data-label="Priority assessment date">{formatUtilityDate(item.analysisDate)}</td><td role="cell" data-label="Weighted Utility Score">{formatScore(item.totalWeightedUtility)}</td>
+              <td role="cell">{viewing ? <span className="f11-utility-viewing">Viewing</span> : <button type="button" className="f11-button" onClick={() => {
+                setSelection(item);
+                if (selectedId === item.snapshotId && selected.error) selected.retry();
+                summary.current?.focus();
+              }}>View<span className="sr-only"> snapshot created {formatUtilityDate(item.createdAt, true)}</span></button>}</td>
+            </tr>;
+          })}</tbody>
+        </table>
+      </div>}
+      <div className="f11-actions f11-pagination">
+        <button type="button" className="f11-button" disabled={page === 0 || history.loading} onClick={() => setPage(value => value - 1)}>Previous page</button>
+        <span>Page {page + 1}{history.data && ` · ${formatCount(history.data.totalElements)} snapshots`}</span>
+        <button type="button" className="f11-button" disabled={!history.data || history.loading || (page + 1) * size >= history.data.totalElements} onClick={() => setPage(value => value + 1)}>Next page</button>
+      </div>
+    </Panel>
+  </div>;
 }
 type Resource<T> = ReturnType<typeof useResource<T>>;
 type CampaignResource = ReturnType<typeof useResource<{ items: CampaignView[] }>>;

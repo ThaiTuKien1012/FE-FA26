@@ -1,4 +1,4 @@
-﻿# F11 API integration tracker
+# F11 API integration tracker
 
 Overview V2 uses the contracts documented on BE dev at `5a3151d`. Analytics endpoint paths below are proposals for discussion. The Frontend currently sends no requests to them. Update this tracker in each F11 phase and confirm the deployed Backend revision before live acceptance testing.
 
@@ -9,7 +9,7 @@ Overview V2 uses the contracts documented on BE dev at `5a3151d`. Analytics endp
 | `OverviewKpi` and `InventoryPriorities` | Current count of priority batches and preview with product ID, Push Day, optional expiry and remaining quantity | `GET /api/utility/expiry-push-batches` | REAL_API_CONNECTED | Confirm backend total with multiple pages, store-local Push Day boundary, no results, and both roles. |
 | `InventoryPriorities` | Resolve each preview product ID to its display name | `GET /api/products/{id}` | REAL_API_CONNECTED | Verify up to five unique reads, Store isolation, missing product and partial failure without changing batch count. |
 | `CurrentCampaign` | Active campaign ID, name, status, activation timestamp and applied layout role | `GET /api/storefront/active-layout` | REAL_API_CONNECTED | Verify active, ended, default, rollback and correct campaign preselection. |
-| `SnapshotPanel` | Frozen weighted utility by completed snapshot with analysis date and window | `GET /api/dashboard/snapshot-utilities` | REAL_API_CONNECTED | Verify precision, paging and Store-scoped search. |
+| `SnapshotPanel` · Utility summary and Snapshot history | Read-only F03 READY snapshots using `snapshotId`, `rangeStart`, `rangeEnd`, `analysisDate`, `createdAt`, and `totalWeightedUtility`. Completed is inferred from READY. | `GET /api/dashboard/snapshot-utilities` | REAL_API_CONNECTED | Confirm global latest ordering, Store-local creation time, six decimals and true zero, server-side paging, selection retained on refresh, and 404 recovery for both Store roles. |
 | `AdditionsPanel` and `BundleActivity` | Bundle actions by origin and added units, with date and campaign filters | `GET /api/dashboard/bundle-additions` | REAL_API_CONNECTED | Verify both roles, Store-local dates, failed reads and retry. |
 | `ReportsPanel`, `ReportSelection` and `ReportDetail` | Campaign selection and saved layout simulation with evaluated revisions, counts and rates | `GET /api/campaigns`, `GET /api/campaigns/{id}/reports`, `GET /api/campaign-reports/{id}` | REAL_API_CONNECTED | Verify refresh, missing campaign/report, zero vs null and read permissions. |
 
@@ -17,7 +17,7 @@ Overview V2 uses the contracts documented on BE dev at `5a3151d`. Analytics endp
 
 | Component or planned display | Purpose and fields needed | Proposed endpoint | Status | Work and tests at handoff |
 | --- | --- | --- | --- | --- |
-| `SalesKpis` · Total Revenue | Whole VND revenue for paid orders, inclusive date window | PROPOSED `GET /api/dashboard/sales-analytics` | PENDING_BE_API | Confirm revenue/refund rules, precision, timezone and true zero vs unavailable. |
+| `SalesKpis` · Total Revenue | Whole VND revenue for the inclusive date window, pending Backend confirmation of the source, payment recognition and refunds | PROPOSED `GET /api/dashboard/sales-analytics` | PENDING_BE_API | Confirm revenue/refund rules, precision, timezone and true zero vs unavailable. |
 | `SalesKpis` · Paid Orders | Paid order count for the same inclusive dates | PROPOSED `GET /api/dashboard/sales-analytics` | PENDING_BE_API | Confirm paid status semantics and test cancelled orders, multiple items per order and Store isolation. |
 | `SalesKpis` · Product Clicks | Product click count, date window and aggregation rules | PROPOSED `GET /api/dashboard/product-click-analytics` | PENDING_BE_API | Confirm event definition, duplicate handling and exclusion of impressions. |
 | `RevenueOverview` · Daily Revenue | Store-local date and revenue in VND per day | PROPOSED `GET /api/dashboard/sales-analytics` | PENDING_BE_API | Confirm whether missing days mean zero and test out-of-order dates, negative adjustments, 90 days and tooltip display. |
