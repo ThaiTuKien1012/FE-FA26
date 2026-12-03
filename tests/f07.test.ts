@@ -9,9 +9,9 @@ const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'D
 const policy: LayoutPolicy = { utilityScoreLabel: '', utilityScoreDefinition: '', capacityPolicy: '', zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 2, maxProducts: 4 }, { zone: 'BANNER', recommendationType: 'BANNER', maxBlocks: null, maxProducts: null }] };
 const recommendations = [option(1, [1, 2]), option(2, [3, 4]), option(3, [1, 5]), option(4, [6, 7]), option(5, [8], 'BANNER')];
 
-test('new campaign auto-fills whole F06 groups within capacity, without duplicate products', () => {
+test('new campaign auto-fills whole F06 groups within capacity, including overlaps across blocks', () => {
   const ranked = recommendations.map((item, index) => ({ ...item, utility: [50, 40, 60, 30, 20][index] }));
-  assert.deepEqual(initialRecommendationIds(ranked, policy), [3, 2, 5]);
+  assert.deepEqual(initialRecommendationIds(ranked, policy), [3, 1, 5]);
   assert.deepEqual(initialRecommendationIds([], policy), []);
   assert.deepEqual(initialRecommendationIds([option(6, [1, 1])], policy), []);
 });
@@ -49,11 +49,21 @@ test('moving or removing one placement preserves unrelated rows and exact proven
   assert.deepEqual(draftErrors(rows, policy), [], 'an existing source need not still appear in the ready recommendation picker');
 });
 
+test('reuses one product in two BUNDLE blocks and BANNER with independent placement identity', () => {
+  const a = { ...manual, placementId: 101 };
+  const b = { ...manual, placementId: 102, blockNo: 5, position: 4 };
+  const c = { ...manual, placementId: 103, zone: 'BANNER', blockNo: 1, position: 1 };
+  assert.deepEqual(draftErrors([a, b, c], policy), []);
+  const moved = movePlacement([a, b, c], 102, 'BUNDLE', 6);
+  assert.deepEqual(moved.map(row => row.blockNo), [4, 6, 1]);
+  assert.equal(placementRequest(moved[1]).placementId, 102);
+  assert.equal(samePlacements(moved.filter(row => row.placementId !== 102), [a, c]), true);
+});
 test('adds one recommendation product independently and will not recreate absent members on save', () => {
   const rows = addPlacements([manual], 'BUNDLE', [1], new Map(), recommendations[0]);
   assert.deepEqual(rows.map(placementRequest), [placementRequest(manual),
     { productId: 1, zone: 'BUNDLE', blockNo: 5, position: 4, sourceRecommendationId: 1 }]);
-  assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 1);
+  assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 2);
   assert.equal(addPlacements(rows, 'BUNDLE', [99], new Map(), null).length, rows.length, 'manual product needs eligible snapshot data');
 });
 
@@ -108,12 +118,12 @@ test('F07 reads all recommendation pages, preserves Store scope and submits only
   assert.ok(f.calls.every(call => call.path.startsWith('/api/layouts/recommendations?miningRunId=1&')));
   f.respond(() => Response.json(empty));
   const placements = [
-    { productId: 1, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
+    { productId: 1, placementId: 31, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
     { productId: 2, zone: 'CROSS_SELL' as const, blockNo: 1, position: 1, sourceRecommendationId: null },
   ];
   await f07f08Api.savePlacements(2, 7, placements);
   assert.deepEqual(JSON.parse(String(f.calls.at(-1)!.init.body)), { expectedVersion: 7, placements: [
-    { productId: 1, zone: 'BUNDLE', blockNo: 2, position: 1, sourceRecommendationId: 10 },
+    { productId: 1, placementId: 31, zone: 'BUNDLE', blockNo: 2, position: 1, sourceRecommendationId: 10 },
     placements[1],
   ] });
   await f07f08Api.preview(2);

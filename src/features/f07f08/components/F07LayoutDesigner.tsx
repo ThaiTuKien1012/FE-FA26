@@ -4,7 +4,7 @@ import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, editableZone, formatUtility, groupedPlacements, movePlacement, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, editableZone, formatUtility, groupedPlacements, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
 import { formatPriorityCoverage } from '../f08.simulation';
 import './F07Workspace.css';
 
@@ -38,7 +38,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const [feedbackZone, setFeedbackZone] = useState<string | null>(null);
   const [validationRequested, setValidationRequested] = useState(false);
   const [dragged, setDragged] = useState<
-    | { kind: 'placed'; productId: number }
+    | { kind: 'placed'; placementId: number }
     | { kind: 'product'; productId: number; source: RecommendationOption | null }
     | { kind: 'group'; source: RecommendationOption }
     | null
@@ -63,7 +63,6 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
     }).catch(() => { /* Optional presentation: keep the layout usable if product metadata is unavailable. */ });
     return () => controller.abort();
   }, [productKey, scope, cache]);
-  const placed = new Set(placements.map(row => row.productId));
   const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter)
     && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? details.names[id] ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
       .join(' ').toLowerCase().includes(query.toLowerCase()));
@@ -91,12 +90,12 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   }
   function add(zone: RecommendationType, ids: number[], source: RecommendationOption | null, blockNo?: number) {
     const next = addPlacements(placements, zone, ids, products, source, blockNo);
-    if (next.length === placements.length) { setFeedback('Sản phẩm đã có trong layout hoặc hiện không thể thêm.'); setFeedbackZone(zone); return; }
+    if (next.length === placements.length) { setFeedback('Sản phẩm đã có trong block này hoặc hiện không thể thêm.'); setFeedbackZone(zone); return; }
     apply(next);
   }
   function drop(zone: string, blockNo?: number) {
     if (!edit || !editableZone(zone)) return;
-    if (dragged?.kind === 'placed') apply(movePlacement(placements, dragged.productId, zone, blockNo));
+    if (dragged?.kind === 'placed') apply(movePlacement(placements, dragged.placementId, zone, blockNo));
     else if (dragged?.kind === 'product') {
       if (dragged.source && dragged.source.type !== zone) { setFeedback('Hãy thả sản phẩm vào đúng khu vực gợi ý.'); setFeedbackZone(zone); }
       else add(zone, [dragged.productId], dragged.source, blockNo);
@@ -136,7 +135,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
         <div className="f07-library-list">
           {shown.map(source => {
             const placedFromSource = source.productIds.filter(id => placements.some(row => row.productId === id && row.sourceRecommendationId === source.recommendationId)).length;
-            const candidates = source.productIds.filter(id => !placed.has(id) && products.get(id)?.eligible !== false);
+            const candidates = source.productIds.filter(id => products.get(id)?.eligible !== false);
             const next = addPlacements(placements, source.type, candidates, products, source);
             const reason = capacityFeedback(next, policy)?.message ?? draftErrors(next, policy, false)[0];
             const unavailable = !candidates.length;
@@ -165,11 +164,11 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
           {productError && <p role="alert" className="f07-error-text">{productError}</p>}
           {!results && !productError && <p role="status">Loading snapshot products…</p>}
           {results?.items.length === 0 && <p>No matching snapshot products.</p>}
-          <div className="f07-library-list">{results?.items.map(product => <article className="f07-library-card" key={product.productId} draggable={edit && product.eligible && !placed.has(product.productId)} onDragStart={event => { event.dataTransfer.setData('text/plain', String(product.productId)); setDragged({ kind: 'product', productId: product.productId, source: null }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+          <div className="f07-library-list">{results?.items.map(product => <article className="f07-library-card" key={product.productId} draggable={edit && product.eligible} onDragStart={event => { event.dataTransfer.setData('text/plain', String(product.productId)); setDragged({ kind: 'product', productId: product.productId, source: null }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
             <ProductTile id={product.productId} name={product.productName} sku={product.sku} imageUrl={details.images[product.productId]} />
             <small>Sellable: {product.sellableQuantity} · Utility: {formatUtility(product.snapshotWeightedUtility)}</small>
             {!product.eligible && <p className="f07-block-reason">{product.validationErrors.join(' ') || 'Not eligible for Layout B.'}</p>}
-            <button className="f07-icon-button" aria-label={`Add manual product ${product.productId}`} disabled={!edit || !product.eligible || placed.has(product.productId) || !targetZone}
+            <button className="f07-icon-button" aria-label={`Add manual product ${product.productId}`} disabled={!edit || !product.eligible || !targetZone}
               onClick={() => { if (targetZone && editableZone(targetZone)) add(targetZone, [product.productId], null); }}><Plus size={16} />Add</button>
           </article>)}</div>
           {results && <div className="f07-actions">
@@ -181,7 +180,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
       </aside>}
 
       <div className="f07-board f07-panel">
-        <div className="f07-board-heading"><div><h2>Layout</h2></div></div>
+        <div className="f07-board-heading"><div><h2>Layout</h2>{role === 'B' && <p className="f07-muted">{placements.length} placements · {new Set(placements.map(row => row.productId)).size} distinct products</p>}</div></div>
         <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A</button><button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B</button></div><LayoutStatus value={role === 'A' ? a.status : b.status} /></div>
         {role === 'A' && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
         {role === 'B' && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'View only. A Merchandiser can arrange products in this draft campaign.' : 'View only. This campaign is no longer a draft.'}</div>}
@@ -193,7 +192,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
             const count = role === 'A' ? a.placements.length : groups.reduce((sum, group) => sum + group.products.length, 0);
             return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${dropTarget === zone.zone ? 'is-drop-target' : ''}`} aria-label={`${zone.zone} zone`}
               onDragOver={event => { if (edit && dragged) { event.preventDefault(); setDropTarget(zone.zone); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }} onDrop={event => { event.preventDefault(); drop(zone.zone); }}>
-              <div className="f07-zone-heading"><div><h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} products{role === 'B' ? ` · ${groups.length}${zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks` : ''}</span></div>
+              <div className="f07-zone-heading"><div><h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} {role === 'B' ? 'placements' : 'products'}{role === 'B' ? ` · ${groups.length}${zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks` : ''}</span></div>
               {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
               {role === 'A' ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
                 : <div className="f07-zone-blocks">{groups.map(group => <article key={group.blockNo} className={`f07-canvas-block ${group.products.some(row => !row.valid) ? 'is-invalid' : ''} ${dropTarget === `${zone.zone}:${group.blockNo}` ? 'is-drop-target' : ''}`}
@@ -201,22 +200,22 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
                   onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }}
                   onDrop={event => { event.preventDefault(); event.stopPropagation(); drop(zone.zone, group.blockNo); }}>
                   <div className="f07-block-heading"><strong>Block {group.blockNo}</strong>{group.products.every(row => row.sourceRecommendationId !== null && row.sourceRecommendationId === group.products[0]?.sourceRecommendationId) && <span>Recommended</span>}</div>
-                  <div className="f07-block-products">{group.products.map((row, index) => <div key={row.productId} draggable={edit}
-                    onDragStart={event => { event.dataTransfer.setData('text/plain', String(row.productId)); setDragged({ kind: 'placed', productId: row.productId }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+                  <div className="f07-block-products">{group.products.map((row, index) => <div key={placementIdentity(row)} data-placement-id={placementIdentity(row)} draggable={edit}
+                    onDragStart={event => { event.dataTransfer.setData('text/plain', String(placementIdentity(row))); setDragged({ kind: 'placed', placementId: placementIdentity(row) }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
                     <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
                     {row.sourceRecommendationId === null && <small>Added individually</small>}
                     {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
                     {edit && <div className="f07-actions">
-                      <select aria-label={`Zone for product ${row.productId}`} value={row.zone} onChange={event => { if (editableZone(event.target.value)) apply(movePlacement(placements, row.productId, event.target.value)); }}>
+                      <select aria-label={`Zone for product ${row.productId}`} value={row.zone} onChange={event => { if (editableZone(event.target.value)) apply(movePlacement(placements, placementIdentity(row), event.target.value)); }}>
                         {editableZones.map(item => <option key={item.zone} value={item.zone}>{ZONE_LABELS[item.zone]}</option>)}
                       </select>
-                      <select aria-label={`Block for product ${row.productId}`} value={row.blockNo} onChange={event => { if (editableZone(row.zone)) apply(movePlacement(placements, row.productId, row.zone, Number(event.target.value))); }}>
+                      <select aria-label={`Block for product ${row.productId}`} value={row.blockNo} onChange={event => { if (editableZone(row.zone)) apply(movePlacement(placements, placementIdentity(row), row.zone, Number(event.target.value))); }}>
                         {groups.map(item => <option key={item.blockNo} value={item.blockNo}>Block {item.blockNo}</option>)}
                         <option value={groups.at(-1)!.blockNo + 1}>New block</option>
                       </select>
-                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} up`} disabled={index === 0} onClick={() => onChange(shiftPlacement(placements, row.productId, -1))}><ArrowUp size={14} /></button>
-                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, row.productId, 1))}><ArrowDown size={14} /></button>
-                      <button className="f07-icon-button" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => item.productId !== row.productId)); }}><Trash2 size={14} /></button>
+                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} up`} disabled={index === 0} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), -1))}><ArrowUp size={14} /></button>
+                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), 1))}><ArrowDown size={14} /></button>
+                      <button className="f07-icon-button" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => placementIdentity(item) !== placementIdentity(row))); }}><Trash2 size={14} /></button>
                     </div>}
                   </div>)}</div>
                 </article>)}{!groups.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a product to this zone' : 'No blocks in this zone'}</span></div>}</div>}
