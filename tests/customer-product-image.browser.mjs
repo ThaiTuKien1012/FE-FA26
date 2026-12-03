@@ -2,7 +2,7 @@
 // Uploaded product images have a RELATIVE public URL (/api/public/products/{id}/images/{file}). The storefront must render
 // them unchanged and keep its fallback when the file is gone:
 //   1. the customer home, the Store product list, the product page and the full cart page show the relative image (it loads);
-//   2. a missing image (404) shows the "Chưa có ảnh" fallback instead of a broken picture, and an absolute external URL still works;
+//   2. a missing image (404) shows the "No image available" fallback instead of a broken picture, and an absolute external URL still works;
 //   3. a product without an image shows the fallback.
 // All API traffic is intercepted with fixtures, never a real backend, account or cart write.
 // Any request outside the fixtures lands in `unexpected` and fails the test.
@@ -78,7 +78,7 @@ async function setValue(id, value) {
   await page.evaluate('(()=>{const e=document.getElementById(' + JSON.stringify(id) + ');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
 }
 async function setSearch(value) {
-  await page.evaluate('(()=>{const e=document.querySelector("input[aria-label=\\"Tìm sản phẩm\\"]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await page.evaluate('(()=>{const e=document.querySelector("input[aria-label=\\"Search products\\"]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
 }
 async function signInThroughForm(role) {
   state.role = role; state.storeId = role === 'MERCHANDISER' ? 1 : null;
@@ -129,7 +129,7 @@ async function fixture({ requestId, request }) {
 }
 const decoded = selector => `(()=>{const images=[...document.querySelectorAll(${JSON.stringify(selector)})];return images.length>0&&images.every(i=>i.complete&&i.naturalWidth>0)})()`;
 const srcs = selector => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(i=>i.getAttribute('src'))`);
-const fallback = '[role="img"][aria-label^="Chưa có ảnh"]';
+const fallback = '[role="img"][aria-label^="No image available"]';
 const shot = async name => {
   if (!process.env.PASPM_IMAGE_EVIDENCE) return;
   const data = await page.call('Page.captureScreenshot', { format: 'png' });
@@ -179,7 +179,7 @@ try {
 
   state.cart = true;
   await open(`/cart?store=${STOREFRONT_SLUG}`);
-  await has('Đăng nhập để xem giỏ hàng'); await clickText('Đăng nhập');
+  await has('Sign in to view your cart'); await clickText('Sign in');
   await until('location.pathname === "/login"', 'cart asks a guest to sign in');
   await signInThroughForm('END_CUSTOMER');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'back on the cart');
@@ -197,7 +197,7 @@ try {
   await until(`!!document.querySelector(${JSON.stringify(fallback)})`, 'fallback after a 404 image');
   assert.equal(await page.evaluate('document.querySelector("main img[alt=\\"' + STOREFRONT_PRODUCT.name + '\\"]")'), null, 'The broken picture is replaced, not left behind');
   await shot('storefront-list-image-404-fallback');
-  checks.push('A 404 image shows the "Chưa có ảnh" fallback');
+  checks.push('A 404 image shows the "No image available" fallback');
 
   state.imageMode = 'external';
   await open(`/storefront?store=${STOREFRONT_SLUG}`);

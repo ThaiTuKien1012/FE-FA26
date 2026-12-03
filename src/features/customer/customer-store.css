@@ -30,14 +30,6 @@
 .customer-store-section-heading p{margin-top:8px;color:#768d87;font-size:13px}
 .customer-store-section-heading>strong{color:#6e8782;font-size:13px;font-weight:500;white-space:nowrap}
 .customer-store-combos{margin-top:30px;padding-block:46px 54px;background:#f5f8f3}
-.customer-store-combos .customer-home-bundle-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
-.customer-store-combos .customer-home-bundle-card{border-radius:14px;box-shadow:none}
-.customer-store-combos .customer-home-bundle-media{min-height:210px;padding:12px}
-.customer-store-combos .customer-home-bundle-image{min-height:92px}
-.customer-store-combos .customer-home-bundle-body{padding:17px}
-.customer-store-combos .customer-home-bundle-body h3{font-size:17px}
-.customer-store-combos .customer-home-bundle-cta{background:var(--store-ink);color:#fff;border-radius:7px}
-.customer-store-combos .customer-home-bundle-cta:hover{background:#087366}
 .customer-storefront .customer-store-layout{padding-block:55px 20px}
 .customer-storefront .customer-store-layout .customer-zone+.customer-zone{margin-top:40px}
 .customer-storefront .customer-store-layout .customer-zone-heading h3{font-size:25px;color:var(--store-ink)}
@@ -79,6 +71,6 @@
 .customer-store-pagination{display:flex;align-items:center;justify-content:center;gap:14px;margin-top:30px;font-size:12px}
 .customer-store-pagination button{min-height:38px;padding:0 15px;border:1px solid var(--store-ink);border-radius:7px;color:var(--store-ink);font-weight:700}
 .customer-store-pagination button:disabled{opacity:.4;cursor:not-allowed}
-@media(max-width:1000px){.customer-store-combos .customer-home-bundle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.customer-storefront .storefront-product-grid,.customer-storefront .customer-default-catalog .customer-recommendation-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:1000px){.customer-storefront .storefront-product-grid,.customer-storefront .customer-default-catalog .customer-recommendation-grid{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:700px){.customer-storefront .customer-store-hero{grid-template-columns:1fr}.customer-storefront .customer-store-hero-copy{min-height:235px;padding:25px}.customer-storefront .customer-store-hero>img{height:190px;min-height:0}.customer-store-category-rail{align-items:flex-start;flex-direction:column;gap:12px}.customer-store-category-rail>div{width:100%}.customer-storefront .storefront-product-grid,.customer-storefront .customer-default-catalog .customer-recommendation-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
-@media(max-width:600px){.customer-store-topline{gap:10px;min-height:58px}.customer-store-back{font-size:12px}.customer-store-switch{max-width:145px;font-size:11px}.customer-storefront .customer-store-hero h1{font-size:32px}.customer-store-combos{margin-top:22px;padding-block:35px 42px}.customer-store-combos .customer-home-bundle-grid{grid-template-columns:1fr;gap:13px}.customer-store-combos .customer-home-bundle-media{min-height:195px}.customer-storefront .customer-store-layout{padding-block:40px 8px}.customer-storefront .storefront-catalog{padding-block:38px 55px}.customer-store-filters{display:grid;grid-template-columns:1fr 1fr}.customer-store-filters>button{grid-column:1/-1}.customer-store-filter-select{width:100%;max-width:none}.customer-storefront .fm-product-picture{height:155px}.customer-storefront .storefront-product-grid,.customer-storefront .customer-default-catalog .customer-recommendation-grid{gap:10px}}
+@media(max-width:600px){.customer-store-topline{gap:10px;min-height:58px}.customer-store-back{font-size:12px}.customer-store-switch{max-width:145px;font-size:11px}.customer-storefront .customer-store-hero h1{font-size:32px}.customer-store-combos{margin-top:22px;padding-block:35px 42px}.customer-storefront .customer-store-layout{padding-block:40px 8px}.customer-storefront .storefront-catalog{padding-block:38px 55px}.customer-store-filters{display:grid;grid-template-columns:1fr 1fr}.customer-store-filters>button{grid-column:1/-1}.customer-store-filter-select{width:100%;max-width:none}.customer-storefront .fm-product-picture{height:155px}.customer-storefront .storefront-product-grid,.customer-storefront .customer-default-catalog .customer-recommendation-grid{gap:10px}}

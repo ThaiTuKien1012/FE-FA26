@@ -45,34 +45,33 @@ export function featuredBannerProducts(home: StoreHome | undefined): StoreProduc
   return collect(placementsOf(home, 'BANNER'), new Set(), RECOMMENDATION_CAPS.BANNER);
 }
 
-/** A combo needs at least two products to be a combo (same rule as the combo detail page). */
-export const isCombo = (placement: Placement) => placement.type === 'BUNDLE' && (placement.products.length >= 2
-  || (placement.products.length === 1 && Boolean(placement.bundleKey)));
+/** An issued key identifies a valid block even if F09 hides some or all of its products. */
+export const isCombo = (placement: Placement) => placement.type === 'BUNDLE' && (placement.products.length >= 2 || Boolean(placement.bundleKey));
 
 /** Store page: BUNDLE blocks shown as combos, including valid blocks with one public member (at most 4). */
 export function storeCombos(home: StoreHome | undefined): Placement[] {
   return placementsOf(home, 'BUNDLE').filter(isCombo).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
 }
 
-/** Product detail "Thường được mua cùng": other products of the FBT blocks that contain this product. */
+/** Product detail "Frequently Bought Together": other products of the FBT blocks that contain this product. */
 export function productFbt(home: StoreHome | undefined, productId: number): StoreProduct[] {
   const self = new Set([productId]);
   return collect(placementsOf(home, 'FBT').filter(block => contains(block, self)), self, RECOMMENDATION_CAPS.FBT);
 }
 
-/** Product detail "Có thể bạn cũng thích": CROSS_SELL blocks whose anchor is this product (fallback: containing it). */
+/** Product detail "You May Also Like": CROSS_SELL blocks whose anchor is this product (fallback: containing it). */
 export function productCrossSell(home: StoreHome | undefined, productId: number): StoreProduct[] {
   const self = new Set([productId]);
   return collect(placementsOf(home, 'CROSS_SELL').filter(block => crossSellMatches(block, self)), self, RECOMMENDATION_CAPS.CROSS_SELL);
 }
 
-/** Product detail "Combo liên quan": BUNDLE blocks that contain this product. */
+/** Product detail "Related Bundles": BUNDLE blocks that contain this product. */
 export function productCombos(home: StoreHome | undefined, productId: number): Placement[] {
   const self = new Set([productId]);
   return placementsOf(home, 'BUNDLE').filter(block => isCombo(block) && contains(block, self)).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
 }
 
-/** Cart "Có thể bạn cần thêm": CROSS_SELL anchored on (fallback: containing) a cart product; never a cart product; sellable only. */
+/** Cart "You May Also Need": CROSS_SELL anchored on (fallback: containing) a cart product; never a cart product; sellable only. */
 export function cartCrossSell(home: StoreHome | undefined, cartProductIds: Iterable<number>): StoreProduct[] {
   const inCart = new Set(cartProductIds);
   if (!inCart.size) return [];

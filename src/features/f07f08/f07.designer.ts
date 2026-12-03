@@ -2,7 +2,11 @@ import type { CampaignReport, LayoutPolicy, LayoutView, Placement, PlacementRequ
 
 export const ZONES: RecommendationType[] = ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'];
 export const ZONE_LABELS: Record<string, string> = { BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
-export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null };
+export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null; draftPlacementId?: number };
+
+export function placementIdentity(row: DraftPlacement): number {
+  return row.placementId ?? row.draftPlacementId ?? row.productId;
+}
 
 export function editableZone(zone: string): zone is RecommendationType {
   return ZONES.some(value => value === zone);
@@ -10,15 +14,15 @@ export function editableZone(zone: string): zone is RecommendationType {
 
 export function placementRequest(row: DraftPlacement): PlacementRequest {
   if (!editableZone(row.zone)) throw new Error('Select an editable Layout B zone.');
-  const { productId, zone, blockNo, position, sourceRecommendationId } = row;
-  return { productId, zone, blockNo, position, sourceRecommendationId };
+  const { productId, zone, blockNo, position, sourceRecommendationId, placementId } = row;
+  return { productId, zone, blockNo, position, sourceRecommendationId, ...(placementId === undefined ? {} : { placementId }) };
 }
 
 export function samePlacements(a: DraftPlacement[], b: DraftPlacement[]): boolean {
-  const previous = new Map(b.map(row => [row.productId, row]));
+  const previous = new Map(b.map(row => [placementIdentity(row), row]));
   return a.length === b.length && a.every(row => {
-    const old = previous.get(row.productId);
-    return old && row.zone === old.zone && row.blockNo === old.blockNo && row.position === old.position
+    const old = previous.get(placementIdentity(row));
+    return old && row.productId === old.productId && row.zone === old.zone && row.blockNo === old.blockNo && row.position === old.position
       && row.sourceRecommendationId === old.sourceRecommendationId;
   });
 }
@@ -33,9 +37,43 @@ export function bundleValidationErrors(rows: DraftPlacement[]): string[] {
     .map(block => `BUNDLE block ${block.blockNo}: A bundle must contain at least two different products.`);
 }
 
+const comparableZones = ['BUNDLE', 'FBT', 'CROSS_SELL'] as const;
+type ComparableZone = typeof comparableZones[number];
+type GroupProduct = { productId: number; anchorProductId?: number | null; recommendationType: string | null };
+
+function groupKey(zone: ComparableZone, products: GroupProduct[]): string | null {
+  const distinct = [...new Set(products.map(row => row.productId))].sort((a, b) => a - b);
+  if (!distinct.length || (zone !== 'CROSS_SELL' && distinct.length < 2)) return null;
+  const proposed = products[0].anchorProductId;
+  const anchor = zone === 'CROSS_SELL' && proposed != null
+    && products.every(row => row.recommendationType === 'CROSS_SELL' && row.anchorProductId === proposed) ? proposed : null;
+  const targets = distinct.filter(id => id !== anchor);
+  return targets.length ? JSON.stringify([zone, anchor, targets]) : null;
+}
+
+export function duplicateGroups(rows: DraftPlacement[]) {
+  const errors: Array<{ zone: ComparableZone; blockNo: number; message: string }> = [];
+  for (const zone of comparableZones) {
+    const firstByKey = new Map<string, number>();
+    const label = { BUNDLE: 'Bundle', FBT: 'FBT', CROSS_SELL: 'Cross-sell' }[zone];
+    for (const block of groupedPlacements(rows, zone)) {
+      const key = groupKey(zone, block.products);
+      if (!key) continue;
+      const first = firstByKey.get(key);
+      if (first === undefined) firstByKey.set(key, block.blockNo);
+      else errors.push({ zone, blockNo: block.blockNo, message: `${label} Block ${block.blockNo}: A ${zone === 'BUNDLE' ? 'bundle' : 'group'} with the same products already exists in ${label} Block ${first}.` });
+    }
+  }
+  return errors;
+}
+
+export function duplicateGroupErrors(rows: DraftPlacement[]): string[] {
+  return duplicateGroups(rows).map(conflict => conflict.message);
+}
+
 export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkEligibility = true): string[] {
   const errors = new Set<string>();
-  const productIds = new Set<number>();
+  const blockProducts = new Set<string>();
   const positions = new Set<string>();
   for (const row of rows) {
     const { productId, zone, blockNo, position, sourceRecommendationId } = row;
@@ -45,8 +83,9 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
       || (sourceRecommendationId !== null && !positiveInteger(sourceRecommendationId))) {
       errors.add(`Product #${productId} needs valid positive IDs, a block number and a position.`);
     }
-    if (productIds.has(productId)) errors.add(`Product #${productId} can appear only once.`);
-    productIds.add(productId);
+    const blockProduct = `${zone}:${blockNo}:${productId}`;
+    if (blockProducts.has(blockProduct)) errors.add(`Product #${productId} can appear only once in a block.`);
+    blockProducts.add(blockProduct);
     const slot = `${zone}:${position}`;
     if (positions.has(slot)) errors.add(`Position ${position} is already in use in ${zone}.`);
     positions.add(slot);
@@ -68,20 +107,20 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
     const items = rows.filter(row => row.zone === limit.zone);
     const label = ZONE_LABELS[limit.zone];
     if (limit.maxProducts !== null && items.length > limit.maxProducts) {
-      return { zone: limit.zone, message: `${label} chỉ được tối đa ${limit.maxProducts} sản phẩm. Thao tác này sẽ thành ${items.length}; hãy bỏ bớt sản phẩm trước khi thêm.` };
+      return { zone: limit.zone, message: `${label} allows up to ${limit.maxProducts} placements. This change would create ${items.length}; remove a placement first.` };
     }
     const blocks = new Set(items.map(row => row.blockNo)).size;
     if (limit.maxBlocks !== null && blocks > limit.maxBlocks) {
-      return { zone: limit.zone, message: `${label} chỉ được tối đa ${limit.maxBlocks} block. Hãy thả vào block đang có hoặc bỏ bớt block.` };
+      return { zone: limit.zone, message: `${label} allows up to ${limit.maxBlocks} blocks. Use an existing block or remove a block first.` };
     }
   }
   return null;
 }
 
-/** Pick whole approved F06 groups for a new Layout B without duplicate products or exceeded zone limits. */
+/** Pick whole approved F06 groups for a new Layout B allowing overlap between groups and preserving zone limits. */
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
   const selected: number[] = [];
-  const products = new Set<number>();
+  const groupKeys = new Set<string>();
   const zoneCounts = new Map<string, { blocks: number; products: number }>();
   const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
   for (const option of ranked) {
@@ -89,11 +128,15 @@ export function initialRecommendationIds(options: RecommendationOption[], policy
     const count = zoneCounts.get(option.type) ?? { blocks: 0, products: 0 };
     const unique = new Set(option.productIds);
     if (!zone || unique.size !== option.productIds.length || !unique.size
-      || option.productIds.some(id => products.has(id))
       || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
       || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
+    const key = comparableZones.includes(option.type as ComparableZone)
+      ? groupKey(option.type as ComparableZone, option.productIds.map(productId => ({
+        productId, anchorProductId: option.anchorProductId, recommendationType: option.type,
+      }))) : null;
+    if (key && groupKeys.has(key)) continue;
+    if (key) groupKeys.add(key);
     selected.push(option.recommendationId);
-    option.productIds.forEach(id => products.add(id));
     zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });
   }
   return selected;
@@ -115,14 +158,14 @@ function afterLast(rows: DraftPlacement[], zone: string, field: 'blockNo' | 'pos
 
 export function movePlacement(rows: DraftPlacement[], id: number, zone: RecommendationType, blockNo?: number): DraftPlacement[] {
   return rows.map(row => {
-    if (row.productId !== id || (row.zone === zone && blockNo === undefined)) return row;
+    if (placementIdentity(row) !== id || (row.zone === zone && blockNo === undefined)) return row;
     return { ...row, zone, blockNo: blockNo ?? afterLast(rows, zone, 'blockNo'),
       position: row.zone === zone ? row.position : afterLast(rows, zone, 'position') };
   });
 }
 
 export function shiftPlacement(rows: DraftPlacement[], id: number, direction: -1 | 1): DraftPlacement[] {
-  const row = rows.find(item => item.productId === id);
+  const row = rows.find(item => placementIdentity(item) === id);
   if (!row) return rows;
   const peers = rows.filter(item => item.zone === row.zone && item.blockNo === row.blockNo).sort((a, b) => a.position - b.position);
   const other = peers[peers.indexOf(row) + direction];
@@ -133,17 +176,19 @@ export function shiftPlacement(rows: DraftPlacement[], id: number, direction: -1
 
 export function addPlacements(rows: DraftPlacement[], zone: RecommendationType, productIds: readonly number[],
   products: ReadonlyMap<number, SnapshotProductOption>, source: RecommendationOption | null, targetBlockNo?: number): DraftPlacement[] {
-  const existing = new Set(rows.map(row => row.productId));
   const blockNo = targetBlockNo ?? afterLast(rows, zone, 'blockNo');
+  const existing = new Set(rows.filter(row => row.zone === zone && row.blockNo === blockNo).map(row => row.productId));
   let position = afterLast(rows, zone, 'position');
+  let nextDraftPlacementId = Math.min(0, ...rows.map(row => row.draftPlacementId ?? 0)) - 1;
   const additions: DraftPlacement[] = [];
   for (const productId of new Set(productIds)) {
     const product = products.get(productId);
     if (existing.has(productId) || (source && !source.productIds.includes(productId))
       || (!source && !product?.eligible) || product?.eligible === false) continue;
     additions.push({
-      productId, zone, blockNo, position: position++, sourceRecommendationId: source?.recommendationId ?? null,
+      productId, draftPlacementId: nextDraftPlacementId--, zone, blockNo, position: position++, sourceRecommendationId: source?.recommendationId ?? null,
       recommendationId: source?.recommendationId ?? null, recommendationType: source?.type ?? null,
+      anchorProductId: source?.anchorProductId ?? null,
       sku: product?.sku ?? '', productName: product?.productName ?? `Product #${productId}`,
       snapshotWeightedUtility: product?.snapshotWeightedUtility ?? null, valid: true, validationErrors: [],
     });

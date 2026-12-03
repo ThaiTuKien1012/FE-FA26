@@ -43,9 +43,9 @@ test('unsaved changes, in-progress actions and unready or invalid layouts block 
   }
 });
 
-test('unavailable priorityCoverage renders as "chưa có", never 0', () => {
-  assert.equal(formatPriorityCoverage(null), 'chưa có');
-  assert.equal(formatPriorityCoverage(undefined), 'chưa có');
+test('unavailable priorityCoverage renders as "Unavailable", never 0', () => {
+  assert.equal(formatPriorityCoverage(null), 'Unavailable');
+  assert.equal(formatPriorityCoverage(undefined), 'Unavailable');
   assert.equal(formatPriorityCoverage(0), '0%');
   assert.equal(formatPriorityCoverage(0.5), '50%');
 });

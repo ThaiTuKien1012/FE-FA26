@@ -57,7 +57,7 @@ export const ReviewApproveGroupView: React.FC<ReviewApproveGroupViewProps> = ({
     if (onStatusChange) {
       onStatusChange(group.id, 'Approved');
     }
-    showToast(`Đã duyệt nhóm sản phẩm "${group.groupName}" thành công!`);
+    showToast(`Product group "${group.groupName}" approved.`);
   };
 
   const handleLeaveUnapproved = () => {
@@ -69,7 +69,7 @@ export const ReviewApproveGroupView: React.FC<ReviewApproveGroupViewProps> = ({
     if (onStatusChange) {
       onStatusChange(group.id, 'Pending');
     }
-    showToast(`Đã giữ nhóm "${group.groupName}" ở trạng thái chờ duyệt (Unapproved).`);
+    showToast(`Product group "${group.groupName}" is still pending review.`);
   };
 
   // Helper icon renderer

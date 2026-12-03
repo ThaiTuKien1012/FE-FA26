@@ -175,8 +175,8 @@ try {
 
   // Branding uses the actual image when it loads and the same default for null and 404 images.
   const brandingHome = `/storefront?store=${STOREFRONT_SLUG}`;
-  const iconSelector = 'img[alt="Biểu tượng Fixture Store"]';
-  const bannerSelector = 'img[alt="Ảnh bìa Fixture Store"]';
+  const iconSelector = 'img[alt="Logo for Fixture Store"]';
+  const bannerSelector = 'img[alt="Cover image for Fixture Store"]';
   const loaded = selector => `document.querySelector(${JSON.stringify(selector)})?.naturalWidth > 0`;
   for (const [mode, store] of [['available', STOREFRONT_WITH_IMAGES], ['null', STOREFRONT_STORE], ['broken', STOREFRONT_WITH_BROKEN_IMAGES]]) {
     state.storefront = store;
@@ -209,13 +209,13 @@ try {
   const productPath = `/product/${STOREFRONT_PRODUCT_ID}?store=${STOREFRONT_SLUG}`;
   await openAsGuest(productPath);
   await has(STOREFRONT_PRODUCT.name);
-  await until("!document.body.innerText.includes('Đang tải gợi ý sản phẩm…')", 'empty recommendations finished loading');
+  await until("!document.body.innerText.includes('Loading product suggestions…')", 'empty recommendations finished loading');
   assert.ok(calls.some(call => call.path === `/api/storefront/${STOREFRONT_SLUG}/home`));
   assert.equal(await page.evaluate("!document.querySelector('#product-fbt-title,#product-cross-sell-title')"), true, 'Hide both sections without placements');
   state.placements = true;
   await openAsGuest(productPath);
-  await has('Thường được mua cùng');
-  await clickText('Đăng nhập');
+  await has('Frequently Bought Together');
+  await clickText('Sign in');
   await until('location.pathname==="/login"', 'login page');
   assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}&returnProduct=${STOREFRONT_PRODUCT_ID}`, 'Login URL remembers the Store and product');
   await signInThroughForm('END_CUSTOMER');
@@ -226,7 +226,7 @@ try {
 
   const fbt = 'section[aria-labelledby="product-fbt-title"]';
   const crossSell = 'section[aria-labelledby="product-cross-sell-title"]';
-  await has('Thường được mua cùng'); await has('Có thể bạn cũng thích');
+  await has('Frequently Bought Together'); await has('You May Also Like');
   const productLinks = selector => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector + ' h3 a')})].map(link => [link.textContent, link.getAttribute('href')])`);
   assert.deepEqual(await productLinks(fbt), [
     ['Mật ong nguyên chất', `/product/${RELATED_PRODUCT_ID}?store=${STOREFRONT_SLUG}`],
@@ -234,21 +234,21 @@ try {
   ]);
   assert.deepEqual(await productLinks(crossSell), [['Cà phê rang xay', `/product/${CROSS_SELL_PRODUCT_ID}?store=${STOREFRONT_SLUG}`]]);
   const fbtText = await page.evaluate(`document.querySelector(${JSON.stringify(fbt)}).innerText`);
-  for (const expected of ['39.000 ₫', '42.000 ₫', 'Còn hàng', 'Hết hàng']) assert.ok(fbtText.includes(expected), expected);
-  assert.equal(await page.evaluate("document.querySelector('button[aria-label=\"Thêm Dâu tươi vào giỏ\"]').disabled"), true);
+  for (const expected of ['39.000 ₫', '42.000 ₫', 'In stock', 'Out of Stock']) assert.ok(fbtText.includes(expected), expected);
+  assert.equal(await page.evaluate("document.querySelector('button[aria-label=\"Add Dâu tươi to cart\"]').disabled"), true);
   const cartCalls = () => calls.filter(call => call.path.startsWith(`/api/storefront/${STOREFRONT_SLUG}/cart`));
   const writes = () => cartCalls().filter(call => call.method === 'POST');
-  await clickText('Thêm Mật ong nguyên chất vào giỏ');
-  await has('Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.');
-  await until(`!!(${buttonByLabel('Thêm Mật ong nguyên chất vào giỏ')})`, 'cart reloaded after conflict');
+  await clickText('Add Mật ong nguyên chất to cart');
+  await has('The cart changed. Review it before trying again.');
+  await until(`!!(${buttonByLabel('Add Mật ong nguyên chất to cart')})`, 'cart reloaded after conflict');
   assert.equal(writes().length, 1, 'conflict does not replay the POST');
   assert.equal(cartCalls().at(-1).method, 'GET');
-  await clickText('Thêm Mật ong nguyên chất vào giỏ');
-  await has('Đã cập nhật giỏ hàng.');
+  await clickText('Add Mật ong nguyên chất to cart');
+  await has('Cart updated.');
   assert.deepEqual(writes().map(({ ifMatch, sent }) => [ifMatch, sent]), [
     ['"0"', { productId: RELATED_PRODUCT_ID, quantity: 1 }], ['"1"', { productId: RELATED_PRODUCT_ID, quantity: 1 }],
   ]);
-  await until("!!document.querySelector('button[aria-label=\"Mở giỏ hàng (1)\"]')", 'updated cart count');
+  await until("!!document.querySelector('button[aria-label=\"Open cart (1)\"]')", 'updated cart count');
   await page.evaluate(`document.querySelector(${JSON.stringify(fbt)}).scrollIntoView()`);
   await until(`[...document.querySelectorAll(${JSON.stringify(fbt + ' img, ' + crossSell + ' img')})].every(image=>image.naturalWidth>0)`, 'related images decoded');
   if (process.env.PASPM_PLACEMENT_EVIDENCE) {
@@ -275,10 +275,10 @@ try {
   await clickText('Add to cart'); // the Store page is English since the F10-F11 integration
   await until('!!document.querySelector(".fm-cart-trigger") && document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'cart badge after server add');
   await clickText('Open cart (1)');
-  await clickText('Mở trang giỏ hàng');
+  await clickText('View shopping cart');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'full cart route');
   await has('21.001 ₫');
-  await clickText(`Tăng số lượng ${STOREFRONT_PRODUCT.name}`);
+  await clickText(`Increase quantity ${STOREFRONT_PRODUCT.name}`);
   await has('42.001 ₫');
   for (const width of [1440, 768, 390]) {
     await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -288,12 +288,12 @@ try {
       writeFileSync(join(artifacts, `cart-${width}.png`), Buffer.from(shot.data, 'base64'));
     }
   }
-  await clickText('Xóa toàn bộ');
-  await clickText('Hủy');
+  await clickText('Clear cart');
+  await clickText('Cancel');
   assert.equal(cartWrites.filter(call => call.method === 'DELETE').length, 0, 'Cancel leaves the server cart untouched');
-  await clickText('Xóa toàn bộ');
-  await clickText('Xác nhận xóa');
-  await has('Giỏ hàng đang trống.');
+  await clickText('Clear cart');
+  await clickText('Confirm clear');
+  await has('Your cart is empty.');
   assert.equal(cartWrites.at(-1).path, `/api/storefront/${STOREFRONT_SLUG}/cart`);
   assert.equal(cartWrites.at(-1).method, 'DELETE');
   for (const width of [1440, 768, 390]) {
@@ -302,29 +302,29 @@ try {
   }
   await signOutLocally();
   await openAsGuest(`/cart?store=${STOREFRONT_SLUG}`);
-  await has('Đăng nhập để xem giỏ hàng');
-  await clickText('Đăng nhập');
+  await has('Sign in to view your cart');
+  await clickText('Sign in');
   await until('location.pathname==="/login"', 'cart sign-in');
   assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}&returnCart=1`);
   await signInThroughForm('END_CUSTOMER');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'return to full cart');
-  await has('Giỏ hàng đang trống.');
+  await has('Your cart is empty.');
   checks.push('F10 server cart add, quantity edit, HALF_UP totals, clear confirmation/cancel, responsive full page, and sign-in return');
 
   state.bundle = true;
   await page.evaluate(`history.pushState({}, '', ${JSON.stringify(storePath)}); window.dispatchEvent(new Event('popstate'))`);
-  await has('Combo gợi ý'); // Store page combo cards (owner-selected placements): add or open the combo detail page
+  await has('Recommended Bundles'); // Store page combo cards (owner-selected placements): add or open the combo detail page
   await until(`!!document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]')`, 'combo detail link');
   await page.evaluate(`document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]').click()`);
   await until(`location.pathname + location.search === ${JSON.stringify(storePath + '&bundle=1')}`, 'combo page');
-  await has('Everything in this combo');
-  await clickText('Add combo to cart');
-  await has('Fixture oat milk · Added 1/1');
-  await has('Fixture bread · Added 0/1');
+  await has('Products in this bundle');
+  await clickText('Add bundle to cart');
+  await has('Added: Fixture oat milk 1/1');
+  await has('Skipped: Fixture bread 0/1');
   await clickText('Open cart (1)');
-  await has('Thêm từ gói sản phẩm');
-  await clickText(`Xóa ${STOREFRONT_PRODUCT.name}`);
-  await has('Giỏ hàng đang trống.');
+  await has('Added from bundle');
+  await clickText(`Remove ${STOREFRONT_PRODUCT.name}`);
+  await has('Your cart is empty.');
   assert.match(cartWrites.at(-1).path, /\/items\/71$/);
   state.bundle = false;
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');

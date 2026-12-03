@@ -210,6 +210,8 @@ try {
   await tab('Bundle Activity');
   await select(first, 'Campaign filter', '42'); await click(first, 'Apply filters');
   await tab('Campaign Performance');
+  await has(first, 'Layout Comparison');
+  await has(first, 'Simulated results');
   await select(first, 'Report campaign', '42'); await has(first, 'Simulation report'); await select(first, 'Simulation report', '72');
   await has(first, 'Transactions used for evaluation: 12'); await has(first, 'A: 2 products, B: 3 products'); await has(first, 'N/A');
   await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Dashboard idle');

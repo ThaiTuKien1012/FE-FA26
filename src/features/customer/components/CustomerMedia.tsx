@@ -12,5 +12,5 @@ export function ProductImage({ src, name, className = '' }: { src: string | null
   const [failedSource, setFailedSource] = useState<string | null>(null);
   return src && failedSource !== src
     ? <img src={src} alt={name} className={className} loading="lazy" onError={() => setFailedSource(src)} />
-    : <span className="customer-image-empty" role="img" aria-label={`Chưa có ảnh ${name}`}><span>Chưa có ảnh</span></span>;
+    : <span className="customer-image-empty" role="img" aria-label={`No image available ${name}`}><span>No image available</span></span>;
 }
