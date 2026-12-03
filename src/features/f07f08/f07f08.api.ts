@@ -25,6 +25,7 @@ export interface LayoutPolicy {
 
 export interface RecommendationOption {
   recommendationId: number;
+  anchorProductId?: number | null;
   snapshotId: number;
   type: RecommendationType;
   productIds: number[];
@@ -52,6 +53,7 @@ export interface LayoutSummary {
 }
 
 export interface PlacementRequest {
+  placementId?: number;
   productId: number;
   zone: RecommendationType;
   blockNo: number;
@@ -60,6 +62,8 @@ export interface PlacementRequest {
 }
 
 export interface Placement {
+  placementId?: number;
+  anchorProductId?: number | null;
   productId: number;
   recommendationId: number | null;
   sourceRecommendationId: number | null;
@@ -83,6 +87,8 @@ export interface LayoutView extends LayoutSummary {
   valid: boolean;
   validationErrors: string[];
   placements: Placement[];
+  placementCount?: number;
+  distinctProductCount?: number;
 }
 
 /** A COMPLETED Analysis (mining run) with a READY snapshot, from `GET /api/layouts/analyses` (BE DEC-20261130-04). */
@@ -237,8 +243,8 @@ export const f07f08Api = {
   savePlacements: (id: number, expectedVersion: number, placements: readonly PlacementRequest[]) =>
     request<LayoutView>(`/api/layouts/${id}/placements`, json('PUT', {
       expectedVersion,
-      placements: placements.map(({ productId, zone, blockNo, position, sourceRecommendationId }) =>
-        ({ productId, zone, blockNo, position, sourceRecommendationId })),
+      placements: placements.map(({ productId, zone, blockNo, position, sourceRecommendationId, placementId }) =>
+        ({ productId, zone, blockNo, position, sourceRecommendationId, ...(placementId === undefined ? {} : { placementId }) })),
     })),
   ready: (id: number, expectedVersion: number) => request<LayoutView>(`/api/layouts/${id}/ready`, json('POST', { expectedVersion })),
   campaigns: (signal?: AbortSignal) => allPages<CampaignView>('/api/campaigns', signal),

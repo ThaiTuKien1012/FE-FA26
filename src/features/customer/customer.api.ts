@@ -13,20 +13,20 @@ export class CustomerApiError extends Error {
 export function customerErrorMessage({ status, code }: { status: number | null; code?: string }): string {
   if (status === 409) {
     switch (code) {
-      case 'CART_VERSION_CONFLICT': return 'Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.';
-      case 'CART_QUANTITY_LIMIT': return 'Mỗi sản phẩm được thêm tối đa 99 đơn vị. Giỏ hàng chưa thay đổi.';
-      case 'INSUFFICIENT_SELLABLE_STOCK': return 'Sản phẩm không đủ tồn kho. Giỏ hàng chưa thay đổi.';
-      case 'BUNDLE_ADD_REJECTED': return 'Không thể thêm sản phẩm nào trong gói. Giỏ hàng chưa thay đổi.';
-      case 'BUNDLE_UNAVAILABLE': return 'Gói sản phẩm đã thay đổi. Hãy kiểm tra lại cửa hàng.';
+      case 'CART_VERSION_CONFLICT': return 'The cart changed. Review it before trying again.';
+      case 'CART_QUANTITY_LIMIT': return 'The limit is 99 units per product. Your cart is unchanged.';
+      case 'INSUFFICIENT_SELLABLE_STOCK': return 'The requested quantity is unavailable. Your cart is unchanged.';
+      case 'BUNDLE_ADD_REJECTED': return 'No bundle products could be added. Your cart is unchanged.';
+      case 'BUNDLE_UNAVAILABLE': return 'The bundle changed. Check the current selection before trying again.';
     }
   }
   switch (status) {
-    case 400: return 'Yêu cầu chưa hợp lệ.';
-    case 401: return 'Vui lòng đăng nhập để sử dụng giỏ hàng.';
-    case 403: return 'Tài khoản này không có quyền sử dụng giỏ hàng.';
-    case 404: return 'Không tìm thấy nội dung yêu cầu.';
-    case null: return 'Không kết nối được. Vui lòng thử lại.';
-    default: return 'Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.';
+    case 400: return 'The request is invalid.';
+    case 401: return 'Sign in to use your cart.';
+    case 403: return 'This account cannot use the shopping cart.';
+    case 404: return 'The requested content could not be found.';
+    case null: return 'Could not connect. Please try again.';
+    default: return 'The service is temporarily unavailable. Please try again.';
   }
 }
 

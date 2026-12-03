@@ -47,11 +47,11 @@ export const UtilityProfileView: React.FC<UtilityProfileViewProps> = ({
 
   const handleSaveDraft = () => {
     setIsSaved(true);
-    showToast('Hồ sơ trọng số Utility Profile đã được lưu thành công!');
+    showToast('Utility Profile saved.');
   };
 
   const handlePreviewScore = () => {
-    showToast('Đang tính toán lại điểm Utility dự báo theo cấu hình v1...');
+    showToast('Recalculating the estimated utility score using the v1 configuration…');
   };
 
   return (

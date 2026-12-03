@@ -45,23 +45,23 @@ export function CustomerStorefrontView(props: Props) {
   return <div className="customer-shopping customer-storefront" lang="en">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
-      <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
+      <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel {...props} />
       <main id="shop-main" className={`${containerClass} py-9`}>
         <SectionHeading id="shop-stores-title" title="Explore stores" />
-        {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
+        {stores.loading && <p role="status">Loading stores…</p>}
         {stores.error && <StoreMessage text={stores.error.message} retry={stores.reload} />}
-        {stores.data?.length === 0 && <p role="status">Chưa có cửa hàng đang hoạt động.</p>}
+        {stores.data?.length === 0 && <p role="status">No stores are open right now.</p>}
         <div className="storefront-store-grid grid grid-cols-4 gap-3 max-[800px]:grid-cols-2 max-[580px]:gap-2">
           {stores.data?.map(store => <button key={store.storeSlug} onClick={() => props.onStore(store.storeSlug)}
             className="storefront-store-card flex min-w-0 flex-col gap-3 rounded-xl border border-[#e8edeb] bg-white p-3 text-left hover:border-[#b5d7c7] hover:bg-[#f7fbf8]">
             <span className="flex w-full items-center gap-3">
               <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#edf7f1] text-[#088178]">
-                <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Biểu tượng ${store.name}`}
+                <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Logo for ${store.name}`}
                   className="size-full object-cover" fallback={<Store size={21} aria-hidden="true" />} />
               </span>
               <span className="min-w-0 break-words font-semibold">{store.name}</span><ChevronRight className="ml-auto shrink-0 text-[#088178]" size={16} />
             </span>
-            <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
+            <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Cover image for ${store.name}`}
               className="h-16 w-full rounded-lg object-cover" />
           </button>)}
         </div>
@@ -117,7 +117,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const card = (product: StoreProduct) => <ProductCard key={product.productId} product={product}
     saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
-    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} english />;
+    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} />;
   const categoryOptions = new Map(home.data?.catalog.flatMap(group => group.categoryId === null ? [] : [[group.categoryId, group.name]]));
   catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
   for (const item of products.data?.items ?? []) if (item.category) categoryOptions.set(item.category.categoryId, item.category.name);
@@ -149,7 +149,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
       searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
       savedCount={saved.filter(item => item.startsWith(`${storeSlug}/`)).length} savedOnly={savedOnly}
       toggleSavedOnly={store ? () => { setSavedOnly(!savedOnly); document.getElementById('shop-products')?.scrollIntoView(); } : undefined}
-      cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
+      cartCount={cart.count} openCart={store ? openCart : undefined} showSignInLabel />
     <main id="shop-main" className="pb-14">
       <div className={`${containerClass} customer-store-topline`}>
         <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> All stores</button>
@@ -162,45 +162,45 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
       </div>
       {home.loading && <p className={containerClass} role="status">Loading store…</p>}
       {home.error && <div className={containerClass}><StoreMessage
-        text={home.error.status === 404 ? 'Cửa hàng không tồn tại hoặc đang ngừng hoạt động.' : home.error.message}
+        text={home.error.status === 404 ? 'This store is unavailable.' : home.error.message}
         retry={home.error.status === 404 ? undefined : home.reload} /></div>}
       {store && <>
         <section className={`${containerClass} customer-store-hero`}>
           <div className="customer-store-hero-copy"><span className="customer-store-eyebrow">WELCOME TO THE STORE</span><span className="customer-store-logo">
-            <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Biểu tượng ${store.name}`}
+            <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Logo for ${store.name}`}
               className="size-full object-cover" fallback={<Store size={24} aria-hidden="true" />} />
           </span>
           <div><h1>{store.name}</h1><p>Fresh finds, picked for you.</p></div>
           <button className="customer-store-hero-cta" onClick={() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' })}>Shop all products <ArrowRight size={18} /></button></div>
-          <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
+          <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Cover image for ${store.name}`}
             className="customer-store-banner" />
         </section>
         {cart.message && !comboFeedback && <div role="status" className={`${containerClass} mt-4 rounded-xl bg-[#f5faf6] px-4 py-3 text-xs text-[#436858]`}>
           <p>{cart.message}</p>
-          {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Đăng nhập</button>}
-          {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Tải lại giỏ hàng</button>}
+          {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Sign in</button>}
+          {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Reload cart</button>}
         </div>}
         <div className={containerClass}><CustomerFeaturedBanners storeSlug={storeSlug} products={featured} onProduct={onProduct} /></div>
-        {combos.length > 0 && <section className="customer-store-combos" aria-labelledby="customer-store-combos-title" lang="vi" data-module="BUNDLE"><div className={containerClass}>
-          <div className="customer-reco-heading"><span>MUA CÙNG NHAU</span><h2 id="customer-store-combos-title">Combo gợi ý</h2></div>
+        {combos.length > 0 && <section className="customer-store-combos" aria-labelledby="customer-store-combos-title" lang="en" data-module="BUNDLE"><div className={containerClass}>
+          <div className="customer-reco-heading"><span>SHOP TOGETHER</span><h2 id="customer-store-combos-title">Recommended Bundles</h2></div>
           {comboFeedback && (cart.message || cart.pending) && <div role="status" className="customer-reco-feedback">
-            {cart.pending ? <p>Đang thêm combo…</p> : <>
+            {cart.pending ? <p>Adding bundle…</p> : <>
               <p>{cart.message}</p>
               {cart.components && <CustomerBundleResult components={cart.components} products={comboFeedback.products} />}
-              {cart.components?.every(item => item.added === 0) && <p>Không thể thêm món nào vào giỏ.</p>}
-              {cart.signInRequired && <button onClick={navigation.onLogin}>Đăng nhập</button>}
-              {cart.needsReload && !cart.signInRequired && <button onClick={() => void cart.load()}>Tải lại giỏ hàng</button>}
+              {cart.components?.every(item => item.added === 0) && <p>No products were added.</p>}
+              {cart.signInRequired && <button onClick={navigation.onLogin}>Sign in</button>}
+              {cart.needsReload && !cart.signInRequired && <button onClick={() => void cart.load()}>Reload cart</button>}
             </>}
           </div>}
           <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug} placement={placement}
             signedIn={Boolean(navigation.user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </div></section>}
         {hasFullCatalog && home.data && <>
-          <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
+          <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
           <section id="shop-default-catalog" className="storefront-catalog">
             <div className={containerClass}>
               <div className="customer-store-section-heading"><div><span>SHOP BY CATEGORY</span><h2>Store catalogue</h2><p>Products grouped and ordered by the store catalogue.</p></div></div>
-              <CustomerDefaultCatalog home={home.data} card={card} english />
+              <CustomerDefaultCatalog home={home.data} card={card} />
             </div>
           </section>
         </>}
@@ -212,7 +212,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
             <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
             <div className="customer-store-filters">
               <button aria-pressed={savedOnly} onClick={() => { setSavedOnly(!savedOnly); setPage(0); }} className={savedOnly ? 'is-active' : ''}>{savedOnly ? 'Show all products' : 'Saved products'}</button>
-              {catalogCategories.error && <StoreMessage text="Chưa tải được danh mục sản phẩm." retry={catalogCategories.reload} />}
+              {catalogCategories.error && <StoreMessage text="Could not load product categories." retry={catalogCategories.reload} />}
               {categories.length > 0 && <select aria-label="Product category" value={categoryId ?? ''}
                 onChange={event => { setCategoryId(event.target.value ? Number(event.target.value) : undefined); setPage(0); }}
                 className="customer-store-filter-select">
@@ -240,7 +240,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
               </nav>}
           </div>
         </section>
-        {!hasFullCatalog && <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />}
+        {!hasFullCatalog && <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />}
         <CustomerCartDialog dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} />
       </>}
     </main>
@@ -250,6 +250,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
 export function StoreMessage({ text, retry }: { text: string; retry?: () => void }) {
   return <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e2ebe5] bg-white p-5">
     <p className="text-[#436858]">{text}</p>
-    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Thử lại</button>}
+    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Try again</button>}
   </div>;
 }

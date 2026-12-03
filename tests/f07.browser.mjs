@@ -15,6 +15,7 @@ let ws, serial = 0;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
 let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noAnalyses = false, noTransactions = false, rejectCreate = false, createError = null;
 const reports = [];
+let nextPlacementId = 1000;
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
   imageUrl: id === 10 ? null : origin + '/images/customer-home/fresh/milk.webp' });
@@ -99,7 +100,7 @@ async function fixture({ requestId, request }) {
     const value = JSON.parse(request.postData);
     assert.deepEqual(Object.keys(value).sort(), ['expectedVersion', 'placements']);
     for (const row of value.placements) {
-      assert.deepEqual(Object.keys(row).sort(), ['blockNo', 'position', 'productId', 'sourceRecommendationId', 'zone']);
+      assert.deepEqual(Object.keys(row).sort(), ['blockNo', ...(row.placementId === undefined ? [] : ['placementId']), 'position', 'productId', 'sourceRecommendationId', 'zone']);
       assert.ok(row.blockNo > 0 && row.position > 0);
     }
     if (invalidSave) { invalidSave = false; code = 400; body = { error: 'Fixture validation rejected the placement' }; }
@@ -108,15 +109,17 @@ async function fixture({ requestId, request }) {
       conflict = false; code = 409; body = { error: 'Layout version is stale' };
     } else {
       b.version++; b.status = 'DRAFT';
-      b.placements = value.placements.map(row => ({ ...placement(row.productId, options.find(item => item.recommendationId === row.sourceRecommendationId)), ...row }));
+      b.placements = value.placements.map(row => ({ ...placement(row.productId, options.find(item => item.recommendationId === row.sourceRecommendationId)), ...row, placementId: row.placementId ?? nextPlacementId++ }));
       const bundleBlocks = new Map();
       b.placements.filter(row => row.zone === 'BUNDLE').forEach(row =>
         bundleBlocks.set(row.blockNo, new Set([...(bundleBlocks.get(row.blockNo) || []), row.productId])));
       b.validationErrors = [...bundleBlocks].filter(([, ids]) => ids.size < 2)
         .map(([blockNo]) => `BUNDLE block ${blockNo}: A bundle must contain at least two different products.`);
-      b.valid = b.placements.length > 0 && b.validationErrors.length === 0; b.weightedUtilityScore = b.placements.length * 18000;
-      b.equalSizeProductCount = b.placements.length; b.equalSizeBaselineScore = b.placements.length * 17000;
-      b.priorityCoverage = 0; b.priorityCoverageDenominator = b.placements.length;
+      b.placementCount = b.placements.length;
+      b.distinctProductCount = new Set(b.placements.map(row => row.productId)).size;
+      b.valid = b.placementCount > 0 && b.validationErrors.length === 0; b.weightedUtilityScore = b.distinctProductCount * 18000;
+      b.equalSizeProductCount = b.distinctProductCount; b.equalSizeBaselineScore = b.distinctProductCount * 17000;
+      b.priorityCoverage = 0; b.priorityCoverageDenominator = b.distinctProductCount;
       campaign.version++; campaign.decision = null; body = b;
     }
   } else if (path === '/api/layouts/2/ready') { assert.equal(JSON.parse(request.postData).expectedVersion, b.version); b.status = 'READY'; body = b; }
@@ -124,7 +127,7 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/campaigns/1/simulations') {
     const value = JSON.parse(request.postData);
     assert.equal(value.expectedCampaignVersion, campaign.version); assert.equal(value.expectedLayoutBVersion, b.version);
-    body = { reportId: 1, campaignId: 1, snapshotId: 1, miningRunId: campaign.miningRunId, createdBy: 12, sourceNamespace: 'F04_DATABASE_V1', createdAt: '2026-11-25T00:00:00Z', rangeStart: value.rangeStart, rangeEnd: value.rangeEnd, datasetHash: 'fixture-dataset-hash', evaluationCount: 20, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', assumptions: { comparisonMode: 'EQUAL_SIZE_TOP_N_OF_A', comparedProductCountN: b.placements.length }, layouts: [a, b].map(layout => ({ layoutId: layout.layoutId, role: layout.role, layoutVersion: layout.version, hitRate: { numerator: 10, denominator: 20, rate: 0.5 }, capturedUtility: { numerator: 200, denominator: 400, rate: 0.5 }, bundleConversion: { numerator: 0, denominator: 20, rate: 0 }, priorityCoverage: 0, priorityCoverageDenominator: b.placements.length })) };
+    body = { reportId: 1, campaignId: 1, snapshotId: 1, miningRunId: campaign.miningRunId, createdBy: 12, sourceNamespace: 'F04_DATABASE_V1', createdAt: '2026-11-25T00:00:00Z', rangeStart: value.rangeStart, rangeEnd: value.rangeEnd, datasetHash: 'fixture-dataset-hash', evaluationCount: 20, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', assumptions: { comparisonMode: 'EQUAL_SIZE_TOP_N_OF_A', comparedProductCountN: b.distinctProductCount, layoutBPlacementCount: b.placementCount, layoutBDistinctProductCount: b.distinctProductCount }, layouts: [a, b].map(layout => ({ layoutId: layout.layoutId, role: layout.role, layoutVersion: layout.version, hitRate: { numerator: 10, denominator: 20, rate: 0.5 }, capturedUtility: { numerator: 200, denominator: 400, rate: 0.5 }, bundleConversion: { numerator: 0, denominator: 20, rate: 0 }, priorityCoverage: 0, priorityCoverageDenominator: b.distinctProductCount })) };
     reports.push(body);
   }
   else if (path === '/api/campaigns/1/decision') { const value = JSON.parse(request.postData); assert.equal(value.expectedVersion, campaign.version); assert.equal(value.reportId, 1); campaign.decision = value.decision; campaign.selectedLayoutId = value.decision === 'KEEP_A' ? 1 : 2; campaign.version++; body = campaign; }
@@ -178,7 +181,7 @@ try {
   checks.push('F07 back to F06 keeps the Merchandiser session and browser history');
   await click('Fill Layout B');
   await until('document.body.innerText.includes("approved recommendation groups were added")', 'automatic F06 fill saved');
-  assert.deepEqual([...new Set(b.placements.map(row => row.sourceRecommendationId))], [101, 102, 103, 104, 106]);
+  assert.deepEqual([...new Set(b.placements.map(row => row.sourceRecommendationId))], [101, 102, 103, 104, 105]);
   assert.equal(b.placements.length, 9);
   const fillWrite = calls.filter(item => item.path.endsWith('/placements')).at(-1);
   assert.equal(JSON.parse(fillWrite.body).expectedVersion, 1, 'the first save (the automatic fill) sends the version read from the Backend');
@@ -190,7 +193,25 @@ try {
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
   await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
   await click('Add recommendation 101');
-  assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 1 from recommendation 105\"]').disabled"), true);
+  await click('Add recommendation 101');
+  await until("document.body.innerText.includes('A bundle with the same products already exists in Bundle Block 1.')");
+  assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Remove product 1"]').length`), 1);
+  checks.push('duplicate recommendation insertion shows conflicting BUNDLE block without inserting a duplicate');
+  await click('Add recommendation 105');
+  await until(`document.querySelectorAll('[aria-label="Remove product 1"]').length === 2`);
+  const repeated = await evaluate(`[...document.querySelectorAll('[aria-label="Remove product 1"]')]
+    .map(button => button.closest('[data-placement-id]').dataset.placementId)`);
+  assert.notEqual(repeated[0], repeated[1]);
+  await until(`(() => {
+    const row = document.querySelector('[data-placement-id="${repeated[1]}"]');
+    const button = row?.querySelector('[aria-label="Remove product 1"]');
+    if (!button) return false;
+    button.click();
+    return true;
+  })()`);
+  assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Remove product 1"]').length`), 1);
+  await click('Remove product 8');
+  checks.push('the same product can be placed in two BUNDLE blocks and removing one occurrence keeps the other');
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 8 from recommendation 105\"]').disabled"), false);
   await click('Remove product 2');
   await click('Add recommendation 102'); await click('Add recommendation 103'); await click('Add recommendation 104'); await click('Add recommendation 106');
@@ -231,7 +252,7 @@ try {
   assert.equal(b.placements.find(row => row.productId === 2).blockNo, 1);
   await click('Check layout'); await until("document.body.innerText.includes('Saved layout is valid')");
   await click('Mark ready'); await until("document.body.innerText.includes('Layout B is ready for')");
-  checks.push('per-product save, sourced and manual provenance, duplicate prevention, individual reorder, preview and READY');
+  checks.push('per-product save, sourced and manual provenance, same-block duplicate prevention, individual reorder, preview and READY');
   await capture('f07-saved-desktop');
   await checkScoreDescriptions('desktop');
   await click('Remove product 3'); invalidSave = true; await click('Save Layout B');
@@ -255,6 +276,8 @@ try {
     const score = value => new Intl.NumberFormat('en-GB').format(value);
     assert.deepEqual(metrics.map(item => item['Weighted utility (snapshot)']), [score(b.equalSizeBaselineScore), score(b.weightedUtilityScore)]);
     assert.deepEqual(metrics.map(item => item['Captured utility']), ['50%', '50%']);
+    assert.equal(Number(metrics[1]['Placements']), b.placementCount);
+    assert.equal(Number(metrics[1]['Distinct products']), b.distinctProductCount);
   };
   await checkReportUtility();
   await until(`(() => {

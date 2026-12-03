@@ -121,7 +121,7 @@ function ReportDetail({ id, onMissing }: { id: number; onMissing: () => void }) 
 function ReportsPanel({ campaigns }: { campaigns: CampaignResource }) {
   const [campaign, setCampaign] = useState('');
   const [missing, setMissing] = useState(false);
-  return <Panel title="Layout A vs B · Mô phỏng">
+  return <Panel title="Layout A vs B · Simulated">
     <p className="f07-muted">{merchandiserCopy('Saved offline replay results. These are simulated metrics, not live customer conversion or revenue.', 'Saved simulation results. These metrics estimate layout performance; they are not actual customer purchases or revenue.')}</p>
     <CampaignPicker campaigns={campaigns} value={campaign} onChange={value => { setCampaign(value); setMissing(false); }} label="Report campaign" />
     {missing && <p role="alert">The selected campaign was not found. The Store campaign list has been refreshed.</p>}

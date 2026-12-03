@@ -56,7 +56,7 @@ for (const mode of modes) {
     const html = renderToStaticMarkup(createElement(MiningConversionDetails, { value: request }));
     assert.ok(html.includes(mode)); assert.ok(html.includes(request.conversionVersion)); assert.ok(!html.includes('role="alert"'));
     assert.ok(!html.includes('Not measured')); assert.ok(description.explanation.includes(mode === 'LOSSLESS' ? 'exactly' : 'snapshot is unchanged'));
-    assert.ok(html.includes(mode === 'LOSSLESS' ? 'None (exact conversion)' : '1 đồng (HALF_UP)'));
+    assert.ok(html.includes(mode === 'LOSSLESS' ? 'None (exact conversion)' : '1 unit (HALF_UP)'));
   });
   test(`${mode} recovery keeps backend percent/threshold and stops after empty completed run`, async t => {
     setup(t); t.mock.timers.enable({ apis: ['setTimeout'] }); let cycle = 0;
