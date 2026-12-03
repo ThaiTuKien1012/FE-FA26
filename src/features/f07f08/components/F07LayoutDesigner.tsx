@@ -248,7 +248,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
                     .map(({ row, index }, displayIndex) => <Fragment key={placementIdentity(row)}>
                     {zone.zone === 'CROSS_SELL' && displayIndex === (group.products.some(item => item.productId === anchor) ? 1 : 0)
                       && <p className="f07-cross-sell-targets">{anchor === null ? 'Products' : 'Recommended Products'}</p>}
-                    <div data-placement-id={placementIdentity(row)} draggable={edit}
+                    <div className={row.productId === anchor ? 'f07-anchor-placement' : undefined} data-placement-id={placementIdentity(row)} draggable={edit}
                     onDragStart={event => { event.dataTransfer.setData('text/plain', String(placementIdentity(row))); setDragged({ kind: 'placed', placementId: placementIdentity(row) }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
                     {row.productId === anchor && <small className="f07-anchor-row-label">Anchor placement</small>}
                     <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
