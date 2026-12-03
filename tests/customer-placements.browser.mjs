@@ -53,7 +53,7 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
-const state = { role: 'END_CUSTOMER', anchors: true, conflictNext: false, homepageBundles: true };
+const state = { role: 'END_CUSTOMER', anchors: true, conflictNext: false, homepageBundles: true, storeBundles: false };
 const products = new Map(recoProducts(origin).map(item => [item.productId, item]));
 let cart = { version: 0, items: [] };
 const cartBody = () => ({
@@ -137,6 +137,45 @@ async function moduleChecks(selector, label) {
   for (const price of text.match(/[\d.]+ ₫/g) ?? []) assert.match(price, /^\d{1,3}(\.\d{3})* ₫$/, label + ' shows whole đồng: ' + price);
 }
 
+async function compactStoreChecks(width, label) {
+  await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', label);
+  const geometry = await page.evaluate(`[...document.querySelectorAll('.customer-store-combos [data-combo]')].map(card => {
+    const box = element => element.getBoundingClientRect();
+    const body = card.querySelector('.customer-combo-card-body');
+    const style = getComputedStyle(body);
+    const primary = box(card.querySelector('.customer-reco-primary'));
+    const secondary = box(card.querySelector('.customer-reco-secondary'));
+    const title = body.querySelector('h3');
+    return {
+      top: box(card).top,
+      left: box(card).left,
+      height: box(card).height,
+      padding: parseFloat(style.paddingTop),
+      gap: parseFloat(getComputedStyle(card.parentElement).columnGap),
+      clamped: getComputedStyle(title).webkitLineClamp === '2',
+      sameActionRow: primary.top === secondary.top && primary.right <= secondary.left && secondary.right < box(card).right,
+      footerTop: primary.top,
+      rows: [...body.querySelectorAll('.customer-combo-card-items li')].map(row => {
+        const thumbnail = box(row.querySelector('.customer-combo-card-photo'));
+        const price = row.querySelector('.customer-combo-card-price');
+        return { height: box(row).height, thumbnail: thumbnail.width, square: thumbnail.height === thumbnail.width,
+          priceFits: price.scrollWidth <= price.clientWidth && box(price).right <= box(row).right };
+      }),
+    };
+  })`);
+  assert.equal(new Set(geometry.map(card => card.left)).size, width === 390 ? 1 : width === 768 ? 2 : 4, label + ': responsive columns');
+  for (const card of geometry) {
+    assert.ok(card.padding >= 12 && card.padding <= 16, label + ': compact padding');
+    assert.ok(card.gap >= 12 && card.gap <= 16, label + ': consistent card gaps');
+    assert.ok(card.clamped && card.sameActionRow, label + ': two-line title and actions share a row');
+    for (const row of card.rows) {
+      assert.ok(row.height >= 40 && row.height <= 48, label + ': compact product row');
+      assert.ok(row.thumbnail >= 32 && row.thumbnail <= 40 && row.square && row.priceFits, label + ': square thumbnail and unclipped price');
+    }
+    assert.ok(geometry.filter(other => other.top === card.top).every(other => other.height === card.height && other.footerTop === card.footerTop), label + ': cards and actions align');
+  }
+}
+
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/videos/')) return page.call('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
@@ -170,10 +209,10 @@ async function fixture({ requestId, request }) {
   }
   else if (front = recoStorefrontFixture(url.pathname, request.method, origin, state.anchors)) {
     responseCode = front.status; body = front.body;
-    if (state.homepageBundles && url.pathname.endsWith('/home')) {
+    if ((state.homepageBundles || state.storeBundles) && url.pathname.endsWith('/home')) {
       body.zones.find(zone => zone.name === 'BUNDLE').placements.push(
         { type: 'BUNDLE', blockNo: 3, startPosition: 1, bundleKey: 'reco-combo-3', products: [P.milk, P.kiwi, P.eggs, P.apple].map(id => products.get(id)) },
-        { type: 'BUNDLE', blockNo: 4, startPosition: 1, bundleKey: 'reco-combo-4', products: [{ ...products.get(P.honey), imageUrl: null }] },
+        { type: 'BUNDLE', blockNo: 4, startPosition: 1, bundleKey: 'reco-combo-4', products: [{ ...products.get(P.honey), imageUrl: null }, ...(state.storeBundles ? [products.get(P.coffee)] : [])] },
       );
     }
   }
@@ -221,33 +260,43 @@ try {
   await clickButton('Sign in to add bundle', homepageBundle(1));
   await until('location.pathname === "/login"', 'Homepage bundle prompts sign in');
   state.homepageBundles = false;
+  state.storeBundles = true;
 
   // 1. Store page as a guest: featured BANNER products and combo cards; the combo add asks to sign in.
   await go(storePath);
   await until('!!document.querySelector("[data-module=BANNER] [data-product-id]")', 'featured products');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BANNER] [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.apple, P.iceCream, P.oil], 'BANNER: response order, deduplicated, max 3');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2], 'BUNDLE: only blocks with 2+ products');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2, 3, 4], 'BUNDLE: all four eligible blocks');
   const combo2 = await page.evaluate('document.querySelector("[data-combo=\\"2\\"]").innerText');
   for (const expected of ['2 of 3 in stock', 'Bundle total', '128.000 ₫', 'Out of Stock', 'Sign in to add bundle', 'View bundle details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
   assert.ok(combo1.includes('47.001 ₫'), 'combo total is the sum of current selling prices');
   for (const hidden of ['44.651', '2.350', '47.000 ₫']) assert.ok(!combo1.includes(hidden), 'a configured bundle promotion is not displayed: ' + hidden);
-  for (const width of [390, 1440]) {
+  for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
-    await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', `Store page ${width}`);
-    await shot(`store-${width}`);
-    await moduleShot(`store-modules-${width}`, '[data-module=BANNER],[data-module=BUNDLE]');
+    await moduleShot(`store-guest-bundles-${width}`, '.customer-store-combos');
+    await compactStoreChecks(width, `Guest Store page ${width}`);
+    if (width === 390 || width === 1440) {
+      await shot(`store-${width}`);
+      await moduleShot(`store-modules-${width}`, '[data-module=BANNER],[data-module=BUNDLE]');
+    }
   }
   await viewport(390);
   await clickButton('Sign in to add bundle', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('location.pathname === "/login"', 'guest combo add asks to sign in');
   assert.equal(writes().length, 0, 'a guest never writes the cart');
-  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, current-price total, detail link), guest add -> sign in; 390/1440');
+  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, current-price total, detail link), guest add -> sign in; 390/768/1280/1440');
 
   // 2. Store page as a customer: "Add bundle to cart" posts the bundleKey with If-Match and lists the server result.
   await signIn(storePath);
   await until('!!document.querySelector("[data-combo=\\"1\\"]")', 'combos after sign-in');
+  for (const width of [390, 768, 1280, 1440]) {
+    await viewport(width);
+    await compactStoreChecks(width, `Signed-in Store page ${width}`);
+    await moduleShot(`store-customer-bundles-${width}`, '.customer-store-combos');
+  }
+  await viewport(390);
   await clickButton('Add bundle to cart', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('!!document.querySelector("[data-module=BUNDLE] .customer-bundle-result")', 'bundle result');
   assert.deepEqual(await texts('[data-module=BUNDLE] .customer-bundle-result li'), [`Added: ${name(P.milk)} 1/1`, `Skipped: ${name(P.bread)} 0/1`]);
@@ -255,6 +304,18 @@ try {
   await page.evaluate('document.querySelector("[data-module=BUNDLE]").scrollIntoView()');
   await moduleShot('store-combo-added-390', '[data-module=BUNDLE]');
   checks.push('Store page: whole-bundle add sends only bundleKey with If-Match; per-component result names added and skipped items');
+
+  await clickButton('Add bundle to cart', `document.querySelector('[data-combo="3"]')`);
+  await until(`document.querySelector('.customer-store-combos .customer-bundle-result')?.children.length === 4`, 'Store overlapping bundle results');
+  assert.deepEqual(writes().map(call => [call.ifMatch, call.sent]), [['"0"', { bundleKey: 'reco-combo-1' }], ['"1"', { bundleKey: 'reco-combo-3' }]]);
+  assert.equal(cart.items.find(item => item.productId === P.milk)?.quantity, 2, 'Store overlapping bundles increment the shared product');
+  assert.equal(cart.items.find(item => item.productId === P.bread), undefined, 'Store leaves out-of-stock product out of the cart');
+  await clickButton('Open cart (5)');
+  await until("document.querySelector('dialog[open]')?.innerText.includes('167.001 ₫')", 'Store cart shows the subtotal from actual prices and quantities');
+  assert.equal(await page.evaluate(`document.querySelector(${q(`dialog[open] button[aria-label="Increase quantity ${name(P.milk)}"]`)}).previousElementSibling.textContent`), '2', 'Store cart shows the shared product quantity');
+  await clickButton('Close shopping cart');
+  state.storeBundles = false;
+  checks.push('Store page: compact layout for signed-in customers at 390/768/1280/1440, overlapping quantities, current-price total and partial add');
 
   // Add two overlapping bundles from the Homepage with the same Store cart version.
   cart = { version: 0, items: [] };
