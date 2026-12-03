@@ -46,7 +46,7 @@ class CDP {
 }
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
-const state = { noTransactions: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
+const state = { noTransactions: false, holdDashboard: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
 // Importing the bare path after an edit could instantiate a second, unrelated service.
@@ -79,6 +79,7 @@ async function fixture(page, { requestId, request }) {
   }
   const path = url.pathname, method = request.method;
   calls.push({ path, method, search: url.search });
+  while(state.holdDashboard&&(path.startsWith('/api/dashboard/')||path.startsWith('/api/campaign')))await sleep(20);
   let code = 200, body, headers = [{ name: 'Content-Type', value: 'application/json' }];
   const header = name => Object.entries(request.headers).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
   try {
@@ -104,7 +105,8 @@ async function fixture(page, { requestId, request }) {
       if (code === 200) headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=; Max-Age=0; Path=/' }, { name: 'Set-Cookie', value: 'PASPM-REFRESH=; Max-Age=0; HttpOnly; Path=/' });
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
-    } else if (path === '/api/products') body = { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
+    } else if (path === '/api/products') body = url.searchParams.get('pageSize') === '100' ? {content:[{id:13,name:'Fixture due product'}],totalPages:1} : { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
+    else if (path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:1,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[{productId:13,batchId:77,pushDay:'2026-11-24',expiryDate:null,daysToPush:-1,remainingQuantity:5}]};
     else if (path === '/api/categories') body = [];
     else if (path === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
     else if (path === '/api/system/utility/lambda-policy') body = { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' };
@@ -178,6 +180,16 @@ try {
   await has(first, 'Weight Settings');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
   await has(first, '219,430001'); await has(first, '2026-11-24');
+  const tab = async name => {
+    const target = 'document.getElementById(' + JSON.stringify('f11-'+['Overview','Utility Analysis','Bundle Activity','Campaign Performance'].indexOf(name)) + ')';
+    await until(first,'!!'+target,'Dashboard tab '+name);
+    await first.evaluate(target+'.click()');
+  };
+  await has(first,'Fixture due product');
+  assert.ok(calls.some(c=>c.path==='/api/dashboard/snapshot-utilities'&&c.search==='?page=0&pageSize=1'));
+  await first.evaluate("document.getElementById('f11-0').focus()");
+  await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
+  await until(first,"document.getElementById('f11-1').getAttribute('aria-selected')==='true'",'Arrow keys switch dashboard tabs');
   await click(first, 'Next page'); await has(first, '#17'); await click(first, 'Previous page'); await has(first, '#18');
   await input(first, 'input[type=number]', '18');
   await click(first, 'Find snapshot');
@@ -193,18 +205,33 @@ try {
   await has(first, 'selected snapshot was not found');
   await has(first, '219,430001');
   assert.equal(await first.evaluate('document.querySelector("input[type=number]").value'), '', 'A missing snapshot clears the selection and reloads the Store list');
+  await tab('Bundle Activity');
   await select(first, 'Campaign filter', '42'); await click(first, 'Apply filters');
-  await select(first, 'Report campaign', '42'); await has(first, 'Saved report'); await select(first, 'Saved report', '72');
-  await has(first, '12 evaluation transactions'); await has(first, 'A: 2 products, B: 3 products'); await has(first, 'Unavailable');
-  const coverage = await first.evaluate("[...document.querySelectorAll('.f07-report-layout')].map(row=>[...row.querySelectorAll('dt')].find(dt=>dt.textContent==='Priority coverage').nextElementSibling.textContent)");
-  assert.match(coverage[0], /^0%/); assert.equal(coverage[1], 'Unavailable');
+  await tab('Campaign Performance');
+  await select(first, 'Report campaign', '42'); await has(first, 'Simulation report'); await select(first, 'Simulation report', '72');
+  await has(first, 'Transactions used for evaluation: 12'); await has(first, 'A: 2 products, B: 3 products'); await has(first, 'N/A');
+  await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Dashboard idle');
+  const selections=await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)');const reads=calls.length;state.holdDashboard=true;
+  await first.evaluate(`(()=>{const b=document.querySelector('[aria-label="Refresh dashboard"]');b.click();b.click()})()`);await sleep(200);
+  assert.equal(await first.evaluate(`document.querySelector('[aria-label="Refresh dashboard"]').disabled`),true);
+  assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
+  state.holdDashboard=false;await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Refresh finished');
+  const refreshed=calls.slice(reads);
+  for(const path of ['/api/campaigns','/api/utility/expiry-push-batches','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
+  assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/snapshot-utilities').length,2);
+  assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/bundle-additions').length,2);
+  assert.equal(new Set(refreshed.map(c=>c.path+c.search)).size,refreshed.length);
+  assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
+  checks.push('Refresh all panels once, preserve filters and report selection, block double click');
+  const coverage = await first.evaluate("[...document.querySelectorAll('.f11-comparison > div')].map(row=>[...row.querySelectorAll('dt')].find(dt=>dt.textContent==='Priority coverage').nextElementSibling.textContent)");
+  assert.match(coverage[0], /^0%/); assert.equal(coverage[1], 'N/A');
   checks.push('Merchandiser route/nav, snapshot pagination/precision, ended campaign filter, saved F08 report/revisions/null/zero/nExceedsBaseline');
   for (const width of [1440,1024,768,390]) {
     await first.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
     assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no page overflow '+width);
     assert.equal(await first.evaluate("document.querySelector('.f11-dashboard h1').getBoundingClientRect().top < innerHeight"), true, 'dashboard heading visible '+width);
-    await capture(first, 'dashboard-'+width);
+    await tab('Overview');await capture(first, 'dashboard-'+width);
     for (const [index, name] of ['snapshots','bundles','reports'].entries()) {
       await first.evaluate(`document.querySelectorAll('.f11-panel')[${index}].scrollIntoView({block:'start'})`);
       await capture(first, name+'-'+width);
@@ -213,32 +240,31 @@ try {
   }
   checks.push('No document overflow at 1440, 1024, 768, 390; screenshots captured');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  await input(first, 'input[type=date]', '2026-01-01');
-  // Inputs live in separate labels; address the second date explicitly.
-  await first.evaluate("(()=>{const e=document.querySelectorAll('input[type=date]')[1];Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'2026-04-01');e.dispatchEvent(new Event('input',{bubbles:true}));})()");
-  await has(first, 'Choose 1–90 days');
-  assert.equal(await first.evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent==='Apply filters').disabled"), true);
-  await click(first, 'Reset to last 30 days'); await has(first, '2026-11-24');
-  state.additionStatus = 400; await click(first, 'Apply filters'); await has(first, 'server rejected'); await has(first, '219,430001'); await has(first, '12 evaluation transactions');
-  state.additionStatus = 200; await click(first, 'Retry loading'); await has(first, '2026-11-24');
-  state.reportStatus = 404; await select(first, 'Saved report', ''); await select(first, 'Saved report', '72'); await has(first, 'selected report was not found');
+  await tab('Bundle Activity');
+  await input(first, '[aria-label="From"]', '01/01/2026');
+  const invalidReads=calls.length;await click(first,'Apply filters');await sleep(100);assert.equal(calls.length,invalidReads);
+  await click(first,'Reset to last 30 days');await has(first,'2026-11-24');
+  state.additionStatus=400;await click(first,'Apply filters');await has(first,'server rejected');
+  state.additionStatus=200;await click(first,'Retry loading');await has(first,'2026-11-24');
+  await tab('Campaign Performance');await has(first,'Transactions used for evaluation: 12');
+  state.reportStatus=404;await select(first,'Simulation report','');await select(first,'Simulation report','72');await has(first,'selected report was not found');
   checks.push('91-day picker blocked, backend 400 preserves inputs and other panels, retry succeeds, report 404 clears selection and reloads list');
-  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store dashboard'); await has(first, '219,430001');
+  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
   state.snapshotStatus = 403; await reload(first); await has(first, 'do not have permission'); await has(first, '2026-11-24');
-  state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
+  state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');await has(first,'No data available');await tab('Utility Analysis');
   // The Store has no transactions: the guidance panel replaces the message (English text and the F04 import button for a Store Admin).
   await until(first, "!!document.querySelector('[data-guidance=no-transaction-data]')", 'no-transaction guidance');
   assert.equal(await first.evaluate("document.querySelector('[data-guidance=no-transaction-data]').innerText.includes('This store has no transaction data yet. Import sales transactions to start.')"), true);
-  assert.equal(await first.evaluate("document.body.innerText.includes('No READY snapshots on this page.')"), false, 'the plain message is replaced');
+  assert.equal(await first.evaluate("document.body.innerText.includes('No Completed snapshots on this page.')"), false, 'the plain message is replaced');
   await first.evaluate("window.__push = history.pushState; window.__pushed = []; history.pushState = (state, title, url) => { window.__pushed.push(url); }");
   await click(first, 'Import transactions');
   assert.deepEqual(await first.evaluate('window.__pushed'), ['/store/transactions/import'], 'the button opens the F04 import');
   await first.evaluate('history.pushState = window.__push');
   // The Store has sales data: the plain message stays and no guidance claims missing data.
-  state.noTransactions = false; await reload(first); await has(first, 'No READY snapshots');
+  state.noTransactions = false; await reload(first);await tab('Utility Analysis'); await has(first, 'No Completed snapshots');
   assert.equal(await first.evaluate("!document.querySelector('[data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
-  state.additionNetwork = true; await click(first, 'Apply filters'); await has(first, 'Check your connection');
+  await tab('Bundle Activity');state.additionNetwork = true; await click(first, 'Apply filters'); await has(first, 'Check your connection');
   state.additionNetwork = false; await click(first, 'Retry loading'); await has(first, '2026-11-24');
   checks.push('Independent 403 permission state, empty snapshots, network failure and retry');
   state.snapshotStatus = 403; state.inactive = true; await reload(first); await has(first, 'inactive');
@@ -251,7 +277,7 @@ try {
   console.log(JSON.stringify({ result: 'FAIL', error: error.stack, checks, unexpected, errors, artifacts }, null, 2)); process.exitCode = 1;
 } finally {
   closing = true;
-  state.holdLogout = false; state.holdRefresh = false;
+  state.holdLogout = false; state.holdRefresh = false;state.holdDashboard=false;
   if (browser) { try { await browser.call('Browser.close'); } catch { /* Already closed. */ } browser.ws.close(); }
   pages.forEach(page => page.ws.close());
   if (chrome.exitCode === null) await Promise.race([new Promise(resolve => chrome.once('exit', resolve)), sleep(2000)]);

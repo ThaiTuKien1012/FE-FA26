@@ -1,3 +1,4 @@
+import type { F03PushPage } from '../f03/f03.api';
 import { authService } from '../../services/authService';
 import { parseSafeMiningJson } from '../f05/f05.numbers';
 import type { CampaignReport, Page } from '../f07f08/f07f08.api';
@@ -39,6 +40,23 @@ export const f11Api = {
     }
     if (filter.campaignId !== undefined) { positiveId(filter.campaignId); query.set('campaignId', String(filter.campaignId)); }
     return request('/api/dashboard/bundle-additions' + (query.size ? `?${query}` : ''), signal);
+  },
+  dueBatches(signal?: AbortSignal): Promise<F03PushPage> {
+    return request('/api/utility/expiry-push-batches?page=0&pageSize=5', signal);
+  },
+  async productNames(ids: readonly number[], signal: AbortSignal): Promise<Map<number, string>> {
+    const missing = new Set(ids);
+    const names = new Map<number, string>();
+    // A preview should not require walking an entire large catalog.
+    for (let page = 0; missing.size && page < 3; page++) {
+      const result = await request<{ content: { id: number; name: string }[]; totalPages: number }>(
+        '/api/products?pageSize=100&page=' + page, signal);
+      for (const product of result.content) {
+        if (product.name.trim() && missing.delete(product.id)) names.set(product.id, product.name);
+      }
+      if (page + 1 >= result.totalPages || !result.content.length) break;
+    }
+    return names;
   },
   async report(id: number, signal?: AbortSignal): Promise<CampaignReport> {
     positiveId(id);

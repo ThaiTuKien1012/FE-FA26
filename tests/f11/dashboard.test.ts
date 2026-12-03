@@ -28,7 +28,7 @@ describe('whole VND HALF_UP', () => {
 });
 it('renders real MINED/MANUAL totals, units, and zero days without relying on color', () => {
   const html = renderToStaticMarkup(createElement(BundleActivity, { data: activity }));
-  for (const text of ['MINED', 'MANUAL', '2026-11-24', '2026-11-25', '3', '7', '>0<']) expect(html).toContain(text);
+  for (const text of ['Recommended bundle adds', 'Manual bundle adds', '2026-11-24', '2026-11-25', '3', '7', '>0<']) expect(html).toContain(text);
   expect(html).toContain('<table');
 });
 it('maps the dashboard route and limits access to Store staff', () => {
