@@ -25,6 +25,7 @@ export interface LayoutPolicy {
 
 export interface RecommendationOption {
   recommendationId: number;
+  anchorProductId?: number | null;
   snapshotId: number;
   type: RecommendationType;
   productIds: number[];
@@ -62,6 +63,7 @@ export interface PlacementRequest {
 
 export interface Placement {
   placementId?: number;
+  anchorProductId?: number | null;
   productId: number;
   recommendationId: number | null;
   sourceRecommendationId: number | null;

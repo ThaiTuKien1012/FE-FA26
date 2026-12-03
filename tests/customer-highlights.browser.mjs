@@ -238,11 +238,11 @@ try {
   const before = writes().length;
   const addHighlight = () => page.evaluate(`${honey}.querySelector('.fm-add-cart').click()`);
   await addHighlight();
-  await has('Giỏ hàng đã thay đổi. Hãy kiểm tra lại trước khi thực hiện lại.');
+  await has('The cart changed. Review it before trying again.');
   await until(`!!(${honey}) && !${honey}.querySelector('.fm-add-cart').disabled`, 'cart reloaded after the conflict');
   assert.equal(cartCalls().at(-1).method, 'GET', 'the conflict reloads the cart and does not replay the POST');
   await addHighlight();
-  await has('Đã cập nhật giỏ hàng.');
+  await has('Cart updated.');
   assert.deepEqual(writes().slice(before).map(({ ifMatch, sent }) => [ifMatch, sent]), [
     ['"0"', { productId: RELATED_PRODUCT_ID, quantity: 1 }], ['"1"', { productId: RELATED_PRODUCT_ID, quantity: 1 }],
   ], 'the stale version is not replayed; the second add sends the strong version of the reloaded cart');

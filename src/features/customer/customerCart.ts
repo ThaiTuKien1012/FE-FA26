@@ -68,20 +68,20 @@ export function createCustomerCart(api: ReturnType<typeof createCustomerApi>, sl
         const result = await api.addBundle(slug, version, mutation.bundleKey, signal);
         if (operation !== current) return;
         accept(result.cart);
-        update({ message: 'Đã cập nhật giỏ hàng.', components: result.components });
+        update({ message: 'Cart updated.', components: result.components });
       } else {
         const next = mutation.kind === 'add' ? await api.addItem(slug, version, mutation.productId, mutation.quantity, signal)
           : mutation.kind === 'quantity' ? await api.changeQuantity(slug, version, mutation.itemId, mutation.quantity, signal)
           : mutation.kind === 'clear' ? await api.clearCart(slug, version, signal)
           : await api.removeItem(slug, version, mutation.itemId, signal);
-        if (operation === current) { accept(next); update({ message: 'Đã cập nhật giỏ hàng.' }); }
+        if (operation === current) { accept(next); update({ message: 'Cart updated.' }); }
       }
     } catch (error) {
       if (operation !== current) return;
       const problem = error instanceof CustomerApiError ? error : new CustomerApiError(502);
       const uncertain = problem.status === null || problem.status >= 500;
       const shouldReload = problem.code === 'CART_VERSION_CONFLICT' || uncertain;
-      const message = uncertain ? 'Chưa xác nhận được kết quả. Hãy kiểm tra giỏ trước khi thử lại.' : problem.message;
+      const message = uncertain ? 'The update could not be confirmed. Review your cart before trying again.' : problem.message;
       update({ message, components: problem.components, signInRequired: problem.status === 401, needsReload: shouldReload || problem.status === 401 });
       if (shouldReload) {
         try {

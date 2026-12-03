@@ -53,7 +53,7 @@ test('store analysis hides technical inputs while retaining legacy algorithms, c
   const runs=[{...runFixture('COMPLETED'),algorithm:'EFIM' as const},{...runFixture('COMPLETED'),runId:43,algorithm:'HUI_MINER' as const,patternCount:0}];
   const data={request,runs,runDetail:null,progress:progress('COMPLETED',100)},before=JSON.stringify(data);
   const html=render(createElement(StoreAnalysisContent,{data,selectedRunId:null,onRun:()=>{},onReadError:()=>{}}));
-  for(const label of ['Analysis result','EFIM','HUI-Miner','Run #43','rounded to whole đồng','saved snapshot is unchanged'])assert.ok(html.includes(label),label);
+  for(const label of ['Analysis result','EFIM','HUI-Miner','Run #43','rounded to whole units','saved snapshot is unchanged'])assert.ok(html.includes(label),label);
   assert.doesNotMatch(html,/View Results|Hide Results|data-store-run-grid/);
   for(const hidden of ['Technical Details','Additional details','Request key','SPMF','WHOLE_UNIT_HALF_UP','LOSSLESS','Conversion version',request.inputHash,request.snapshotHash,request.requestKey])assert.equal(html.includes(hidden),false,hidden);
   assert.equal(JSON.stringify(data),before);

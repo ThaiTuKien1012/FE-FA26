@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -14,6 +14,7 @@ test('new campaign auto-fills whole F06 groups within capacity, including overla
   assert.deepEqual(initialRecommendationIds(ranked, policy), [3, 1, 5]);
   assert.deepEqual(initialRecommendationIds([], policy), []);
   assert.deepEqual(initialRecommendationIds([option(6, [1, 1])], policy), []);
+  assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [2, 1])], policy), [1]);
 });
 
 const manual: DraftPlacement = {
@@ -59,6 +60,20 @@ test('reuses one product in two BUNDLE blocks and BANNER with independent placem
   assert.equal(placementRequest(moved[1]).placementId, 102);
   assert.equal(samePlacements(moved.filter(row => row.placementId !== 102), [a, c]), true);
 });
+test('equivalent groups ignore placement order and provenance but preserve zone and CROSS_SELL anchor', () => {
+  const block = (zone: string, blockNo: number, ids: number[], anchorProductId?: number) =>
+    ids.map((productId, i) => ({ ...manual, zone, blockNo, position: blockNo * 10 + i, productId,
+      anchorProductId, sourceRecommendationId: blockNo, recommendationType: zone as RecommendationOption['type'] }));
+  const first = block('BUNDLE', 1, [1, 2]);
+  assert.deepEqual(duplicateGroupErrors([...first, ...block('BUNDLE', 2, [1, 3]), ...block('FBT', 1, [2, 1])]), []);
+  assert.match(duplicateGroupErrors([...first, ...block('BUNDLE', 2, [2, 1])]).join(' '), /Bundle Block 2.*Bundle Block 1/);
+  assert.match(duplicateGroupErrors([...block('FBT', 1, [1, 2]), ...block('FBT', 2, [2, 1])]).join(' '), /FBT Block 2.*FBT Block 1/);
+  const cross = block('CROSS_SELL', 1, [1, 2], 1);
+  assert.deepEqual(duplicateGroupErrors([...cross, ...block('CROSS_SELL', 2, [2, 1], 2)]), []);
+  assert.match(duplicateGroupErrors([...cross, ...block('CROSS_SELL', 2, [2], 1)]).join(' '), /Cross-sell Block 2.*Cross-sell Block 1/);
+  assert.deepEqual(duplicateGroupErrors([...block('PROMOTION', 1, [1, 2]), ...block('PROMOTION', 2, [2, 1])]), []);
+});
+
 test('adds one recommendation product independently and will not recreate absent members on save', () => {
   const rows = addPlacements([manual], 'BUNDLE', [1], new Map(), recommendations[0]);
   assert.deepEqual(rows.map(placementRequest), [placementRequest(manual),
@@ -84,10 +99,10 @@ test('dropping library products into an existing block keeps that block and avoi
 test('capacity feedback explains both product and block limits before the layout changes', () => {
   const productLimit = { ...policy, zones: [{ ...policy.zones[0], maxProducts: 2 }] };
   const threeProducts = [manual, sourced, { ...manual, productId: 9, position: 6 }];
-  assert.match(capacityFeedback(threeProducts, productLimit)?.message ?? '', /tối đa 2 sản phẩm.*thành 3/);
+  assert.match(capacityFeedback(threeProducts, productLimit)?.message ?? '', /up to 2 placements.*create 3/);
   assert.equal(capacityFeedback(threeProducts, productLimit)?.zone, 'BUNDLE');
   const blockLimit = { ...policy, zones: [{ ...policy.zones[0], maxBlocks: 1 }] };
-  assert.match(capacityFeedback([manual, { ...sourced, blockNo: 5 }], blockLimit)?.message ?? '', /tối đa 1 block/);
+  assert.match(capacityFeedback([manual, { ...sourced, blockNo: 5 }], blockLimit)?.message ?? '', /up to 1 block/);
   assert.equal(capacityFeedback([manual, sourced], policy), null);
 });
 

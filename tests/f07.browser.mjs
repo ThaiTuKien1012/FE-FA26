@@ -127,7 +127,7 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/campaigns/1/simulations') {
     const value = JSON.parse(request.postData);
     assert.equal(value.expectedCampaignVersion, campaign.version); assert.equal(value.expectedLayoutBVersion, b.version);
-    body = { reportId: 1, campaignId: 1, snapshotId: 1, miningRunId: campaign.miningRunId, createdBy: 12, sourceNamespace: 'F04_DATABASE_V1', createdAt: '2026-11-25T00:00:00Z', rangeStart: value.rangeStart, rangeEnd: value.rangeEnd, datasetHash: 'fixture-dataset-hash', evaluationCount: 20, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', assumptions: { comparisonMode: 'EQUAL_SIZE_TOP_N_OF_A', comparedProductCountN: b.distinctProductCount }, layouts: [a, b].map(layout => ({ layoutId: layout.layoutId, role: layout.role, layoutVersion: layout.version, hitRate: { numerator: 10, denominator: 20, rate: 0.5 }, capturedUtility: { numerator: 200, denominator: 400, rate: 0.5 }, bundleConversion: { numerator: 0, denominator: 20, rate: 0 }, priorityCoverage: 0, priorityCoverageDenominator: b.distinctProductCount })) };
+    body = { reportId: 1, campaignId: 1, snapshotId: 1, miningRunId: campaign.miningRunId, createdBy: 12, sourceNamespace: 'F04_DATABASE_V1', createdAt: '2026-11-25T00:00:00Z', rangeStart: value.rangeStart, rangeEnd: value.rangeEnd, datasetHash: 'fixture-dataset-hash', evaluationCount: 20, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', assumptions: { comparisonMode: 'EQUAL_SIZE_TOP_N_OF_A', comparedProductCountN: b.distinctProductCount, layoutBPlacementCount: b.placementCount, layoutBDistinctProductCount: b.distinctProductCount }, layouts: [a, b].map(layout => ({ layoutId: layout.layoutId, role: layout.role, layoutVersion: layout.version, hitRate: { numerator: 10, denominator: 20, rate: 0.5 }, capturedUtility: { numerator: 200, denominator: 400, rate: 0.5 }, bundleConversion: { numerator: 0, denominator: 20, rate: 0 }, priorityCoverage: 0, priorityCoverageDenominator: b.distinctProductCount })) };
     reports.push(body);
   }
   else if (path === '/api/campaigns/1/decision') { const value = JSON.parse(request.postData); assert.equal(value.expectedVersion, campaign.version); assert.equal(value.reportId, 1); campaign.decision = value.decision; campaign.selectedLayoutId = value.decision === 'KEEP_A' ? 1 : 2; campaign.version++; body = campaign; }
@@ -193,6 +193,10 @@ try {
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
   await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
   await click('Add recommendation 101');
+  await click('Add recommendation 101');
+  await until("document.body.innerText.includes('A bundle with the same products already exists in Bundle Block 1.')");
+  assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Remove product 1"]').length`), 1);
+  checks.push('duplicate recommendation insertion shows conflicting BUNDLE block without inserting a duplicate');
   await click('Add recommendation 105');
   await until(`document.querySelectorAll('[aria-label="Remove product 1"]').length === 2`);
   const repeated = await evaluate(`[...document.querySelectorAll('[aria-label="Remove product 1"]')]
@@ -272,6 +276,8 @@ try {
     const score = value => new Intl.NumberFormat('en-GB').format(value);
     assert.deepEqual(metrics.map(item => item['Weighted utility (snapshot)']), [score(b.equalSizeBaselineScore), score(b.weightedUtilityScore)]);
     assert.deepEqual(metrics.map(item => item['Captured utility']), ['50%', '50%']);
+    assert.equal(Number(metrics[1]['Placements']), b.placementCount);
+    assert.equal(Number(metrics[1]['Distinct products']), b.distinctProductCount);
   };
   await checkReportUtility();
   await until(`(() => {

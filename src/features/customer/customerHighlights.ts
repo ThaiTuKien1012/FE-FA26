@@ -3,12 +3,6 @@ import type { HighlightKey, StoreHome, StoreProduct } from './customer.types';
 /** Cold-start sections in display order. The order of the response is ignored. */
 export const HIGHLIGHT_ORDER: readonly HighlightKey[] = ['PUSH_PRIORITY', 'SEASONAL', 'NEW_ARRIVALS'];
 export const HIGHLIGHT_TITLES: Record<HighlightKey, string> = {
-  PUSH_PRIORITY: 'Ưu tiên bán hôm nay',
-  SEASONAL: 'Theo mùa',
-  NEW_ARRIVALS: 'Sản phẩm mới',
-};
-/** Titles for the English customer pages (the Store page and the home are English since the F10-F11 integration). */
-export const HIGHLIGHT_TITLES_EN: Record<HighlightKey, string> = {
   PUSH_PRIORITY: 'Priority to sell today',
   SEASONAL: 'In season',
   NEW_ARRIVALS: 'New arrivals',

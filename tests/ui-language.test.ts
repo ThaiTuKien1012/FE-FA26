@@ -3,15 +3,29 @@ import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
 import { batchExpiryLabel } from '../src/features/store/f02.tables';
 
-// Defect #6 of the 2026-11-27 smoke test: Vietnamese and English text were mixed inside two English screens.
-const VIETNAMESE = /[ăâđêôơưáàảãạéèẻẽẹíìỉĩịóòỏõọúùủũụýỳỷỹỵ]/i;
+// Check screens and shared copy where mixed-language text has appeared.
+const VIETNAMESE = /[àáâãăđèéêìíòóôõơùúưỳý\u1ea0-\u1ef9]/iu;
 const visibleSource = (path: string) => readFileSync(new URL('../' + path, import.meta.url), 'utf8')
   .replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '');
 
-for (const [screen, path] of [['Sign-in page', 'src/features/auth/components/LoginView.tsx'], ['Inventory Batches', 'src/features/store/components/StoreBatchesView.tsx']] as const) {
+const englishSurfaces = [
+  ['Sign-in page', 'src/features/auth/components/LoginView.tsx'],
+  ['Restricted access page', 'src/features/auth/components/AccessRestrictedView.tsx'],
+  ['Screen titles', 'src/services/authService.ts'],
+  ['Default error feedback', 'src/services/errorHandler.ts'],
+  ['Inventory Batches', 'src/features/store/components/StoreBatchesView.tsx'],
+  ['Assigned season products', 'src/features/f03/components/Seasons.tsx'],
+  ['Recommendations', 'src/features/merchandiser/components/MerchandiserRecommendationsView.tsx'],
+  ['Recommendation review', 'src/features/merchandiser/components/ReviewApproveGroupView.tsx'],
+  ['Campaign draft', 'src/features/merchandiser/components/CampaignDraftPublishView.tsx'],
+  ['Utility Profile', 'src/features/merchandiser/components/UtilityProfileView.tsx'],
+  ['Store dashboard', 'src/features/f11/F11Dashboard.tsx'],
+] as const;
+
+for (const [screen, path] of englishSurfaces) {
   test(`${screen} contains no Vietnamese text (the screen is English)`, () => {
-    const match = visibleSource(path).match(new RegExp('.{0,30}' + VIETNAMESE.source + '.{0,30}', 'i'));
-    assert.equal(match, null, `Vietnamese text left in ${path}: ${match?.[0]}`);
+    const match = visibleSource(path).match(new RegExp('.{0,30}' + VIETNAMESE.source + '.{0,30}', 'iu'));
+    assert.ok(!match, `Vietnamese text left in ${path}: ${match?.[0]}`);
   });
 }
 

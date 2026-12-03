@@ -180,6 +180,7 @@ try {
   await has(first, 'Weight Settings');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
   await has(first, '219,430001'); await has(first, '2026-11-24');
+  await has(first, 'Layout A vs B · Simulated');
   await click(first, 'Next page'); await has(first, '#17'); await click(first, 'Previous page'); await has(first, '#18');
   await input(first, 'input[type=number]', '18');
   await click(first, 'Find snapshot');

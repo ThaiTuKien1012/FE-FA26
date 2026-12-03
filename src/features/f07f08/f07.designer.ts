@@ -37,6 +37,40 @@ export function bundleValidationErrors(rows: DraftPlacement[]): string[] {
     .map(block => `BUNDLE block ${block.blockNo}: A bundle must contain at least two different products.`);
 }
 
+const comparableZones = ['BUNDLE', 'FBT', 'CROSS_SELL'] as const;
+type ComparableZone = typeof comparableZones[number];
+type GroupProduct = { productId: number; anchorProductId?: number | null; recommendationType: string | null };
+
+function groupKey(zone: ComparableZone, products: GroupProduct[]): string | null {
+  const distinct = [...new Set(products.map(row => row.productId))].sort((a, b) => a - b);
+  if (!distinct.length || (zone !== 'CROSS_SELL' && distinct.length < 2)) return null;
+  const proposed = products[0].anchorProductId;
+  const anchor = zone === 'CROSS_SELL' && proposed != null
+    && products.every(row => row.recommendationType === 'CROSS_SELL' && row.anchorProductId === proposed) ? proposed : null;
+  const targets = distinct.filter(id => id !== anchor);
+  return targets.length ? JSON.stringify([zone, anchor, targets]) : null;
+}
+
+export function duplicateGroups(rows: DraftPlacement[]) {
+  const errors: Array<{ zone: ComparableZone; blockNo: number; message: string }> = [];
+  for (const zone of comparableZones) {
+    const firstByKey = new Map<string, number>();
+    const label = { BUNDLE: 'Bundle', FBT: 'FBT', CROSS_SELL: 'Cross-sell' }[zone];
+    for (const block of groupedPlacements(rows, zone)) {
+      const key = groupKey(zone, block.products);
+      if (!key) continue;
+      const first = firstByKey.get(key);
+      if (first === undefined) firstByKey.set(key, block.blockNo);
+      else errors.push({ zone, blockNo: block.blockNo, message: `${label} Block ${block.blockNo}: A ${zone === 'BUNDLE' ? 'bundle' : 'group'} with the same products already exists in ${label} Block ${first}.` });
+    }
+  }
+  return errors;
+}
+
+export function duplicateGroupErrors(rows: DraftPlacement[]): string[] {
+  return duplicateGroups(rows).map(conflict => conflict.message);
+}
+
 export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkEligibility = true): string[] {
   const errors = new Set<string>();
   const blockProducts = new Set<string>();
@@ -73,11 +107,11 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
     const items = rows.filter(row => row.zone === limit.zone);
     const label = ZONE_LABELS[limit.zone];
     if (limit.maxProducts !== null && items.length > limit.maxProducts) {
-      return { zone: limit.zone, message: `${label} chỉ được tối đa ${limit.maxProducts} sản phẩm. Thao tác này sẽ thành ${items.length}; hãy bỏ bớt sản phẩm trước khi thêm.` };
+      return { zone: limit.zone, message: `${label} allows up to ${limit.maxProducts} placements. This change would create ${items.length}; remove a placement first.` };
     }
     const blocks = new Set(items.map(row => row.blockNo)).size;
     if (limit.maxBlocks !== null && blocks > limit.maxBlocks) {
-      return { zone: limit.zone, message: `${label} chỉ được tối đa ${limit.maxBlocks} block. Hãy thả vào block đang có hoặc bỏ bớt block.` };
+      return { zone: limit.zone, message: `${label} allows up to ${limit.maxBlocks} blocks. Use an existing block or remove a block first.` };
     }
   }
   return null;
@@ -86,6 +120,7 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
 /** Pick whole approved F06 groups for a new Layout B allowing overlap between groups and preserving zone limits. */
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
   const selected: number[] = [];
+  const groupKeys = new Set<string>();
   const zoneCounts = new Map<string, { blocks: number; products: number }>();
   const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
   for (const option of ranked) {
@@ -95,6 +130,12 @@ export function initialRecommendationIds(options: RecommendationOption[], policy
     if (!zone || unique.size !== option.productIds.length || !unique.size
       || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
       || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
+    const key = comparableZones.includes(option.type as ComparableZone)
+      ? groupKey(option.type as ComparableZone, option.productIds.map(productId => ({
+        productId, anchorProductId: option.anchorProductId, recommendationType: option.type,
+      }))) : null;
+    if (key && groupKeys.has(key)) continue;
+    if (key) groupKeys.add(key);
     selected.push(option.recommendationId);
     zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });
   }
@@ -147,6 +188,7 @@ export function addPlacements(rows: DraftPlacement[], zone: RecommendationType, 
     additions.push({
       productId, draftPlacementId: nextDraftPlacementId--, zone, blockNo, position: position++, sourceRecommendationId: source?.recommendationId ?? null,
       recommendationId: source?.recommendationId ?? null, recommendationType: source?.type ?? null,
+      anchorProductId: source?.anchorProductId ?? null,
       sku: product?.sku ?? '', productName: product?.productName ?? `Product #${productId}`,
       snapshotWeightedUtility: product?.snapshotWeightedUtility ?? null, valid: true, validationErrors: [],
     });
