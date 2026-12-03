@@ -45,17 +45,21 @@ export const f11Api = {
     return request('/api/utility/expiry-push-batches?page=0&pageSize=5', signal);
   },
   async productNames(ids: readonly number[], signal: AbortSignal): Promise<Map<number, string>> {
-    const missing = new Set(ids);
+    const initialScope = scope();
+    const uniqueIds = [...new Set(ids)].slice(0, 5);
     const names = new Map<number, string>();
-    // A preview should not require walking an entire large catalog.
-    for (let page = 0; missing.size && page < 3; page++) {
-      const result = await request<{ content: { id: number; name: string }[]; totalPages: number }>(
-        '/api/products?pageSize=100&page=' + page, signal);
-      for (const product of result.content) {
-        if (product.name.trim() && missing.delete(product.id)) names.set(product.id, product.name);
+    await Promise.all(uniqueIds.map(async id => {
+      try {
+        positiveId(id);
+        const product = await request<{ id: number; name: string }>(`/api/products/${id}`, signal);
+        if (product.id === id && product.name?.trim()) names.set(id, product.name);
+      } catch {
+        // A missing product cannot hide a valid priority batch.
+        signal.throwIfAborted();
       }
-      if (page + 1 >= result.totalPages || !result.content.length) break;
-    }
+    }));
+    signal.throwIfAborted();
+    if (scope() !== initialScope) throw new DashboardApiError(401, 'The active session changed.');
     return names;
   },
   async report(id: number, signal?: AbortSignal): Promise<CampaignReport> {

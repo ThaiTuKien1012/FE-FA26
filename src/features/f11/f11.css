@@ -44,3 +44,30 @@
 @media(max-width:540px) { .f11-tabs button { flex-basis:calc(50% - 6px); } .f11-info [role=tooltip] { right:auto; left:0; width:110px; } .f11-comparison { grid-template-columns:1fr; } }
 
 .f11-pagination { justify-content:space-between; }
+
+.f11-range { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-bottom:16px; }
+.f11-range .f11-field { min-width:150px; }
+.f11-overview .f11-kpis { margin-bottom:8px; }
+.f11-analytics-notice { margin-bottom:16px; }
+.f11-overview-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
+.f11-overview-grid > .f11-panel { margin:0; padding:16px; }
+.f11-current-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
+.f11-current-title h3 { color:#1E3A2F; font-weight:600; overflow-wrap:anywhere; }
+.f11-current-title span { padding:3px 9px; background:#EDF5F0; color:#356B54; border-radius:8px; font-size:12px; font-weight:600; }
+.f11-campaign-metrics { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin:12px 0; }
+.f11-campaign-metrics > div { padding:10px; background:#F3F6F2; border-radius:8px; }
+.f11-campaign-metrics dt { color:#6D7974; font-size:12px; }
+.f11-campaign-metrics dd { color:#1E3A2F; font-weight:600; }
+.f11-overview-grid .f11-table th,.f11-overview-grid .f11-table td { padding:8px; white-space:normal; }
+.f11-overview-grid .f11-table tbody th { overflow-wrap:anywhere; }
+.f11-revenue { margin:22px 0 4px; }
+.f11-revenue-bars { position:relative; display:flex; gap:clamp(1px,.55vw,6px); height:128px; border-bottom:1px solid var(--line); background:repeating-linear-gradient(to top,transparent 0 31px,#E7E2D8 31px 32px); }
+.f11-revenue-column { display:grid; grid-template-rows:minmax(0,1fr); flex:1; min-width:0; }
+.f11-revenue-bar { align-self:start; position:relative; background:#356B54; border-radius:3px; }
+.f11-revenue-tooltip { display:none; position:absolute; bottom:100%; left:50%; transform:translateX(-50%); width:max-content; max-width:100%; padding:4px 8px; background:#1E3A2F; color:white; border-radius:6px; font-size:12px; z-index:2; }
+.f11-revenue-column:hover .f11-revenue-tooltip,.f11-revenue-column:focus .f11-revenue-tooltip { display:block; }
+.f11-revenue figcaption { display:flex; justify-content:space-between; gap:8px; color:#6D7974; font-size:12px; margin-top:6px; }
+.f11-top-selling li { display:flex; justify-content:space-between; gap:8px; padding:8px 0; border-bottom:1px solid var(--line); }
+.f11-top-selling li strong { flex-shrink:0; color:#1E3A2F; }
+@media(max-width:900px) { .f11-overview-grid { grid-template-columns:minmax(0,1fr); } }
+@media(max-width:540px) { .f11-range .f11-field { flex:1; } }

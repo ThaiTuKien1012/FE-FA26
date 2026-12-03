@@ -4,6 +4,7 @@ import { createElement } from 'react';
 import { authService } from '../../src/services/authService';
 import { f11Api } from '../../src/features/f11/f11.api';
 import { defaultPeriod, periodError, shiftDate, formatVnd, dashboardError } from '../../src/features/f11/f11.model';
+import { RevenueOverview, SalesKpis, TopSellingProducts, type SalesOverviewState } from '../../src/features/f11/OverviewAnalytics';
 import { BundleActivity } from '../../src/features/f11/BundleActivity';
 import { getScreenFromPathname } from '../../src/utils/navigationRouter';
 
@@ -100,4 +101,50 @@ it('does not display an aborted response', async () => {
   const controller = new AbortController();
   vi.spyOn(authService, 'request').mockImplementation(async () => { controller.abort(); return new Response('{}'); });
   await expect(f11Api.snapshots(0, 20, controller.signal)).rejects.toMatchObject({ name: 'AbortError' });
+});
+
+describe('Overview analytics display', () => {
+  it('renders unavailable metrics as placeholders and omits revenue bars', () => {
+    const sales = { status: 'unavailable' } as const;
+    expect(renderToStaticMarkup(createElement(SalesKpis, { sales }))).toContain('<strong>—</strong>');
+    const chart = renderToStaticMarkup(createElement(RevenueOverview, { sales }));
+    expect(chart).toContain('Analytics are not available yet.');
+    expect(chart).not.toContain('f11-revenue-bar');
+  });
+
+  it.each([
+    ['loading', 'Loading analytics'],
+    ['error', 'Unable to load analytics'],
+    ['ready', 'No revenue for the selected dates.'],
+  ] as const)('renders the revenue %s state', (status, message) => {
+    const sales: SalesOverviewState = status === 'ready'
+      ? { status, data: { days: [], products: [], revenue: 0, paidOrders: 0, productClicks: 0 } }
+      : { status };
+    expect(renderToStaticMarkup(createElement(RevenueOverview, { sales }))).toContain(message);
+  });
+
+  it('ranks products by units sold and shows at most five', () => {
+    const sales: SalesOverviewState = {
+      status: 'ready',
+      data: {
+        days: [], revenue: 0, paidOrders: 0, productClicks: 0,
+        products: Array.from({ length: 6 }, (_, id) => ({ id, name: 'Product ' + id, quantity: id + 10 })),
+      },
+    };
+    const markup = renderToStaticMarkup(createElement(TopSellingProducts, { sales }));
+    expect(markup).toContain('1. Product 5');
+    expect(markup).toContain('5. Product 1');
+    expect(markup).not.toContain('Product 0');
+  });
+});
+
+it('resolves at most five distinct preview products and retains successful lookup results', async () => {
+  vi.spyOn(authService, 'getCurrentUser').mockReturnValue({ id: 1, storeId: 2, role: 'Merchandiser' } as never);
+  const request = vi.spyOn(authService, 'request').mockImplementation(async path => {
+    if (path === '/api/products/801') return Response.json({ id: 801, name: 'Rice' });
+    return Response.json({ error: 'Not found' }, { status: 404 });
+  });
+  const result = await f11Api.productNames([801, 801, 802, 803, 804, 805, 806], new AbortController().signal);
+  expect([...result]).toEqual([[801, 'Rice']]);
+  expect(request.mock.calls.map(([path]) => path)).toEqual([801, 802, 803, 804, 805].map(id => '/api/products/' + id));
 });

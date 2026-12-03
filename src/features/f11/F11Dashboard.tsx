@@ -1,5 +1,7 @@
+import { authService } from '../../services/authService';
+import { OverviewKpi, OverviewRange, RevenueOverview, SalesKpis, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
 import { getPathForScreen } from '../../utils/navigationRouter';
-import { Info, RefreshCw } from 'lucide-react';
+import { RefreshCw } from 'lucide-react';
 import { isMerchandiser, merchandiserError, merchandiserCopy } from '../../utils/merchandiserCopy';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { createContext, useContext, useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
@@ -148,12 +150,10 @@ function ReportDetail({ id, onMissing }: { id: number; onMissing: () => void }) 
     </>}
   </>;
 }
-function ReportsPanel({ campaigns, overview, onDetails }: { campaigns: CampaignResource; overview: boolean; onDetails: () => void }) {
-  const [campaign, setCampaign] = useState('');
+function ReportsPanel({ campaigns, campaign, setCampaign }: { campaigns: CampaignResource; campaign: string; setCampaign: (value: string) => void }) {
   const [missing, setMissing] = useState(false);
-  return <Panel title={overview ? "Campaign evaluation" : "Layout Comparison"}>
+  return <Panel title="Layout Comparison">
     <p className="f11-simulation-label">Simulated results</p>
-    {overview && <button type="button" className="f11-button" onClick={onDetails}>View reports</button>}
     <p className="f11-muted">{merchandiserCopy('Saved offline replay results. These are simulated metrics, not live customer conversion or revenue.', 'Saved simulation results. These metrics estimate layout performance; they are not actual customer purchases or revenue.')}</p>
     <CampaignPicker campaigns={campaigns} value={campaign} onChange={value => { setCampaign(value); setMissing(false); }} label="Report campaign" />
     {missing && <p role="alert">The selected campaign was not found. The Store campaign list has been refreshed.</p>}
@@ -164,69 +164,85 @@ const tabs = ['Overview', 'Utility Analysis', 'Bundle Activity', 'Campaign Perfo
 type Tab = typeof tabs[number];
 const tabId = (tab: Tab) => 'f11-' + tabs.indexOf(tab);
 
-function Kpi({title, value, period, help, error, loading}: {
-  title: string; value?: string; period?: string; help: string; error?: unknown; loading: boolean;
-}) {
-  return <article className="f11-kpi">
-    <h2>{title} <span className="f11-info"><button type="button" aria-label={help}><Info size={15} aria-hidden="true" /></button><span role="tooltip">{help}</span></span></h2>
-    <strong>{value ?? (loading ? 'Loading…' : error ? 'Data unavailable' : 'No data available')}</strong>
-    {period && <p className="f11-muted">{period}</p>}
-  </article>;
+function CurrentCampaign({ onOpen }: { onOpen: (id: number) => void }) {
+  const resource = useResource(useCallback((signal: AbortSignal) => f07f08Api.activeLayout(signal), []));
+  const active = resource.data?.campaign;
+  const campaign = active?.status === 'ACTIVE' ? active : null;
+  const deployed = campaign?.activatedAt ? Date.parse(campaign.activatedAt) : NaN;
+  const layout = campaign && resource.data?.layout;
+  const appliedRole = layout && layout.campaignId === campaign.campaignId ? layout.role : null;
+  return <Panel title="Current Campaign">
+    {resource.loading && <p role="status">Loading current campaign…</p>}
+    {!!resource.error && <Failure error={resource.error} retry={resource.retry} />}
+    {resource.data && (!campaign ? <p>No active campaign.</p> : <>
+      <div className="f11-current-title"><h3>{campaign.name}</h3><span>Active</span></div>
+      <p className="f11-muted">{Number.isFinite(deployed) ? 'Deployed ' + new Intl.DateTimeFormat('en-GB', {
+        timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
+      }).format(deployed) + ' · Store local time' : 'Deployment time unavailable'}</p>
+      {(appliedRole === 'A' || appliedRole === 'B') && <p>Applied Layout {appliedRole}</p>}
+      <dl className="f11-campaign-metrics"><div><dt>Revenue During Campaign</dt><dd>—</dd></div><div><dt>Paid Orders During Campaign</dt><dd>—</dd></div></dl>
+      <p className="f11-muted">Campaign sales data are not available yet.</p>
+      <button type="button" className="f11-button" onClick={() => onOpen(campaign.campaignId)}>View campaign</button>
+    </>)}
+  </Panel>;
 }
 
-function Overview({additions, onBundleDetails}: {additions: Resource<BundleAdditions>; onBundleDetails: () => void}) {
-  const snapshots = useResource(useCallback((signal: AbortSignal) => f11Api.snapshots(0, 1, signal), []));
-  const push = useResource(useCallback((signal: AbortSignal) => f11Api.dueBatches(signal), []));
+function InventoryPriorities({ push }: { push: Resource<Awaited<ReturnType<typeof f11Api.dueBatches>>> }) {
   const dueItems = push.data?.items;
-  const names = useResource(useCallback((signal: AbortSignal) => f11Api.productNames(
-    [...new Set(dueItems?.map(row => row.productId))], signal), [dueItems]), !!dueItems?.length, false);
-  const snapshot = snapshots.data?.items[0], activity = additions.data;
-  const bundlePeriod = activity && activity.from + ' – ' + activity.to;
-  const namedRows = dueItems?.filter(row => names.data?.has(row.productId)) ?? [];
-  return <>
-    <div className="f11-kpis">
-      <Kpi title="Weighted Utility Score" value={snapshot && formatScore(snapshot.totalWeightedUtility)} period={snapshot && snapshot.rangeStart + ' – ' + snapshot.rangeEnd} loading={snapshots.loading} error={snapshots.error} help="Priority-adjusted utility calculated from historical transactions. This score is not realized profit." />
-      <Kpi title="Bundle adds to cart" value={activity && formatCount(activity.totalAddActions)} period={bundlePeriod} loading={additions.loading} error={additions.error} help="Successful bundle adds to shopping carts. This is an action count, not a count of orders." />
-      <Kpi title="Product units added to cart" value={activity && formatCount(activity.totalAddedProductUnits)} period={bundlePeriod} loading={additions.loading} error={additions.error} help="Total product units added through bundle actions. One bundle action can add several units." />
-      <Kpi title="Batches due for push" value={push.data && formatCount(push.data.totalElements)} period={push.data && 'As of ' + push.data.asOfDate} loading={push.loading} error={push.error} help="Sellable batches due according to their Push Day and Store-local date. This is separate from expiry alerts." />
-    </div>
-    {!!snapshots.error && <Panel title="Weighted Utility Score"><Failure error={snapshots.error} retry={snapshots.retry} /></Panel>}
-    <Panel title="Bundle activity overview">
-      <button type="button" className="f11-button" onClick={onBundleDetails}>View details</button>
-      {additions.loading && <p role="status">Loading bundle activity…</p>}
-      {!!additions.error && <Failure error={additions.error} retry={additions.retry} />}
-      {activity && <BundleActivity data={activity} compact />}
-    </Panel>
-    <Panel title="Inventory priorities">
-      {push.loading && <p role="status">Loading batches due for push…</p>}
-      {!!push.error && <Failure error={push.error} retry={push.retry} />}
-      {push.data && <>
-        <p>{formatCount(push.data.totalElements)} batches due for push · {push.data.asOfDate}</p>
-        {push.data.totalElements === 0 && <p>No batches due for push.</p>}
-        {!!dueItems?.length && names.loading && <p role="status">Loading product names…</p>}
-        {!!names.error && <Failure error={names.error} retry={names.retry} />}
-        {!!namedRows.length && <div className="f11-table-scroll"><table className="f11-table">
-          <thead><tr><th>Product</th><th>Push Day</th><th>Expiry date</th><th>Remaining quantity</th></tr></thead>
-          <tbody>{namedRows.map(row => <tr key={row.batchId}><th scope="row">{names.data?.get(row.productId)}</th><td>{row.pushDay}</td><td>{row.expiryDate ?? 'N/A'}</td><td>{formatCount(row.remainingQuantity)}</td></tr>)}</tbody>
-        </table></div>}
-        {!!dueItems?.length && !names.loading && !names.error && namedRows.length < dueItems.length && <p className="f11-muted">Some product names are unavailable in this preview. The total includes all due batches.</p>}
-        {!isMerchandiser() && <a className="f11-button" href={getPathForScreen('store-batches')}>View inventory batches</a>}
-      </>}
-    </Panel>
-  </>;
+  const names = useResource(useCallback((signal: AbortSignal) =>
+    f11Api.productNames(dueItems?.map(row => row.productId) ?? [], signal), [dueItems]), !!dueItems?.length, false);
+  return <Panel title="Inventory Priorities">
+    {push.loading && <p role="status">Loading batches to prioritize…</p>}
+    {!!push.error && <Failure error={push.error} retry={push.retry} />}
+    {push.data && <>
+      <p>{formatCount(push.data.totalElements)} batches to prioritize · {push.data.asOfDate}</p>
+      {push.data.totalElements === 0 && <p>No batches to prioritize.</p>}
+      {!!dueItems?.length && <div className="f11-table-scroll" role="region" aria-label="Priority batches" tabIndex={0}>
+        <table className="f11-table"><thead><tr><th scope="col">Product</th><th scope="col">Push Day</th><th scope="col">Expiry date</th><th scope="col">Remaining</th></tr></thead>
+          <tbody>{dueItems.map(row => <tr key={row.batchId}>
+            <th scope="row">{names.data?.get(row.productId) ?? (names.loading ? 'Loading name…' : 'Product name unavailable')}</th>
+            <td>{row.pushDay}</td><td>{row.expiryDate ?? '—'}</td><td>{formatCount(row.remainingQuantity)}</td>
+          </tr>)}</tbody>
+        </table>
+      </div>}
+      {authService.isScreenAllowed(authService.getCurrentUser(), 'store-batches') &&
+        <a className="f11-button" href={getPathForScreen('store-batches')}>View inventory batches</a>}
+    </>}
+  </Panel>;
 }
 
-function DashboardContent({refreshing,onRefresh}:{refreshing:boolean;onRefresh:()=>void}) {
+function Overview({ onCampaign, salesForPeriod }: { onCampaign: (id: number) => void; salesForPeriod?: SalesForPeriod }) {
+  const [period, setPeriod] = useState(defaultPeriod);
+  const sales = salesForPeriod?.(period) ?? { status: 'unavailable' };
+  const push = useResource(useCallback((signal: AbortSignal) => f11Api.dueBatches(signal), []));
+  return <div className="f11-overview">
+    <OverviewRange onChange={setPeriod} />
+    <div className="f11-kpis">
+      <SalesKpis sales={sales} />
+      <OverviewKpi title="Batches to Prioritize" value={push.data && formatCount(push.data.totalElements)}
+        help="Sellable batches that have reached their Push Day. Push Day is separate from the expiry date." />
+    </div>
+    {sales.status === 'unavailable' && <p className="f11-muted f11-analytics-notice">Sales and engagement data are not available yet.</p>}
+    <div className="f11-overview-grid">
+      <RevenueOverview sales={sales} />
+      <CurrentCampaign onOpen={onCampaign} />
+      <TopSellingProducts sales={sales} />
+      <InventoryPriorities push={push} />
+    </div>
+  </div>;
+}
+function DashboardContent({refreshing,onRefresh,salesForPeriod}:{refreshing:boolean;onRefresh:()=>void;salesForPeriod?:SalesForPeriod}) {
   const [tab, setTab] = useState<Tab>('Overview');
+  const [reportCampaign, setReportCampaign] = useState('');
   const [visited, setVisited] = useState<Tab[]>(['Overview']);
   const campaigns = useResource(useCallback((signal: AbortSignal) => f07f08Api.campaigns(signal), []));
-  const defaults = useResource(useCallback((signal: AbortSignal) => f11Api.additions({}, signal), []));
+  const defaults = useResource(useCallback((signal: AbortSignal) => f11Api.additions({}, signal), []), visited.includes('Bundle Activity'));
   const activate = (next: Tab) => {
     setTab(next);
     setVisited(previous => previous.includes(next) ? previous : [...previous, next]);
   };
   const campaignTab = tab === 'Campaign Performance';
-  const overviewTab = tab === 'Overview';
+
   return <div className="f11-dashboard">
     <header className="f11-page-header"><div>
       <h1 className="text-3xl font-semibold text-[#191C1B]">Store Dashboard</h1>
@@ -234,7 +250,7 @@ function DashboardContent({refreshing,onRefresh}:{refreshing:boolean;onRefresh:(
     </div><button type="button" className="f11-refresh" aria-label="Refresh dashboard" disabled={refreshing} onClick={onRefresh}><RefreshCw size={16} aria-hidden="true"/></button></header>
     <div className="f11-tabs" role="tablist" aria-label="Dashboard views">
       {tabs.map((item, index) => <button key={item} type="button" id={tabId(item)} role="tab" aria-selected={tab === item}
-        aria-controls={item === 'Overview' || item === 'Campaign Performance' ? 'f11-overview-campaign-panel' : tabId(item) + '-panel'}
+        aria-controls={tabId(item) + '-panel'}
         tabIndex={tab === item ? 0 : -1} onClick={() => activate(item)} onKeyDown={event => {
           const nextIndex = event.key === 'Home' ? 0 : event.key === 'End' ? tabs.length - 1 :
             event.key === 'ArrowRight' ? (index + 1) % tabs.length : event.key === 'ArrowLeft' ? (index + tabs.length - 1) % tabs.length : null;
@@ -244,9 +260,15 @@ function DashboardContent({refreshing,onRefresh}:{refreshing:boolean;onRefresh:(
           document.getElementById(tabId(tabs[nextIndex]))?.focus();
         }}>{item}</button>)}
     </div>
-    <div role="tabpanel" id="f11-overview-campaign-panel" aria-labelledby={tabId(campaignTab ? 'Campaign Performance' : 'Overview')} hidden={!overviewTab && !campaignTab}>
-      <div hidden={!overviewTab}><Overview additions={defaults} onBundleDetails={() => activate('Bundle Activity')} /></div>
-      <ReportsPanel campaigns={campaigns} overview={!campaignTab} onDetails={() => activate('Campaign Performance')} />
+    <div role="tabpanel" id={tabId('Overview') + '-panel'} aria-labelledby={tabId('Overview')} hidden={tab !== 'Overview'}>
+      <Overview salesForPeriod={salesForPeriod} onCampaign={id => {
+        setReportCampaign(String(id));
+        activate('Campaign Performance');
+        document.getElementById(tabId('Campaign Performance'))?.focus();
+      }} />
+    </div>
+    <div role="tabpanel" id={tabId('Campaign Performance') + '-panel'} aria-labelledby={tabId('Campaign Performance')} hidden={!campaignTab}>
+      {visited.includes('Campaign Performance') && <ReportsPanel campaigns={campaigns} campaign={reportCampaign} setCampaign={setReportCampaign} />}
     </div>
     <div role="tabpanel" id={tabId('Utility Analysis') + '-panel'} aria-labelledby={tabId('Utility Analysis')} hidden={tab !== 'Utility Analysis'}>
       {visited.includes('Utility Analysis') && <SnapshotPanel />}
@@ -256,7 +278,7 @@ function DashboardContent({refreshing,onRefresh}:{refreshing:boolean;onRefresh:(
     </div>
   </div>;
 }
-export function F11Dashboard() {
+export function F11Dashboard({ salesForPeriod }: { salesForPeriod?: SalesForPeriod }) {
  const [revision,setRevision]=useState(0),[pendingCount,setPendingCount]=useState(0);
  const pending=useRef(new Set<symbol>()),refreshLock=useRef(false);
  const register=useCallback(()=>{
@@ -264,5 +286,5 @@ export function F11Dashboard() {
   return()=>{if(pending.current.delete(id)){setPendingCount(pending.current.size);if(!pending.current.size)refreshLock.current=false;}};
  },[]);
  const refresh=()=>{if(refreshLock.current||pending.current.size)return;refreshLock.current=true;setRevision(value=>value+1);};
- return <RefreshContext.Provider value={{revision,register}}><DashboardContent refreshing={pendingCount>0||refreshLock.current} onRefresh={refresh}/></RefreshContext.Provider>;
+ return <RefreshContext.Provider value={{revision,register}}><DashboardContent salesForPeriod={salesForPeriod} refreshing={pendingCount>0||refreshLock.current} onRefresh={refresh}/></RefreshContext.Provider>;
 }

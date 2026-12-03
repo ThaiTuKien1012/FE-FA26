@@ -46,6 +46,7 @@ class CDP {
 }
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
+let activeCampaign = false;
 const state = { noTransactions: false, holdDashboard: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
@@ -106,7 +107,12 @@ async function fixture(page, { requestId, request }) {
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
     } else if (path === '/api/products') body = url.searchParams.get('pageSize') === '100' ? {content:[{id:13,name:'Fixture due product'}],totalPages:1} : { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
-    else if (path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:1,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[{productId:13,batchId:77,pushDay:'2026-11-24',expiryDate:null,daysToPush:-1,remainingQuantity:5}]};
+    else if (path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:7,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[{productId:13,batchId:77,pushDay:'2026-11-24',expiryDate:null,daysToPush:-1,remainingQuantity:5},{productId:999,batchId:78,pushDay:'2026-11-23',expiryDate:'2026-12-01',remainingQuantity:19}]};
+    else if (path === '/api/products/13') body = { id: 13, name: 'Fixture due product' };
+    else if (path === '/api/products/999') { code = 404; body = { error: 'Product unavailable' }; }
+    else if (path === '/api/storefront/active-layout') body = activeCampaign
+      ? { defaultLayout: false, campaign: activeFixture, layout: { campaignId: 43, role: 'B' } }
+      : { defaultLayout: true, campaign: null, layout: null };
     else if (path === '/api/categories') body = [];
     else if (path === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
     else if (path === '/api/system/utility/lambda-policy') body = { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' };
@@ -121,7 +127,8 @@ async function fixture(page, { requestId, request }) {
       code = state.additionStatus;
       body = code === 200 ? { from: '2026-11-24', to: '2026-11-25', timeZone: 'Asia/Ho_Chi_Minh', campaignId: null, totalAddActions: 3, addActionsByOrigin: { MINED: 1, MANUAL: 2 }, totalAddedProductUnits: 7, days: [{ date: '2026-11-24', addActionsByOrigin: { MINED: 0, MANUAL: 0 }, addedProductUnits: 0 }, { date: '2026-11-25', addActionsByOrigin: { MINED: 1, MANUAL: 2 }, addedProductUnits: 7 }] } : { error: 'Fixture filter failure' };
     }
-    else if (path === '/api/campaigns') body = { items: [{ campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' }], page: 0, pageSize: 100, totalElements: 1 };
+    else if (path === '/api/campaigns') body = { items: [{ campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' }, ...(activeCampaign ? [activeFixture] : [])], page: 0, pageSize: 100, totalElements: activeCampaign ? 2 : 1 };
+    else if (path === '/api/campaigns/43/reports') body = { items: [], page: 0, pageSize: 100, totalElements: 0 };
     else if (path === '/api/campaigns/42/reports') body = { items: [reportFixture], page: 0, pageSize: 100, totalElements: 1 };
     else if (path === '/api/campaign-reports/72') { code = state.reportStatus; body = code === 200 ? reportFixture : { error: 'Report not found' }; }
     else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
@@ -168,6 +175,7 @@ async function emailLogin(page) {
   await authenticated(page);
 }
 
+const activeFixture = { campaignId: 43, name: 'Weekend essentials', status: 'ACTIVE', activatedAt: '2026-11-25T03:30:00Z' };
 const reportFixture = { reportId: 72, campaignId: 42, snapshotId: 18, evaluationCount: 12, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', rangeStart: '2026-11-01', rangeEnd: '2026-11-25', datasetHash: 'fixture-only', assumptions: { nExceedsBaseline: true, baselineProductsCompared: 2, comparedProductCountN: 3 }, layouts: ['A','B'].map((role,index) => ({ layoutId: 91+index, layoutVersion: 1+index, role, hitRate: { numerator: 0, denominator: 12, rate: 0 }, bundleConversion: { numerator: 0, denominator: 0, rate: null }, capturedUtility: { numerator: 30, denominator: 120, rate: 0.25 }, priorityCoverage: index ? null : 0, priorityCoverageDenominator: index ? null : 2 })) };
 async function select(page, label, value) {
   await page.evaluate(`(()=>{const e=[...document.querySelectorAll('label')].find(e=>e.textContent.startsWith(${JSON.stringify(label)})).querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
@@ -181,17 +189,45 @@ try {
   await navigate(first, '/login'); await emailLogin(first);
   await has(first, 'Weight Settings');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
-  await has(first, '219,430001'); await has(first, '2026-11-24');
+  await has(first, 'No active campaign.'); await has(first, '2026-11-24');
   const tab = async name => {
     const target = 'document.getElementById(' + JSON.stringify('f11-'+['Overview','Utility Analysis','Bundle Activity','Campaign Performance'].indexOf(name)) + ')';
     await until(first,'!!'+target,'Dashboard tab '+name);
     await first.evaluate(target+'.click()');
   };
   await has(first,'Fixture due product');
-  assert.ok(calls.some(c=>c.path==='/api/dashboard/snapshot-utilities'&&c.search==='?page=0&pageSize=1'));
+  await has(first, 'Product name unavailable');
+  await has(first, '7 batches to prioritize');
+  await has(first, 'Sales and engagement data are not available yet.');
+  assert.equal(await first.evaluate("document.querySelectorAll('.f11-revenue-bar').length"), 0);
+  assert.equal(await first.evaluate("document.querySelector('.f11-top-selling')"), null);
+  assert.equal(await first.evaluate(`!!document.querySelector('a[href="/store/batches"]')`), false);
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-kpi strong')].map(node=>node.textContent)"), ['—', '—', '—', '7']);
+  assert.ok(calls.some(call => call.path === '/api/products/13'));
+  assert.ok(calls.some(call => call.path === '/api/products/999'));
+  assert.ok(!calls.some(call => call.path === '/api/products' && new URLSearchParams(call.search).get('pageSize') === '100'));
+  const dateReads = calls.length;
+  await select(first, 'Date range', '7');
+  await select(first, 'Date range', 'custom');
+  await until(first, `!!document.querySelector('[aria-label="Overview from"]')`, 'Custom range fields');
+  await input(first, '[aria-label="Overview from"]', '01/01/2026');
+  await first.evaluate(`document.querySelector('[aria-label="Overview from"]').dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+  await until(first, `document.querySelector('[aria-label="Overview from"]').getAttribute('aria-invalid') === 'true'`, 'Custom range rejects more than 90 days');
+  await select(first, 'Date range', '30');
+  assert.equal(calls.length, dateReads, 'Sales date range does not send API requests while pending');
+  activeCampaign = true;
+  await first.evaluate(`document.querySelector('[aria-label="Refresh dashboard"]').click()`);
+  await has(first, 'Applied Layout B');
+  await has(first, 'Weekend essentials');
+  await click(first, 'View campaign');
+  await has(first, 'No saved simulation reports');
+  assert.equal(await first.evaluate("document.querySelector('#f11-3-panel select').value"), '43');
+  await tab('Overview');
+  checks.push('Overview pending analytics, date presets and validation, product fallback, active and inactive campaign states and campaign navigation');
   await first.evaluate("document.getElementById('f11-0').focus()");
   await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
   await until(first,"document.getElementById('f11-1').getAttribute('aria-selected')==='true'",'Arrow keys switch dashboard tabs');
+  await has(first, '219,430001');
   await click(first, 'Next page'); await has(first, '#17'); await click(first, 'Previous page'); await has(first, '#18');
   await input(first, 'input[type=number]', '18');
   await click(first, 'Find snapshot');
@@ -221,8 +257,8 @@ try {
   assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
   state.holdDashboard=false;await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Refresh finished');
   const refreshed=calls.slice(reads);
-  for(const path of ['/api/campaigns','/api/utility/expiry-push-batches','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
-  assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/snapshot-utilities').length,2);
+  for(const path of ['/api/campaigns','/api/storefront/active-layout','/api/utility/expiry-push-batches','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
+  assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/snapshot-utilities').length,1);
   assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/bundle-additions').length,2);
   assert.equal(new Set(refreshed.map(c=>c.path+c.search)).size,refreshed.length);
   assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
@@ -236,7 +272,7 @@ try {
     assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no page overflow '+width);
     assert.equal(await first.evaluate("document.querySelector('.f11-dashboard h1').getBoundingClientRect().top < innerHeight"), true, 'dashboard heading visible '+width);
     await tab('Overview');await capture(first, 'dashboard-'+width);
-    for (const [index, name] of ['snapshots','bundles','reports'].entries()) {
+    for (const [index, name] of ['revenue','current-campaign','top-selling','inventory'].entries()) {
       await first.evaluate(`document.querySelectorAll('.f11-panel')[${index}].scrollIntoView({block:'start'})`);
       await capture(first, name+'-'+width);
     }
@@ -253,10 +289,10 @@ try {
   await tab('Campaign Performance');await has(first,'Transactions used for evaluation: 12');
   state.reportStatus=404;await select(first,'Simulation report','');await select(first,'Simulation report','72');await has(first,'selected report was not found');
   checks.push('91-day picker blocked, backend 400 preserves inputs and other panels, retry succeeds, report 404 clears selection and reloads list');
-  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, '219,430001');
+  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Utility Analysis'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
-  state.snapshotStatus = 403; await reload(first); await has(first, 'do not have permission'); await has(first, '2026-11-24');
-  state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');await has(first,'No data available');await tab('Utility Analysis');
+  state.snapshotStatus = 403; await reload(first); await has(first, '2026-11-24'); await tab('Utility Analysis'); await has(first, 'do not have permission');
+  state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
   // The Store has no transactions: the guidance panel replaces the message (English text and the F04 import button for a Store Admin).
   await until(first, "!!document.querySelector('[data-guidance=no-transaction-data]')", 'no-transaction guidance');
   assert.equal(await first.evaluate("document.querySelector('[data-guidance=no-transaction-data]').innerText.includes('This store has no transaction data yet. Import sales transactions to start.')"), true);
@@ -271,7 +307,28 @@ try {
   await tab('Bundle Activity');state.additionNetwork = true; await click(first, 'Apply filters'); await has(first, 'Check your connection');
   state.additionNetwork = false; await click(first, 'Retry loading'); await has(first, '2026-11-24');
   checks.push('Independent 403 permission state, empty snapshots, network failure and retry');
-  state.snapshotStatus = 403; state.inactive = true; await reload(first); await has(first, 'inactive');
+  if (!process.argv.includes('--production')) {
+    await tab('Overview');
+    await first.evaluate("(async()=>{const fixture = await import('/tests/f11/overview.browser-fixture.ts'); window.unmountOverviewFixture = fixture.mountOverviewFixture();})()");
+    await has(first, 'Jasmine Rice 5 kg');
+    await has(first, 'Applied Layout B');
+    assert.equal(await first.evaluate("document.querySelectorAll('.f11-top-selling li').length"), 5);
+    assert.equal(await first.evaluate("document.querySelectorAll('.f11-revenue-bar').length"), 7);
+    await until(first, "![...document.querySelectorAll('.f11-dashboard [aria-label=\"Refresh dashboard\"]')].some(button=>button.disabled)", 'Fixture dashboard idle');
+    await first.call('Page.bringToFront');
+    const focus = await first.evaluate("(()=>{const bar=document.querySelector('.f11-revenue-column');bar.focus();return {focused:document.activeElement===bar,display:getComputedStyle(bar.lastElementChild).display}})()");
+    assert.deepEqual(focus, { focused: true, display: 'block' });
+    await until(first, "document.querySelector('.f11-revenue-tooltip').getClientRects().length > 0", 'revenue tooltip on keyboard focus');
+    await first.evaluate("document.activeElement.blur()");
+    for (const width of [1440,390]) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 2050 : 1120, deviceScaleFactor: 1, mobile: false });
+      await first.evaluate('window.scrollTo(0,0)');
+      assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+      await capture(first, 'overview-v2-fixture-'+width);
+    }
+    await first.evaluate('window.unmountOverviewFixture()');
+  }
+  state.snapshotStatus = 403; state.inactive = true; await reload(first); await has(first, 'Store Dashboard'); await tab('Utility Analysis'); await has(first, 'inactive');
   assert.equal(await first.evaluate("!!document.querySelector('.f11-dashboard')"), false);
   checks.push('403 STORE_INACTIVE uses centralized session termination and notice');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
