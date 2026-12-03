@@ -2,20 +2,21 @@ import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronRight, Package, Store } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
-import type { StoreProduct, StoreSummary } from '../customer.types';
+import type { Placement, StoreProduct, StoreSummary } from '../customer.types';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
 import { StoreImage } from './CustomerMedia';
 import { highlightSections } from '../customerHighlights';
 import { CustomerHighlights } from './CustomerHighlights';
-import { CustomerRecommendations } from './CustomerRecommendations';
+import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
 import { CustomerComboDetailView } from './CustomerComboDetailView';
-import { CustomerHomeBundles } from './CustomerHomeBundles';
+import { CustomerBundleResult, CustomerComboCard, CustomerFeaturedBanners } from './CustomerPlacementModules';
+import { featuredBannerProducts, storeCombos } from '../customerRecommendationPlacements';
+import { matchingProductNames } from '../customerHomeModel';
 import '../customer-freshora.css';
 import '../customer-store.css';
 export { StoreImage } from './CustomerMedia';
@@ -100,15 +101,17 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   }, [storeReady, hasFullCatalog, storeSlug]);
   const catalogCategories = useCustomerResource(loadCategoryOptions);
   const cart = useCustomerCart(isStoreSlug(storeSlug) ? storeSlug : '', navigation.user);
+  // The combo whose add result is shown in the combo section; any other cart action clears it.
+  const [comboFeedback, setComboFeedback] = useState<Placement | null>(null);
   const store = home.data?.store;
   const openCart = () => {
     if (!navigation.user) navigation.onLogin();
-    else { void cart.load(); dialog.current?.showModal(); }
+    else { setComboFeedback(null); void cart.load(); dialog.current?.showModal(); }
   };
   const add = (product: StoreProduct) => {
     if (product.availability !== 'AVAILABLE') return;
     if (!navigation.user) navigation.onLogin();
-    else void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 });
+    else { setComboFeedback(null); void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); }
   };
   const savedKey = (id: number) => `${storeSlug}/${id}`;
   const card = (product: StoreProduct) => <ProductCard key={product.productId} product={product}
@@ -121,19 +124,35 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const visible = products.data?.items.filter(item => !savedOnly || saved.includes(savedKey(item.productId))) ?? [];
   const categories = [...categoryOptions];
   const highlights = highlightSections(home.data);
-  const bundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(placement => placement.products.length >= 2) : []) ?? [];
-  const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name === 'BANNER') };
+  const combos = storeCombos(home.data);
+  const featured = featuredBannerProducts(home.data);
+  // BANNER and BUNDLE have their own sections; "Discover more" keeps the other placements.
+  const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name !== 'BUNDLE' && zone.name !== 'BANNER') };
+  const addCombo = (placement: Placement) => {
+    if (!navigation.user) { navigation.onLogin(); return; }
+    if (!placement.bundleKey) return;
+    setComboFeedback(placement);
+    void cart.mutate({ kind: 'bundle', bundleKey: placement.bundleKey }).then(error => {
+      if (error?.code === 'BUNDLE_UNAVAILABLE') home.reload();
+    });
+  };
+  const searchableProducts = new Map<number, StoreProduct>();
+  home.data?.catalog.forEach(group => group.products.forEach(product => searchableProducts.set(product.productId, product)));
+  home.data?.zones.forEach(zone => zone.placements.forEach(placement => placement.products.forEach(product => searchableProducts.set(product.productId, product))));
+  products.data?.items.forEach(product => searchableProducts.set(product.productId, product));
+  const searchMatches = matchingProductNames([...searchableProducts.values()], query).map(product => ({
+    key: String(product.productId), label: product.name, detail: store?.name, imageUrl: product.imageUrl,
+  }));
   return <>
     <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
+      searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
       savedCount={saved.filter(item => item.startsWith(`${storeSlug}/`)).length} savedOnly={savedOnly}
       toggleSavedOnly={store ? () => { setSavedOnly(!savedOnly); document.getElementById('shop-products')?.scrollIntoView(); } : undefined}
       cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
     <main id="shop-main" className="pb-14">
       <div className={`${containerClass} customer-store-topline`}>
         <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> All stores</button>
-        <CustomerRefreshButton english loading={home.loading || products.loading || catalogCategories.loading}
-          onRefresh={() => { home.reload(); products.reload(); catalogCategories.reload(); }} />
         {stores.length > 0 && <select aria-label="Choose store" value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
           onChange={event => onStore(event.target.value)}
           className="customer-store-switch">
@@ -156,24 +175,35 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
             className="customer-store-banner" />
         </section>
-        {cart.message && <div role="status" className={`${containerClass} mt-4 rounded-xl bg-[#f5faf6] px-4 py-3 text-xs text-[#436858]`}>
+        {cart.message && !comboFeedback && <div role="status" className={`${containerClass} mt-4 rounded-xl bg-[#f5faf6] px-4 py-3 text-xs text-[#436858]`}>
           <p>{cart.message}</p>
-          {cart.components && <ul className="mt-2 space-y-1">
-            {cart.components.map(item => <li key={item.productId}>
-              Product #{item.productId} · Added {item.added}/{item.requested}
-            </li>)}
-          </ul>}
           {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Đăng nhập</button>}
           {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Tải lại giỏ hàng</button>}
         </div>}
-        {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section className={`${containerClass} customer-store-layout`}>
-          <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Featured products</h2></div></div>
-          <CustomerRecommendations home={featuredHome} card={card} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
-        </section>}
-        {bundles.length > 0 && home.data && <section className="customer-store-combos"><div className={containerClass}>
-          <div className="customer-store-section-heading"><div><span>MADE TO GO TOGETHER</span><h2>Shop together</h2><p>Good things come in pairs. Find your next favorite combo.</p></div></div>
-          <CustomerHomeBundles bundles={[{ store, home: home.data }]} onBundle={(_, blockNo) => onBundle(blockNo)} onProduct={(_, id) => onProduct(id)} />
+        <div className={containerClass}><CustomerFeaturedBanners storeSlug={storeSlug} products={featured} onProduct={onProduct} /></div>
+        {combos.length > 0 && <section className="customer-store-combos" aria-labelledby="customer-store-combos-title" lang="vi" data-module="BUNDLE"><div className={containerClass}>
+          <div className="customer-reco-heading"><span>MUA CÙNG NHAU</span><h2 id="customer-store-combos-title">Combo gợi ý</h2></div>
+          {comboFeedback && (cart.message || cart.pending) && <div role="status" className="customer-reco-feedback">
+            {cart.pending ? <p>Đang thêm combo…</p> : <>
+              <p>{cart.message}</p>
+              {cart.components && <CustomerBundleResult components={cart.components} products={comboFeedback.products} />}
+              {cart.components?.every(item => item.added === 0) && <p>Không thể thêm món nào vào giỏ.</p>}
+              {cart.signInRequired && <button onClick={navigation.onLogin}>Đăng nhập</button>}
+              {cart.needsReload && !cart.signInRequired && <button onClick={() => void cart.load()}>Tải lại giỏ hàng</button>}
+            </>}
+          </div>}
+          <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug} placement={placement}
+            signedIn={Boolean(navigation.user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </div></section>}
+        {hasFullCatalog && home.data && <>
+          <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
+          <section id="shop-default-catalog" className="storefront-catalog">
+            <div className={containerClass}>
+              <div className="customer-store-section-heading"><div><span>SHOP BY CATEGORY</span><h2>Store catalogue</h2><p>Products grouped and ordered by the store catalogue.</p></div></div>
+              <CustomerDefaultCatalog home={home.data} card={card} english />
+            </div>
+          </section>
+        </>}
         {categories.length > 0 && <nav className={`${containerClass} customer-store-category-rail`} aria-label="Shop by category">
           <span>Shop by category</span><div><button className={categoryId === undefined ? 'is-active' : ''} onClick={() => { setCategoryId(undefined); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>All products</button>
           {categories.map(([id, name]) => <button key={id} className={categoryId === id ? 'is-active' : ''} onClick={() => { setCategoryId(id); setPage(0); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }); }}>{name}</button>)}</div></nav>}
@@ -210,7 +240,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
               </nav>}
           </div>
         </section>
-        <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />
+        {!hasFullCatalog && <CustomerHighlights id="shop-highlights" english sections={highlights} card={card} />}
         <CustomerCartDialog dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} />
       </>}
     </main>

@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -101,10 +101,11 @@ function transport(t: TestContext) {
 test('F07 reads all recommendation pages, preserves Store scope and submits only contract fields', async t => {
   const f = transport(t);
   f.respond(path => Response.json({ items: path.includes('page=0&') ? recommendations.slice(0, 2) : recommendations.slice(2), totalElements: 5, page: 0, pageSize: 2 }));
-  const page = await f07f08Api.recommendations(1);
+  const page = await f07f08Api.recommendations({ miningRunId: 1 });
   assert.equal(page.items.length, 5);
   assert.equal(f.calls.length, 2);
   assert.ok(f.calls.every(call => !call.path.includes('storeId')));
+  assert.ok(f.calls.every(call => call.path.startsWith('/api/layouts/recommendations?miningRunId=1&')));
   f.respond(() => Response.json(empty));
   const placements = [
     { productId: 1, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
@@ -119,13 +120,19 @@ test('F07 reads all recommendation pages, preserves Store scope and submits only
   assert.equal(f.calls.at(-1)!.path, '/api/layouts/2/preview');
 });
 
-test('campaign creation sends selected F06 sources to Backend', async t => {
+test('campaign creation sends the selected Analysis and its F06 sources to Backend', async t => {
   const f = transport(t);
+  f.respond(() => Response.json({ items: [{ miningRunId: 9, snapshotId: 4 }], totalElements: 1, page: 0, pageSize: 100 }));
+  const analyses = await f07f08Api.analyses();
+  assert.equal(analyses.items[0].miningRunId, 9);
+  assert.equal(f.calls[0].path, '/api/layouts/analyses?page=0&pageSize=100');
+  await f07f08Api.recommendations({ miningRunId: 9 });
+  assert.match(f.calls[1].path, /miningRunId=9/);
   f.respond(() => Response.json({ campaignId: 12 }));
-  await f07f08Api.createCampaign('Weekend essentials', 4, [101, 102]);
-  assert.equal(f.calls[0].path, '/api/campaigns');
-  assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), {
-    name: 'Weekend essentials', snapshotId: 4, recommendationIds: [101, 102],
+  await f07f08Api.createCampaign('Weekend essentials', 214, [101, 102]);
+  assert.equal(f.calls[2].path, '/api/campaigns');
+  assert.deepEqual(JSON.parse(String(f.calls[2].init.body)), {
+    name: 'Weekend essentials', miningRunId: 214, recommendationIds: [101, 102],
   });
 });
 
@@ -160,4 +167,13 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
   const url = new URL(f.calls[0].path, 'http://localhost');
   assert.equal(url.pathname, '/api/layouts/products');
   assert.deepEqual(Object.fromEntries(url.searchParams), { snapshotId: '5', q: 'tea & milk', page: '2', pageSize: '20' });
+});
+
+
+test('reports the incomplete block without disallowing a draft save', () => {
+  const first: DraftPlacement = { ...manual, zone: 'BUNDLE', blockNo: 8 };
+  const error = 'BUNDLE block 8: A bundle must contain at least two different products.';
+  assert.deepEqual(draftErrors([first], policy), []);
+  assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
+  assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
 });

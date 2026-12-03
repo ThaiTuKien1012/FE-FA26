@@ -16,6 +16,8 @@ export type Placement = {
   startPosition: number;
   products: StoreProduct[];
   bundleKey?: string;
+  /** CROSS_SELL anchor (BE DEC-20261130-05). Older backends omit it; absent and null mean "no single anchor". */
+  anchorProductId?: number | null;
 };
 export type HighlightKey = 'PUSH_PRIORITY' | 'SEASONAL' | 'NEW_ARRIVALS';
 export type Highlight = { key: HighlightKey; products: StoreProduct[] };
