@@ -125,9 +125,10 @@ export interface CampaignView {
   activatedAt: string | null;
   endedAt: string | null;
   reportIds: number[];
+  unresolvedRejection?: CampaignRejection | null;
 }
 
-export type CampaignSummary = Omit<CampaignView, 'reportIds' | 'layoutAId' | 'layoutBId' | 'analysis'> & {
+export type CampaignSummary = Omit<CampaignView, 'reportIds' | 'layoutAId' | 'layoutBId' | 'analysis' | 'unresolvedRejection'> & {
   layoutAId: number | null;
   layoutBId: number | null;
 };

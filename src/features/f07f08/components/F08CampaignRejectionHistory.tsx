@@ -22,7 +22,7 @@ export function F08CampaignRejectionHistory({ campaignId, version }: { campaignI
   }, [campaignId, version, attempt]);
 
   return <section className="f07-panel f07-campaign-card col-span-full" aria-labelledby="f08-rejection-history-title">
-    <h2 id="f08-rejection-history-title">Rejection history</h2>
+    <h2 id="f08-rejection-history-title" tabIndex={-1}>Rejection history</h2>
     {history.status === 'loading' && <p className="f07-muted" role="status">Loading rejection history…</p>}
     {history.status === 'error' && <div className="f07-actions mt-3">
       <p className="f07-alert" role="alert">Could not load rejection history.</p>
