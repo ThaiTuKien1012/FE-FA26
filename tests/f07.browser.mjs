@@ -14,7 +14,8 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 let ws, serial = 0;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
 let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noAnalyses = false, noTransactions = false, rejectCreate = false, createError = null;
-const reports = [];
+const reports = [], rejections = [];
+let rejectConflict = false;
 let nextPlacementId = 1000;
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
@@ -131,7 +132,31 @@ async function fixture({ requestId, request }) {
     reports.push(body);
   }
   else if (path === '/api/campaigns/1/decision') { const value = JSON.parse(request.postData); assert.equal(value.expectedVersion, campaign.version); assert.equal(value.reportId, 1); campaign.decision = value.decision; campaign.selectedLayoutId = value.decision === 'KEEP_A' ? 1 : 2; campaign.version++; body = campaign; }
-  else if (path === '/api/campaigns/1/publish') { assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'PUBLISHED'; campaign.version++; body = campaign; }
+  else if (path === '/api/campaigns/1/publish') { assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'PUBLISHED'; campaign.unresolvedRejection = null; campaign.version++; body = campaign; }
+  else if (path === '/api/campaigns/1/rejections') body = rejections;
+  else if (path === '/api/campaigns/1/reject') {
+    assert.equal(role, 'STORE_ADMIN');
+    assert.equal(campaign.status, 'PUBLISHED');
+    const value = JSON.parse(request.postData);
+    assert.deepEqual(Object.keys(value).sort(), ['expectedVersion', 'feedback']);
+    assert.equal(value.expectedVersion, campaign.version);
+    if (rejectConflict) {
+      rejectConflict = false;
+      campaign.version++;
+      code = 409;
+      body = { error: 'Campaign version is stale' };
+    } else {
+      assert.ok(value.feedback.length >= 5 && value.feedback.length <= 1000);
+      assert.equal(value.feedback, value.feedback.trim());
+      rejections.unshift({ historyId: rejections.length + 1, campaignId: campaign.campaignId, campaignVersion: campaign.version, layoutId: campaign.selectedLayoutId,
+        layoutVersion: (campaign.selectedLayoutId === a.layoutId ? a : b).version, actorId: 12,
+        actorRole: 'STORE_ADMIN', feedback: value.feedback, previousStatus: 'PUBLISHED', newStatus: 'DRAFT',
+        occurredAt: '2026-12-04T06:00:00Z' });
+      campaign.unresolvedRejection = rejections[0];
+      campaign.version++; campaign.status = 'DRAFT'; campaign.selectedLayoutId = null;
+      campaign.decision = null; campaign.decisionReportId = null; body = campaign;
+    }
+  }
   else if (path === '/api/campaigns/1/activate') { assert.equal(role, 'STORE_ADMIN'); assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'ACTIVE'; campaign.version++; body = campaign; }
   else if (path === '/api/campaigns/1/rollback') { assert.equal(role, 'STORE_ADMIN'); campaign.status = 'ENDED'; campaign.version++; body = { defaultLayout: true, campaign: null, layout: null }; }
   else if (path === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
@@ -194,7 +219,7 @@ try {
   await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
   await click('Add recommendation 101');
   await click('Add recommendation 101');
-  await until("document.body.innerText.includes('A bundle with the same products already exists in Bundle Block 1.')");
+  await until("document.body.innerText.includes('Both groups contain the same products.')");
   assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Remove product 1"]').length`), 1);
   checks.push('duplicate recommendation insertion shows conflicting BUNDLE block without inserting a duplicate');
   await click('Add recommendation 105');
@@ -321,7 +346,92 @@ try {
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
-  await click('Campaign & launch'); await checkReportUtility(); await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await click('Campaign & launch'); await checkReportUtility();
+  const rejectButton = "[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Reject campaign')";
+  const rejectionWrites = () => calls.filter(call => call.path === '/api/campaigns/1/reject').length;
+  const dialog = "document.querySelector('dialog[open][aria-labelledby=f08-reject-title]')";
+  const feedbackField = 'dialog[open] textarea';
+  const fillFeedback = (value) => evaluate(`(() => {
+    const field = document.querySelector(${JSON.stringify(feedbackField)});
+    Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(field, ${JSON.stringify(value)});
+    field.dispatchEvent(new Event('input', { bubbles: true }));
+  })()`);
+  const submitRejection = () => click('Reject Campaign');
+  const history = "document.querySelector('section[aria-labelledby=f08-rejection-history-title]')";
+  await click('Reject campaign'); await until('!!' + dialog);
+  const { nodes } = await call('Accessibility.getFullAXTree');
+  assert.ok(nodes.some(node => node.role?.value === 'dialog' && node.name?.value === 'Reject Campaign'));
+  assert.ok(nodes.some(node => node.role?.value === 'textbox' && node.name?.value === 'Rejection Feedback'));
+  const feedbackGap = await evaluate(`document.querySelector('#f08-reject-feedback').getBoundingClientRect().top
+    - document.querySelector('label[for=f08-reject-feedback]').getBoundingClientRect().bottom`);
+  assert.ok(feedbackGap >= 8, `Feedback label and textarea need space for the focus ring, got ${feedbackGap}px`);
+  await call('Emulation.setFocusEmulationEnabled', { enabled: true });
+  assert.equal(await evaluate("document.activeElement.id"), 'f08-reject-feedback');
+  assert.notEqual(await evaluate("getComputedStyle(document.activeElement).boxShadow + ':' + getComputedStyle(document.activeElement).outlineStyle"), 'none:none');
+  await capture('campaign-rejection-dialog');
+  await click('Cancel');
+  await until('!' + dialog);
+  assert.equal(rejectionWrites(), 0);
+  await click('Reject campaign');
+  for (const invalidFeedback of ['   ', '1234', '🛒'.repeat(4), 'x'.repeat(1001)]) {
+    await fillFeedback(invalidFeedback);
+    assert.equal(await evaluate(`${dialog}.querySelector('button[type=submit]').disabled`), true);
+    assert.equal(await evaluate("document.querySelector('#f08-reject-feedback-count').textContent.trim()"),
+      `${Array.from(invalidFeedback.trim()).length.toLocaleString('en-US')} / 1,000`);
+    assert.equal(rejectionWrites(), 0);
+  }
+  rejectConflict = true;
+  await fillFeedback('  Review the bundle quantities.  '); await submitRejection();
+  await until("document.body.innerText.includes('Latest saved state loaded')");
+  assert.equal(rejectionWrites(), 1);
+  assert.equal(rejections.length, 0);
+  const banner = "document.querySelector('[aria-labelledby=f08-active-feedback-title]')";
+  const option = "document.querySelector('#f07-campaign option:checked')";
+  assert.equal(await evaluate(`!!${banner}`), false);
+  assert.equal(await evaluate(`${option}.textContent.includes('Changes requested')`), false);
+  for (const rejection of ['Review bundle quantities.', 'Move the anchor product.']) {
+    await click('Reject campaign'); await fillFeedback('  ' + rejection + '  ');
+    const before = rejectionWrites();
+    await evaluate(`(() => {
+      const form = ${dialog}.querySelector('form');
+      form.requestSubmit();
+      form.requestSubmit();
+    })()`);
+    await until("document.body.innerText.includes('Campaign returned to draft.')");
+    assert.equal(rejectionWrites(), before + 1, 'double submit must send one request');
+    assert.equal(await evaluate(rejectButton), false);
+    assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Activate campaign')"), false);
+    await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
+    assert.ok((await evaluate(`${history}.textContent`)).includes('Layout #2'));
+    role = 'MERCHANDISER'; await go('/layouts-campaigns');
+    await until(`${option}?.textContent.includes('Changes requested') && ${banner}?.textContent.includes(${JSON.stringify(rejection)})`);
+    assert.equal(await evaluate(`!!(${banner}.compareDocumentPosition(document.querySelector('.f07-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING)`), true);
+    await capture('campaign-rejection-banner');
+    await click('View rejection history');
+    await until("document.activeElement.id === 'f08-rejection-history-title'");
+    await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
+    assert.equal(await evaluate(rejectButton), false);
+    assert.equal(await evaluate(`${history}.querySelector('time').dateTime`), '2026-12-04T06:00:00Z');
+    await until("(() => { const choice = [...document.querySelectorAll('.f07-layout-choice')].find(button => button.querySelector('strong')?.textContent === 'Choose Layout B'); if (!choice || choice.disabled) return false; choice.click(); return true; })()");
+    await until("document.body.innerText.includes('Campaign decision saved.')");
+    await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
+    await until(`!${banner} && !${option}.textContent.includes('Changes requested')`);
+    await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
+    assert.equal(await evaluate(rejectButton), false);
+    role = 'STORE_ADMIN'; await go('/store/layout'); await click('Campaign & launch');
+  }
+  await until(`${history}?.querySelector('li')?.textContent.includes('Move the anchor product.')`);
+  assert.equal(await evaluate(`${history}.querySelector('li').textContent.includes('Move the anchor product.')`), true, 'newest rejection appears first');
+  await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await until(`${history}?.textContent.includes('Review bundle quantities.') && ${history}?.textContent.includes('Move the anchor product.')`);
+  assert.equal(await evaluate(rejectButton), false);
+  await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
+  assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth + 2'), false);
+  await capture('campaign-rejection-history');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
+  await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
+  await capture('campaign-rejection-history-desktop');
+  checks.push('Store Admin confirmation, trimmed limits, stale reload, double-submit guard, and two immutable rejection records through Merchandiser republish and Store Admin activation');
   await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
   checks.push('Store Admin activation and rollback consume their correct response types');
   // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.
