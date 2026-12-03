@@ -219,7 +219,7 @@ try {
   await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
   await click('Add recommendation 101');
   await click('Add recommendation 101');
-  await until("document.body.innerText.includes('A bundle with the same products already exists in Bundle Block 1.')");
+  await until("document.body.innerText.includes('Both groups contain the same products.')");
   assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Remove product 1"]').length`), 1);
   checks.push('duplicate recommendation insertion shows conflicting BUNDLE block without inserting a duplicate');
   await click('Add recommendation 105');

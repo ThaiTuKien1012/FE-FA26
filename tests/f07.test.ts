@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -80,6 +80,26 @@ test('adds one recommendation product independently and will not recreate absent
     { productId: 1, zone: 'BUNDLE', blockNo: 5, position: 4, sourceRecommendationId: 1 }]);
   assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 2);
   assert.equal(addPlacements(rows, 'BUNDLE', [99], new Map(), null).length, rows.length, 'manual product needs eligible snapshot data');
+});
+
+test('CROSS_SELL presentation shares authoritative anchor consensus and identifies both conflict blocks', () => {
+  const group = (blockNo: number, anchorProductId: number, ids: number[], sourceRecommendationId: number) =>
+    ids.map((productId, index) => ({
+      placementId: blockNo * 10 + index, productId, blockNo, position: index + 1,
+      zone: 'CROSS_SELL', anchorProductId, sourceRecommendationId, recommendationType: 'CROSS_SELL',
+    } as DraftPlacement));
+  const left = group(3, 4, [3, 4, 6], 13);
+  const different = group(4, 6, [3, 4, 6], 14);
+  const duplicate = group(4, 4, [6, 3], 15);
+  assert.equal(effectiveCrossSellAnchor(left), 4);
+  assert.equal(effectiveCrossSellAnchor(different), 6);
+  assert.equal(effectiveCrossSellAnchor([left[0], different[0]]), null);
+  const manual = { ...left[0], sourceRecommendationId: null, recommendationType: null };
+  assert.equal(effectiveCrossSellAnchor([manual]), null);
+  assert.deepEqual(duplicateGroups([...left, ...different]), []);
+  assert.deepEqual(duplicateGroups([...left, ...duplicate]).map(group => [group.blockNo, group.firstBlockNo]),
+    [[4, 3]]);
+  assert.match(duplicateGroupErrors([...left, ...duplicate])[0], /same anchor and recommended products/);
 });
 
 test('dropping library products into an existing block keeps that block and avoids duplicates', () => {

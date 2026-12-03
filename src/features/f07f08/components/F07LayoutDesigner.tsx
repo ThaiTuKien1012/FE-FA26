@@ -1,10 +1,10 @@
-import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, LockKeyhole, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, formatUtility, groupedPlacements, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, groupedPlacements, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
 import { formatPriorityCoverage } from '../f08.simulation';
 import './F07Workspace.css';
 
@@ -14,6 +14,13 @@ export function LayoutStatus({ value }: { value: string }) { return <span classN
 function ProductTile({ id, name, sku, imageUrl }: { id: number; name?: string; sku?: string; imageUrl?: string }) {
   return <div className="f07-product"><div className="f07-pack"><F06ProductImage compactFallback id={id} name={name || `Product #${id}`} imageUrl={imageUrl} /></div><div><strong>{name || `Product #${id}`}</strong><small>{sku || `#${id}`}</small></div></div>;
 }
+
+function CrossSellAnchor({ anchor, name }: { anchor: number | null; name?: string }) {
+  return anchor === null ? <p className="f07-cross-sell-anchor">Unanchored group</p>
+    : <p className="f07-cross-sell-anchor"><strong>Anchor Product:</strong> {name || `Product #${anchor}`}</p>;
+}
+
+const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`;
 
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
@@ -51,13 +58,16 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const duplicates = duplicateGroups(placements);
   const duplicateErrors = duplicates.map(conflict => conflict.message);
   const distinctCount = new Set(placements.map(row => row.productId)).size;
-  const arrangementErrors = [...new Set([...saveErrors, ...bundleErrors, ...duplicateErrors, ...(!dirty ? b.validationErrors : [])])]
-    .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.');
+  const arrangementErrors = [...new Set([...saveErrors, ...bundleErrors, ...(!dirty ? b.validationErrors : [])])]
+    .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.'
+      && !duplicates.some(conflict => conflict.serverMessage === error));
+  const hasValidationErrors = arrangementErrors.length > 0 || duplicates.length > 0;
   const edit = canEdit && role === 'B' && !busy;
   const products = new Map(results?.items.map(item => [item.productId, item]));
   const details: { names: Record<number, string>; images: Record<number, string> } = presentation?.scope === scope ? presentation : { names: {}, images: {} };
   const productKey = [...new Set([...a.placements.map(p => p.productId), ...placements.map(p => p.productId),
-    ...recommendations.flatMap(r => r.productIds), ...(results?.items.map(p => p.productId) ?? [])])].sort((x, y) => x - y).join(',');
+    ...placements.flatMap(p => p.anchorProductId == null ? [] : [p.anchorProductId]),
+    ...recommendations.flatMap(r => r.anchorProductId == null ? r.productIds : [...r.productIds, r.anchorProductId]), ...(results?.items.map(p => p.productId) ?? [])])].sort((x, y) => x - y).join(',');
   useEffect(() => {
     const controller = new AbortController();
     const ids = productKey ? productKey.split(',').map(Number) : [];
@@ -123,6 +133,17 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
       <div className="f07-score f07-score-accent"><span>Difference vs equal-size A</span><strong>{dirty ? 'Save to compare' : `${difference !== null && difference > 0 ? '+' : ''}${formatUtility(difference)}`}</strong><small>{dirty ? 'Scores update after saving your layout.' : `Compared with A’s first ${b.equalSizeProductCount ?? '—'} products`}</small></div>
     </div>
     <p className="f07-score-note">Utility score from the selected snapshot</p>
+    {role === 'B' && hasValidationErrors && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
+      <h2 id="f07-layout-validation-title">Layout validation</h2>
+      <p role="status">Resolve these issues before marking Layout B ready. You can save the draft for correction.</p>
+      <ul>
+        {duplicates.map(conflict => <li key={conflict.message}>{conflict.message}{' '}
+          <a href={`#${blockId(conflict.zone, conflict.firstBlockNo)}`}>Go to block {conflict.firstBlockNo}</a>
+          {' · '}<a href={`#${blockId(conflict.zone, conflict.blockNo)}`}>Go to block {conflict.blockNo}</a>
+        </li>)}
+        {arrangementErrors.map(error => <li key={error}>{error}</li>)}
+      </ul>
+    </section>}
     <div className="f07-editor-grid">
       {
       <aside className="f07-library f07-panel">
@@ -150,11 +171,18 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
             return <article key={source.recommendationId} className={`f07-library-card ${unavailable ? 'is-placed' : ''}`}
               draggable={edit && !unavailable} onDragStart={e => { if (e.target !== e.currentTarget) return; e.dataTransfer.setData('text/plain', String(source.recommendationId)); setDragged({ kind: 'group', source }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
               <div className="f07-card-heading"><span className={`f07-type f07-tone-${ZONE_COLORS[source.type]}`}>{ZONE_LABELS[source.type]}</span><span>{placedFromSource === source.productIds.length ? 'In layout' : placedFromSource ? `${placedFromSource}/${source.productIds.length} in layout` : 'Not in layout'}</span></div>
-              <div className="f07-library-products">{source.productIds.map(id => {
+              {source.type === 'CROSS_SELL' && <CrossSellAnchor anchor={source.anchorProductId ?? null}
+                name={source.anchorProductId == null ? undefined : products.get(source.anchorProductId)?.productName ?? details.names[source.anchorProductId]} />}
+              <div className="f07-library-products">{(source.type === 'CROSS_SELL'
+                ? [...source.productIds].sort((a, b) => Number(b === source.anchorProductId) - Number(a === source.anchorProductId))
+                : source.productIds).map((id, index) => {
                 const product = products.get(id);
-                return <div key={id} draggable={edit && candidates.includes(id)} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', String(id)); setDragged({ kind: 'product', productId: id, source }); }} onDragEnd={e => { e.stopPropagation(); setDragged(null); setDropTarget(null); }}><ProductTile id={id} name={product?.productName ?? details.names[id]} sku={product?.sku} imageUrl={details.images[id]} />
+                const targetStart = source.productIds.includes(source.anchorProductId ?? -1) ? 1 : 0;
+                return <Fragment key={id}>{source.type === 'CROSS_SELL' && index === targetStart
+                  && <p className="f07-cross-sell-targets">{source.anchorProductId == null ? 'Products' : 'Recommended Products'}</p>}
+                  <div draggable={edit && candidates.includes(id)} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', String(id)); setDragged({ kind: 'product', productId: id, source }); }} onDragEnd={e => { e.stopPropagation(); setDragged(null); setDropTarget(null); }}>{source.type === 'CROSS_SELL' && id === source.anchorProductId && <small className="f07-anchor-row-label">Anchor placement</small>}<ProductTile id={id} name={product?.productName ?? details.names[id]} sku={product?.sku} imageUrl={details.images[id]} />
                   {canEdit && <button className="f07-icon-button" aria-label={`Add product ${id} from recommendation ${source.recommendationId}`} disabled={!edit || !candidates.includes(id)} onClick={() => add(source.type, [id], source)}>Add</button>}
-                </div>;
+                </div></Fragment>;
               })}</div>
               <div className="f07-card-footer"><span>{source.productIds.length} products</span>{canEdit && <button className="f07-icon-button" aria-label={`Add recommendation ${source.recommendationId}`} disabled={!edit || unavailable} title={reason || 'Add available products'} onClick={() => add(source.type, candidates, source, undefined, true)}>Add group</button>}</div>
               {canEdit && reason && <p className="f07-block-reason">{reason}</p>}
@@ -204,15 +232,25 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
               {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
               {role === 'A' ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
                 : <div className="f07-zone-blocks">{groups.map(group => {
-                  const conflict = duplicates.find(item => item.zone === zone.zone && item.blockNo === group.blockNo);
-                  return <article key={group.blockNo} className={`f07-canvas-block ${conflict || group.products.some(row => !row.valid) ? 'is-invalid' : ''} ${dropTarget === `${zone.zone}:${group.blockNo}` ? 'is-drop-target' : ''}`}
+                  const conflict = duplicates.find(item => item.zone === zone.zone
+                    && (item.blockNo === group.blockNo || item.firstBlockNo === group.blockNo));
+                  const anchor = zone.zone === 'CROSS_SELL' ? effectiveCrossSellAnchor(group.products) : null;
+                  return <article key={group.blockNo} id={role === 'B' ? blockId(zone.zone, group.blockNo) : undefined} tabIndex={conflict ? -1 : undefined} className={`f07-canvas-block ${conflict || group.products.some(row => !row.valid) ? 'is-invalid' : ''} ${dropTarget === `${zone.zone}:${group.blockNo}` ? 'is-drop-target' : ''}`}
                   onDragOver={event => { if (edit && dragged) { event.preventDefault(); event.stopPropagation(); setDropTarget(`${zone.zone}:${group.blockNo}`); } }}
                   onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }}
                   onDrop={event => { event.preventDefault(); event.stopPropagation(); drop(zone.zone, group.blockNo); }}>
                   <div className="f07-block-heading"><strong>Block {group.blockNo}</strong>{group.products.every(row => row.sourceRecommendationId !== null && row.sourceRecommendationId === group.products[0]?.sourceRecommendationId) && <span>Recommended</span>}</div>
                   {conflict && <p className="f07-error-text">{conflict.message}</p>}
-                  <div className="f07-block-products">{group.products.map((row, index) => <div key={placementIdentity(row)} data-placement-id={placementIdentity(row)} draggable={edit}
+                  {zone.zone === 'CROSS_SELL' && <CrossSellAnchor anchor={anchor}
+                    name={anchor == null ? undefined : details.names[anchor] ?? group.products.find(row => row.productId === anchor)?.productName} />}
+                  <div className="f07-block-products">{group.products.map((row, index) => ({ row, index }))
+                    .sort((a, b) => Number(b.row.productId === anchor) - Number(a.row.productId === anchor))
+                    .map(({ row, index }, displayIndex) => <Fragment key={placementIdentity(row)}>
+                    {zone.zone === 'CROSS_SELL' && displayIndex === (group.products.some(item => item.productId === anchor) ? 1 : 0)
+                      && <p className="f07-cross-sell-targets">{anchor === null ? 'Products' : 'Recommended Products'}</p>}
+                    <div data-placement-id={placementIdentity(row)} draggable={edit}
                     onDragStart={event => { event.dataTransfer.setData('text/plain', String(placementIdentity(row))); setDragged({ kind: 'placed', placementId: placementIdentity(row) }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+                    {row.productId === anchor && <small className="f07-anchor-row-label">Anchor placement</small>}
                     <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={details.images[row.productId]} />
                     {row.sourceRecommendationId === null && <small>Added individually</small>}
                     {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
@@ -228,7 +266,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
                       <button className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), 1))}><ArrowDown size={14} /></button>
                       <button className="f07-icon-button" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => placementIdentity(item) !== placementIdentity(row))); }}><Trash2 size={14} /></button>
                     </div>}
-                  </div>)}</div>
+                  </div></Fragment>)}</div>
                 </article>; })}{!groups.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a product to this zone' : 'No blocks in this zone'}</span></div>}</div>}
             </section>;
           })}
@@ -240,10 +278,9 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
             <button className="f07-button" disabled={busy || dirty} onClick={() => { setValidationRequested(true); onPreview(); }}><Eye size={15} />{busy && validationRequested ? 'Checking…' : 'Check layout'}</button>
             <button className="f07-button f07-primary" disabled={busy || dirty} onClick={onNext}>Next: campaign <ArrowRight size={16} /></button>
             {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || saveErrors.length > 0} onClick={onSave}><Save size={15} />Save Layout B</button>
-              <button className="f07-button" disabled={busy || dirty || !b.valid || bundleErrors.length > 0 || duplicateErrors.length > 0 || !placements.length || b.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
+              <button className="f07-button" disabled={busy || dirty || !b.valid || hasValidationErrors || !placements.length || b.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
           </div>
         </div>}
-        {role === 'B' && arrangementErrors.length > 0 && <div className="f07-validation" role="status"><strong>Review this arrangement</strong><ul>{arrangementErrors.map(error => <li key={error}>{error}</li>)}</ul></div>}
       </div>
     </div>
   </section>;

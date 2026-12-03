@@ -55,3 +55,10 @@
 .f08-rejection-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere }
 .f08-rejection-meta { margin: 4px 0 10px }
 .f08-reject-field textarea:focus { outline: 2px solid var(--hupm-forest); outline-offset: 2px }
+
+.f07-cross-sell-anchor { margin: 8px 0; padding: 6px 8px; background: var(--hupm-forest-subtle); color: var(--hupm-forest); border-radius: 6px; overflow-wrap: anywhere }
+.f07-cross-sell-targets { margin: 8px 0 4px; font-weight: 650 }
+.f07-anchor-row-label { display: block; color: var(--hupm-info); margin-bottom: 3px }
+.f07-validation h2 { font-weight: 700 }
+.f07-validation a { text-decoration: underline; text-underline-offset: 2px }
+.f07-canvas-block[id] { scroll-margin-top: 90px }

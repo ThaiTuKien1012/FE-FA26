@@ -41,27 +41,38 @@ const comparableZones = ['BUNDLE', 'FBT', 'CROSS_SELL'] as const;
 type ComparableZone = typeof comparableZones[number];
 type GroupProduct = { productId: number; anchorProductId?: number | null; recommendationType: string | null };
 
-function groupKey(zone: ComparableZone, products: GroupProduct[]): string | null {
+export function effectiveCrossSellAnchor(products: readonly GroupProduct[]): number | null {
+  const anchor = products[0]?.anchorProductId;
+  return anchor != null && products.every(row => row.recommendationType === 'CROSS_SELL' && row.anchorProductId === anchor)
+    ? anchor : null;
+}
+
+function groupKey(zone: ComparableZone, products: GroupProduct[]) {
   const distinct = [...new Set(products.map(row => row.productId))].sort((a, b) => a - b);
   if (!distinct.length || (zone !== 'CROSS_SELL' && distinct.length < 2)) return null;
-  const proposed = products[0].anchorProductId;
-  const anchor = zone === 'CROSS_SELL' && proposed != null
-    && products.every(row => row.recommendationType === 'CROSS_SELL' && row.anchorProductId === proposed) ? proposed : null;
+  const anchor = zone === 'CROSS_SELL' ? effectiveCrossSellAnchor(products) : null;
   const targets = distinct.filter(id => id !== anchor);
-  return targets.length ? JSON.stringify([zone, anchor, targets]) : null;
+  return targets.length ? { anchor, key: JSON.stringify([zone, anchor, targets]) } : null;
 }
 
 export function duplicateGroups(rows: DraftPlacement[]) {
-  const errors: Array<{ zone: ComparableZone; blockNo: number; message: string }> = [];
+  const errors: Array<{ zone: ComparableZone; blockNo: number; firstBlockNo: number; message: string; serverMessage: string }> = [];
   for (const zone of comparableZones) {
     const firstByKey = new Map<string, number>();
     const label = { BUNDLE: 'Bundle', FBT: 'FBT', CROSS_SELL: 'Cross-sell' }[zone];
     for (const block of groupedPlacements(rows, zone)) {
-      const key = groupKey(zone, block.products);
-      if (!key) continue;
-      const first = firstByKey.get(key);
-      if (first === undefined) firstByKey.set(key, block.blockNo);
-      else errors.push({ zone, blockNo: block.blockNo, message: `${label} Block ${block.blockNo}: A ${zone === 'BUNDLE' ? 'bundle' : 'group'} with the same products already exists in ${label} Block ${first}.` });
+      const group = groupKey(zone, block.products);
+      if (!group) continue;
+      const first = firstByKey.get(group.key);
+      if (first === undefined) firstByKey.set(group.key, block.blockNo);
+      else {
+        const reason = zone !== 'CROSS_SELL' ? 'Both groups contain the same products.'
+          : group.anchor === null ? 'Both groups are unanchored and contain the same products.'
+          : 'Both groups have the same anchor and recommended products.';
+        errors.push({ zone, blockNo: block.blockNo, firstBlockNo: first,
+          message: `${label} Block ${block.blockNo} duplicates ${label} Block ${first}. ${reason}`,
+          serverMessage: `${label} Block ${block.blockNo}: A ${zone === 'BUNDLE' ? 'bundle' : 'group'} with the same products already exists in ${label} Block ${first}.` });
+      }
     }
   }
   return errors;
@@ -133,7 +144,7 @@ export function initialRecommendationIds(options: RecommendationOption[], policy
     const key = comparableZones.includes(option.type as ComparableZone)
       ? groupKey(option.type as ComparableZone, option.productIds.map(productId => ({
         productId, anchorProductId: option.anchorProductId, recommendationType: option.type,
-      }))) : null;
+      })))?.key : null;
     if (key && groupKeys.has(key)) continue;
     if (key) groupKeys.add(key);
     selected.push(option.recommendationId);
