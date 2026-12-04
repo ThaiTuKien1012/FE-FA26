@@ -50,6 +50,7 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'admin-run-mining': '/admin/mining/run',
   'admin-mining-history': '/admin/mining/history',
   'lambda-policy': '/admin/lambda-policy',
+  'layout-capacity-policy': '/admin/layout-capacity-policy',
   'setup': '/admin/setup',
   'results': '/admin/results',
   'failure': '/admin/failure',

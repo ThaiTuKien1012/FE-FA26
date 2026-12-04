@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowUpRight, Heart } from 'lucide-react';
 import type { StoreProduct } from '../customer.types';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { ProductImage } from './CustomerMedia';
 import '../customer-shopping.css';
@@ -58,7 +58,7 @@ export function ProductCard({ product, saved, quantity, onSave, onOpen, onAdd, b
           }}>{product.name}</a> : <button className="text-left hover:text-[#088178]" onClick={onOpen}>{product.name}</button>}
         </h3>
         <div className="fm-product-price mb-[11px] flex flex-wrap items-baseline gap-1">
-          <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(product.sellingPrice)}</strong>
+          <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(customerProductPrice(product))}</strong>
           <span className="text-[9px] text-[#65796d]">/ {unitLabel(product.unit)}</span>
         </div>
         {showAvailability && <p className="mb-2 text-xs text-[#4d6658]">{unavailable ? 'Out of Stock' : 'In stock'}</p>}

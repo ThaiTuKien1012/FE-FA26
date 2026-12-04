@@ -243,7 +243,7 @@ try {
   const homepageBundle = blockNo => `document.querySelector(${q(`#fm-bundles [data-combo="${blockNo}"]`)})`;
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].map(card=>card.querySelectorAll('li').length)`), [2, 3, 4, 1], 'Homepage shows all public components including a bundle with a hidden product');
   assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-items a').getAttribute('href')`), productPath(P.milk), 'Homepage product links retain their Store');
-  assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-total strong').textContent`), '47.001 ₫', 'Homepage total sums the current API prices before rounding');
+  assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-total strong').textContent`), '44.651 ₫', 'Homepage renders the server price for a complete bundle offer with whole VND rounding');
   assert.ok(await page.evaluate(`!!${homepageBundle(4)}.querySelector('.customer-combo-card-photo svg')`), 'missing bundle image shows a placeholder');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
@@ -271,8 +271,8 @@ try {
   for (const expected of ['2 of 3 in stock', 'Bundle total', '128.000 ₫', 'Out of Stock', 'Sign in to add bundle', 'View bundle details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
-  assert.ok(combo1.includes('47.001 ₫'), 'combo total is the sum of current selling prices');
-  for (const hidden of ['44.651', '2.350', '47.000 ₫']) assert.ok(!combo1.includes(hidden), 'a configured bundle promotion is not displayed: ' + hidden);
+  assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
+  for (const hidden of ['2.350', '47.000 ₫', '47.001 ₫']) assert.ok(!combo1.includes(hidden), 'only the bundle offer total is displayed: ' + hidden);
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
     await moduleShot(`store-guest-bundles-${width}`, '.customer-store-combos');
@@ -286,7 +286,7 @@ try {
   await clickButton('Sign in to add bundle', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('location.pathname === "/login"', 'guest combo add asks to sign in');
   assert.equal(writes().length, 0, 'a guest never writes the cart');
-  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, current-price total, detail link), guest add -> sign in; 390/768/1280/1440');
+  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, configured offer and standard totals, detail link), guest add -> sign in; 390/768/1280/1440');
 
   // 2. Store page as a customer: "Add bundle to cart" posts the bundleKey with If-Match and lists the server result.
   await signIn(storePath);

@@ -5,7 +5,7 @@ import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
 import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, groupedPlacements, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type DraftPlacement } from '../f07.designer';
-import { formatPriorityCoverage } from '../f08.simulation';
+import { F07LayoutScores } from './F07LayoutScores';
 import './F07Workspace.css';
 
 export const ZONE_COLORS: Record<string, string> = { BASELINE: 'slate', BANNER: 'amber', BUNDLE: 'purple', CROSS_SELL: 'blue', FBT: 'green' };
@@ -79,7 +79,6 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter)
     && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? details.names[id] ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
       .join(' ').toLowerCase().includes(query.toLowerCase()));
-  const difference = b.weightedUtilityScore !== null && b.equalSizeBaselineScore !== null ? b.weightedUtilityScore - b.equalSizeBaselineScore : null;
 
   useEffect(() => {
     if (!canEdit) return;
@@ -127,12 +126,7 @@ export function F07LayoutDesigner({ a, b, policy, recommendations, placements, d
   }
 
   return <section className="f07-designer" aria-label="F07 Layout Simulator">
-    <div className="f07-score-grid">
-      <div className="f07-score"><span>Layout A · baseline</span><strong>{formatUtility(a.weightedUtilityScore)}</strong><small>{a.placements.length} products · read-only</small><small>Priority coverage {formatPriorityCoverage(a.priorityCoverage, a.priorityCoverageDenominator)} · {a.priorityCoverageDenominator} products</small></div>
-      <div className="f07-score"><span>Layout B · weighted utility</span><strong>{dirty ? 'Unsaved changes' : formatUtility(b.weightedUtilityScore)}</strong><small>{distinctCount} distinct products</small>{!dirty && <small>Priority coverage {formatPriorityCoverage(b.priorityCoverage, b.priorityCoverageDenominator)} · {b.priorityCoverageDenominator} products</small>}</div>
-      <div className="f07-score f07-score-accent"><span>Difference vs equal-size A</span><strong>{dirty ? 'Save to compare' : `${difference !== null && difference > 0 ? '+' : ''}${formatUtility(difference)}`}</strong><small>{dirty ? 'Scores update after saving your layout.' : `Compared with A’s first ${b.equalSizeProductCount ?? '—'} products`}</small></div>
-    </div>
-    <p className="f07-score-note">Utility score from the selected snapshot</p>
+    <F07LayoutScores a={a} b={b} dirtyB={dirty} distinctProductsB={distinctCount} />
     {role === 'B' && hasValidationErrors && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
       <h2 id="f07-layout-validation-title">Layout validation</h2>
       <p role="status">Resolve these issues before marking Layout B ready. You can save the draft for correction.</p>

@@ -73,7 +73,8 @@ export function analysisSourceLabel(analysis: AnalysisSummary): string {
 }
 
 /** Source shown for a campaign: its Analysis, or the legacy label when the campaign has none. */
-export function campaignSourceLabel(campaign: Pick<CampaignView, 'miningRunId' | 'analysis'>): string {
+export function campaignSourceLabel(campaign: Pick<CampaignView, 'miningRunId' | 'analysis' | 'source'>): string {
+  if (campaign.source === 'OPERATIONAL') return 'Operational campaign';
   if (campaign.analysis) return analysisSourceLabel(campaign.analysis);
   if (campaign.miningRunId != null) return `Analysis #${campaign.miningRunId}`;
   return LEGACY_SOURCE_LABEL;

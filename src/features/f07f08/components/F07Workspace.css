@@ -66,3 +66,9 @@
 .f07-block-products > .f07-cross-sell-targets,
 .f07-block-products > .f07-anchor-placement { grid-column: 1 / -1 }
 .f07-validation[aria-labelledby="f07-layout-validation-title"] { scroll-margin-top: 90px }
+
+.f07-priority-editor .f07-button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}

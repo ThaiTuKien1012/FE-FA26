@@ -174,6 +174,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   </React.Fragment>)}
                 </SidebarSection>
                 <SidebarSection title="SYSTEM MANAGEMENT">
+                  <SidebarItem screen="layout-capacity-policy" label="Layout Capacity Policy" icon={SlidersHorizontal} active={currentScreen === 'layout-capacity-policy'} onNavigate={onNavigate} />
                   <SidebarItem screen="admin-stores" label="Stores" icon={Store} active={currentScreen === 'admin-stores'} onNavigate={onNavigate} />
                   <SidebarItem screen="users" label="Users & Roles" icon={Users} active={currentScreen === 'users'} onNavigate={onNavigate} />
                 </SidebarSection>

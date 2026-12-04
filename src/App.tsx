@@ -44,6 +44,7 @@ import { F06WorkspaceView } from './features/f06/components/F06WorkspaceView';
 import { recommendationReturnPath } from './features/f06/f06.navigation';
 import { F11Dashboard } from './features/f11/F11Dashboard';
 import { F07F08WorkspaceView } from './features/f07f08/components/F07F08WorkspaceView';
+import { LayoutCapacityPolicyView } from './features/f07f08/components/LayoutCapacityPolicyView';
 import { authService, AuthUser } from './services/authService';
 import { ProductItem } from './types/storeInventory';
 
@@ -79,7 +80,7 @@ export default function App() {
   const [customerBundleNo, setCustomerBundleNo] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('bundle')) || null);
   const [editingProductId, setEditingProductId] = useState(() => new URLSearchParams(window.location.search).get('productId') ?? '');
   const isMiningScreen = isSystemMiningScreen(currentScreen);
-  const needsAdminSession=isMiningScreen||currentScreen.startsWith('f03-')||['users','lambda-policy','api-connections'].includes(currentScreen);
+  const needsAdminSession=isMiningScreen||currentScreen.startsWith('f03-')||['users','lambda-policy','layout-capacity-policy','api-connections'].includes(currentScreen);
   const scrollPositions = useRef<Partial<Record<ActiveNavScreen, number>>>({});
   const previousScreen = useRef(currentScreen);
 
@@ -435,6 +436,7 @@ export default function App() {
           {currentScreen === 'f11-dashboard' && <F11Dashboard key={`${currentUser?.id}:${currentUser?.storeId}`} />}
           {currentScreen === 'f07-f08-workspace' && <F07F08WorkspaceView key={`${currentUser?.id}:${currentUser?.storeId}`} />}
           {currentScreen==='lambda-policy' && currentUser?.role==='System Admin' && <F03WorkspaceView currentUser={currentUser} section="f03-configuration" />}
+          {currentScreen === 'layout-capacity-policy' && currentUser?.role === 'System Admin' && <LayoutCapacityPolicyView key={currentUser.id} />}
 
           {/* F02: Store Admin - Product & Inventory */}
           {currentScreen === 'store-inventory' && (

@@ -195,6 +195,16 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug} placement={placement}
             signedIn={Boolean(navigation.user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </div></section>}
+        {([['EXPIRY', 'Expiry Priority'], ['SEASONAL', 'Seasonal Priority'], ['PROMOTION', 'Product Promotions']] as const).map(([key, label]) => {
+          const products = new Map(home.data?.zones.find(zone => zone.name === key)?.placements
+            .flatMap(placement => placement.products).map(product => [product.productId, product]));
+          return products.size > 0 && <section className="storefront-catalog" key={key} aria-label={label}>
+            <div className={containerClass}>
+              <div className="customer-store-section-heading"><h2>{label}</h2></div>
+              <div className="storefront-product-grid customer-product-grid">{[...products.values()].map(card)}</div>
+            </div>
+          </section>;
+        })}
         {hasFullCatalog && home.data && <>
           <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
           <section id="shop-default-catalog" className="storefront-catalog">

@@ -55,6 +55,7 @@ export type ActiveNavScreen =
   | 'admin-run-mining'
   | 'admin-mining-history'
   | 'lambda-policy'
+  | 'layout-capacity-policy'
   | 'setup'           // S02: Mining Setup
   | 'results'         // S05: Mining Run Results
   | 'failure'         // S07: Mining Failure & Retry

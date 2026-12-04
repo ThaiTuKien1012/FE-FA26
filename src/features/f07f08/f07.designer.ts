@@ -13,7 +13,7 @@ export function editableZone(zone: string): zone is RecommendationType {
 }
 
 export function placementRequest(row: DraftPlacement): PlacementRequest {
-  if (!editableZone(row.zone)) throw new Error('Select an editable Layout B zone.');
+  if (!editableZone(row.zone) && row.zone !== 'EXPIRY' && row.zone !== 'SEASONAL' && row.zone !== 'PROMOTION') throw new Error('Select an editable layout section.');
   const { productId, zone, blockNo, position, sourceRecommendationId, placementId } = row;
   return { productId, zone, blockNo, position, sourceRecommendationId, ...(placementId === undefined ? {} : { placementId }) };
 }

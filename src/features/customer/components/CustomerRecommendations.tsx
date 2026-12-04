@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import type { Placement, StoreHome, StoreProduct } from '../customer.types';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { ProductImage } from './CustomerMedia';
 import '../customer-shopping.css';
 
@@ -41,7 +41,7 @@ export function CustomerRecommendations({ home, card, onProduct, onStore, onBund
           </> : placement.type === 'BANNER' ? <div className="customer-banner-products">{placement.products.map(product => <div key={product.productId} data-product-id={product.productId} className="customer-banner-product">
             <div className="customer-banner-copy">
               <h4>{product.name}</h4>
-              <strong className="customer-banner-price">{money(product.sellingPrice)}</strong>
+              <strong className="customer-banner-price">{money(customerProductPrice(product))}</strong>
               <button className="customer-button customer-button-light" onClick={() => onProduct(product.productId)}>View product</button></div>
             <button className="customer-banner-image" aria-label={`View ${product.name}`} onClick={() => onProduct(product.productId)}><ProductImage src={product.imageUrl} name={product.name} /></button>
           </div>)}</div> : <div className="customer-recommendation-grid">{placement.products.map(card)}</div>}

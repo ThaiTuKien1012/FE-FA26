@@ -74,6 +74,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'admin-run-mining',
       'admin-mining-history',
       'lambda-policy',
+      'layout-capacity-policy',
       'profile'
     ]
   },
@@ -253,6 +254,7 @@ export const SCREEN_OWNER_MAP: Partial<Record<ActiveNavScreen, ScreenOwnerInfo>>
   'admin-run-mining': { primaryRole: 'System Admin', roleKey: 'system-admin', title: 'Run Mining', allowedRoles: ['System Admin'] },
   'admin-mining-history': { primaryRole: 'System Admin', roleKey: 'system-admin', title: 'Mining History', allowedRoles: ['System Admin'] },
   'lambda-policy': { primaryRole: 'System Admin', roleKey: 'system-admin', title: 'Lambda Policy', allowedRoles: ['System Admin'] },
+  'layout-capacity-policy': { primaryRole: 'System Admin', roleKey: 'system-admin', title: 'Layout Capacity Policy', allowedRoles: ['System Admin'] },
   'overview': {
     primaryRole: 'System Admin',
     roleKey: 'system-admin',

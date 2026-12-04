@@ -1,14 +1,11 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { ArrowRight, Package, Plus, ShoppingBag } from 'lucide-react';
 import type { BundleComponent, Placement, StoreProduct } from '../customer.types';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { customerBundlePrice, customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { customerPath } from '../customerRoutes';
 import { unitLabel } from '../data/customerLocale';
 import { ProductImage, StoreImage } from './CustomerMedia';
 import '../customer-recommendations.css';
-
-// Owner-selected recommendation placements (PATTERNS.md, 2026-11-30). Prices are the
-// current public selling prices only: no discount, saving, popularity or personalisation claim.
 
 const availabilityText = (product: StoreProduct) => product.availability === 'AVAILABLE' ? 'In stock' : 'Out of Stock';
 
@@ -42,7 +39,7 @@ export function CustomerFeaturedBanners({ storeSlug, products, onProduct }: {
         <div className="customer-featured-copy">
           {product.category?.name && <span className="customer-reco-kicker">{product.category.name}</span>}
           <h3><a href={customerPath(storeSlug, String(product.productId))} onClick={spaLink(() => onProduct(product.productId))}>{product.name}</a></h3>
-          <p className="customer-reco-price"><strong>{money(product.sellingPrice)}</strong> / {unitLabel(product.unit)}</p>
+          <p className="customer-reco-price"><strong>{money(customerProductPrice(product))}</strong> / {unitLabel(product.unit)}</p>
           <p className="customer-reco-stock">{availabilityText(product)}</p>
           <a className="customer-reco-link" href={customerPath(storeSlug, String(product.productId))} onClick={spaLink(() => onProduct(product.productId))}>
             View product<span className="sr-only">: {product.name}</span> <ArrowRight size={16} aria-hidden="true" /></a>
@@ -58,7 +55,7 @@ export function CustomerComboCard({ storeSlug, storeName, placement, signedIn, b
 }) {
   const products = placement.products;
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
-  const total = products.length ? products.reduce((sum, product) => sum + product.sellingPrice, 0) : null;
+  const total = customerBundlePrice(placement);
   const title = comboTitle(products);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const addLabel = !placement.bundleKey ? 'Bundle unavailable' : available === 0 ? 'Bundle out of stock' : signedIn ? 'Add bundle to cart' : 'Sign in to add bundle';
@@ -123,7 +120,7 @@ export function CustomerSuggestionItem({ storeSlug, product, blocked, onAdd, onP
       <ProductImage src={product.imageUrl} name={product.name} /></a>
     <div className="customer-suggestion-copy">
       <h3><a href={href} onClick={spaLink(() => onProduct(product.productId))}>{product.name}</a></h3>
-      <p className="customer-reco-price"><strong>{money(product.sellingPrice)}</strong> / {unitLabel(product.unit)}</p>
+      <p className="customer-reco-price"><strong>{money(customerProductPrice(product))}</strong> / {unitLabel(product.unit)}</p>
       <p className="customer-reco-stock">{availabilityText(product)}</p>
     </div>
     <button type="button" className="customer-suggestion-add" disabled={blocked || product.availability !== 'AVAILABLE'}

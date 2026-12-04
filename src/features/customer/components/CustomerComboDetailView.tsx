@@ -2,7 +2,7 @@ import { useCallback, useState } from 'react';
 import { ArrowLeft, ArrowRight, PackageOpen, ShoppingBag } from 'lucide-react';
 import type { CustomerNavigation } from './CustomerStorefrontView';
 import { customerApi } from '../customer.api';
-import { formatCustomerMoney } from '../customerMoney';
+import { customerBundlePrice, formatCustomerMoney } from '../customerMoney';
 import { isCombo } from '../customerRecommendationPlacements';
 import type { Placement } from '../customer.types';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -24,7 +24,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
   const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && isCombo(item)) : []) ?? [];
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
-  const total = products.length ? products.reduce((sum, product) => sum + product.sellingPrice, 0) : null;
+  const total = placement ? customerBundlePrice(placement) : null;
   const title = comboTitle(products);
   const addBundle = (bundle: Placement) => {
     if (!user) { onLogin(); return; }

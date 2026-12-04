@@ -6,7 +6,7 @@ import type { Placement } from '../customer.types';
 import { customerPath } from '../customerRoutes';
 import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
 import '../customer-recommendations.css';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { unitLabel } from '../data/customerLocale';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
@@ -104,7 +104,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
           <section className="customer-detail-info space-y-4" aria-label="Purchase information">
             <div className="rounded-2xl border border-[#e8eeea] bg-white p-6 max-[580px]:p-5">
               <div className="rounded-xl bg-[#fff3f0] p-5">
-                <strong className="text-4xl font-bold tracking-tight text-[#dd5947] max-[580px]:text-3xl">{money(product.sellingPrice)}</strong>
+                <strong className="text-4xl font-bold tracking-tight text-[#dd5947] max-[580px]:text-3xl">{money(customerProductPrice(product))}</strong>
                 <p className="mt-2 text-xs text-[#9b746c]">Price per {unitLabel(product.unit)}</p>
               </div>
               <p className="mt-5 rounded-xl border border-[#e2ebe5] p-4 text-sm text-[#146b52]">{product.availability === 'AVAILABLE' ? 'In stock' : 'Out of Stock'}</p>

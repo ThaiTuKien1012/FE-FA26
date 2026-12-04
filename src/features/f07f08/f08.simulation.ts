@@ -1,4 +1,4 @@
-import type { CampaignReport, CampaignView, LayoutView } from './f07f08.api';
+import type { CampaignReport, CampaignView, LayoutRole, LayoutView } from './f07f08.api';
 
 interface SimulationState {
   campaign: Pick<CampaignView, 'status'>;
@@ -30,7 +30,28 @@ export function formatPriorityCoverage(value: number | null | undefined, denomin
   return new Intl.NumberFormat('en-GB', { style: 'percent', maximumFractionDigits: 2 }).format(value);
 }
 
+export const HUIM_UTILITY_DEFINITION = 'Weighted utility is calculated from distinct HUIM products covered by the frozen Utility Snapshot.';
+
+export function savedLayoutReportMetrics(assumptions: CampaignReport['assumptions'], role: LayoutRole) {
+  const measure = (name: string) => typeof assumptions[name] === 'number' && Number.isFinite(assumptions[name])
+    ? assumptions[name] : undefined;
+  return {
+    placements: measure(`layout${role}PlacementCount`),
+    distinctProducts: measure(`layout${role}DistinctProductCount`),
+    weightedUtility: role === 'B' ? measure('weightedUtilityScore') : undefined,
+    evaluatedHuimProducts: role === 'B' ? measure('evaluatedHuimProductCount') : undefined,
+    weightedUtilityExplanation: role === 'B' && typeof assumptions.weightedUtilityExplanation === 'string'
+      ? assumptions.weightedUtilityExplanation : undefined,
+  };
+}
+
 export function comparisonLabel(report: Pick<CampaignReport, 'algorithmVersion' | 'assumptions'>): string {
+  if (report.algorithmVersion === 'OFFLINE_REPLAY_V5') {
+    const a = savedLayoutReportMetrics(report.assumptions, 'A').distinctProducts;
+    const b = savedLayoutReportMetrics(report.assumptions, 'B').distinctProducts;
+    const counts = typeof a === 'number' && typeof b === 'number' ? ` (A: ${a} products, B: ${b} products)` : '';
+    return `The replay compares both saved layouts in full${counts}.`;
+  }
   if (report.algorithmVersion === 'OFFLINE_REPLAY_V1') return 'Historical comparison: baseline A was measured in full.';
   const { comparisonMode, nExceedsBaseline, comparedProductCountN, baselineProductsCompared } = report.assumptions;
   if (comparisonMode !== 'EQUAL_SIZE_TOP_N_OF_A' && !/^OFFLINE_REPLAY_V[234]$/.test(report.algorithmVersion)) {
