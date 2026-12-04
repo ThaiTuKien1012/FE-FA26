@@ -36,3 +36,13 @@ export function dashboardError(error: unknown): string {
   if (error instanceof TypeError) return 'Unable to load data. Check your connection and retry.';
   return detail?.message || 'This panel is unavailable. Please retry.';
 }
+
+const utilityDate = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' });
+const utilityTimestamp = new Intl.DateTimeFormat('en-GB', {
+  dateStyle: 'medium', timeStyle: 'short', timeZone: 'Asia/Ho_Chi_Minh',
+});
+export function formatUtilityDate(value: string, withTime = false): string {
+  const time = withTime ? Date.parse(value) : dateValue(value);
+  if (!Number.isFinite(time)) return 'Unavailable';
+  return (withTime ? utilityTimestamp : utilityDate).format(time);
+}
