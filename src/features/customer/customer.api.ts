@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -13,6 +13,9 @@ export class CustomerApiError extends Error {
 export function customerErrorMessage({ status, code }: { status: number | null; code?: string }): string {
   if (status === 409) {
     switch (code) {
+      case 'CHECKOUT_QUOTE_STALE': return 'The quote changed or expired. Review and confirm the new quote.';
+      case 'ZERO_TOTAL_NOT_PAYABLE': return 'An order must have a payable total.';
+      case 'ORDER_NOT_CANCELLABLE': return 'This order is no longer eligible for cancellation.';
       case 'CART_VERSION_CONFLICT': return 'The cart changed. Review it before trying again.';
       case 'CART_QUANTITY_LIMIT': return 'The limit is 99 units per product. Your cart is unchanged.';
       case 'INSUFFICIENT_SELLABLE_STOCK': return 'The requested quantity is unavailable. Your cart is unchanged.';
@@ -30,9 +33,9 @@ export function customerErrorMessage({ status, code }: { status: number | null; 
   }
 }
 
-const longFields = new Set(['cartId', 'itemId', 'orderId', 'version']);
+const longFields = new Set(['cartId', 'itemId', 'orderId', 'version', 'quoteId', 'cartVersion']);
 
-function readInt64Json(body: string): unknown {
+export function readInt64Json(body: string): unknown {
   const parse = JSON.parse as (source: string, reviver: (key: string, value: unknown,
     context?: { source?: string }) => unknown) => unknown;
   return parse(body, (key, value, context) => {
@@ -132,6 +135,18 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     product: (slug: string, id: number, signal?: AbortSignal) =>
       read<StoreProduct>(publicRequest, `${storePath(slug)}/products/${id}`, { signal }),
+    quote: (slug: string) =>
+      read<CheckoutQuote>(cartRequest, `${storePath(slug)}/checkout/quotes`, { method: 'POST' }, true),
+    async confirmOrder(slug: string, quoteId: string, key: string) {
+      if (!/^[1-9]\d{0,18}$/.test(quoteId) || BigInt(quoteId) > 9223372036854775807n) throw new CustomerApiError(400);
+      return read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: `{"quoteId":${quoteId}}`,
+      }, true);
+    },
+    cancelOrder: (slug: string, orderId: string, key: string) =>
+      read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/cancel`,
+        { method: 'POST', headers: { 'Idempotency-Key': key } }, true),
     async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal): Promise<OrderSummary[]> {
       const rows = await read<OrderSummary[]>(cartRequest, `${storePath(slug)}/checkout/orders?${new URLSearchParams({
         page: String(page), pageSize: String(pageSize),

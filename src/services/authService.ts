@@ -56,6 +56,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'f06-recommendations',
       'f07-f08-workspace',
       'f11-dashboard',
+      'store-orders',
       'profile'
     ]
   },
@@ -94,6 +95,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'f06-recommendations',
       'f07-f08-workspace',
       'f11-dashboard',
+      'store-orders',
       'profile'
     ]
   },
@@ -132,6 +134,7 @@ export const SCREEN_OWNER_MAP: Partial<Record<ActiveNavScreen, ScreenOwnerInfo>>
     allowedRoles: ['Merchandiser', 'Store Admin']
   },
   'f11-dashboard': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Store Dashboard', allowedRoles: ['Merchandiser', 'Store Admin'] },
+  'store-orders': { primaryRole: 'Store Admin', roleKey: 'store-admin', title: 'Store Orders', allowedRoles: ['Store Admin', 'Merchandiser'] },
   'f07-f08-workspace': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Layouts & Campaigns', allowedRoles: ['Merchandiser', 'Store Admin'] },
   // Store Admin Core Modules
   'store-inventory': {

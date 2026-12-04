@@ -43,6 +43,7 @@ import { isSystemMiningScreen, resolveSystemScreen, systemMiningView, systemScre
 import { F05WorkspaceView } from './features/f05/components/F05WorkspaceView';
 import { F06WorkspaceView } from './features/f06/components/F06WorkspaceView';
 import { recommendationReturnPath } from './features/f06/f06.navigation';
+import { StoreOrdersView } from './features/f12/StoreOrdersView';
 import { F11Dashboard } from './features/f11/F11Dashboard';
 import { F07F08WorkspaceView } from './features/f07f08/components/F07F08WorkspaceView';
 import { LayoutCapacityPolicyView } from './features/f07f08/components/LayoutCapacityPolicyView';
@@ -446,6 +447,7 @@ export default function App() {
 
           {isMiningScreen && currentUser && <F05WorkspaceView key={currentUser.id} currentUser={currentUser} initialView={systemMiningView(currentScreen)} />}
           {currentScreen === 'f06-recommendations' && <F06WorkspaceView />}
+          {currentScreen === 'store-orders' && currentUser && <StoreOrdersView key={currentUser.id} role={currentUser.role} />}
           {currentScreen === 'f11-dashboard' && <F11Dashboard key={`${currentUser?.id}:${currentUser?.storeId}`} />}
           {currentScreen === 'f07-f08-workspace' && <F07F08WorkspaceView key={`${currentUser?.id}:${currentUser?.storeId}`} />}
           {currentScreen==='lambda-policy' && currentUser?.role==='System Admin' && <F03WorkspaceView currentUser={currentUser} section="f03-configuration" />}

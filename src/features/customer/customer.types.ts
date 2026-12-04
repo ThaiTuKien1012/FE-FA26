@@ -85,11 +85,29 @@ export type OrderSummary = {
   version: string;
 };
 
+export type CheckoutLine = {
+  productId: number;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  lineTotal: number;
+};
+export type CheckoutQuote = {
+  quoteId: string;
+  cartVersion: string;
+  currency: 'VND';
+  quotedAt: string;
+  expiresAt: string;
+  items: CheckoutLine[];
+  subtotal: number;
+  savings: number;
+  totalAmount: number;
+};
 export type OrderDetail = OrderSummary & {
   currency: 'VND';
   subtotal: number;
   savings: number;
   paidAmount: number;
-  items: { productId: number; name: string; quantity: number; unitPrice: number;
-    discountAmount: number; lineTotal: number }[];
+  items: CheckoutLine[];
 };

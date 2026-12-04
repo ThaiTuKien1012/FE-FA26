@@ -1,0 +1,192 @@
+// Run with node --import tsx against an isolated Vite server. All API traffic is intercepted in Chrome.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { once } from 'node:events';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { setTimeout as sleep } from 'node:timers/promises';
+import { waitForDevToolsPage } from './browser-devtools.mjs';
+import { storefrontFixture } from './storefront.fixtures.ts';
+
+const origin = process.env.PASPM_TEST_ORIGIN;
+assert.match(origin ?? '', /^http:\/\/127\.0\.0\.1:\d+$/, 'Use an isolated Vite origin on loopback');
+const evidence = process.env.PASPM_TEST_SCREENSHOTS;
+const profile = await mkdtemp(join(tmpdir(), 'paspm-f12-staff-'));
+const defaultChrome = process.platform === 'darwin' ? '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome'
+  : process.platform === 'win32' ? 'C:/Program Files/Google/Chrome/Application/chrome.exe' : 'google-chrome';
+const chrome = spawn(process.env.SESSION_TEST_CHROME ?? defaultChrome,
+  ['--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+    '--remote-debugging-address=127.0.0.1', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'],
+  { stdio: 'ignore', windowsHide: true });
+const chromeExited = once(chrome, 'exit');
+const browserErrors = [];
+const pending = new Map();
+let ws, nextId = 0;
+
+function call(method, params = {}) {
+  const id = ++nextId;
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(() => { pending.delete(id); reject(new Error(`CDP timeout: ${method}`)); }, 12000);
+    pending.set(id, msg => { clearTimeout(timer); msg.error ? reject(new Error(msg.error.message)) : resolve(msg.result); });
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+async function evaluate(expression) {
+  const result = await call('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+  assert(!result.exceptionDetails, result.exceptionDetails?.exception?.description || expression);
+  return result.result.value;
+}
+async function waitFor(expression, clue) {
+  for (let end = Date.now() + 10000; Date.now() < end; await sleep(50)) if (await evaluate(expression)) return;
+  throw new Error(`UI timeout: ${clue}`);
+}
+const has = text => waitFor(`document.body.innerText.includes(${JSON.stringify(text)})`, text);
+const el = (selector, text) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find(el=>el.getClientRects().length&&!el.disabled&&el.textContent.trim()===${JSON.stringify(text)})`;
+async function click(selector, text) {
+  const query = el(selector, text);
+  await waitFor(`Boolean(${query})`, text);
+  await evaluate(`${query}.click()`);
+}
+const navigate = path => evaluate(`history.pushState({}, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`);
+
+const state = {
+  role: 'MERCHANDISER', nextWrite: 'conflict', nextRead: 'normal', reads: 0, writes: [],
+  order: { orderId: 320, fulfillmentStatus: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 18000,
+    createdAt: '2026-12-04T13:30:00Z', expiresAt: '2026-12-04T13:45:00Z', version: 1 },
+};
+const summary = () => ({ ...state.order });
+const detail = () => ({ ...summary(), currency: 'VND', subtotal: 20000, savings: 2000, paidAmount: 18000,
+  items: [{ productId: 5, name: 'Fixture oranges', quantity: 2, unitPrice: 10000, discountAmount: 2000, lineTotal: 18000 }] });
+async function fixture({ requestId, request }) {
+  const url = new URL(request.url);
+  const { pathname } = url;
+  if (url.origin !== origin || pathname.startsWith('/videos/')) {
+    return call('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
+  }
+  if (!pathname.startsWith('/api/')) return call('Fetch.continueRequest', { requestId });
+  let code = 200, data;
+  if (pathname === '/api/auth/login') data = { accessToken: 'fixture', tokenType: 'Bearer', expiresIn: 3600, csrfToken: 'fixture' };
+  else if (pathname === '/api/auth/me') data = { userId: 1, storeId: 2, name: 'Fixture Staff', email: 'staff@example.invalid', status: 'ACTIVE', roleCode: state.role, emailVerified: true };
+  else if (pathname === '/api/products') data = { content: [], totalElements: 0, totalPages: 0 };
+  else if (pathname === '/api/categories') data = [];
+  else if (pathname === '/api/store/orders') {
+    assert.equal(url.searchParams.get('pageSize'), '20');
+    const page = url.searchParams.get('page');
+    data = page === '0' ? [summary(), ...Array.from({ length: 19 }, (_, index) => ({ ...summary(), orderId: 319 - index }))]
+      : page === '1' ? [{ ...summary(), orderId: 300 }] : [];
+  } else if (pathname === '/api/store/orders/320') {
+    state.reads += 1;
+    if (state.nextRead === 'error') { code = 500; data = { error: 'Fixture failure' }; state.nextRead = 'normal'; }
+    else data = detail();
+  } else if (pathname === '/api/store/orders/999') { code = 404; data = { error: 'Order not found' }; }
+  else if (pathname === '/api/store/orders/320/status' && request.method === 'PATCH') {
+    const update = JSON.parse(request.postData);
+    const key = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'idempotency-key')?.[1];
+    assert.match(key, /^[a-f0-9-]{36}$/);
+    assert.deepEqual(Object.keys(update).sort(), ['expectedVersion', 'status']);
+    assert.equal(update.expectedVersion, state.order.version);
+    state.writes.push({ ...update, key });
+    if (state.nextWrite === 'conflict') {
+      state.nextWrite = 'normal';
+      state.order.version += 1;
+      code = 409;
+      data = { code: 'ORDER_VERSION_CONFLICT' };
+    } else if (state.nextWrite === 'network') {
+      state.nextWrite = 'normal';
+      return call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
+    } else {
+      assert.equal(update.status, { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
+      if (update.status === 'COMPLETED') assert.equal(state.role, 'STORE_ADMIN');
+      state.order.fulfillmentStatus = update.status;
+      state.order.version += 1;
+      data = detail();
+    }
+  } else {
+    const store = storefrontFixture(pathname, request.method);
+    if (store) { code = store.status; data = store.body; }
+    else {
+      browserErrors.push(`Unexpected fixture API: ${request.method} ${pathname}`);
+      code = 500;
+      data = {};
+    }
+  }
+  return call('Fetch.fulfillRequest', { requestId, responseCode: code,
+    responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(data)).toString('base64') });
+}
+try {
+  ws = new WebSocket(await waitForDevToolsPage(profile));
+  await Promise.race([once(ws, 'open'), once(ws, 'error').then(() => { throw new Error('Chrome connection failed'); })]);
+  ws.addEventListener('message', event => {
+    const data = JSON.parse(event.data);
+    if (data.id) {
+      pending.get(data.id)?.(data);
+      pending.delete(data.id);
+    } else if (data.method === 'Fetch.requestPaused') void fixture(data.params).catch(error => {
+      browserErrors.push(error.message);
+      return call('Fetch.failRequest', { requestId: data.params.requestId, errorReason: 'Failed' }).catch(() => {});
+    });
+  });
+  await call('Page.addScriptToEvaluateOnNewDocument', { source: 'performance.setResourceTimingBufferSize(5000);' });
+  await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  await call('Page.navigate', { url: origin + '/login' });
+  const auth = "await import(performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === '/src/services/authService.ts').name)";
+  const login = async role => {
+    state.role = role;
+    assert.equal(await evaluate(`(async()=>{const {authService}= ${auth};authService.endLocal();return (await authService.authenticate('/api/auth/login', {email:'staff@example.invalid',password:'fixture'})).role})()`), role === 'MERCHANDISER' ? 'Merchandiser' : 'Store Admin');
+  };
+  await waitFor("performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/src/services/authService.ts')", 'auth script loaded');
+  await login('MERCHANDISER');
+  await navigate('/store/orders');
+  await has('Order #320');
+  await click('a', 'Next page');
+  await has('Order #300');
+  await click('a', 'Previous page');
+  await has('Order #320');
+  state.nextRead = 'error';
+  await evaluate("document.querySelector('a[aria-label=\"View order #320\"]').click()");
+  await has('Could not reach Store orders.');
+  await click('button', 'Retry loading');
+  await has('Fixture oranges');
+  await has('18.000 ₫');
+  const before = state.reads;
+  await click('button', 'Start preparing');
+  await has('This order changed.');
+  await waitFor(`Boolean(${el('button', 'Start preparing')})`, 'the authoritative order was reloaded');
+  assert.equal(state.reads, before + 1);
+  assert.equal(state.writes.length, 1, '409 must not replay the write');
+  await click('button', 'Start preparing');
+  await has('Order updated to PREPARING.');
+  assert.notEqual(state.writes[0].key, state.writes[1].key);
+  state.nextWrite = 'network';
+  await click('button', 'Mark ready');
+  await has('Could not reach Store orders.');
+  await click('button', 'Mark ready');
+  await has('Order updated to READY.');
+  assert.equal(state.writes[2].key, state.writes[3].key);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Complete order')})`), false);
+  await navigate('/store/orders?order=999');
+  await has('Order not found.');
+  await login('STORE_ADMIN');
+  await navigate('/store/orders?order=320');
+  await click('button', 'Complete order');
+  await has('Order updated to COMPLETED.');
+  if (evidence) await mkdir(evidence, { recursive: true });
+  for (const width of [390, 768, 1280, 1440]) {
+    await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `No page overflow at ${width}px`);
+    if (evidence) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      await writeFile(join(evidence, `staff-order-detail-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
+    }
+  }
+  assert.deepEqual(browserErrors, []);
+  console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser restriction, Store Admin completion, missing order, responsive 390/768/1280/1440.');
+} finally {
+  ws?.close();
+  if (chrome.exitCode === null && chrome.signalCode === null) {
+    chrome.kill();
+    await chromeExited;
+  }
+  await rm(profile, { recursive: true, force: true, maxRetries: 4 });
+}

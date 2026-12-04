@@ -1,7 +1,8 @@
-import { useCallback } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Package, Store } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
-import { customerApi, isStoreSlug } from '../customer.api';
+import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
+import { canCancelOrder } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrderId, customerOrdersPath } from '../customerRoutes';
 import type { OrderDetail, OrderSummary } from '../customer.types';
@@ -82,10 +83,10 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
           </a>)}
         </div>
       </section> : rawId !== null ? (
-        !orderId ? <StoreMessage text="Order not found." /> : order.loading ? <StoreMessage text="Loading order…" />
+        !orderId ? <StoreMessage text="Order not found." /> : order.loading && !order.data ? <StoreMessage text="Loading order…" />
         : order.error ? <StoreMessage text={order.error.status === 404 ? 'Order not found.' : 'Could not load this order.'}
             retry={order.error.status === 404 ? undefined : order.reload} />
-        : order.data && <OrderDetails order={order.data} />
+        : order.data && <OrderDetails key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
       ) : (
         history.loading ? <StoreMessage text="Loading orders…" />
         : history.error ? <StoreMessage text={history.error.status === 404 ? 'Orders are unavailable for this store.' : 'Could not load your orders.'} retry={history.reload} />
@@ -113,15 +114,79 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   </div>;
 }
 
-function OrderDetails({ order }: { order: OrderDetail }) {
+function OrderDetails({ order, store, reload }: { order: OrderDetail; store: string; reload: () => void }) {
+  const [cancelled, setCancelled] = useState<OrderDetail | null>(null);
+  const [expires, setExpires] = useState(false);
+  const [pending, setPending] = useState(false);
+  const [failure, setFailure] = useState('');
+  const [unknown, setUnknown] = useState(false);
+  const dialog = useRef<HTMLDialogElement>(null);
+  const key = useRef('');
+  const working = useRef(false);
+  const visibleOrder = cancelled ?? order;
+  const eligible = !expires && canCancelOrder(visibleOrder);
+
+  useEffect(() => {
+    if (!canCancelOrder(order)) return;
+    const timer = window.setTimeout(() => setExpires(true), Math.max(0, Date.parse(order.expiresAt) - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [order]);
+
+  async function cancel() {
+    if (working.current || (!canCancelOrder(visibleOrder) && !unknown)) return;
+    working.current = true;
+    setPending(true);
+    setFailure('');
+    try {
+      key.current ||= crypto.randomUUID();
+      const updated = await customerApi.cancelOrder(store, order.orderId, key.current);
+      setCancelled(updated);
+      setUnknown(false);
+      dialog.current?.close();
+      reload();
+    } catch (cause) {
+      const uncertain = !(cause instanceof CustomerApiError) || cause.status === null || cause.status >= 500;
+      setUnknown(uncertain);
+      if (uncertain) {
+        setFailure('The cancellation result is unknown. Retry the same cancellation or return to the order.');
+      } else {
+        dialog.current?.close();
+        setFailure(cause.message);
+        reload();
+      }
+    } finally {
+      working.current = false;
+      setPending(false);
+    }
+  }
+
   return <div className="grid gap-4">
     <section className={panel} aria-label="Order summary">
       <h2 className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
       <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-        <OrderStatuses order={order} />
+        <OrderStatuses order={visibleOrder} />
         <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
       </dl>
+      {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>Cancel order</button>}
+      {cancelled && <p role="status" className="mt-3 text-sm text-[#086c64]">Order cancelled. Reserved stock has been released.</p>}
+      {failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{failure}</p>}
+      <dialog ref={dialog} aria-labelledby="cancel-order-heading"
+        onCancel={event => { if (working.current) event.preventDefault(); }}
+        onClose={() => { if (unknown) reload(); }}
+        className="fixed inset-0 m-auto w-[min(440px,calc(100%_-_32px))] rounded-2xl bg-white p-6 shadow-xl backdrop:bg-[#03272470]">
+        <h3 id="cancel-order-heading" className="text-lg font-semibold">Cancel order #{order.orderId}?</h3>
+        <p className={`${muted} mt-2`}>This releases the stock reserved for your order.</p>
+        {unknown && failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{failure}</p>}
+        {!eligible && !unknown && <p role="status" className={`${muted} mt-2`}>This order is no longer eligible for cancellation.</p>}
+        <div className="mt-5 flex flex-wrap gap-3">
+          <button type="button" className={link} disabled={pending} onClick={() => dialog.current?.close()}>Keep order</button>
+          <button type="button" className="min-h-11 rounded-xl bg-[#086c64] px-4 text-sm font-semibold text-white disabled:opacity-50"
+            disabled={pending || (!eligible && !unknown)} onClick={() => void cancel()}>
+            {pending ? 'Cancelling…' : unknown ? 'Retry cancellation' : 'Confirm cancellation'}
+          </button>
+        </div>
+      </dialog>
     </section>
     <section className={panel} aria-label="Order items">
       <h2 className="mb-4 text-lg font-semibold">Items</h2>

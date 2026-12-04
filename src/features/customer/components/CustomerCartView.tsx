@@ -4,6 +4,7 @@ import { customerApi, isStoreSlug } from '../customer.api';
 import { customerCartPath } from '../customerRoutes';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
+import { CustomerCheckoutReview } from './CustomerCheckoutReview';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerCartContents } from './CustomerCartContents';
 import { containerClass } from './CustomerCommerce';
@@ -49,6 +50,8 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         <p>{selected?.name}</p><div><span>Product quantity</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
         <div><span>Subtotal</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Loading…' : 'Unavailable'}</strong></div>
         <p className="customer-empty-note">Current prices and quantities for this store.</p>
+        <CustomerCheckoutReview key={storeSlug} store={storeSlug}
+          available={!cart.pending && Boolean(cart.cart?.items.length) && cart.cart?.subtotal != null} />
         <button className="customer-button" onClick={() => navigation.onStore(storeSlug)}>Continue shopping<ArrowRight size={16} /></button>
       </aside>
       {(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">

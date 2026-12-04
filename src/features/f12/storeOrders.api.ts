@@ -1,0 +1,64 @@
+import { authService } from '../../services/authService';
+import { readInt64Json } from '../customer/customer.api';
+import { customerOrderId } from '../customer/customerRoutes';
+import type { OrderDetail, OrderSummary } from '../customer/customer.types';
+import type { StatusUpdate } from './storeOrders.model';
+
+class StoreOrderError extends Error {
+  constructor(readonly status: number, readonly code?: string) {
+    super('Store order request failed');
+  }
+}
+
+async function readOrderResponse<T>(response: Response): Promise<T> {
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new StoreOrderError(response.status, typeof body?.code === 'string' ? body.code : undefined);
+  }
+  return readInt64Json(await response.text()) as T;
+}
+
+const ordersPath = '/api/store/orders';
+
+export function createStoreOrdersApi(request: (url: string, init?: RequestInit) => Promise<Response>) {
+  return {
+    async list(page: number, pageSize: number, signal?: AbortSignal) {
+      const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      const orders = await readOrderResponse<OrderSummary[]>(await request(ordersPath + '?' + query, { signal }));
+      if (!Array.isArray(orders)) throw new StoreOrderError(502);
+      return orders;
+    },
+    async detail(orderId: string, signal?: AbortSignal) {
+      return readOrderResponse<OrderDetail>(await request(ordersPath + '/' + encodeURIComponent(orderId), { signal }));
+    },
+    async advance({ orderId, version, status, key }: StatusUpdate) {
+      if (!customerOrderId(version)) throw new StoreOrderError(400);
+      return readOrderResponse<OrderDetail>(await request(ordersPath + '/' + encodeURIComponent(orderId) + '/status', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        // Keep a JSON number as required by the Backend, without rounding Java Long values.
+        body: `{"expectedVersion":${version},"status":${JSON.stringify(status)}}`,
+      }));
+    },
+  };
+}
+
+export function storeOrderError(error: unknown): string {
+  if (error instanceof StoreOrderError) {
+    if (error.status === 401) return 'Sign in again to view Store orders.';
+    if (error.status === 403) return 'Your account cannot perform this order action.';
+    if (error.status === 404) return 'Order not found.';
+    if (error.status === 409) {
+      if (error.code === 'ORDER_VERSION_CONFLICT') return 'This order changed. Review its current status before trying again.';
+      if (error.code === 'ORDER_STATUS_CONFLICT') return 'The order cannot move to that status. Review its current status.';
+      return 'The order update could not be applied. Review its current status.';
+    }
+  }
+  return 'Could not reach Store orders. Try again.';
+}
+
+export function isStoreOrderConflict(error: unknown): boolean {
+  return error instanceof StoreOrderError && error.status === 409;
+}
+
+export const storeOrdersApi = createStoreOrdersApi((url, init) => authService.request(url, init));
