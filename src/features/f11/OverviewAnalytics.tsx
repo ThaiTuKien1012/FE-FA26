@@ -1,4 +1,4 @@
-﻿import { useState } from 'react';
+import { useState } from 'react';
 import { Info } from 'lucide-react';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { defaultPeriod, formatCount, formatVnd, periodError, shiftDate } from './f11.model';
@@ -64,25 +64,33 @@ export function SalesKpis({ sales }: { sales: SalesOverviewState }) {
   </>;
 }
 
-function AnalyticsStatus({ status, empty }: { status: SalesOverviewState['status']; empty: string }) {
+export function AnalyticsStatus({ status, empty }: { status: SalesOverviewState['status']; empty: string }) {
   if (status === 'loading') return <p role="status">Loading analytics…</p>;
   if (status === 'error') return <p role="alert">Unable to load analytics.</p>;
   return <p className="f11-muted">{status === 'ready' ? empty : 'Analytics are not available yet.'}</p>;
 }
 
-export function RevenueOverview({ sales }: { sales: SalesOverviewState }) {
+export type RevenueState = Exclude<SalesOverviewState, { status: 'ready' }> |
+  { status: 'ready'; data: Pick<SalesOverviewData, 'days'> };
+
+export function RevenueOverview({ sales, title = 'Revenue Overview', storeLocal = false }: {
+  sales: RevenueState; title?: string; storeLocal?: boolean;
+}) {
   const days = sales.status === 'ready' ? [...sales.data.days].sort((a, b) => a.date.localeCompare(b.date)) : [];
   const max = Math.max(0, ...days.map(day => day.revenue));
   const min = Math.min(0, ...days.map(day => day.revenue));
   const scale = max - min || 1;
   const zero = 100 * max / scale;
-  return <section className="f11-panel" aria-label="Revenue Overview">
-    <h2>Revenue Overview</h2>
-    <p className="f11-muted">Daily revenue · VND</p>
+  return <section className="f11-panel" aria-label={title}>
+    <h2>{title}</h2>
+    <p className="f11-muted">Daily revenue · VND{storeLocal && ' · Store local time'}</p>
     {days.length ? <figure className="f11-revenue">
-      <div className="f11-revenue-bars">
+      <div className="f11-revenue-bars" data-dense={storeLocal && days.length > 40 || undefined}>
         {days.map(day => <div key={day.date} tabIndex={0} className="f11-revenue-column" aria-label={day.date + ': ' + formatVnd(day.revenue)}>
-          <span className="f11-revenue-bar" style={{ top: Math.min(zero, 100 * (max - day.revenue) / scale) + '%', height: (100 * Math.abs(day.revenue) / scale) + '%' }} />
+          <span className="f11-revenue-bar" style={{
+            top: Math.min(zero, 100 * (max - day.revenue) / scale) + '%',
+            height: day.revenue === 0 && storeLocal ? '2px' : (100 * Math.abs(day.revenue) / scale) + '%',
+          }} />
           <span className="f11-revenue-tooltip">{day.date} · {formatVnd(day.revenue)}</span>
         </div>)}
       </div>

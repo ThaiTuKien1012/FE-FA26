@@ -136,3 +136,37 @@
 @media(max-width:540px) {
   .f11-bundle-filters > .f11-field { flex-basis:100%; }
 }
+
+.f11-campaign-performance .f11-panel,.f11-live-performance .f11-panel { padding:16px; margin-bottom:14px; }
+.f11-campaign-toolbar { display:flex; flex-wrap:wrap; align-items:end; justify-content:space-between; gap:12px; margin-bottom:12px; }
+.f11-campaign-toolbar .f11-field { flex:1 1 280px; max-width:520px; }
+.f11-campaign-modes { display:inline-flex; gap:4px; padding:4px; border:1px solid var(--line); border-radius:10px; max-width:100%; }
+.f11-campaign-modes button { min-height:36px; padding:5px 12px; border-radius:7px; color:#356B54; font-size:13px; font-weight:600; }
+.f11-campaign-modes button:hover { background:#EDF5F0; }
+.f11-campaign-modes button[aria-pressed=true] { background:#1E3A2F; color:white; }
+.f11-live-grid { display:grid; gap:14px; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.f11-live-grid > .f11-panel { margin-bottom:0; }
+.f11-live-grid > :last-child { grid-column:1 / -1; }
+.f11-product-performance :is(th,td),.f11-simulation-table :is(th,td) { white-space:normal; }
+.f11-product-performance thead button { text-align:left; }
+.f11-product-performance thead button:disabled { cursor:default; }
+.f11-report-meta { grid-template-columns:repeat(auto-fit,minmax(145px,1fr)); }
+.f11-report-picker { max-width:520px; margin-block:12px; }
+.f11-simulation-table { table-layout:fixed; }
+.f11-simulation-table thead th:first-child { width:30%; }
+.f11-simulation-table thead small,.f11-metric-value small { display:block; color:#6D7974; font-size:12px; overflow-wrap:anywhere; }
+.f11-simulation-table td:nth-child(3) .f11-metric-track span { background:#7F9E8A; }
+.f11-metric-track { height:6px; margin-top:5px; border-radius:8px; background:#EDF5F0; }
+.f11-metric-track span { display:block; height:100%; border-radius:inherit; background:#356B54; }
+.f11-simulation-table .f11-info [role=tooltip] { left:0; right:auto; }
+@media(max-width:768px) {
+  .f11-live-grid { grid-template-columns:minmax(0,1fr); }
+  .f11-simulation-table :is(th,td),.f11-product-performance :is(th,td) { padding:8px; overflow-wrap:anywhere; }
+  .f11-report-meta { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
+@media(max-width:540px) {
+  .f11-campaign-modes { width:100%; }
+  .f11-campaign-modes button { flex:1; padding-inline:4px; }
+}
+.f11-revenue-bars[data-dense] { gap:0; }
+.f11-simulation-table tbody tr:nth-last-child(-n+2) .f11-info [role=tooltip] { top:auto; bottom:100%; }

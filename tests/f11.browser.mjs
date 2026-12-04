@@ -47,6 +47,7 @@ class CDP {
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
 let activeCampaign = false;
+let missingCampaign, failedReport, holdHistoricalReport = false;
 let holdSevenDays = false, bundleCampaignMissing = false;
 let missingUtilitySnapshot;
 const state = { noTransactions: false, holdDashboard: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
@@ -153,10 +154,27 @@ async function fixture(page, { requestId, request }) {
         addActionsByOrigin: { MINED: total(day => day.addActionsByOrigin.MINED), MANUAL: total(day => day.addActionsByOrigin.MANUAL) },
       } : { error: 'Fixture filter failure' };
     }
-    else if (path === '/api/campaigns') body = { items: [{ campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' }, ...(activeCampaign ? [activeFixture] : [])], page: 0, pageSize: 100, totalElements: activeCampaign ? 2 : 1 };
+    else if (path === '/api/campaigns') {
+      const items = [...campaignFixtures, ...(activeCampaign ? [activeFixture] : [])].filter(item => item.campaignId !== missingCampaign);
+      body = { items, page: 0, pageSize: 100, totalElements: items.length };
+    }
+    else if (/^\/api\/campaigns\/\d+$/.test(path)) {
+      const id = Number(path.split('/').at(-1));
+      const item = [...campaignFixtures, activeFixture].find(entry => entry.campaignId === id);
+      code = !item || id === missingCampaign ? 404 : 200;
+      body = code === 200 ? item : { error: 'Campaign not found' };
+    }
     else if (path === '/api/campaigns/43/reports') body = { items: [], page: 0, pageSize: 100, totalElements: 0 };
-    else if (path === '/api/campaigns/42/reports') body = { items: [reportFixture], page: 0, pageSize: 100, totalElements: 1 };
-    else if (path === '/api/campaign-reports/72') { code = state.reportStatus; body = code === 200 ? reportFixture : { error: 'Report not found' }; }
+    else if (path === '/api/campaigns/42/reports') {
+      const items = state.reportStatus === 404 ? savedReports.filter(report => report.reportId !== 72) : savedReports;
+      body = { items, page: 0, pageSize: 100, totalElements: items.length };
+    }
+    else if (path.startsWith('/api/campaign-reports/')) {
+      const id = Number(path.split('/').at(-1));
+      while (id === 71 && holdHistoricalReport) await sleep(20);
+      code = id === failedReport ? 500 : id === 72 ? state.reportStatus : 200;
+      body = code === 200 ? savedReports.find(report => report.reportId === id) : { error: 'Report unavailable' };
+    }
     else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
     else { unexpected.push(path); code = 599; body = { error: 'Unconfigured fixture endpoint' }; }
   } catch (error) { errors.push(error.message); code = 599; body = { error: 'Fixture assertion failed' }; }
@@ -206,8 +224,19 @@ const utilityFixtures = [
   { snapshotId: 16, rangeStart: '2026-09-01', rangeEnd: '2026-09-20', analysisDate: '2026-09-21', createdAt: '2026-11-24T05:00:00Z', totalWeightedUtility: 48.125 },
   { snapshotId: 17, rangeStart: '2026-08-01', rangeEnd: '2026-08-09', analysisDate: '2026-08-10', createdAt: '2026-11-22T18:15:00Z', totalWeightedUtility: 0 },
 ];
-const activeFixture = { campaignId: 43, name: 'Weekend essentials', status: 'ACTIVE', activatedAt: '2026-11-25T03:30:00Z' };
-const reportFixture = { reportId: 72, campaignId: 42, snapshotId: 18, evaluationCount: 12, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', rangeStart: '2026-11-01', rangeEnd: '2026-11-25', datasetHash: 'fixture-only', assumptions: { nExceedsBaseline: true, baselineProductsCompared: 2, comparedProductCountN: 3 }, layouts: ['A','B'].map((role,index) => ({ layoutId: 91+index, layoutVersion: 1+index, role, hitRate: { numerator: 0, denominator: 12, rate: 0 }, bundleConversion: { numerator: 0, denominator: 0, rate: null }, capturedUtility: { numerator: 30, denominator: 120, rate: 0.25 }, priorityCoverage: index ? null : 0, priorityCoverageDenominator: index ? null : 2 })) };
+const activeFixture = { campaignId: 43, name: 'Weekend essentials', status: 'ACTIVE', activatedAt: '2026-11-25T03:30:00Z', selectedLayoutId: 91, layoutAId: 91, layoutBId: 92 };
+const campaignFixtures = [
+  { campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED', activatedAt: '2026-11-25T03:30:00Z', endedAt: '2026-11-29T09:00:00Z', selectedLayoutId: 92, layoutAId: 91, layoutBId: 92 },
+  { campaignId: 44, name: 'Draft fixture campaign', status: 'DRAFT' },
+  { campaignId: 45, name: 'Published fixture campaign', status: 'PUBLISHED' },
+];
+const reportFixture = { reportId: 72, campaignId: 42, snapshotId: 18, createdAt: '2026-11-25T11:00:00Z', evaluationCount: 12, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', rangeStart: '2026-11-01', rangeEnd: '2026-11-25', datasetHash: 'fixture-only', assumptions: { nExceedsBaseline: true, baselineProductsCompared: 2, comparedProductCountN: 3 }, layouts: ['A','B'].map((role,index) => ({ layoutId: 91+index, layoutVersion: 1+index, role, hitRate: { numerator: 0, denominator: 12, rate: 0 }, bundleConversion: { numerator: 0, denominator: 0, rate: null }, capturedUtility: { numerator: 30, denominator: 120, rate: 0.25 }, priorityCoverage: index ? null : 0, priorityCoverageDenominator: index ? null : 2 })) };
+const savedReports = [
+  reportFixture,
+  { ...reportFixture, reportId: 71, createdAt: '2026-11-24T11:00:00Z', algorithmVersion: 'OFFLINE_REPLAY_V1', evaluationCount: 8, assumptions: {} },
+  { ...reportFixture, reportId: 73, evaluationCount: 15 },
+];
+
 async function select(page, label, value, scope = 'document') {
   await page.evaluate(`(()=>{const e=[...${scope}.querySelectorAll('label')].find(e=>e.textContent.startsWith(${JSON.stringify(label)})).querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 }
@@ -250,9 +279,18 @@ try {
   await first.evaluate(`document.querySelector('[aria-label="Refresh dashboard"]').click()`);
   await has(first, 'Applied Layout B');
   await has(first, 'Weekend essentials');
+  const campaignScope = "document.querySelector('#f11-3-panel')";
+  const campaignPicker = value => select(first, 'Campaign', value, campaignScope);
+  const reportPicker = value => select(first, 'Simulation report', value, campaignScope);
   await click(first, 'View campaign');
-  await has(first, 'No saved simulation reports');
+  await has(first, 'Campaign performance data are not available yet.');
+  await has(first, 'Selected Layout');
+  await has(first, 'Applied Layout');
   assert.equal(await first.evaluate("document.querySelector('#f11-3-panel select').value"), '43');
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-live-performance .f11-kpi strong')].map(node=>node.textContent)"), ['—', '—', '—', '—']);
+  assert.equal(calls.filter(call => call.path.endsWith('/reports')).length, 0, 'Reports load only when viewing simulation');
+  await click(first, 'Simulation Results'); await has(first, 'No saved simulation reports');
+  await click(first, 'Live Performance');
   await tab('Overview');
   checks.push('Overview pending analytics, date presets and validation, product fallback, active and inactive campaign states and campaign navigation');
   await first.evaluate("document.getElementById('f11-0').focus()");
@@ -307,10 +345,29 @@ try {
   assert.ok(calls.some(call => call.path === bundlePath && new URLSearchParams(call.search).get('campaignId') === '42'));
   checks.push('Bundle lazy load, 7/30/90 presets, KPI and daily mapping, keyboard chart, collapse, campaign and stale response protection');
   await tab('Campaign Performance');
-  await has(first, 'Layout Comparison');
-  await has(first, 'Simulated results');
-  await select(first, 'Report campaign', '42'); await has(first, 'Simulation report'); await select(first, 'Simulation report', '72');
-  await has(first, 'Transactions used for evaluation: 12'); await has(first, 'A: 2 products, B: 3 products'); await has(first, 'N/A');
+  await campaignPicker('44'); await has(first, 'No deployment has been recorded for this campaign.');
+  await campaignPicker('45'); await has(first, 'Published fixture campaign');
+  await campaignPicker('42'); await has(first, 'End date');
+  await click(first, 'Simulation Results');
+  await has(first, 'Layout Comparison'); await has(first, 'Simulated results');
+  await until(first, "document.querySelector('.f11-report-picker select')?.value === '73'", 'Newest report wins timestamp tie by report ID');
+  await has(first, 'Transactions evaluated'); await has(first, 'Revision 1'); await has(first, 'Revision 2');
+  holdHistoricalReport = true;
+  await reportPicker('71');
+  const historicalDeadline = Date.now() + 12000;
+  while (!calls.some(call => call.path === '/api/campaign-reports/71') && Date.now() < historicalDeadline) await sleep(50);
+  assert.ok(calls.some(call => call.path === '/api/campaign-reports/71'));
+  assert.equal(await first.evaluate("document.body.innerText.includes('Transactions evaluated')"), false);
+  await reportPicker('72');
+  await has(first, 'A: 2 products, B: 3 products');
+  holdHistoricalReport = false;
+  await reportPicker('71'); await has(first, 'Historical comparison: baseline A was measured in full.');
+  await reportPicker('72'); await has(first, 'A: 2 products, B: 3 products');
+  const reportReads = calls.filter(call => call.path.startsWith('/api/campaign-reports/')).length;
+  await click(first, 'Live Performance'); await has(first, 'Revenue Over Time');
+  await click(first, 'Simulation Results'); await has(first, 'Revision 2');
+  assert.equal(calls.filter(call => call.path.startsWith('/api/campaign-reports/')).length, reportReads);
+  checks.push('Campaign statuses and metadata, lazy reports, newest and historical reports, stale detail protection and mode persistence');
   await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Dashboard idle');
   const selections=await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)');const reads=calls.length;state.holdDashboard=true;
   await first.evaluate(`(()=>{const b=document.querySelector('[aria-label="Refresh dashboard"]');b.click();b.click()})()`);await sleep(200);
@@ -318,7 +375,7 @@ try {
   assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
   state.holdDashboard=false;await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Refresh finished');
   const refreshed=calls.slice(reads);
-  for(const path of ['/api/campaigns','/api/storefront/active-layout','/api/utility/expiry-push-batches','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
+  for(const path of ['/api/campaigns','/api/storefront/active-layout','/api/utility/expiry-push-batches','/api/campaigns/42','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
   assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/snapshot-utilities').length,3);
   assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/bundle-additions').length,1);
   assert.equal(new Set(refreshed.map(c=>c.path+c.search)).size,refreshed.length);
@@ -334,7 +391,7 @@ try {
   await utilityScore('219,430001');
   missingUtilitySnapshot = undefined;
   await tab('Campaign Performance');
-  const coverage = await first.evaluate("[...document.querySelectorAll('.f11-comparison > div')].map(row=>[...row.querySelectorAll('dt')].find(dt=>dt.textContent==='Priority coverage').nextElementSibling.textContent)");
+  const coverage = await first.evaluate("[...document.querySelectorAll('.f11-simulation-table tbody tr:last-child td strong')].map(node=>node.textContent)");
   assert.match(coverage[0], /^0%/); assert.equal(coverage[1], 'N/A');
   checks.push('Merchandiser route/nav, snapshot pagination/precision, ended campaign filter, saved F08 report/revisions/null/zero/nExceedsBaseline');
   for (const width of [1440,1024,768,390]) {
@@ -342,6 +399,13 @@ try {
     await sleep(150);
     assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no page overflow '+width);
     assert.equal(await first.evaluate("document.querySelector('.f11-dashboard h1').getBoundingClientRect().top < innerHeight"), true, 'dashboard heading visible '+width);
+    await tab('Campaign Performance');
+    assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Campaign Performance has no overflow '+width);
+    if (width === 390 || width === 1440) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 1600 : 1180, deviceScaleFactor: 1, mobile: false });
+      await first.evaluate('window.scrollTo(0,0)');
+      await capture(first, 'campaign-simulation-'+width);
+    }
     await tab('Utility Analysis');
     assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Utility Analysis has no page overflow '+width);
     if (width === 390 || width === 1440) {
@@ -397,10 +461,45 @@ try {
   state.additionStatus = 200;
   await click(first, 'Retry loading');
   await bundleRows(30);
-  await tab('Campaign Performance');await has(first,'Transactions used for evaluation: 12');
-  state.reportStatus=404;await select(first,'Simulation report','');await select(first,'Simulation report','72');await has(first,'selected report was not found');
-  checks.push('Bundle custom 1/90/91 days, zero and one-day chart, campaign 404, retry, and saved report 404');
-  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Utility Analysis'); await has(first, '219,430001');
+  await tab('Campaign Performance'); await has(first, 'Transactions evaluated');
+  failedReport = 71;
+  await reportPicker('71'); await has(first, 'The service is temporarily unavailable.');
+  failedReport = undefined; await click(first, 'Retry loading'); await has(first, 'Historical comparison: baseline A was measured in full.');
+  state.reportStatus = 404;
+  await reportPicker('72'); await has(first, 'selected report was not found');
+  assert.equal(await first.evaluate("document.querySelector('.f11-report-picker select').value"), '');
+  state.reportStatus = 200;
+  await click(first, 'Live Performance');
+  missingCampaign = 44;
+  await campaignPicker('44');
+  await has(first, 'The selected campaign is no longer available.');
+  await click(first, 'Choose another campaign');
+  await has(first, 'Select a campaign to view its performance.');
+  missingCampaign = undefined;
+  await campaignPicker('42');
+  await has(first, 'Campaign performance data are not available yet.');
+  if (!process.argv.includes('--production')) {
+    await first.evaluate("(async()=>{const fixture=await import('/tests/f11/campaign.browser-fixture.ts');window.unmountCampaignFixture=fixture.mountCampaignFixture();})()");
+    const visiblePreview = "[...document.querySelectorAll('.f11-live-performance')].find(node=>!node.hidden)";
+    await has(first, 'Jasmine Rice 5 kg');
+    assert.equal(await first.evaluate(visiblePreview + ".querySelectorAll('.f11-revenue-bar').length"), 5);
+    assert.equal(await first.evaluate(visiblePreview + ".querySelectorAll('.f11-product-performance tbody tr').length"), 5);
+    await click(first, 'Next products'); await has(first, 'Sea Salt Crackers');
+    await click(first, 'Clicks');
+    assert.equal(await first.evaluate(visiblePreview + ".querySelector('.f11-product-performance tbody th').textContent"), 'Oat Milk 1 L');
+    await click(first, 'Revenue');
+    for (const width of [1440,390]) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 1950 : 1180, deviceScaleFactor: 1, mobile: false });
+      await first.evaluate('window.scrollTo(0,0)');
+      assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+      await capture(first, 'campaign-live-'+width);
+    }
+    await first.evaluate('window.unmountCampaignFixture()');
+    await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  }
+  checks.push('Campaign and report 404, report retry, live unavailable and fixture KPI/chart/product sorting and paging');
+  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Campaign Performance'); await has(first, 'Applied Layout');
+  assert.equal(await first.evaluate("document.querySelector('#f11-3-panel select').value"), '43'); await tab('Utility Analysis'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
   state.snapshotStatus = 403; await reload(first); await has(first, '2026-11-24'); await tab('Utility Analysis'); await has(first, 'do not have permission');
   state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
@@ -449,6 +548,7 @@ try {
   console.log(JSON.stringify({ result: 'FAIL', error: error.stack, checks, unexpected, errors, artifacts }, null, 2)); process.exitCode = 1;
 } finally {
   closing = true;
+  holdHistoricalReport = false;
   holdSevenDays = false;
   state.holdLogout = false; state.holdRefresh = false;state.holdDashboard=false;
   if (browser) { try { await browser.call('Browser.close'); } catch { /* Already closed. */ } browser.ws.close(); }

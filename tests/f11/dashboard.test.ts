@@ -1,3 +1,6 @@
+import { CampaignLivePerformance, type LiveCampaignState } from '../../src/features/f11/CampaignLivePerformance';
+import { SimulationReport } from '../../src/features/f11/SimulationReport';
+import type { CampaignReport } from '../../src/features/f07f08/f07f08.api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { createElement } from 'react';
@@ -147,4 +150,53 @@ it('resolves at most five distinct preview products and retains successful looku
   const result = await f11Api.productNames([801, 801, 802, 803, 804, 805, 806], new AbortController().signal);
   expect([...result]).toEqual([[801, 'Rice']]);
   expect(request.mock.calls.map(([path]) => path)).toEqual([801, 802, 803, 804, 805].map(id => '/api/products/' + id));
+});
+
+describe('Campaign Performance', () => {
+  it('renders live placeholders with disabled product sorting when analytics are unavailable', () => {
+    const markup = renderToStaticMarkup(createElement(CampaignLivePerformance, { deployed: false }));
+    expect(markup.match(/<strong>—<\/strong>/g)).toHaveLength(4);
+    expect(markup).toContain('No deployment has been recorded');
+    expect(markup).toContain('disabled="">Clicks');
+    expect(markup).not.toContain('f11-revenue-bar');
+  });
+
+  it.each([{ before: 0, comparable: true }, { before: 50, comparable: false }])(
+    'uses N/A for an ineligible comparison with a baseline of $before',
+    ({ before, comparable }) => {
+      const performance: LiveCampaignState = {
+        status: 'ready',
+        data: {
+          revenue: -10, unitsSold: 0, paidOrders: 0, productClicks: 0, products: [],
+          days: [{ date: '2026-11-30', revenue: -10 }],
+          comparison: { before, during: -10, comparable },
+        },
+      };
+      const markup = renderToStaticMarkup(createElement(CampaignLivePerformance, { deployed: true, performance }));
+      expect(markup).toContain('Change: N/A');
+      expect(markup).toContain('top:0%;height:100%');
+      expect(markup).toContain('<strong>0</strong>');
+    },
+  );
+
+  it('keeps saved rates separate from their bounds and hides bars for invalid percentage widths', () => {
+    const report = {
+      createdAt: '2026-11-29T08:00:00Z', rangeStart: '2026-11-01', rangeEnd: '2026-11-25',
+      evaluationCount: 9, algorithmVersion: 'OFFLINE_REPLAY_V1', assumptions: {},
+      layouts: [{
+        layoutId: 1, layoutVersion: 3, role: 'A',
+        hitRate: { rate: 0, numerator: 0, denominator: 9 },
+        bundleConversion: { rate: 0, numerator: 0, denominator: 0 },
+        capturedUtility: { rate: 1.2, numerator: 12, denominator: 10 },
+        priorityCoverage: null, priorityCoverageDenominator: null,
+      }],
+    } as CampaignReport;
+    const markup = renderToStaticMarkup(createElement(SimulationReport, { report }));
+    expect(markup).toContain('Historical comparison: baseline A was measured in full.');
+    expect(markup).toContain('Revision 3');
+    expect(markup).toContain('<strong>0%</strong>');
+    expect(markup.match(/<strong>N\/A<\/strong>/g)).toHaveLength(2);
+    expect(markup).toContain('<strong>120%</strong>');
+    expect(markup.match(/class="f11-metric-track"/g)).toHaveLength(1);
+  });
 });
