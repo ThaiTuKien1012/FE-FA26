@@ -11,7 +11,7 @@ import type { LayoutCapacityPolicy } from './f07.capacity';
 export type PriorityMode = 'SEASONAL_ONLY' | 'EXPIRY_ONLY' | 'COMBINED';
 export type PrioritySuggestions = {
   policyVersion: string; referenceDate: string;
-  expiry: { productId: number; productName: string; position: number; earliestExpiry: string }[];
+  expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
   seasonal: { productId: number; productName: string; position: number; maxWeight: number }[];
 };
 export type CampaignSource = 'OPERATIONAL' | 'ANALYSIS';

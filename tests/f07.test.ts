@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, layoutEditorPolicy, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -255,4 +255,30 @@ test('F08 history preserves immutable rejection records for Store staff only', a
   t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', role: 'System Admin' }) as any);
   await assert.rejects(f07f08Api.rejections(31), /Store staff account/);
   assert.equal(f.calls.length, 2);
+});
+
+
+test('Phase 3 shares capacity across zones of one layout and retains separate A and B source sets', () => {
+  const limit = { maxBlocks: 2, maxPlacements: 3 };
+  const phase3: LayoutPolicy = { ...policy, phase3Capacity: { version: 1, totalPlacements: 2, updatedAt: "2026-12-04T00:00:00Z", updatedBy: null,
+    sections: { EXPIRY: limit, SEASONAL: limit, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
+  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'PROMOTION']);
+  const layoutB = layoutEditorPolicy(phase3, true, 'B');
+  assert.ok(layoutB.zones.some(row => row.zone === 'BUNDLE'));
+  assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [3], 'BANNER')], layoutB), [1]);
+  assert.deepEqual(layoutEditorPolicy(phase3, false, 'A').zones, policy.zones);
+});
+
+test('Phase 3 priority placements share one block with independent reuse and stable original rank', () => {
+  const product = { productId: 11, sku: 'sku11', productName: 'Rice', productStatus: 'ACTIVE', deleted: false,
+    sellableQuantity: 2, snapshotWeightedUtility: null, eligible: true, validationErrors: [] };
+  const lookup = new Map([[11, product], [22, { ...product, productId: 22 }]]);
+  const first = addPlacements([], 'EXPIRY', [11], lookup, null);
+  const reused = addPlacements(addPlacements(first, 'EXPIRY', [22, 11], lookup, null), 'SEASONAL', [11], lookup, null);
+  assert.deepEqual(reused.map(row => [row.zone, row.blockNo, row.position]), [['EXPIRY', 1, 1], ['EXPIRY', 1, 2], ['SEASONAL', 1, 1]]);
+  const frozen = { ...reused[0], placementId: 50, priorityEvidence: { source: 'EXPIRY', rankingPosition: 1, referenceDate: '2026-12-04', policyVersion: 'V1' } };
+  const reordered = shiftPlacement([frozen, ...reused.slice(1)], 50, 1);
+  assert.equal(reordered[0].position, 2);
+  assert.deepEqual(reordered[0].priorityEvidence, frozen.priorityEvidence);
+  assert.equal(placementRequest(reordered[0]).placementId, 50);
 });

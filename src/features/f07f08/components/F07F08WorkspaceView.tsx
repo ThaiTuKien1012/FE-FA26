@@ -7,10 +7,9 @@ import { formatDateTime } from '../../../utils/dateTime';
 import { authService } from '../../../services/authService';
 import { f07f08Api, trimCampaignRejectionFeedback, type PriorityMode, type CampaignSource, type ActiveLayout, type AnalysisOption, type CampaignReport, type CampaignView, type LayoutPolicy, type LayoutSnapshot, type LayoutView, type RecommendationOption } from '../f07f08.api';
 import { analysisErrorMessage, analysisOptionLabel, campaignSourceLabel, isAnalysisSelectable, preselectedAnalysisId, recommendationScope, requestedAnalysisWarning, shouldReloadAnalyses } from '../f07.analysis';
-import { addPlacements, draftErrors, initialRecommendationIds, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
+import { addPlacements, draftErrors, initialRecommendationIds, layoutEditorPolicy, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
-import { PriorityLayoutEditor } from './PriorityLayoutEditor';
 import { F08CampaignRejectionHistory } from './F08CampaignRejectionHistory';
 import { F08LayoutPromotions } from './F08LayoutPromotions';
 import { F08CampaignPanel } from './F08CampaignPanel';
@@ -117,7 +116,7 @@ export function F07F08WorkspaceView() {
     } catch (e) { if (alive.current && !signal?.aborted) { setAnalysisError(message(e)); setAnalysesLoaded(true); } }
   }, [requestedSnapshot, sourceRun]);
 
-  const loadDetails = useCallback(async (id: number) => {
+  const loadDetails = useCallback(async (id: number, keepSide?: 'A' | 'B') => {
     detailRequest.current?.abort();
     const controller = new AbortController(); detailRequest.current = controller;
     const signal = controller.signal;
@@ -134,8 +133,9 @@ export function F07F08WorkspaceView() {
       signal.throwIfAborted();
       if (!alive.current) return;
       setBundle({ campaign, a, b, recommendations: recommendations.items, reports: reports.items });
-      setSide(operational ? 'A' : 'B');
-      setPlacements(b.placements);
+      const nextSide = operational ? 'A' : campaign.source ? keepSide ?? 'B' : 'B';
+      setSide(nextSide);
+      setPlacements((nextSide === 'A' ? a : b).placements);
       setCampaigns(current => current.map(item => item.campaignId === id ? campaign : item));
       return true;
     } catch (e) {
@@ -224,7 +224,7 @@ export function F07F08WorkspaceView() {
   const refresh = () => requestDiscard(() => { void run(async () => { await overview(); await loadSnapshots(); if (merchant) await loadAnalyses(); if (selectedId !== null) await loadDetails(selectedId); }); });
   const chooseCampaign = (id: number) => requestDiscard(() => { setBelowCost(false); setError(''); setNotice(''); setSelectedId(id); });
   const reloadCampaign = async (id: number) => {
-    const [loaded] = await Promise.all([loadDetails(id), overview()]);
+    const [loaded] = await Promise.all([loadDetails(id, side), overview()]);
     if (!loaded) throw new Error('The change may have been saved, but its current state could not be loaded. Refresh before submitting another change.');
   };
   const save = () => {
@@ -253,7 +253,7 @@ export function F07F08WorkspaceView() {
   const autoFill = () => {
     if (!bundle || !policy || !merchant || placements.length || bundle.campaign.status !== 'DRAFT') return;
     if (dirty && !window.confirm('Replace your unsaved Layout B changes with approved F06 recommendations?')) return;
-    const ids = initialRecommendationIds(bundle.recommendations, policy);
+    const ids = initialRecommendationIds(bundle.recommendations, layoutEditorPolicy(policy, Boolean(bundle.campaign.source), 'B'));
     if (!ids.length) { setError('No approved recommendations fit this layout. Review F06 recommendations for this snapshot.'); return; }
     let rows: DraftPlacement[] = [];
     for (const id of ids) {
@@ -269,6 +269,14 @@ export function F07F08WorkspaceView() {
     });
   };
   const preview = () => { if (!bundle || dirty) return; void run(async () => {
+    if (!targetLayout) return;
+    if (bundle.campaign.source) {
+      const checked = await f07f08Api.preview(targetLayout.layoutId);
+      setBundle(previous => previous && (side === 'A' ? { ...previous, a: checked } : { ...previous, b: checked }));
+      setPlacements(checked.placements);
+      setNotice(checked.valid ? 'Saved layout passed validation.' : 'Validation found issues. Review the highlighted blocks.');
+      return;
+    }
     const b = await f07f08Api.preview(bundle.b.layoutId);
     const options = await f07f08Api.recommendations(recommendationScope(bundle.campaign));
     setBundle({ ...bundle, b, recommendations: options.items }); setPlacements(b.placements);
@@ -282,7 +290,7 @@ export function F07F08WorkspaceView() {
     const operational = modern && campaignSource === 'OPERATIONAL';
     if (!operational && (!analysis || (!modern && !isAnalysisSelectable(analysis))
       || createRecommendations?.miningRunId !== analysis.miningRunId)) return;
-    const recommendationIds = operational ? [] : initialRecommendationIds(createRecommendations?.items ?? [], policy);
+    const recommendationIds = operational ? [] : initialRecommendationIds(createRecommendations?.items ?? [], layoutEditorPolicy(policy, modern, 'B'));
     void run(async () => {
       const created = modern ? await f07f08Api.createPriorityCampaign({
         name: name.trim(), source: campaignSource, priorityMode,
@@ -392,12 +400,22 @@ export function F07F08WorkspaceView() {
       </section>}
       <div className="f07-journey"><nav className="f07-tabs" aria-label="Layout and campaign views"><button role="tab" aria-selected={tab === 'layout'} onClick={() => setTab('layout')}><LayoutGrid size={17} />Layout design</button><button role="tab" aria-selected={tab === 'campaign'} onClick={() => setTab('campaign')}><Rocket size={17} />Campaign & launch</button></nav></div>
       {detailLoading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading this campaign…</p> : bundle && policy ? (tab === 'layout' ?
-        (bundle.campaign.source ? <PriorityLayoutEditor key={bundle.campaign.campaignId} campaign={bundle.campaign}
-          a={bundle.a} b={bundle.b} policy={policy} side={side} rows={placements} recommendations={bundle.recommendations}
-          editable={merchant && bundle.campaign.status === 'DRAFT'} dirty={dirty} busy={working}
-          onEdit={setPlacements} onSide={next => requestDiscard(() => {
-            setSide(next); setPlacements((next === 'A' ? bundle.a : bundle.b).placements);
-          })} onSave={save} onReady={ready} /> : <F07LayoutDesigner key={bundle.campaign.campaignId} a={bundle.a} b={bundle.b} policy={policy} recommendations={bundle.recommendations} placements={placements} dirty={dirty} canEdit={merchant && bundle.campaign.status === 'DRAFT'} campaignStatus={bundle.campaign.status} busy={working} onNext={() => { setTab('campaign'); window.scrollTo({ top: 0, behavior: 'smooth' }); }} onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onAutoFill={autoFill} onReset={() => requestDiscard(() => setPlacements(bundle.b.placements))} />) :
+        <F07LayoutDesigner key={bundle.campaign.campaignId} a={bundle.a} b={bundle.b} policy={policy}
+          recommendations={bundle.recommendations} placements={placements} dirty={dirty}
+          canEdit={merchant && bundle.campaign.status === 'DRAFT'} campaignStatus={bundle.campaign.status} busy={working}
+          priority={bundle.campaign.source ? {
+            role: side, hasLayoutB: bundle.campaign.layoutBId !== null,
+            onRole: next => requestDiscard(() => {
+              setSide(next); setPlacements((next === 'A' ? bundle.a : bundle.b).placements);
+            }),
+            promotions: <F08LayoutPromotions key={`${bundle.campaign.campaignId}:${side}`}
+              campaignId={bundle.campaign.campaignId} layouts={[side === 'A' ? bundle.a : bundle.b]}
+              selectedLayoutId={targetLayout?.layoutId ?? null}
+              editable={merchant && bundle.campaign.status === 'DRAFT'} disabled={working || dirty} />,
+          } : undefined}
+          onNext={() => { setTab('campaign'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
+          onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onAutoFill={autoFill}
+          onReset={() => requestDiscard(() => setPlacements((targetLayout ?? bundle.b).placements))} /> :
         <><div>{bundle.campaign.source === 'OPERATIONAL' ? <section className="f07-panel f07-campaign-card">
           <h2>Operational Campaign · Layout A</h2>
           <p className="f07-muted">Offline simulation is unavailable without Layout B.</p>
@@ -446,7 +464,7 @@ export function F07F08WorkspaceView() {
         {analyses.length > 0 && !analyses.some(isAnalysisSelectable) && <p role="status" className="f07-warning">No Analysis has approved recommendations yet. Approve recommendations in F06 first.</p>}
         {recommendationsLoading && <p role="status" className="f07-muted">Checking approved recommendations…</p>}
         {recommendationsError && <p role="alert" className="f07-warning">Could not load recommendations: {recommendationsError}</p>}
-        {createRecommendations?.miningRunId === Number(analysisId) && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, policy).length} approved recommendation groups will be added to Layout B automatically. You can adjust them after creating the campaign.</p>}
+        {createRecommendations?.miningRunId === Number(analysisId) && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, layoutEditorPolicy(policy, Boolean(policy.phase3Capacity), 'B')).length} approved recommendation groups will be added to Layout B automatically. You can adjust them after creating the campaign.</p>}
         {analysisError && <div role="alert" className="f07-warning">{analysisError}<button type="button" className="f07-button" disabled={busy} onClick={() => void loadAnalyses()}>Retry</button></div>}
         {analysesLoaded && !analysisError && analyses.length > 0 && requestedAnalysisWarning(analyses, sourceRun) && <p role="alert" className="f07-warning">{requestedAnalysisWarning(analyses, sourceRun)}</p>}
         {analysesLoaded && !analyses.length && !analysisError && <NoTransactionDataOr><p className="f07-warning">No completed Analysis is available. Run one in Product Combination Analysis and approve its recommendations first.</p></NoTransactionDataOr>}

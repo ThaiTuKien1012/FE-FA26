@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { promotionPayload, promotionTargets } from '../src/features/f07f08/f08.promotions';
+import { promotionPayload, promotionTargets, promotionTimeInput, previewPromotionPrice } from '../src/features/f07f08/f08.promotions';
 import type { Placement } from '../src/features/f07f08/f07f08.api';
 
 function placement(productId: number, zone: string, blockNo: number, valid = true): Placement {
@@ -42,4 +42,41 @@ test('client rejects invalid target types, windows, percentages and unreasoned b
   assert.throws(() => promotionPayload(7, target, { ...valid, startsAt: valid.endsAt }), /after/);
   assert.throws(() => promotionPayload(7, target, { ...valid, startsAt: '2026-02-31T01:00' }), /valid UTC/);
   assert.throws(() => promotionPayload(7, target, { ...valid, allowBelowCost: true, belowCostReason: '  ' }), /reason/);
+});
+
+test('preview uses the bundle components once, rounds as the Backend does, and flags below-cost estimates', () => {
+  const target = promotionTargets({ role: 'B', placements: [placement(1, 'BUNDLE', 5), placement(3, 'BUNDLE', 5)] })[0];
+  assert.deepEqual(target.componentIds, [1, 3]);
+  const prices = [
+    { sellingPrice: 20.12, costPrice: 18.00 },
+    { sellingPrice: 0.01, costPrice: 0.01 },
+  ];
+  assert.deepEqual(previewPromotionPrice(target, prices, { discountType: 'PERCENT', discountValue: '50' }), {
+    standardPrice: 20.13, estimatedPrice: 10.07, belowCost: true,
+  });
+  assert.deepEqual(previewPromotionPrice(target, prices, { discountType: 'FIXED_PRICE', discountValue: '18.01' }), {
+    standardPrice: 20.13, estimatedPrice: 18.01, belowCost: false,
+  });
+  assert.throws(() => previewPromotionPrice(target, prices, { discountType: 'FIXED_PRICE', discountValue: '21' }), /exceed/);
+});
+
+test('a missing component price does not produce a misleading partial bundle estimate', () => {
+  const target = promotionTargets({ role: 'B', placements: [placement(1, 'BUNDLE', 5), placement(3, 'BUNDLE', 5)] })[0];
+  assert.equal(previewPromotionPrice(target, [{ sellingPrice: 20, costPrice: 10 }], {
+    discountType: 'PERCENT', discountValue: '10',
+  }), null);
+});
+
+test('editing price or discount preserves untouched UTC offer boundaries including original precision', () => {
+  const target = promotionTargets({ role: 'A', placements: [placement(1, 'PROMOTION', 1)] })[0];
+  const saved = { startsAt: '2026-12-04T01:00:26.123456Z', endsAt: '2026-12-05T01:00:00Z' };
+  const draft = {
+    discountType: 'PERCENT' as const, discountValue: '25',
+    startsAt: promotionTimeInput(saved.startsAt), endsAt: promotionTimeInput(saved.endsAt),
+    allowBelowCost: false, belowCostReason: '',
+  };
+  const body = promotionPayload(7, target, draft, saved);
+  assert.equal(body.startsAt, saved.startsAt);
+  assert.equal(body.endsAt, saved.endsAt);
+  assert.equal(promotionPayload(7, target, { ...draft, startsAt: '2026-12-04T02:03:01' }, saved).startsAt, '2026-12-04T02:03:01.000Z');
 });

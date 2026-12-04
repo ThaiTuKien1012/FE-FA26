@@ -67,7 +67,7 @@
 .f07-block-products > .f07-anchor-placement { grid-column: 1 / -1 }
 .f07-validation[aria-labelledby="f07-layout-validation-title"] { scroll-margin-top: 90px }
 
-.f07-priority-editor .f07-button {
+.f07-designer .f07-library-card .f07-button {
   max-width: 100%;
   white-space: normal;
   overflow-wrap: anywhere;

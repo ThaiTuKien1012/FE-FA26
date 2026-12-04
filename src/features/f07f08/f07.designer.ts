@@ -1,7 +1,25 @@
 import type { CampaignReport, LayoutPolicy, LayoutView, Placement, PlacementRequest, RecommendationOption, RecommendationType, SnapshotProductOption } from './f07f08.api';
 
 export const ZONES: RecommendationType[] = ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'];
-export const ZONE_LABELS: Record<string, string> = { BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
+export const OPERATIONAL_ZONES = ['EXPIRY', 'SEASONAL', 'PROMOTION'] as const;
+export type OperationalZone = typeof OPERATIONAL_ZONES[number];
+export type PlacementZone = RecommendationType | OperationalZone;
+
+export function isOperationalZone(zone: string): zone is OperationalZone {
+  return OPERATIONAL_ZONES.some(value => value === zone);
+}
+
+export function layoutEditorPolicy(policy: LayoutPolicy, priority: boolean, role: 'A' | 'B'): LayoutPolicy {
+  if (!priority) return { ...policy, phase3Capacity: undefined };
+  const zones: PlacementZone[] = role === 'A' ? [...OPERATIONAL_ZONES] : [...OPERATIONAL_ZONES, ...ZONES];
+  return { ...policy, zones: zones.map(zone => ({
+    zone, recommendationType: editableZone(zone) ? zone : null,
+    maxBlocks: policy.phase3Capacity?.sections[zone].maxBlocks ?? null,
+    maxProducts: policy.phase3Capacity?.sections[zone].maxPlacements ?? null,
+  })) };
+}
+
+export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', PROMOTION: 'Product Promotion', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
 export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null; draftPlacementId?: number };
 
 export function placementIdentity(row: DraftPlacement): number {
@@ -88,7 +106,7 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
   const positions = new Set<string>();
   for (const row of rows) {
     const { productId, zone, blockNo, position, sourceRecommendationId } = row;
-    if (!editableZone(zone) || !policy.zones.some(item => item.zone === zone)) errors.add(`No editable zone is configured for ${zone}.`);
+    if ((!editableZone(zone) && !isOperationalZone(zone)) || !policy.zones.some(item => item.zone === zone)) errors.add(`No editable zone is configured for ${zone}.`);
     if (!positiveInteger(productId) || !positiveInteger(blockNo) || !positiveInteger(position)
       || blockNo > 2147483647 || position > 2147483647 || productId > 2147483647
       || (sourceRecommendationId !== null && !positiveInteger(sourceRecommendationId))) {
@@ -104,17 +122,20 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
       errors.add(`Product #${productId}: ${row.validationErrors.join(' ') || 'This placement is not eligible.'}`);
     }
   }
-  for (const zone of policy.zones.filter(item => editableZone(item.zone))) {
+  for (const zone of policy.zones.filter(item => editableZone(item.zone) || isOperationalZone(item.zone))) {
     const items = rows.filter(row => row.zone === zone.zone);
     const blocks = new Set(items.map(row => row.blockNo)).size;
     if (zone.maxBlocks !== null && blocks > zone.maxBlocks) errors.add(`${ZONE_LABELS[zone.zone]}: maximum ${zone.maxBlocks} blocks.`);
     if (zone.maxProducts !== null && items.length > zone.maxProducts) errors.add(`${ZONE_LABELS[zone.zone]}: maximum ${zone.maxProducts} products.`);
   }
+  if (policy.phase3Capacity && rows.length > policy.phase3Capacity.totalPlacements) {
+    errors.add(`Maximum ${policy.phase3Capacity.totalPlacements} placements across this layout.`);
+  }
   return [...errors];
 }
 
 export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): { zone: string; message: string } | null {
-  for (const limit of policy.zones.filter(item => editableZone(item.zone))) {
+  for (const limit of policy.zones.filter(item => editableZone(item.zone) || isOperationalZone(item.zone))) {
     const items = rows.filter(row => row.zone === limit.zone);
     const label = ZONE_LABELS[limit.zone];
     if (limit.maxProducts !== null && items.length > limit.maxProducts) {
@@ -125,6 +146,9 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
       return { zone: limit.zone, message: `${label} allows up to ${limit.maxBlocks} blocks. Use an existing block or remove a block first.` };
     }
   }
+  if (policy.phase3Capacity && rows.length > policy.phase3Capacity.totalPlacements) {
+    return { zone: '', message: `This layout allows up to ${policy.phase3Capacity.totalPlacements} placements. Remove a placement first.` };
+  }
   return null;
 }
 
@@ -132,6 +156,7 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
   const selected: number[] = [];
   const groupKeys = new Set<string>();
+  let placements = 0;
   const zoneCounts = new Map<string, { blocks: number; products: number }>();
   const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
   for (const option of ranked) {
@@ -139,6 +164,7 @@ export function initialRecommendationIds(options: RecommendationOption[], policy
     const count = zoneCounts.get(option.type) ?? { blocks: 0, products: 0 };
     const unique = new Set(option.productIds);
     if (!zone || unique.size !== option.productIds.length || !unique.size
+      || (policy.phase3Capacity && placements + unique.size > policy.phase3Capacity.totalPlacements)
       || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
       || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
     const key = comparableZones.includes(option.type as ComparableZone)
@@ -148,6 +174,7 @@ export function initialRecommendationIds(options: RecommendationOption[], policy
     if (key && groupKeys.has(key)) continue;
     if (key) groupKeys.add(key);
     selected.push(option.recommendationId);
+    placements += unique.size;
     zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });
   }
   return selected;
@@ -167,7 +194,7 @@ function afterLast(rows: DraftPlacement[], zone: string, field: 'blockNo' | 'pos
   return rows.reduce((last, row) => row.zone === zone ? Math.max(last, row[field]) : last, 0) + 1;
 }
 
-export function movePlacement(rows: DraftPlacement[], id: number, zone: RecommendationType, blockNo?: number): DraftPlacement[] {
+export function movePlacement(rows: DraftPlacement[], id: number, zone: PlacementZone, blockNo?: number): DraftPlacement[] {
   return rows.map(row => {
     if (placementIdentity(row) !== id || (row.zone === zone && blockNo === undefined)) return row;
     return { ...row, zone, blockNo: blockNo ?? afterLast(rows, zone, 'blockNo'),
@@ -185,9 +212,9 @@ export function shiftPlacement(rows: DraftPlacement[], id: number, direction: -1
     : item === other ? { ...item, position: row.position } : item);
 }
 
-export function addPlacements(rows: DraftPlacement[], zone: RecommendationType, productIds: readonly number[],
+export function addPlacements(rows: DraftPlacement[], zone: PlacementZone, productIds: readonly number[],
   products: ReadonlyMap<number, SnapshotProductOption>, source: RecommendationOption | null, targetBlockNo?: number): DraftPlacement[] {
-  const blockNo = targetBlockNo ?? afterLast(rows, zone, 'blockNo');
+  const blockNo = targetBlockNo ?? (zone === 'EXPIRY' || zone === 'SEASONAL' ? 1 : afterLast(rows, zone, 'blockNo'));
   const existing = new Set(rows.filter(row => row.zone === zone && row.blockNo === blockNo).map(row => row.productId));
   let position = afterLast(rows, zone, 'position');
   let nextDraftPlacementId = Math.min(0, ...rows.map(row => row.draftPlacementId ?? 0)) - 1;
