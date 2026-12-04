@@ -46,7 +46,7 @@ class CDP {
 }
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
-const state = { noTransactions: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
+const state = { noTransactions: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, analyticsStatus: 200, holdAnalytics: false, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
 // Importing the bare path after an edit could instantiate a second, unrelated service.
@@ -119,7 +119,33 @@ async function fixture(page, { requestId, request }) {
       code = state.additionStatus;
       body = code === 200 ? { from: '2026-11-24', to: '2026-11-25', timeZone: 'Asia/Ho_Chi_Minh', campaignId: null, totalAddActions: 3, addActionsByOrigin: { MINED: 1, MANUAL: 2 }, totalAddedProductUnits: 7, days: [{ date: '2026-11-24', addActionsByOrigin: { MINED: 0, MANUAL: 0 }, addedProductUnits: 0 }, { date: '2026-11-25', addActionsByOrigin: { MINED: 1, MANUAL: 2 }, addedProductUnits: 7 }] } : { error: 'Fixture filter failure' };
     }
-    else if (path === '/api/campaigns') body = { items: [{ campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' }], page: 0, pageSize: 100, totalElements: 1 };
+    else if (path === '/api/campaigns') body = { items: [
+      { campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED' },
+      { campaignId: 43, name: 'Cold-start fixture campaign', status: 'DRAFT', source: 'OPERATIONAL' },
+      { campaignId: 44, name: 'Historical fixture campaign', status: 'ENDED' },
+    ], page: 0, pageSize: 100, totalElements: 3 };
+    else if (/^\/api\/dashboard\/campaigns\/(42|43|44)\/analytics$/.test(path)) {
+      assert.equal(method, 'GET');
+      assert.equal(url.search, '');
+      assert.match(header('Authorization') || '', /^Bearer fixture-access-/);
+      while (state.holdAnalytics && !closing) await sleep(20);
+      const campaignId = Number(path.split('/')[4]);
+      code = state.analyticsStatus;
+      body = code === 200 ? {
+        42: analyticsFixture,
+        43: {
+          ...analyticsFixture, campaignId, name: 'Cold-start fixture campaign', status: 'DRAFT', selectedLayoutId: null,
+          intervals: [], dailyRevenue: [], historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
+          storeRevenue: 0, completedPaidOrders: 0, totalClicks: 0, totalAddToCartClicks: 0,
+          interactionBreakdown: analyticsFixture.interactionBreakdown.map(row => ({ ...row, clicks: 0 })),
+        },
+        44: {
+          ...analyticsFixture, campaignId, name: 'Historical fixture campaign', intervals: [], dailyRevenue: [],
+          interactionBreakdown: [], historyCoverage: 'UNAVAILABLE', revenueCoverage: 'UNAVAILABLE', interactionCoverage: 'UNAVAILABLE',
+          storeRevenue: null, completedPaidOrders: null, totalClicks: null, totalAddToCartClicks: null,
+        },
+      }[campaignId] : { error: 'Fixture analytics request failed' };
+    }
     else if (path === '/api/campaigns/42/reports') body = { items: [reportFixture], page: 0, pageSize: 100, totalElements: 1 };
     else if (path === '/api/campaign-reports/72') { code = state.reportStatus; body = code === 200 ? reportFixture : { error: 'Report not found' }; }
     else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
@@ -167,6 +193,20 @@ async function emailLogin(page) {
 }
 
 const reportFixture = { reportId: 72, campaignId: 42, snapshotId: 18, evaluationCount: 12, simulated: true, algorithmVersion: 'OFFLINE_REPLAY_V4', rangeStart: '2026-11-01', rangeEnd: '2026-11-25', datasetHash: 'fixture-only', assumptions: { nExceedsBaseline: true, baselineProductsCompared: 2, comparedProductCountN: 3 }, layouts: ['A','B'].map((role,index) => ({ layoutId: 91+index, layoutVersion: 1+index, role, hitRate: { numerator: 0, denominator: 12, rate: 0 }, bundleConversion: { numerator: 0, denominator: 0, rate: null }, capturedUtility: { numerator: 30, denominator: 120, rate: 0.25 }, priorityCoverage: index ? null : 0, priorityCoverageDenominator: index ? null : 2 })) };
+const analyticsFixture = {
+  campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED', selectedLayoutId: 92, timeZone: 'Asia/Ho_Chi_Minh',
+  intervals: [
+    { startAt: '2026-11-22T17:00:00Z', endAt: '2026-11-23T12:00:00Z', layoutId: 91 },
+    { startAt: '2026-11-24T17:00:00Z', endAt: '2026-11-25T14:00:00Z', layoutId: 92 },
+  ],
+  historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'PARTIAL',
+  storeRevenue: 245000, completedPaidOrders: 2, totalClicks: 8, totalAddToCartClicks: 0,
+  dailyRevenue: [{ date: '2026-11-23', revenue: 150000 }, { date: '2026-11-25', revenue: 95000 }],
+  interactionBreakdown: [
+    { blockType: 'BANNER', clicks: 3, addToCartClicks: 0 }, { blockType: 'BUNDLE', clicks: 3, addToCartClicks: 0 },
+    { blockType: 'CROSS_SELL', clicks: 1, addToCartClicks: 0 }, { blockType: 'FBT', clicks: 1, addToCartClicks: 0 },
+  ],
+};
 async function select(page, label, value) {
   await page.evaluate(`(()=>{const e=[...document.querySelectorAll('label')].find(e=>e.textContent.startsWith(${JSON.stringify(label)})).querySelector('select');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,${JSON.stringify(value)});e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
 }
@@ -181,6 +221,34 @@ try {
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
   await has(first, '219,430001'); await has(first, '2026-11-24');
   await has(first, 'Layout A vs B · Simulated');
+  const analyticsSection = 'document.querySelector(\'[aria-label="Campaign analytics"]\')';
+  await until(first, `!${analyticsSection}.querySelector('select').disabled`, 'analytics campaign list loaded');
+  assert.equal(calls.some(call => call.path.endsWith('/analytics')), false, 'No analytics request before selection');
+  state.holdAnalytics = true;
+  await select(first, 'Analytics campaign', '42'); await has(first, 'Loading campaign analytics');
+  state.holdAnalytics = false;
+  await has(first, '245.000');
+  const totals = () => first.evaluate(`[...${analyticsSection}.querySelectorAll('.f11-totals > div')].map(metric => metric.querySelector('dd').textContent)`);
+  assert.deepEqual((await totals()).map(value => value.replace(/\s/g, '')), ['245.000₫', '2', '8', '0']);
+  await has(first, '2026-11-23 00:00:00'); await has(first, '2026-11-25 00:00:00'); await has(first, 'Partial coverage');
+  await has(first, 'CROSS_SELL'); await has(first, 'count attempts');
+  await select(first, 'Analytics campaign', '43'); await has(first, 'No ACTIVE periods recorded');
+  assert.deepEqual((await totals()).map(value => value.replace(/\s/g, '')), ['0₫', '0', '0', '0']);
+  await select(first, 'Analytics campaign', '44'); await has(first, 'Daily Store revenue is unavailable');
+  assert.deepEqual(await totals(), ['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable']);
+  await has(first, 'Activation history is unavailable');
+  assert.equal(await first.evaluate(`!!${analyticsSection}.querySelector('[role=img]')`), false, 'No chart for unavailable metrics');
+  state.analyticsStatus = 503;
+  await select(first, 'Analytics campaign', '42'); await has(first, 'temporarily unavailable');
+  await has(first, '219,430001');
+  state.analyticsStatus = 200; await click(first, 'Retry loading'); await has(first, '245.000');
+  state.analyticsStatus = 404;
+  await select(first, 'Analytics campaign', '43'); await has(first, 'Select another Store campaign');
+  assert.equal(await first.evaluate(`${analyticsSection}.querySelector('select').value`), '');
+  state.analyticsStatus = 200;
+  await until(first, `!${analyticsSection}.querySelector('select').disabled`, 'analytics campaign list refreshed');
+  await select(first, 'Analytics campaign', '42'); await has(first, '245.000');
+  checks.push('Campaign selection, loading, two ACTIVE intervals, partial interaction coverage, verified cold-start zero, unavailable history, independent request retry and 404 refresh');
   await click(first, 'Next page'); await has(first, '#17'); await click(first, 'Previous page'); await has(first, '#18');
   await input(first, 'input[type=number]', '18');
   await click(first, 'Find snapshot');
@@ -202,19 +270,21 @@ try {
   const coverage = await first.evaluate("[...document.querySelectorAll('.f07-report-layout')].map(row=>[...row.querySelectorAll('dt')].find(dt=>dt.textContent==='Priority coverage').nextElementSibling.textContent)");
   assert.match(coverage[0], /^0%/); assert.equal(coverage[1], 'Unavailable');
   checks.push('Merchandiser route/nav, snapshot pagination/precision, ended campaign filter, saved F08 report/revisions/null/zero/nExceedsBaseline');
-  for (const width of [1440,1024,768,390]) {
+  for (const width of [1440,1280,768,390]) {
     await first.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
     assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no page overflow '+width);
     assert.equal(await first.evaluate("document.querySelector('.f11-dashboard h1').getBoundingClientRect().top < innerHeight"), true, 'dashboard heading visible '+width);
     await capture(first, 'dashboard-'+width);
-    for (const [index, name] of ['snapshots','bundles','reports'].entries()) {
+    for (const [index, name] of ['campaign-analytics','snapshots','bundles','reports'].entries()) {
       await first.evaluate(`document.querySelectorAll('.f11-panel')[${index}].scrollIntoView({block:'start'})`);
       await capture(first, name+'-'+width);
     }
+    await first.evaluate(`${analyticsSection}.querySelector('.f11-interaction-chart').scrollIntoView({block:'center'})`);
+    await capture(first, 'campaign-interactions-'+width);
     await first.evaluate('window.scrollTo(0,0)');
   }
-  checks.push('No document overflow at 1440, 1024, 768, 390; screenshots captured');
+  checks.push('No document overflow at 1440, 1280, 768, 390; screenshots captured');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await input(first, 'input[type=date]', '2026-01-01');
   // Inputs live in separate labels; address the second date explicitly.
@@ -226,8 +296,11 @@ try {
   state.additionStatus = 200; await click(first, 'Retry loading'); await has(first, '2026-11-24');
   state.reportStatus = 404; await select(first, 'Saved report', ''); await select(first, 'Saved report', '72'); await has(first, 'selected report was not found');
   checks.push('91-day picker blocked, backend 400 preserves inputs and other panels, retry succeeds, report 404 clears selection and reloads list');
-  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store dashboard'); await has(first, '219,430001');
-  checks.push('Store Admin direct dashboard route after session restore');
+  state.role = 'STORE_ADMIN';
+  await navigate(first, '/store/dashboard?campaignId=42'); await has(first, 'Store dashboard'); await has(first, '219,430001');
+  await has(first, '245.000');
+  assert.equal(await first.evaluate(`${analyticsSection}.querySelector('select').value`), '42');
+  checks.push('Store Admin direct dashboard route after session restore and valid campaign deep link');
   state.snapshotStatus = 403; await reload(first); await has(first, 'do not have permission'); await has(first, '2026-11-24');
   state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
   // The Store has no transactions: the guidance panel replaces the message (English text and the F04 import button for a Store Admin).

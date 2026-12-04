@@ -7,6 +7,7 @@ import { F08ReportDetails } from '../f07f08/components/F08ReportDetails';
 import { f11Api } from './f11.api';
 import { defaultPeriod, dashboardError, formatScore, periodError, shiftDate } from './f11.model';
 import { BundleActivity } from './BundleActivity';
+import { CampaignAnalyticsDetails } from './CampaignAnalyticsDetails';
 import type { AdditionFilter } from './f11.types';
 import '../f07f08/components/F07Workspace.css';
 import './f11.css';
@@ -73,6 +74,36 @@ function CampaignPicker({ campaigns, value, onChange, optional = false, label }:
     {campaigns.data?.items.length === 0 && <p>No Store campaigns yet.</p>}
   </>;
 }
+function CampaignAnalyticsSelection({ campaignId, onMissing }: { campaignId: number; onMissing: () => void }) {
+  const resource = useResource(useCallback((signal: AbortSignal) => f11Api.campaignAnalytics(campaignId, signal), [campaignId]));
+  const missing = (resource.error as { status?: number })?.status === 404;
+  useEffect(() => { if (missing) onMissing(); }, [missing, onMissing]);
+  return <>
+    {resource.loading && <p role="status">Loading campaign analytics…</p>}
+    {!!resource.error && !missing && <Failure error={resource.error} retry={resource.retry} />}
+    {resource.data && <CampaignAnalyticsDetails data={resource.data} />}
+  </>;
+}
+function CampaignAnalyticsPanel({ campaigns }: { campaigns: CampaignResource }) {
+  const [campaign, setCampaign] = useState(() => typeof window === 'undefined' ? ''
+    : new URLSearchParams(window.location.search).get('campaignId') ?? '');
+  const [missing, setMissing] = useState(false);
+  const selected = campaigns.data?.items.find(item => String(item.campaignId) === campaign);
+  const unknownSelection = !!campaign && !!campaigns.data && !selected;
+  return <Panel title="Campaign analytics">
+    <p className="f07-muted">Store Revenue covers all Store orders recognized during the campaign’s ACTIVE periods.</p>
+    <div className="f11-analytics-picker">
+      <CampaignPicker campaigns={campaigns} value={selected ? campaign : ''} label="Analytics campaign"
+        onChange={value => { setCampaign(value); setMissing(false); }} />
+    </div>
+    {(missing || unknownSelection) && <p role="alert">The selected campaign was not found. Select another Store campaign.</p>}
+    {selected && <CampaignAnalyticsSelection key={selected.campaignId} campaignId={selected.campaignId} onMissing={() => {
+      setCampaign('');
+      setMissing(true);
+      campaigns.retry();
+    }} />}
+  </Panel>;
+}
 function AdditionsPanel({ campaigns }: { campaigns: CampaignResource }) {
   const [period, setPeriod] = useState(defaultPeriod);
   const [campaign, setCampaign] = useState('');
@@ -130,5 +161,5 @@ function ReportsPanel({ campaigns }: { campaigns: CampaignResource }) {
 }
 export function F11Dashboard() {
   const campaigns = useResource(useCallback((signal: AbortSignal) => f07f08Api.campaigns(signal), []));
-  return <div className="f07-workspace f11-dashboard"><header className="f07-page-heading"><div><span className="f07-eyebrow">STORE PERFORMANCE</span><h1>Store dashboard</h1><p className="f07-muted">Snapshot priorities, bundle activity and saved layout simulations.</p></div></header><SnapshotPanel /><AdditionsPanel campaigns={campaigns} /><ReportsPanel campaigns={campaigns} /></div>;
+  return <div className="f07-workspace f11-dashboard"><header className="f07-page-heading"><div><span className="f07-eyebrow">STORE PERFORMANCE</span><h1>Store dashboard</h1><p className="f07-muted">Campaign analytics, snapshot priorities, bundle activity and saved layout simulations.</p></div></header><CampaignAnalyticsPanel campaigns={campaigns} /><SnapshotPanel /><AdditionsPanel campaigns={campaigns} /><ReportsPanel campaigns={campaigns} /></div>;
 }

@@ -374,9 +374,26 @@ export function F07F08WorkspaceView() {
     });
   };
 
+  const openCampaignAnalytics = () => {
+    if (!bundle) return;
+    const href = `${getPathForScreen('f11-dashboard')}?campaignId=${bundle.campaign.campaignId}`;
+    requestDiscard(() => {
+      window.history.pushState({ screen: 'f11-dashboard' }, '', href);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+      window.scrollTo(0, 0);
+    });
+  };
+
   if (!user || !['Merchandiser', 'Store Admin'].includes(user.role)) return <p role="alert">Sign in with a Store staff account to view layouts.</p>;
   return <div className="f07-workspace">
-    <header className="f07-page-heading"><div><button type="button" className="f07-source-link" onClick={()=>requestDiscard(()=>{window.history.pushState({screen:'f06-recommendations'},'',sourceHref);window.dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);})}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1><p className="f07-page-subtitle">{tab === 'layout' ? 'Arrange products for this store.' : 'Choose a layout, publish, then activate it for shoppers.'}</p></div><div className="f07-actions"><button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>{merchant && <button ref={createFocus} className="f07-button" disabled={working} onClick={() => requestDiscard(() => setCreateOpen(true))}><Plus size={16} />New campaign</button>}</div></header>
+    <header className="f07-page-heading">
+      <div><button type="button" className="f07-source-link" onClick={()=>requestDiscard(()=>{window.history.pushState({screen:'f06-recommendations'},'',sourceHref);window.dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);})}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1><p className="f07-page-subtitle">{tab === 'layout' ? 'Arrange products for this store.' : 'Choose a layout, publish, then activate it for shoppers.'}</p></div>
+      <div className="f07-actions">
+        {tab === 'campaign' && bundle && <button className="f07-button" disabled={working} onClick={openCampaignAnalytics}>Campaign analytics</button>}
+        <button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>
+        {merchant && <button ref={createFocus} className="f07-button" disabled={working} onClick={() => requestDiscard(() => setCreateOpen(true))}><Plus size={16} />New campaign</button>}
+      </div>
+    </header>
     {error && <div role="alert" className="f07-alert"><AlertCircle size={17} /><span>{error}</span></div>}
     {notice && <div role="status" className="f07-success"><CheckCircle2 size={16} /><span>{notice}</span></div>}
     {dirty && <div role="status" className="f07-unsaved-banner"><AlertCircle size={18} /><div><strong>Layout B has unsaved changes</strong><span>Product, position and block edits are saved only when you select <b>Save Layout B</b>. Switching campaigns, refreshing or leaving before saving will discard your edits.</span></div></div>}
