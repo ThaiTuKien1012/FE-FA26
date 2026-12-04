@@ -73,3 +73,23 @@ export type CartView = {
 };
 export type BundleComponent = { productId: number; requested: number; added: number };
 export type BundleAddResult = { cart: CartView; components: BundleComponent[] };
+
+
+export type OrderSummary = {
+  orderId: string;
+  fulfillmentStatus: string;
+  paymentStatus: string;
+  totalAmount: number;
+  createdAt: string;
+  expiresAt: string;
+  version: string;
+};
+
+export type OrderDetail = OrderSummary & {
+  currency: 'VND';
+  subtotal: number;
+  savings: number;
+  paidAmount: number;
+  items: { productId: number; name: string; quantity: number; unitPrice: number;
+    discountAmount: number; lineTotal: number }[];
+};

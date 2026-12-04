@@ -15,6 +15,7 @@ import { EditProductView } from './features/store/components/EditProductView';
 import { StoreCategoriesView } from './features/store/components/StoreCategoriesView';
 import { StoreBatchesView } from './features/store/components/StoreBatchesView';
 import { CustomerProductDetailView } from './features/customer/components/CustomerProductDetailView';
+import { CustomerOrdersView } from './features/customer/components/CustomerOrdersView';
 import { CustomerCartView } from './features/customer/components/CustomerCartView';
 import { LoginView } from './features/auth/components/LoginView';
 import { ForgotPasswordView } from './features/auth/components/ForgotPasswordView';
@@ -23,7 +24,7 @@ import { ActivateView } from './features/auth/components/ActivateView';
 import { ProfileView } from './features/auth/components/ProfileView';
 import { CustomerHomeView } from './features/customer/components/CustomerHomeView';
 import { CustomerStorefrontView } from './features/customer/components/CustomerStorefrontView';
-import { customerCartPath, customerLoginPath, customerLoginTarget, customerPath } from './features/customer/customerRoutes';
+import { customerCartPath, customerLoginPath, customerLoginTarget, customerOrderId, customerOrdersLoginPath, customerOrdersPath, customerPath } from './features/customer/customerRoutes';
 import { MerchandiserRecommendationsView } from './features/merchandiser/components/MerchandiserRecommendationsView';
 import { ReviewApproveGroupView } from './features/merchandiser/components/ReviewApproveGroupView';
 import { PublishedCampaignStatusView } from './features/merchandiser/components/PublishedCampaignStatusView';
@@ -48,7 +49,7 @@ import { LayoutCapacityPolicyView } from './features/f07f08/components/LayoutCap
 import { authService, AuthUser } from './services/authService';
 import { ProductItem } from './types/storeInventory';
 
-const publicScreens: ActiveNavScreen[] = ['login', 'register', 'activate', 'forgot-password', 'customer-home', 'customer-storefront', 'customer-product', 'customer-cart'];
+const publicScreens: ActiveNavScreen[] = ['login', 'register', 'activate', 'forgot-password', 'customer-home', 'customer-storefront', 'customer-product', 'customer-cart', 'customer-orders'];
 
 const StoreManagementView = lazy(() => import('./features/storeManagement/StoreManagementView')
   .then(module => ({ default: module.StoreManagementView })));
@@ -59,7 +60,7 @@ export default function App() {
   const [customerResume] = useState(() => currentUser?.role === 'End-Customer'
     ? customerLoginTarget(window.location.pathname, window.location.search) : null);
   const [currentScreen, setCurrentScreen] = useState<ActiveNavScreen>(() => {
-    if (customerResume) return customerResume.cart ? 'customer-cart' : customerResume.productId ? 'customer-product' : 'customer-storefront';
+    if (customerResume) return customerResume.orders ? 'customer-orders' : customerResume.cart ? 'customer-cart' : customerResume.productId ? 'customer-product' : 'customer-storefront';
     const screenFromUrl = typeof window !== 'undefined' ? getScreenFromPathname(window.location.pathname) : null;
     if (screenFromUrl === 'login' && authService.getCurrentUser()) {
       const user=authService.getCurrentUser()!;
@@ -104,7 +105,7 @@ export default function App() {
   // Synchronize browser URL bar on load and handle back/forward browser buttons
   useEffect(() => {
     const returnTo=currentScreen==='f06-recommendations'&&window.location.pathname===getPathForScreen('login')?recommendationReturnPath(window.location.search):null;
-    if (customerResume) window.history.replaceState({ screen: currentScreen }, '', customerResume.cart ? customerCartPath(customerResume.slug) : customerPath(customerResume.slug, customerResume.productId));
+    if (customerResume) window.history.replaceState({ screen: currentScreen }, '', customerResume.orders ? customerOrdersPath(customerResume.slug, customerResume.orderId) : customerResume.cart ? customerCartPath(customerResume.slug) : customerPath(customerResume.slug, customerResume.productId));
     else if(returnTo){window.history.replaceState({screen:'f06-recommendations'},'',returnTo);window.dispatchEvent(new Event('popstate'));}
     else syncBrowserUrl(currentScreen, true);
 
@@ -218,7 +219,10 @@ export default function App() {
   const handleCustomerLogin = () => {
     const slug = currentScreen === 'customer-home' ? null : customerStoreSlug;
     const id = currentScreen === 'customer-product' ? customerProductId : null;
-    window.history.pushState({ screen: 'login' }, '', customerLoginPath(slug, id, currentScreen === 'customer-cart'));
+    const url = currentScreen === 'customer-orders'
+      ? customerOrdersLoginPath(slug, customerOrderId(new URLSearchParams(window.location.search).get('order')))
+      : customerLoginPath(slug, id, currentScreen === 'customer-cart');
+    window.history.pushState({ screen: 'login' }, '', url);
     setCurrentScreen('login');
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
@@ -240,7 +244,12 @@ export default function App() {
     setCurrentUser(user);
     const destination = customerLoginTarget(window.location.pathname, window.location.search);
     if (destination && user.role === 'End-Customer') {
-      if (destination.cart) openCustomerCart(destination.slug);
+      if (destination.orders) {
+        window.history.replaceState({ screen: 'customer-orders' }, '', customerOrdersPath(destination.slug, destination.orderId));
+        setCustomerStoreSlug(destination.slug);
+        setCurrentScreen('customer-orders');
+      }
+      else if (destination.cart) openCustomerCart(destination.slug);
       else openCustomerStore(destination.slug, destination.productId);
       return;
     }
@@ -341,6 +350,10 @@ export default function App() {
       onCart: () => openCustomerCart(currentScreen === 'customer-home' ? null : customerStoreSlug),
       onProfile: () => handleNavigate('profile'), onLogout: handleLogout,
     };
+    if (currentScreen === 'customer-orders') {
+      return <CustomerOrdersView {...customerNavigation} storeSlug={customerStoreSlug}
+        resumedOrderId={window.location.pathname === '/login' ? customerResume?.orderId : null} />;
+    }
     if (currentScreen === 'customer-cart') {
       return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
         onProduct={id => openCustomerStore(customerStoreSlug, String(id))} />;

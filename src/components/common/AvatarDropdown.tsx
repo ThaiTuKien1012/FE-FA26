@@ -1,14 +1,15 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
-import { LogOut, Settings } from 'lucide-react';
+import { LogOut, Package, Settings } from 'lucide-react';
 import type { AuthUser } from '../../services/authService';
 
 interface AvatarDropdownProps {
   user?: AuthUser | null;
   onProfile: () => void;
   onLogout?: () => void;
+  ordersHref?: string;
 }
 
-export const AvatarDropdown: React.FC<AvatarDropdownProps> = ({ user, onProfile, onLogout }) => {
+export const AvatarDropdown: React.FC<AvatarDropdownProps> = ({ user, onProfile, onLogout, ordersHref = "/orders" }) => {
   const [isOpen, setIsOpen] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
   const buttonRef = useRef<HTMLButtonElement>(null);
@@ -73,6 +74,10 @@ export const AvatarDropdown: React.FC<AvatarDropdownProps> = ({ user, onProfile,
               <span>Profile &amp; Security</span>
             </button>
           </div>
+          {user?.role === 'End-Customer' && <a href={ordersHref} onClick={() => setIsOpen(false)}
+            className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-[#FAF8F5] text-[#191C1B] font-semibold text-xs">
+            <Package className="w-3.5 h-3.5 text-emerald-700" aria-hidden="true" />My Orders
+          </a>}
           {onLogout && (
             <div className="pt-1 mt-1 border-t border-[#E7E2D8]/80">
               <button type="button" onClick={() => { setIsOpen(false); onLogout(); }} className="w-full px-3 py-2 text-left flex items-center gap-2 text-[#BA1A1A] hover:bg-[#FDF3F2] cursor-pointer font-semibold">

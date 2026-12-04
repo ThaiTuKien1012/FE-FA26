@@ -1,3 +1,4 @@
+import { customerOrdersPath } from '../customerRoutes';
 import { useState } from 'react';
 import { ArrowRight, Heart, Menu, Search, SearchX, ShoppingCart, UserRound, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
@@ -76,7 +77,7 @@ export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnl
           {openCart && <button className={`${iconButtonClass} fm-cart-trigger`} aria-label={cartCount === null ? 'Choose a store to view your cart' : `Open cart (${cartCount})`} onClick={openCart}>
             <ShoppingCart size={22} />{cartCount !== null && cartCount > 0 && <span className="absolute top-0 -right-px grid size-[15px] place-items-center rounded-full bg-[#e76b58] text-[8px] text-white">{cartCount}</span>}
           </button>}
-          {user ? <AvatarDropdown user={user} onProfile={onProfile || onLogin} onLogout={onLogout} /> : showSignInLabel ? <button type="button" aria-label="Sign in" onClick={onLogin} className="customer-sign-in min-h-9 shrink-0 whitespace-nowrap rounded-full bg-[#088178] px-3 text-xs font-semibold text-white hover:bg-[#06685f]">Sign in</button> : <button className="grid size-8 place-items-center rounded-full border border-[#d3e9df] bg-[#e3f0e6] text-[#088178] max-[580px]:size-7" onClick={onLogin} aria-label="Sign in"><UserRound size={18} /></button>}
+          {user ? <AvatarDropdown user={user} ordersHref={customerOrdersPath(typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('store'))} onProfile={onProfile || onLogin} onLogout={onLogout} /> : showSignInLabel ? <button type="button" aria-label="Sign in" onClick={onLogin} className="customer-sign-in min-h-9 shrink-0 whitespace-nowrap rounded-full bg-[#088178] px-3 text-xs font-semibold text-white hover:bg-[#06685f]">Sign in</button> : <button className="grid size-8 place-items-center rounded-full border border-[#d3e9df] bg-[#e3f0e6] text-[#088178] max-[580px]:size-7" onClick={onLogin} aria-label="Sign in"><UserRound size={18} /></button>}
           {onToggleMenu && <button className="hidden items-center justify-center border-0 bg-transparent p-[5px] max-[580px]:flex" aria-label={menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={menuOpen} onClick={() => onToggleMenu?.()}>{menuOpen ? <X size={22} /> : <Menu size={22} />}</button>}
         </div>
       </header>

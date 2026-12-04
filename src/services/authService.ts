@@ -105,6 +105,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'customer-product',
       'customer-storefront',
       'customer-cart',
+      'customer-orders',
       'profile'
     ]
   }
@@ -122,6 +123,7 @@ export const SCREEN_OWNER_MAP: Partial<Record<ActiveNavScreen, ScreenOwnerInfo>>
   'my-store': { primaryRole: 'Store Admin', roleKey: 'store-admin', title: 'My Store', allowedRoles: ['Store Admin', 'Merchandiser'] },
   'customer-home': { primaryRole: 'End-Customer', roleKey: 'customer', title: 'Customer Home', allowedRoles: ['End-Customer'] },
   'customer-product': { primaryRole: 'End-Customer', roleKey: 'customer', title: 'Product Details', allowedRoles: ['End-Customer'] },
+  'customer-orders': { primaryRole: 'End-Customer', roleKey: 'customer', title: 'My Orders', allowedRoles: ['End-Customer'] },
   'customer-cart': { primaryRole: 'End-Customer', roleKey: 'customer', title: 'Shopping Cart', allowedRoles: ['End-Customer'] },
   'f06-recommendations': {
     primaryRole: 'Merchandiser',

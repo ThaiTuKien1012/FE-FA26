@@ -95,6 +95,7 @@ export type ActiveNavScreen =
   | 'f11-dashboard'
   | 'f07-f08-workspace' // F07 layouts and F08 campaigns
   | 'customer-home'
+  | 'customer-orders'
   | 'customer-cart'
   | 'customer-product'
   | 'login'           // Auth: Login Page

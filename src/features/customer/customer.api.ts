@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -30,16 +30,16 @@ export function customerErrorMessage({ status, code }: { status: number | null; 
   }
 }
 
-const longFields = new Set(['cartId', 'itemId', 'version']);
+const longFields = new Set(['cartId', 'itemId', 'orderId', 'version']);
 
-function readCartJson(body: string): unknown {
+function readInt64Json(body: string): unknown {
   const parse = JSON.parse as (source: string, reviver: (key: string, value: unknown,
     context?: { source?: string }) => unknown) => unknown;
   return parse(body, (key, value, context) => {
     if (!longFields.has(key) || value === null) return value;
     const source = context?.source ?? (Number.isSafeInteger(value) ? String(value) : '');
     if (typeof value !== 'number' || !/^\d{1,19}$/.test(source) || BigInt(source) > 9223372036854775807n) {
-      throw new Error('Cart int64 cannot be represented safely');
+      throw new Error('Response int64 cannot be represented safely');
     }
     return source;
   });
@@ -52,7 +52,7 @@ function componentsOf(value: unknown): BundleComponent[] | undefined {
   return value;
 }
 
-async function read<T>(transport: Transport, path: string, init?: RequestInit, cart = false): Promise<T> {
+async function read<T>(transport: Transport, path: string, init?: RequestInit, preserveLongs = false): Promise<T> {
   let response: Response;
   try {
     response = await transport(path, init);
@@ -63,7 +63,7 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, c
   let payload: unknown;
   try {
     const body = await response.text();
-    payload = cart && response.ok ? readCartJson(body) : JSON.parse(body);
+    payload = preserveLongs && response.ok ? readInt64Json(body) : JSON.parse(body);
   } catch {
     // Keep HTTP status even if an error response has no JSON body.
     if (response.ok) throw new CustomerApiError(502);
@@ -132,6 +132,15 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     product: (slug: string, id: number, signal?: AbortSignal) =>
       read<StoreProduct>(publicRequest, `${storePath(slug)}/products/${id}`, { signal }),
+    async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal): Promise<OrderSummary[]> {
+      const rows = await read<OrderSummary[]>(cartRequest, `${storePath(slug)}/checkout/orders?${new URLSearchParams({
+        page: String(page), pageSize: String(pageSize),
+      })}`, { signal }, true);
+      if (!Array.isArray(rows)) throw new CustomerApiError(502);
+      return rows;
+    },
+    order: (slug: string, orderId: string, signal?: AbortSignal) =>
+      read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}`, { signal }, true),
     async getCart(slug: string, signal?: AbortSignal) {
       return normalizeCart(await read<CartResponse>(cartRequest, `${storePath(slug)}/cart`, { signal }, true));
     },
