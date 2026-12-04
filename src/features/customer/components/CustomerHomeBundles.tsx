@@ -2,6 +2,7 @@ import { useState } from 'react';
 import type { AuthUser } from '../../../services/authService';
 import type { StoreData } from '../customerHomeModel';
 import { isCombo } from '../customerRecommendationPlacements';
+import type { InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
@@ -10,8 +11,8 @@ type BundleNavigation = {
   user: AuthUser | null | undefined;
   onLogin: () => void;
   onReload: () => void;
-  onBundle: (slug: string, blockNo: number) => void;
-  onProduct: (slug: string, productId: number) => void;
+  onBundle: (slug: string, blockNo: number, source?: InteractionSource) => void;
+  onProduct: (slug: string, productId: number, source?: InteractionSource) => void;
   loading: boolean;
 };
 
@@ -47,8 +48,8 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
     ? selected?.blockNo
     : placements[0]?.blockNo;
   return <>{placements.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={slug} storeName={store.name}
-    placement={placement} signedIn={Boolean(user)} blocked={cart.blocked || loading} onAdd={addBundle}
-    onOpen={blockNo => onBundle(slug, blockNo)} onProduct={productId => onProduct(slug, productId)}
+    placement={placement} user={user} blocked={cart.blocked || loading} onAdd={addBundle}
+    onOpen={(blockNo, source) => onBundle(slug, blockNo, source)} onProduct={(productId, source) => onProduct(slug, productId, source)}
     feedback={placement.blockNo === feedbackBlock && (cart.message || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">
       {cart.pending && !cart.message ? <p>Adding bundle…</p> : <>
         <p>{cart.message}</p>

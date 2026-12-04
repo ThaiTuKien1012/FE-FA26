@@ -24,9 +24,18 @@ export type Placement = {
   startPosition: number;
   products: StoreProduct[];
   bundleKey?: string;
+  interactionKey?: string;
   promotion?: PromotionOffer;
   /** CROSS_SELL anchor (BE DEC-20261130-05). Older backends omit it; absent and null mean "no single anchor". */
   anchorProductId?: number | null;
+};
+export type PlacedProduct = { product: StoreProduct; placement: Placement };
+export type InteractionEventType = 'CLICK' | 'ADD_TO_CART_CLICK';
+export type InteractionRequest = {
+  interactionId: string;
+  eventType: InteractionEventType;
+  interactionKey: string;
+  productId?: number;
 };
 export type HighlightKey = 'PUSH_PRIORITY' | 'SEASONAL' | 'NEW_ARRIVALS';
 export type Highlight = { key: HighlightKey; products: StoreProduct[] };

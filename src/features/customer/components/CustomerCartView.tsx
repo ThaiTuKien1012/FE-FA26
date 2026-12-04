@@ -11,10 +11,11 @@ import { containerClass } from './CustomerCommerce';
 import { StoreImage, StoreMessage, type CustomerNavigation } from './CustomerStorefrontView';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { cartCrossSell, cartFbtSuggestion } from '../customerRecommendationPlacements';
+import type { OpenCustomerProduct } from '../customerInteractions';
 import type { StoreProduct } from '../customer.types';
 import { CustomerSuggestionItem, CustomerSuggestionRail } from './CustomerPlacementModules';
 
-export function CustomerCartView({ storeSlug, onProduct, ...navigation }: CustomerNavigation & { storeSlug: string | null; onProduct: (id: number) => void }) {
+export function CustomerCartView({ storeSlug, onProduct, ...navigation }: CustomerNavigation & { storeSlug: string | null; onProduct: OpenCustomerProduct }) {
   const stores = useCustomerResource(customerApi.stores);
   const valid = isStoreSlug(storeSlug);
   const cart = useCustomerCart(valid ? storeSlug : '', navigation.user);
@@ -24,7 +25,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const home = useCustomerResource(useCallback((signal: AbortSignal) => valid && customer ? customerApi.home(storeSlug!, signal) : Promise.resolve(undefined), [valid, customer, storeSlug]));
   const cartIds = cart.cart?.items.map(line => line.productId) ?? [];
   const crossSell = cart.cart ? cartCrossSell(home.data, cartIds) : [];
-  const fbt = cart.cart ? cartFbtSuggestion(home.data, cartIds, crossSell.map(item => item.productId)) : null;
+  const fbt = cart.cart ? cartFbtSuggestion(home.data, cartIds, crossSell.map(({ product }) => product.productId)) : null;
   const addSuggestion = (product: StoreProduct) => { void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); };
   return <div className="customer-shopping customer-cart bg-[#f7f9f7]" lang="en">
     <div className="bg-white"><CustomerHeader {...navigation} query="" savedCount={0} savedOnly={false} cartCount={valid ? cart.count : null} openCart={navigation.onCart} showSignInLabel /></div>
@@ -55,11 +56,11 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         <button className="customer-button" onClick={() => navigation.onStore(storeSlug)}>Continue shopping<ArrowRight size={16} /></button>
       </aside>
       {(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">
-        <CustomerSuggestionRail id="cart-cross-sell-title" title="You May Also Need" storeSlug={storeSlug!} products={crossSell}
+        <CustomerSuggestionRail id="cart-cross-sell-title" title="You May Also Need" storeSlug={storeSlug!} products={crossSell} user={navigation.user}
           blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
         {fbt && <section className="customer-cart-fbt" aria-labelledby="cart-fbt-title" lang="en">
           <h2 id="cart-fbt-title">Frequently Bought Together with {fbt.trigger.name}</h2>
-          <CustomerSuggestionItem compact storeSlug={storeSlug!} product={fbt.product} blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
+          <CustomerSuggestionItem compact storeSlug={storeSlug!} product={fbt.product} placement={fbt.placement} user={navigation.user} blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
         </section>}
       </div>}
       </div>}

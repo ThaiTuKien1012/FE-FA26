@@ -12,10 +12,11 @@ import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce'
 import { StoreImage } from './CustomerMedia';
 import { highlightSections } from '../customerHighlights';
 import { CustomerHighlights } from './CustomerHighlights';
-import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
+import { CustomerDefaultCatalog } from './CustomerRecommendations';
 import { CustomerComboDetailView } from './CustomerComboDetailView';
 import { CustomerBundleResult, CustomerComboCard, CustomerFeaturedBanners } from './CustomerPlacementModules';
 import { featuredBannerProducts, storeCombos } from '../customerRecommendationPlacements';
+import { type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { matchingProductNames } from '../customerHomeModel';
 import '../customer-freshora.css';
 import '../customer-store.css';
@@ -35,8 +36,9 @@ export interface CustomerNavigation {
 interface Props extends CustomerNavigation {
   storeSlug: string | null;
   bundleNo?: number | null;
-  onBundle: (blockNo: number) => void;
-  onProduct: (id: number) => void;
+  interactionSource?: InteractionSource;
+  onBundle: OpenCustomerBundle;
+  onProduct: OpenCustomerProduct;
 }
 
 export function CustomerStorefrontView(props: Props) {
@@ -126,8 +128,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const highlights = highlightSections(home.data);
   const combos = storeCombos(home.data);
   const featured = featuredBannerProducts(home.data);
-  // BANNER and BUNDLE have their own sections; "Discover more" keeps the other placements.
-  const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name !== 'BUNDLE' && zone.name !== 'BANNER') };
   const addCombo = (placement: Placement) => {
     if (!navigation.user) { navigation.onLogin(); return; }
     if (!placement.bundleKey) return;
@@ -180,7 +180,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Sign in</button>}
           {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Reload cart</button>}
         </div>}
-        <div className={containerClass}><CustomerFeaturedBanners storeSlug={storeSlug} products={featured} onProduct={onProduct} /></div>
+        <div className={containerClass}><CustomerFeaturedBanners storeSlug={storeSlug} products={featured} user={navigation.user} onProduct={onProduct} /></div>
         {combos.length > 0 && <section className="customer-store-combos" aria-labelledby="customer-store-combos-title" lang="en" data-module="BUNDLE"><div className={containerClass}>
           <div className="customer-reco-heading"><span>SHOP TOGETHER</span><h2 id="customer-store-combos-title">Recommended Bundles</h2></div>
           {comboFeedback && (cart.message || cart.pending) && <div role="status" className="customer-reco-feedback">
@@ -193,7 +193,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
             </>}
           </div>}
           <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug} placement={placement}
-            signedIn={Boolean(navigation.user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
+            user={navigation.user} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </div></section>}
         {([['EXPIRY', 'Expiry Priority'], ['SEASONAL', 'Seasonal Priority'], ['PROMOTION', 'Product Promotions']] as const).map(([key, label]) => {
           const products = new Map(home.data?.zones.find(zone => zone.name === key)?.placements
@@ -251,7 +251,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           </div>
         </section>
         {!hasFullCatalog && <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />}
-        <CustomerCartDialog dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} />
+        <CustomerCartDialog user={navigation.user} dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} />
       </>}
     </main>
   </>;

@@ -14,6 +14,7 @@ import { ProductInventoryView } from './features/store/components/ProductInvento
 import { EditProductView } from './features/store/components/EditProductView';
 import { StoreCategoriesView } from './features/store/components/StoreCategoriesView';
 import { StoreBatchesView } from './features/store/components/StoreBatchesView';
+import type { InteractionSource } from './features/customer/customerInteractions';
 import { CustomerProductDetailView } from './features/customer/components/CustomerProductDetailView';
 import { CustomerOrdersView } from './features/customer/components/CustomerOrdersView';
 import { CustomerCartView } from './features/customer/components/CustomerCartView';
@@ -79,6 +80,7 @@ export default function App() {
   const [storeProducts, setStoreProducts] = useState<ProductItem[]>([]);
   const [customerStoreSlug, setCustomerStoreSlug] = useState(() => customerResume?.slug ?? new URLSearchParams(window.location.search).get('store'));
   const [customerProductId, setCustomerProductId] = useState<string | null>(() => customerResume?.productId ?? getCustomerProductId(window.location.pathname));
+  const [customerInteractionSource, setCustomerInteractionSource] = useState<InteractionSource>();
   const [customerBundleNo, setCustomerBundleNo] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('bundle')) || null);
   const [editingProductId, setEditingProductId] = useState(() => new URLSearchParams(window.location.search).get('productId') ?? '');
   const isMiningScreen = isSystemMiningScreen(currentScreen);
@@ -111,6 +113,7 @@ export default function App() {
     else syncBrowserUrl(currentScreen, true);
 
     const handlePopState = () => {
+      setCustomerInteractionSource(undefined);
       const path = window.location.pathname;
       if (isRetiredF03Path(path)) {
         const fallback = authService.getCurrentUser()?.defaultScreen ?? 'customer-home';
@@ -168,6 +171,7 @@ export default function App() {
   }, [currentScreen, currentUser]);
 
   const handleNavigate = (screen: ActiveNavScreen) => {
+    setCustomerInteractionSource(undefined);
     scrollPositions.current[currentScreen] = window.scrollY;
     if (screen === 'admin-stores') {
       window.history.pushState({ screen }, '', getPathForScreen(screen));
@@ -196,7 +200,8 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const openCustomerStore = (slug: string | null, id: string | null = null) => {
+  const openCustomerStore = (slug: string | null, id: string | null = null, source?: InteractionSource) => {
+    setCustomerInteractionSource(source);
     const screen = id ? 'customer-product' : 'customer-storefront';
     const url = customerPath(slug, id);
     if (window.location.pathname + window.location.search !== url) window.history.pushState({ screen }, '', url);
@@ -207,7 +212,8 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
-  const openCustomerBundle = (slug: string, blockNo: number) => {
+  const openCustomerBundle = (slug: string, blockNo: number, source?: InteractionSource) => {
+    setCustomerInteractionSource(source);
     const url = customerPath(slug) + '&bundle=' + encodeURIComponent(String(blockNo));
     window.history.pushState({ screen: 'customer-storefront' }, '', url);
     setCustomerStoreSlug(slug);
@@ -218,6 +224,7 @@ export default function App() {
   };
 
   const handleCustomerLogin = () => {
+    setCustomerInteractionSource(undefined);
     const slug = currentScreen === 'customer-home' ? null : customerStoreSlug;
     const id = currentScreen === 'customer-product' ? customerProductId : null;
     const url = currentScreen === 'customer-orders'
@@ -229,6 +236,7 @@ export default function App() {
   };
 
   const openCustomerCart = (slug: string | null) => {
+    setCustomerInteractionSource(undefined);
     window.history.pushState({ screen: 'customer-cart' }, '', customerCartPath(slug));
     setCustomerStoreSlug(slug);
     setCustomerProductId(null);
@@ -266,6 +274,7 @@ export default function App() {
   };
 
   const logoutToDestination = (all: boolean) => {
+    setCustomerInteractionSource(undefined);
     // Set the sign-in destination before the session boundary remounts App.
     syncBrowserUrl('login');
     setCustomerStoreSlug(null);
@@ -357,22 +366,22 @@ export default function App() {
     }
     if (currentScreen === 'customer-cart') {
       return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
-        onProduct={id => openCustomerStore(customerStoreSlug, String(id))} />;
+        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
     }
     if (currentScreen === 'customer-product') {
       return <CustomerProductDetailView key={`${customerStoreSlug}/${customerProductId}`}
-        {...customerNavigation} storeSlug={customerStoreSlug} productId={customerProductId}
-        onProduct={id => openCustomerStore(customerStoreSlug, String(id))}
-        onBundle={blockNo => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo)}
+        {...customerNavigation} storeSlug={customerStoreSlug} productId={customerProductId} interactionSource={customerInteractionSource}
+        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)}
+        onBundle={(blockNo, source) => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo, source)}
         onBack={() => openCustomerStore(customerStoreSlug)} />;
     }
     if (currentScreen === 'customer-home') {
-      return <CustomerHomeView {...customerNavigation} onProduct={(slug, id) => openCustomerStore(slug, String(id))} onBundle={openCustomerBundle} />;
+      return <CustomerHomeView {...customerNavigation} onProduct={(slug, id, source) => openCustomerStore(slug, String(id), source)} onBundle={openCustomerBundle} />;
     }
     if (currentScreen === 'customer-storefront') {
-      return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo}
-        onBundle={blockNo => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo)}
-        onProduct={id => openCustomerStore(customerStoreSlug, String(id))} />;
+      return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo} interactionSource={customerInteractionSource}
+        onBundle={(blockNo, source) => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo, source)}
+        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
     }
   }
 

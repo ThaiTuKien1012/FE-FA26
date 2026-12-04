@@ -52,8 +52,8 @@ class CDP {
   }
 }
 let page, closing = false;
-const calls = [], unexpected = [], errors = [], checks = [];
-const state = { role: 'END_CUSTOMER', anchors: true, conflictNext: false, homepageBundles: true, storeBundles: false };
+const calls = [], interactions = [], unexpected = [], errors = [], checks = [];
+const state = { role: 'END_CUSTOMER', anchors: true, conflictNext: false, homepageBundles: true, storeBundles: false, track: false, trackingFailure: false };
 const products = new Map(recoProducts(origin).map(item => [item.productId, item]));
 let cart = { version: 0, items: [] };
 const cartBody = () => ({
@@ -189,6 +189,12 @@ async function fixture({ requestId, request }) {
   const cartPath = `/api/storefront/${STOREFRONT_SLUG}/cart`;
   if (['/api/auth/login', '/api/auth/refresh'].includes(url.pathname)) body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: null, status: 'ACTIVE', emailVerified: true };
+  else if (state.track && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/interactions` && request.method === 'POST') {
+    const auth = Object.entries(request.headers).some(([key]) => key.toLowerCase() === 'authorization');
+    const status = state.trackingFailure ? 503 : 204;
+    interactions.push({ sent, auth, status });
+    return page.call('Fetch.fulfillRequest', { requestId, responseCode: status });
+  }
   else if (url.pathname === cartPath && request.method === 'GET') body = cartBody();
   else if (url.pathname.startsWith(cartPath) && request.method !== 'GET') {
     assert.equal(ifMatch, `"${cart.version}"`, 'every cart write sends the last confirmed version');
@@ -214,6 +220,15 @@ async function fixture({ requestId, request }) {
         { type: 'BUNDLE', blockNo: 3, startPosition: 1, bundleKey: 'reco-combo-3', products: [P.milk, P.kiwi, P.eggs, P.apple].map(id => products.get(id)) },
         { type: 'BUNDLE', blockNo: 4, startPosition: 1, bundleKey: 'reco-combo-4', products: [{ ...products.get(P.honey), imageUrl: null }, ...(state.storeBundles ? [products.get(P.coffee)] : [])] },
       );
+    }
+    if (state.track && url.pathname.endsWith('/home')) {
+      for (const zone of body.zones) for (const placement of zone.placements) {
+        placement.interactionKey = `signed-${placement.type}-${placement.blockNo}`;
+      }
+      for (const type of ['EXPIRY', 'SEASONAL', 'PROMOTION']) {
+        body.zones.push({ name: type, placements: [{ type, blockNo: 1, startPosition: 1,
+          products: [products.get(P.apple)], interactionKey: `unexpected-${type}` }] });
+      }
     }
   }
   else { unexpected.push(request.method + ' ' + url.pathname + url.search); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
@@ -424,6 +439,83 @@ try {
   assert.equal(await page.evaluate('!document.querySelector("[data-module=CART_SUGGESTIONS]")'), true, 'no module without related data');
   state.anchors = true;
   checks.push('Cart: absent anchors fall back to containment; no module without data');
+
+  // Phase 4 handler coverage uses signed context fixtures and controls the delivery outcome.
+  state.track = true;
+  state.anchors = false;
+  const click = async selector => {
+    await until(`!!document.querySelector(${q(selector)})`, selector);
+    await page.evaluate(`document.querySelector(${q(selector)}).click()`);
+  };
+  const expectInteraction = async (action, eventType, interactionKey, productId, auth = true, attempts = 1) => {
+    const first = interactions.length;
+    await action();
+    const deadline = Date.now() + 4000;
+    while (interactions.length < first + attempts && Date.now() < deadline) await sleep(25);
+    await sleep(175);
+    const rows = interactions.slice(first);
+    assert.equal(rows.length, attempts, 'one event per actual click (retries may repeat its transport)');
+    const interactionId = rows[0].sent.interactionId;
+    assert.match(interactionId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    for (const row of rows) {
+      assert.deepEqual(row.sent, { interactionId, eventType, interactionKey, ...(productId === undefined ? {} : { productId }) });
+      assert.equal(row.auth, auth);
+    }
+    return interactionId;
+  };
+  await signIn(storePath);
+  await until('!!document.querySelector("[data-module=BANNER] .customer-reco-link")', 'store loaded without recording events');
+  await sleep(175);
+  assert.equal(interactions.length, 0);
+  const banner = await expectInteraction(() => click('[data-module=BANNER] .customer-reco-link'), 'CLICK', 'signed-BANNER-1', P.apple);
+  await until(`location.pathname === "/product/${P.apple}"`, 'banner click navigates');
+  await go('/customer-home');
+  const writesBeforeGuestClick = writes().length;
+  await expectInteraction(() => click('#fm-bundles [data-combo="1"] .customer-reco-primary'),
+    'ADD_TO_CART_CLICK', 'signed-BUNDLE-1', undefined, false);
+  await until('location.pathname === "/login"', 'guest tracked add still asks to sign in');
+  assert.equal(writes().length, writesBeforeGuestClick);
+
+  await signIn(storePath);
+  await expectInteraction(() => click('.customer-store-combos [data-combo="1"] .customer-reco-secondary'), 'CLICK', 'signed-BUNDLE-1');
+  await until('!!document.querySelector(".customer-combo-add")', 'bundle details accessible');
+  state.trackingFailure = true;
+  const writesBeforeGroup = writes().length;
+  await expectInteraction(() => clickButton('Add bundle to cart', 'document.querySelector(".customer-combo-info")'),
+    'ADD_TO_CART_CLICK', 'signed-BUNDLE-1', undefined, true, 2);
+  assert.equal(writes().length, writesBeforeGroup + 1, 'two failed tracking deliveries leave the bundle write independent');
+  await until('!!document.querySelector(".customer-combo-info .customer-bundle-result")', 'failed tracking does not block bundle cart results');
+  state.trackingFailure = false;
+
+  await signIn(productPath(P.milk));
+  const crossSellClick = await expectInteraction(() => click(`${crossSell} [data-product-id="${P.apple}"] h3 a`),
+    'CLICK', 'signed-CROSS_SELL-2', P.apple);
+  assert.notEqual(crossSellClick, banner, 'a reused Product has a different event ID and signed block context');
+  await until(`location.pathname === "/product/${P.apple}"`, 'cross-sell click navigates');
+  await signIn(productPath(P.milk));
+  state.trackingFailure = true;
+  await expectInteraction(() => click(`${fbt} [data-product-id="${P.kiwi}"] h3 a`), 'CLICK', 'signed-FBT-1', P.kiwi, true, 2);
+  await until(`location.pathname === "/product/${P.kiwi}"`, 'failed tracking does not block Product Detail navigation');
+  state.trackingFailure = false;
+
+  await signIn(productPath(P.milk));
+  state.conflictNext = true;
+  await expectInteraction(() => clickButton(`Add ${name(P.honey)} to cart`), 'ADD_TO_CART_CLICK', 'signed-CROSS_SELL-1', P.honey);
+  await has('The cart changed');
+  await until(`!!(${buttonByLabel(`Add ${name(P.honey)} to cart`)})`, 'cart usable after rejected mutation');
+
+  const beforeUntracked = interactions.length;
+  for (const section of ['Expiry Priority', 'Seasonal Priority', 'Product Promotions']) {
+    await go(storePath);
+    await click(`section[aria-label="${section}"] .fm-view-product, section[aria-label="${section}"] .fm-picture-button`);
+    await until(`location.pathname === "/product/${P.apple}"`, section);
+  }
+  await go(storePath);
+  await click('#shop-products .fm-picture-button');
+  await until('location.pathname.startsWith("/product/")', 'catalog Product navigation');
+  await sleep(175);
+  assert.equal(interactions.length, beforeUntracked, 'reloads, operational sections and Catalog create no events');
+  checks.push('Phase 4: actual signed-in and guest handlers, one group intent, reused Product context, stable retry ID, independent cart and navigation, no implicit or unsupported events');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, evidence }, null, 2));

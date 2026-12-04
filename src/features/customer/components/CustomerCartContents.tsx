@@ -1,5 +1,7 @@
 import { useCallback, useState } from 'react';
 import { Minus, Plus, ShoppingCart, Trash2 } from 'lucide-react';
+import type { AuthUser } from '../../../services/authService';
+import { placementInteractionSource, recordCustomerInteraction } from '../customerInteractions';
 import { customerApi } from '../customer.api';
 import { cartCrossSell } from '../customerRecommendationPlacements';
 import { useCustomerResource } from '../hooks/useCustomerResource';
@@ -8,8 +10,9 @@ import type { useCustomerCart } from '../hooks/useCustomerCart';
 import { ProductImage } from './CustomerMedia';
 import { unitLabel } from '../data/customerLocale';
 
-export function CustomerCartContents({ state, onLogin, showSubtotal = true, showSuggestions = true }: {
+export function CustomerCartContents({ state, user, onLogin, showSubtotal = true, showSuggestions = true }: {
   state: ReturnType<typeof useCustomerCart>;
+  user?: AuthUser | null;
   onLogin: () => void;
   showSubtotal?: boolean;
   showSuggestions?: boolean;
@@ -66,7 +69,10 @@ export function CustomerCartContents({ state, onLogin, showSubtotal = true, show
               <button className="rounded-lg border border-[#dce6df] px-3 py-2 text-sm" onClick={() => setConfirmClear(false)}>Cancel</button>
             </div>}
         </div>}
-        {crossSell.length > 0 && <section className="mt-5 border-t border-[#e7eeea] pt-4" aria-label="You May Also Need"><h3 className="mb-3 text-sm font-semibold">You May Also Need</h3><div className="grid gap-2 sm:grid-cols-2">{crossSell.map(product => <div key={product.productId} className="flex items-center gap-3 rounded-xl border border-[#e2ebe5] p-2"><ProductImage src={product.imageUrl} name={product.name} className="size-12 shrink-0 rounded-lg object-contain"/><div className="min-w-0 flex-1"><strong className="block truncate text-xs">{product.name}</strong><span className="text-xs text-[#65796d]">{money(customerProductPrice(product))}</span></div><button type="button" className="rounded-lg bg-[#088178] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40" disabled={state.blocked} onClick={() => void state.mutate({ kind: 'add', productId: product.productId, quantity: 1 })}>Add</button></div>)}</div></section>}
+        {crossSell.length > 0 && <section className="mt-5 border-t border-[#e7eeea] pt-4" aria-label="You May Also Need"><h3 className="mb-3 text-sm font-semibold">You May Also Need</h3><div className="grid gap-2 sm:grid-cols-2">{crossSell.map(({ product, placement }) => <div key={product.productId} className="flex items-center gap-3 rounded-xl border border-[#e2ebe5] p-2"><ProductImage src={product.imageUrl} name={product.name} className="size-12 shrink-0 rounded-lg object-contain"/><div className="min-w-0 flex-1"><strong className="block truncate text-xs">{product.name}</strong><span className="text-xs text-[#65796d]">{money(customerProductPrice(product))}</span></div><button type="button" className="rounded-lg bg-[#088178] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40" disabled={state.blocked} onClick={() => {
+            recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', placementInteractionSource(storeSlug ?? null, placement, product.productId));
+            void state.mutate({ kind: 'add', productId: product.productId, quantity: 1 });
+          }}>Add</button></div>)}</div></section>}
         {showSubtotal && state.cart && <div className="mt-3 flex items-center justify-between border-t border-[#e7eeea] pt-4">
           <span className="text-sm">Subtotal</span><strong className="text-lg text-[#088178]">{money(state.cart.subtotal)}</strong>
         </div>}

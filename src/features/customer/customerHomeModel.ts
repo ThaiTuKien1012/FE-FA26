@@ -1,4 +1,4 @@
-import type { StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
+import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
 import { placementProducts } from './customerPlacements';
 import { BANNER_ART, WELCOME_BANNER, type BannerArt } from './data/customerBanners';
 
@@ -14,7 +14,7 @@ export type HomeModel = {
   stores: HomeStore[];
   products: HomeProduct[];
   storefronts: StoreData[];
-  featured: HomeProduct[];
+  featured: (HomeProduct & { placement: Placement })[];
   /** Stores whose products were requested. */
   sampledStores: number;
   /** Sampled Stores for which the products or the homepage request failed. */
@@ -78,8 +78,8 @@ export function buildHomeModel(stores: StoreSummary[], results: StoreData[]): Ho
     stores: stores.map(store => ({ ...store, productCount: counts.get(store.storeSlug) ?? null })),
     products: interleave(results.map(item => (item.page?.items ?? []).map(product => ({
       ...product, storeSlug: item.store.storeSlug, storeName: item.store.name })))),
-    featured: results.flatMap(({ store, home }) => placementProducts(home, 'BANNER').map(product => ({
-      ...product, storeSlug: store.storeSlug, storeName: store.name,
+    featured: results.flatMap(({ store, home }) => placementProducts(home, 'BANNER').map(({ product, placement }) => ({
+      ...product, placement, storeSlug: store.storeSlug, storeName: store.name,
     }))),
     sampledStores: results.length,
     failedStores: results.filter(item => !item.page || !item.home).length,

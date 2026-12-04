@@ -1,12 +1,14 @@
 import type { RefObject } from 'react';
 import { ArrowRight, X } from 'lucide-react';
+import type { AuthUser } from '../../../services/authService';
 import type { useCustomerCart } from '../hooks/useCustomerCart';
 import { CustomerCartContents } from './CustomerCartContents';
 
-export function CustomerCartDialog({ dialogRef, storeName, state, onLogin, onFullCart }: {
+export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin, onFullCart }: {
   dialogRef: RefObject<HTMLDialogElement | null>;
   storeName: string;
   state: ReturnType<typeof useCustomerCart>;
+  user?: AuthUser | null;
   onLogin: () => void;
   onFullCart?: () => void;
 }) {
@@ -18,7 +20,7 @@ export function CustomerCartDialog({ dialogRef, storeName, state, onLogin, onFul
       <button type="button" autoFocus onClick={close} aria-label="Close shopping cart" className="absolute top-3 right-3 rounded-full p-2 text-[#65796d] hover:bg-[#f5f8f5]"><X size={21} /></button>
       <h2 id="customer-cart-title" className="pr-6 text-2xl font-semibold tracking-tight">Shopping Cart ({state.count})</h2>
       <p className="mb-5 mt-1 text-sm text-[#65796d]">{storeName}</p>
-      <CustomerCartContents state={state} onLogin={onLogin} />
+      <CustomerCartContents state={state} user={user} onLogin={onLogin} />
       {onFullCart && <button onClick={() => { close(); onFullCart(); }} className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-[#088178] px-4 py-3 text-sm font-semibold text-white hover:bg-[#06685f]">View shopping cart<ArrowRight size={16} /></button>}
     </div>
   </dialog>;

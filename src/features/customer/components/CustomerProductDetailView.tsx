@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingCart, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import type { Placement } from '../customer.types';
 import { customerPath } from '../customerRoutes';
 import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
@@ -23,8 +24,9 @@ import { type CustomerNavigation, StoreMessage } from './CustomerStorefrontView'
 interface Props extends CustomerNavigation {
   storeSlug: string | null;
   productId: string | null;
-  onProduct: (id: number) => void;
-  onBundle: (blockNo: number) => void;
+  interactionSource?: InteractionSource;
+  onProduct: OpenCustomerProduct;
+  onBundle: OpenCustomerBundle;
 }
 
 // FBT items each have their own add button: there is no add-all contract for FBT (PATTERNS.md, open decision 1).
@@ -34,7 +36,7 @@ const RELATED_SECTIONS = [
 ] as const;
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
-  onLogin, onProfile, onLogout, onCart, onProduct, onBundle }: Props & { onBack: () => void }) {
+  onLogin, onProfile, onLogout, onCart, onProduct, onBundle, interactionSource }: Props & { onBack: () => void }) {
   const id = /^\d+$/.test(productId ?? '') ? Number(productId) : 0;
   const valid = isStoreSlug(storeSlug) && id > 0 && id <= 2147483647;
   const loadProduct = useCallback((signal: AbortSignal) => valid && storeSlug
@@ -61,13 +63,20 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
       if (error?.code === 'BUNDLE_UNAVAILABLE') home.reload();
     });
   };
-  const addToCart = (productId: number, quantity: number, section?: string) => {
+  const addToCart = (productId: number, quantity: number, section?: string, source?: InteractionSource) => {
+    recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
     if (!user) {
       onLogin();
       return;
     }
     setFeedbackSection(section);
     void cart.mutate({ kind: 'add', productId, quantity });
+  };
+  const currentSource = interactionSource?.storeSlug === storeSlug && interactionSource.productId === id
+    && (interactionSource.placementType === 'CROSS_SELL' || interactionSource.placementType === 'FBT') ? interactionSource : undefined;
+  const openPlacedProduct = (productId: number, source: InteractionSource | undefined) => {
+    recordCustomerInteraction(user, 'CLICK', source);
+    onProduct(productId, source);
   };
   const dialog = useRef<HTMLDialogElement>(null);
   const openCart = () => { if (!user) onLogin(); else { void cart.load(); dialog.current?.showModal(); } };
@@ -116,7 +125,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
                 </div>
               </div>
               <div className="mt-6 grid grid-cols-[1fr_auto] gap-3 max-[580px]:grid-cols-1">
-                <button onClick={() => addToCart(id, quantity)}
+                <button onClick={() => addToCart(id, quantity, undefined, currentSource)}
                   disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}
                   className="flex min-h-13 items-center justify-center gap-2 rounded-xl bg-[#088178] px-6 text-sm font-semibold text-white hover:bg-[#066c66] disabled:opacity-50"><ShoppingCart size={18} />Add to cart</button>
                 <button onClick={openCart} className="flex min-h-13 items-center justify-center gap-2 rounded-xl border border-[#088178] px-5 text-sm font-semibold text-[#088178] hover:bg-[#f1faf6]">View cart <ArrowRight size={16} /></button>
@@ -143,13 +152,14 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
               {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 underline">Reload cart</button>}
             </div>}
             <div className="grid grid-cols-4 gap-4 max-[800px]:grid-cols-3 max-[580px]:grid-cols-2 max-[580px]:gap-2">
-              {related.map(item => {
+              {related.map(({ product: item, placement }) => {
+                const source = placementInteractionSource(storeSlug, placement, item.productId);
                 const key = `${storeSlug}/${item.productId}`;
                 return <ProductCard key={key} product={item} showAvailability blocked={cart.blocked}
-                  productHref={customerPath(storeSlug, String(item.productId))} onOpen={() => onProduct(item.productId)}
+                  productHref={customerPath(storeSlug, String(item.productId))} onOpen={() => openPlacedProduct(item.productId, source)}
                   saved={saved.includes(key)} onSave={() => toggle(key)}
                   quantity={cart.cart?.items.find(line => line.productId === item.productId)?.quantity ?? 0}
-                  onAdd={() => addToCart(item.productId, 1, type)} />;
+                  onAdd={() => addToCart(item.productId, 1, type, source)} />;
               })}
             </div>
           </section>;
@@ -166,16 +176,16 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             </>}
           </div>}
           <div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug!} placement={placement}
-            signedIn={Boolean(user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
+            user={user} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div>
         </section>}
         {home.data?.fallbackType === null && !hasCompanions && <section className="mt-10" aria-label="Current store recommendations">
           <div className="customer-section-heading"><h2>Recommendations from {storeName}</h2></div>
-          <CustomerRecommendations home={home.data} onProduct={onProduct}
-            onStore={() => onStore(storeSlug)} card={item => <ProductCard key={item.productId} product={item} quantity={0}
+          <CustomerRecommendations home={home.data} user={user} onProduct={onProduct}
+            onStore={() => onStore(storeSlug)} card={(item, placement) => <ProductCard key={item.productId} product={item} quantity={0}
               saved={saved.includes(`${storeSlug}/${item.productId}`)} onSave={() => toggle(`${storeSlug}/${item.productId}`)}
-              onOpen={() => onProduct(item.productId)} />} />
+              onOpen={() => openPlacedProduct(item.productId, placementInteractionSource(storeSlug, placement, item.productId))} />} />
         </section>}
-        <CustomerCartDialog dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} />
+        <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} />
       </>}
     </main>
   </div>;

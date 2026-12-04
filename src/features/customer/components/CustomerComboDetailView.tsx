@@ -1,6 +1,7 @@
 import { useCallback, useState } from 'react';
 import { ArrowLeft, ArrowRight, PackageOpen, ShoppingBag } from 'lucide-react';
 import type { CustomerNavigation } from './CustomerStorefrontView';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerApi } from '../customer.api';
 import { customerBundlePrice, formatCustomerMoney } from '../customerMoney';
 import { isCombo } from '../customerRecommendationPlacements';
@@ -14,9 +15,9 @@ import { containerClass } from './CustomerCommerce';
 import '../customer-shopping.css';
 import '../customer-combo.css';
 
-type Props = CustomerNavigation & { storeSlug: string; blockNo: number; onProduct: (id: number) => void; onBundle: (blockNo: number) => void };
+type Props = CustomerNavigation & { storeSlug: string; blockNo: number; interactionSource?: InteractionSource; onProduct: OpenCustomerProduct; onBundle: OpenCustomerBundle };
 
-export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
+export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
   const home = useCustomerResource(useCallback(signal => customerApi.home(storeSlug, signal), [storeSlug]));
   const cart = useCustomerCart(storeSlug, user);
   const [feedback, setFeedback] = useState<Placement>();
@@ -33,6 +34,14 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
     void cart.mutate({ kind: 'bundle', bundleKey: bundle.bundleKey }).then(error => {
       if (error?.code === 'BUNDLE_UNAVAILABLE') home.reload();
     });
+  };
+  const displayedSource = placementInteractionSource(storeSlug, placement);
+  // A refresh may resolve the same block number from a different revision.
+  const source = interactionSource && interactionSource.interactionKey !== displayedSource?.interactionKey ? undefined : displayedSource;
+  const openProduct = (productId: number) => {
+    const productSource = source && placementInteractionSource(storeSlug, placement, productId);
+    recordCustomerInteraction(user, 'CLICK', productSource);
+    onProduct(productId, productSource);
   };
   const bundleFeedback = (target: Placement) => (feedback?.blockNo === target.blockNo || (!feedback && target === placement))
     && (cart.message || cart.pending) && <div className="customer-reco-feedback" role="status">
@@ -56,25 +65,28 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
       {placement && <>
         <div className="customer-combo-heading"><span>SHOP TOGETHER · {home.data?.store.name}</span><h1>{title}</h1><p>{products.length} {products.length === 1 ? 'product' : 'products'} in this bundle</p></div>
         <div className="customer-combo-layout">
-          <div className="customer-combo-gallery">{products.map(product => <button key={product.productId} className="customer-combo-gallery-item" onClick={() => onProduct(product.productId)} aria-label={`View ${product.name}`}>
+          <div className="customer-combo-gallery">{products.map(product => <button key={product.productId} className="customer-combo-gallery-item" onClick={() => openProduct(product.productId)} aria-label={`View ${product.name}`}>
             <span className="customer-combo-gallery-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<PackageOpen size={34} aria-hidden="true" />} /></span>
             <strong>{product.name}</strong>
           </button>)}</div>
           <div className="customer-combo-info">
             <span className="customer-combo-store">FROM {home.data?.store.name}</span>
             <h2>Products in this bundle</h2>
-            <ul>{products.map(product => <li key={product.productId}><button onClick={() => onProduct(product.productId)}>{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of Stock</small>}</li>)}</ul>
+            <ul>{products.map(product => <li key={product.productId}><button onClick={() => openProduct(product.productId)}>{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of Stock</small>}</li>)}</ul>
             <div className="customer-combo-total"><span>Bundle total</span><strong>{formatCustomerMoney(total)}</strong></div>
             <p className="customer-combo-stock">{available === 0 ? 'Out of Stock' : available === products.length ? 'All in stock' : `${available} of ${products.length} in stock`}</p>
             {bundleFeedback(placement)}
-            <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked || home.loading} onClick={() => addBundle(placement)}><ShoppingBag size={18} />{!placement.bundleKey ? 'Bundle unavailable' : available === 0 ? 'Out of Stock' : user ? 'Add bundle to cart' : 'Sign in to add bundle'}</button>
+            <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked || home.loading} onClick={() => {
+              recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
+              addBundle(placement);
+            }}><ShoppingBag size={18} />{!placement.bundleKey ? 'Bundle unavailable' : available === 0 ? 'Out of Stock' : user ? 'Add bundle to cart' : 'Sign in to add bundle'}</button>
             <button className="customer-combo-store-button" onClick={() => onStore(storeSlug)}>Explore {home.data?.store.name} <ArrowRight size={17} /></button>
           </div>
         </div>
         {home.data && otherBundles.length > 0 && <section className="customer-combo-more" aria-labelledby="customer-combo-more-title">
           <div className="customer-combo-more-heading"><div><span>KEEP EXPLORING</span><h2 id="customer-combo-more-title">More bundles from this store</h2></div><button onClick={() => onStore(storeSlug)}>Explore store <ArrowRight size={17} /></button></div>
           <div className="customer-combo-list">{otherBundles.map(bundle => <CustomerComboCard key={bundle.blockNo} storeSlug={storeSlug} placement={bundle}
-            signedIn={Boolean(user)} blocked={cart.blocked || home.loading} onAdd={addBundle} onOpen={onBundle} onProduct={onProduct} feedback={bundleFeedback(bundle)} />)}</div>
+            user={user} blocked={cart.blocked || home.loading} onAdd={addBundle} onOpen={onBundle} onProduct={onProduct} feedback={bundleFeedback(bundle)} />)}</div>
         </section>}
       </>}
     </main>

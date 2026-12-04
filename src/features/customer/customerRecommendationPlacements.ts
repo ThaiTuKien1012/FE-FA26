@@ -1,4 +1,4 @@
-import type { Placement, StoreHome, StoreProduct } from './customer.types';
+import type { PlacedProduct, Placement, StoreHome, StoreProduct } from './customer.types';
 
 /**
  * Which active-layout placements (GET /api/storefront/{slug}/home) each customer surface shows.
@@ -30,18 +30,18 @@ export function crossSellMatches(placement: Placement, productIds: ReadonlySet<n
 /** Products of the given blocks in response order, without the excluded ids, without repeats, capped. */
 function collect(blocks: Placement[], exclude: ReadonlySet<number>, cap: number, keep: (product: StoreProduct) => boolean = () => true) {
   const seen = new Set(exclude);
-  const products: StoreProduct[] = [];
+  const products: PlacedProduct[] = [];
   for (const block of blocks) for (const product of block.products) {
     if (seen.has(product.productId) || !keep(product)) continue;
     seen.add(product.productId);
-    products.push(product);
+    products.push({ product, placement: block });
     if (products.length === cap) return products;
   }
   return products;
 }
 
 /** Store page: featured products of the BANNER blocks (at most 3). */
-export function featuredBannerProducts(home: StoreHome | undefined): StoreProduct[] {
+export function featuredBannerProducts(home: StoreHome | undefined): PlacedProduct[] {
   return collect(placementsOf(home, 'BANNER'), new Set(), RECOMMENDATION_CAPS.BANNER);
 }
 
@@ -54,13 +54,13 @@ export function storeCombos(home: StoreHome | undefined): Placement[] {
 }
 
 /** Product detail "Frequently Bought Together": other products of the FBT blocks that contain this product. */
-export function productFbt(home: StoreHome | undefined, productId: number): StoreProduct[] {
+export function productFbt(home: StoreHome | undefined, productId: number): PlacedProduct[] {
   const self = new Set([productId]);
   return collect(placementsOf(home, 'FBT').filter(block => contains(block, self)), self, RECOMMENDATION_CAPS.FBT);
 }
 
 /** Product detail "You May Also Like": CROSS_SELL blocks whose anchor is this product (fallback: containing it). */
-export function productCrossSell(home: StoreHome | undefined, productId: number): StoreProduct[] {
+export function productCrossSell(home: StoreHome | undefined, productId: number): PlacedProduct[] {
   const self = new Set([productId]);
   return collect(placementsOf(home, 'CROSS_SELL').filter(block => crossSellMatches(block, self)), self, RECOMMENDATION_CAPS.CROSS_SELL);
 }
@@ -72,14 +72,14 @@ export function productCombos(home: StoreHome | undefined, productId: number): P
 }
 
 /** Cart "You May Also Need": CROSS_SELL anchored on (fallback: containing) a cart product; never a cart product; sellable only. */
-export function cartCrossSell(home: StoreHome | undefined, cartProductIds: Iterable<number>): StoreProduct[] {
+export function cartCrossSell(home: StoreHome | undefined, cartProductIds: Iterable<number>): PlacedProduct[] {
   const inCart = new Set(cartProductIds);
   if (!inCart.size) return [];
   return collect(placementsOf(home, 'CROSS_SELL').filter(block => crossSellMatches(block, inCart)), inCart,
     RECOMMENDATION_CAPS.CROSS_SELL, product => product.availability === 'AVAILABLE');
 }
 
-export type CartFbtSuggestion = { trigger: StoreProduct; product: StoreProduct };
+export type CartFbtSuggestion = PlacedProduct & { trigger: StoreProduct };
 
 /**
  * Cart: one compact FBT suggestion. The first FBT block (response order) that contains a cart product
@@ -92,7 +92,7 @@ export function cartFbtSuggestion(home: StoreHome | undefined, cartProductIds: I
     const trigger = block.products.find(product => inCart.has(product.productId));
     if (!trigger) continue;
     const product = block.products.find(item => !skip.has(item.productId) && item.availability === 'AVAILABLE');
-    if (product) return { trigger, product };
+    if (product) return { trigger, product, placement: block };
   }
   return null;
 }

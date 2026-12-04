@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
-import type { StoreProduct } from '../customer.types';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
+import type { Placement, StoreProduct } from '../customer.types';
 import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
@@ -15,7 +16,7 @@ import type { CustomerNavigation } from './CustomerStorefrontView';
 import '../customer-shopping.css';
 import '../customer-freshora.css';
 
-type Props = CustomerNavigation & { onProduct: (storeSlug: string, productId: number) => void; onBundle: (storeSlug: string, blockNo: number) => void };
+type Props = CustomerNavigation & { onProduct: (storeSlug: string, productId: number, source?: InteractionSource) => void; onBundle: (storeSlug: string, blockNo: number, source?: InteractionSource) => void };
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
 
 export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, onLogout, onProduct, onBundle, onCart }: Props) {
@@ -39,9 +40,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
   const selectedBannerStore = bannerStores.some(store => store.storeSlug === bannerStore) ? bannerStore : bannerStores[0]?.storeSlug;
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedBannerStore);
   const bundles = model?.storefronts.filter(item => homeBundlePlacements(item.home).length > 0) ?? [];
-  const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
+  const card = (slug: string, storeName: string, product: StoreProduct, placement?: Placement) => <ProductCard key={`${slug}/${product.productId}`}
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
-    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} />;
+    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => {
+      const source = placementInteractionSource(slug, placement, product.productId);
+      recordCustomerInteraction(user, 'CLICK', source);
+      onProduct(slug, product.productId, source);
+    }} />;
   const homeCard = (product: HomeProduct) => card(product.storeSlug, product.storeName, product);
   const highlights = homeHighlightSections(model?.storefronts ?? []);
   const searchMatches = matchingProductNames(model?.products ?? [], filter.query).map(product => ({
@@ -111,7 +116,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
           <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured Products</h2></div>
             {bannerStores.length > 1 && <label className="text-sm font-medium">Store <select aria-label="Featured products store" className="ml-2 rounded-lg border border-[#dce6df] bg-white px-3 py-2" value={selectedBannerStore ?? ''} onChange={event => { setBannerStore(event.target.value); setBannerIndex(0); }}>{bannerStores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>}
           </div>
-          <div className="fm-products-grid customer-product-grid freshora-products-grid">{banners.map(homeCard)}</div>
+          <div className="fm-products-grid customer-product-grid freshora-products-grid">{banners.map(product => card(product.storeSlug, product.storeName, product, product.placement))}</div>
         </section>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><h2 id="fm-bundles-title">Recommended Bundles</h2></div>

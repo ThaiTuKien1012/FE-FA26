@@ -3,7 +3,7 @@ import {
   RECOMMENDATION_CAPS, anchorOf, cartCrossSell, cartFbtSuggestion, crossSellMatches, featuredBannerProducts,
   productCombos, productCrossSell, productFbt, storeCombos,
 } from '../../src/features/customer/customerRecommendationPlacements';
-import type { Placement, StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
+import type { PlacedProduct, Placement, StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
 const product = (productId: number, availability: StoreProduct['availability'] = 'AVAILABLE'): StoreProduct =>
@@ -14,7 +14,7 @@ const home = (...placements: Placement[]): StoreHome => ({
   store: STOREFRONT_STORE, campaignName: 'Chiến dịch', fallbackType: null, catalog: [],
   zones: ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'].map(name => ({ name, placements: placements.filter(item => item.type === name) })),
 });
-const ids = (items: StoreProduct[]) => items.map(item => item.productId);
+const ids = (items: PlacedProduct[]) => items.map(({ product }) => product.productId);
 
 describe('anchor and containment fallback', () => {
   it('treats an absent and a null anchor the same', () => {

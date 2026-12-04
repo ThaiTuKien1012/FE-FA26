@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -126,6 +126,23 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
       const home = await read<Omit<StoreHome, 'store'> & { store: PublicStore }>(
         publicRequest, `${storePath(slug)}/home`, { signal });
       return { ...home, store: normalizeStore(home.store) };
+    },
+    async recordInteraction(slug: string, event: InteractionRequest, authenticated: boolean): Promise<void> {
+      const request = authenticated ? cartRequest : publicRequest;
+      const path = `${storePath(slug)}/interactions`;
+      const body = JSON.stringify(event);
+      // Reuse the exact request body if delivery is uncertain or the server fails.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await request(path, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true,
+            signal: AbortSignal.timeout(5000),
+          });
+          if (response.status < 500) return;
+        } catch {
+          // A network failure does not establish whether the server accepted the event.
+        }
+      }
     },
     products(slug: string, filters: ProductQuery, signal?: AbortSignal) {
       const params = new URLSearchParams();
