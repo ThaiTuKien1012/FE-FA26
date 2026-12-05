@@ -32,7 +32,7 @@ export const BANNER_ART: BannerArt[] = [
 ];
 
 export const WELCOME_BANNER = {
-  id: 'welcome', label: 'Cửa hàng quanh bạn', eyebrow: 'MUA SẮM MỖI NGÀY',
-  headline: ['Cửa hàng quen thuộc.', 'Mua sắm dễ dàng.'] as [string, string],
-  ctaLabel: 'Xem sản phẩm', accent: '#088178',
+  id: 'welcome', label: 'Stores near you', eyebrow: 'EVERYDAY SHOPPING',
+  headline: ['Your favorite stores.', 'Easy shopping.'] as [string, string],
+  ctaLabel: 'View product', accent: '#088178',
 };

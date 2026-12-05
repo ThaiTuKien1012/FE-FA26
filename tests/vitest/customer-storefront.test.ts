@@ -99,16 +99,16 @@ describe('F09/F10 API adapter', () => {
     await expect(api.addBundle('qa-store-b', '0', 'key')).rejects.toMatchObject({
       status: 409, code: 'BUNDLE_ADD_REJECTED', components,
     });
-    expect(customerErrorMessage({ status: 409, code: 'BUNDLE_ADD_REJECTED' })).toMatch(/Không thể thêm/);
-    expect(customerErrorMessage({ status: 404 })).toMatch(/Không tìm thấy/);
-    expect(customerErrorMessage({ status: 503 })).toMatch(/tạm thời/);
+    expect(customerErrorMessage({ status: 409, code: 'BUNDLE_ADD_REJECTED' })).toMatch(/No bundle products could be added/);
+    expect(customerErrorMessage({ status: 404 })).toMatch(/could not be found/);
+    expect(customerErrorMessage({ status: 503 })).toMatch(/temporarily unavailable/);
   });
 
   it('preserves zero and uses HALF_UP whole đồng formatting', () => {
     expect(formatCustomerMoney(21000.5)).toBe('21.001 ₫');
     expect(formatCustomerMoney(21000.49)).toBe('21.000 ₫');
     expect(formatCustomerMoney(0)).toBe('0 ₫');
-    expect(formatCustomerMoney(null)).toBe('Chưa có giá');
+    expect(formatCustomerMoney(null)).toBe('Price unavailable');
   });
 });
 
@@ -145,7 +145,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'quantity', itemId: '11', quantity: 3 });
     expect(request.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'PATCH', 'GET']);
     expect(state.getSnapshot().cart?.version).toBe('4');
-    expect(state.getSnapshot().message).toMatch(/đã thay đổi/);
+    expect(state.getSnapshot().message).toMatch(/cart changed/);
   });
 
   it.each(['CART_QUANTITY_LIMIT', 'INSUFFICIENT_SELLABLE_STOCK'])('keeps the last quantity after %s', async code => {
@@ -155,7 +155,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'quantity', itemId: '11', quantity: 100 });
     expect(state.getSnapshot().cart?.items[0].quantity).toBe(2);
     expect(request).toHaveBeenCalledTimes(2);
-    expect(state.getSnapshot().message).toMatch(code === 'CART_QUANTITY_LIMIT' ? /99/ : /tồn kho/);
+    expect(state.getSnapshot().message).toMatch(code === 'CART_QUANTITY_LIMIT' ? /99/ : /quantity is unavailable/);
   });
 
   it('reports partial bundle results, then removes one ordinary line only', async () => {
@@ -178,7 +178,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'bundle', bundleKey: 'key' });
     expect(state.getSnapshot().cart).toEqual(cart);
     expect(state.getSnapshot().components).toEqual([components[1]]);
-    expect(state.getSnapshot().message).toMatch(/Không thể thêm/);
+    expect(state.getSnapshot().message).toMatch(/No bundle products could be added/);
   });
 
   it('blocks double clicks and ignores responses after the Store/session scope ends', async () => {
@@ -202,7 +202,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'remove', itemId: '11' });
     expect(request.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'DELETE', 'GET']);
     expect(state.getSnapshot().cart?.version).toBe('1');
-    expect(state.getSnapshot().message).toMatch(/xác nhận/);
+    expect(state.getSnapshot().message).toMatch(/could not be confirmed/);
   });
 });
 

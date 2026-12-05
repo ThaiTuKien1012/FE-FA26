@@ -108,7 +108,7 @@ export const AccessRestrictedView: React.FC<AccessRestrictedViewProps> = ({
             onClick={() => onNavigate('login')}
             className="w-full sm:w-auto px-4 py-2.5 rounded-lg bg-[#1E3A2F] hover:bg-[#162B23] text-white text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_1px_3px_rgba(41,37,36,0.08)]"
           >
-            <span>Đăng nhập tài khoản khác</span>
+            <span>Sign in with another account</span>
             <ArrowRight className="w-4 h-4 text-[#CAEADA]" />
           </button>
         </div>

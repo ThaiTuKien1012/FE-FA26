@@ -96,11 +96,11 @@ try {
     await responsive('default-catalog'); checks.push('Default catalogue preserves complete category groups and product order');
   }
   await navigate(`/product/69?store=${qa.store.storeSlug}`, '[role=status]');
-  await until(`document.body.innerText.includes('Không tìm thấy sản phẩm tại cửa hàng này.')`, 'inactive product hidden');
+  await until(`document.body.innerText.includes('This product could not be found in this store.')`, 'inactive product hidden');
   assert.equal(await evaluate('document.querySelectorAll(".customer-recommendations").length'), 0);
   checks.push('Inactive product returns not-found without leaking private product fields');
   if (process.argv.includes('--cart')) {
-    await navigate(storePath, '.customer-placement-bundle'); await click('Thêm gói vào giỏ');
+    await navigate(storePath, '.customer-combo-card'); await click('Sign in to add bundle');
     await until('!!document.querySelector("#identifier")', 'guest bundle login');
     assert.equal(await evaluate('new URLSearchParams(location.search).get("returnStore")'), qa.store.storeSlug);
     for (const [selector, value] of [['#identifier', config.shopper.email], ['#passcode', config.shopper.password]]) await evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -108,21 +108,21 @@ try {
     await until(`location.pathname + location.search === ${JSON.stringify(storePath)} && !!document.querySelector('.customer-recommendations')`, 'login return to Store');
     const cartPath = '/cart?store=' + qa.store.storeSlug;
     await navigate(cartPath, '.fm-cart-content'); await until('!document.querySelector(".fm-cart-content").getAttribute("aria-busy") || document.querySelector(".fm-cart-content").getAttribute("aria-busy")==="false"', 'cart loaded');
-    if (await evaluate('document.querySelectorAll(".fm-cart-content li").length > 0')) { await click('Xóa toàn bộ'); await click('Xác nhận xóa'); await until('document.querySelectorAll(".fm-cart-content li").length === 0', 'QA cart cleared'); }
+    if (await evaluate('document.querySelectorAll(".fm-cart-content li").length > 0')) { await click('Clear cart'); await click('Confirm clear'); await until('document.querySelectorAll(".fm-cart-content li").length === 0', 'QA cart cleared'); }
     await navigate(storePath, '.customer-placement-cross_sell .fm-add-cart');
     await until('!document.querySelector(".customer-placement-cross_sell .fm-add-cart").disabled', 'cart ready');
     await evaluate('document.querySelector(".customer-placement-cross_sell .fm-add-cart").click()');
     await until('document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'single item added');
-    await click('Thêm gói vào giỏ');
+    await click('Add bundle to cart');
     await until('document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(2)")', 'bundle added');
     await navigate(cartPath, '.fm-cart-content li'); await until('document.querySelectorAll(".fm-cart-content li").length === 2', 'both cart lines');
     await responsive('cart');
-    await evaluate(`[...document.querySelectorAll('.fm-cart-content li button')].find(b=>b.getAttribute('aria-label')?.startsWith('Tăng số lượng')).click()`);
+    await evaluate(`[...document.querySelectorAll('.fm-cart-content li button')].find(b=>b.getAttribute('aria-label')?.startsWith('Increase quantity')).click()`);
     await until('document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(3)")', 'quantity changed on server');
-    await evaluate(`[...document.querySelectorAll('.fm-cart-content li button')].find(b=>b.getAttribute('aria-label')?.startsWith('Xóa ')).click()`);
+    await evaluate(`[...document.querySelectorAll('.fm-cart-content li button')].find(b=>b.getAttribute('aria-label')?.startsWith('Remove ')).click()`);
     await until('document.querySelectorAll(".fm-cart-content li").length === 1', 'line removed');
-    await click('Xóa toàn bộ'); await click('Hủy'); assert.equal(await evaluate('document.querySelectorAll(".fm-cart-content li").length'), 1, 'cancel keeps cart');
-    await click('Xóa toàn bộ'); await click('Xác nhận xóa'); await until('document.querySelectorAll(".fm-cart-content li").length === 0', 'cart cleared');
+    await click('Clear cart'); await click('Cancel'); assert.equal(await evaluate('document.querySelectorAll(".fm-cart-content li").length'), 1, 'cancel keeps cart');
+    await click('Clear cart'); await click('Confirm clear'); await until('document.querySelectorAll(".fm-cart-content li").length === 0', 'cart cleared');
     const writes = responses.filter(r => r.path.includes('/cart') && r.method !== 'GET');
     assert.ok(writes.length >= 5 && writes.every(r => r.status === 200 && /^"\d+"$/.test(r.ifMatch)), 'Every real cart write succeeds with a strong version');
     assert.ok(writes.some(r => r.method === 'PATCH') && writes.some(r => r.method === 'DELETE' && r.path.includes('/items/')), 'Quantity and line deletion reached Backend');

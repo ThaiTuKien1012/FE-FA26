@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Package, BarChart3, Bell, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
-  Layers, Store, LayoutGrid, Settings, Upload, History, ReceiptText, Menu, X,
+  Layers, Store, LayoutGrid, LayoutDashboard, Settings, Upload, History, ReceiptText, Menu, X,
   type LucideIcon
 } from 'lucide-react';
 import { ActiveNavScreen } from '../../types/mining';
@@ -122,6 +122,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             {(isStoreAdmin || isMerchandiser) && (
               <SidebarSection title="STORE">
                 <SidebarItem screen="my-store" label="My Store" icon={Store} active={currentScreen === 'my-store'} onNavigate={onNavigate} />
+                <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutDashboard} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
               </SidebarSection>
             )}
             {isMerchandiser && (
@@ -130,7 +131,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f03-utility" label="Utility Planner" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
-                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
                 </SidebarSection>
                 <SidebarSection title="TRANSACTION REVIEW">
@@ -156,7 +156,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f03-product-scores" label="Product Priorities" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
-                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
                 </SidebarSection>
               </>

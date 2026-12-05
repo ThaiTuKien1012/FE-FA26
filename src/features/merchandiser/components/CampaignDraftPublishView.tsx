@@ -40,14 +40,14 @@ export const CampaignDraftPublishView: React.FC<CampaignDraftPublishViewProps> =
   };
 
   const handleSaveDraft = () => {
-    showToast(`Bản nháp chiến dịch "${campaignName}" đã được lưu thành công!`);
+    showToast(`Campaign draft "${campaignName}" saved.`);
   };
 
   const handlePublish = () => {
     setIsPublishing(true);
     setTimeout(() => {
       setIsPublishing(false);
-      showToast(`Đã xuất bản "${campaignName}"! Đang chuyển đến danh sách Published...`);
+      showToast(`Campaign "${campaignName}" published. Opening published campaigns…`);
       setTimeout(() => {
         if (onNavigate) {
           onNavigate('merchandiser-campaign-status');

@@ -2,18 +2,19 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, capacityFeedback, draftErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
 const policy: LayoutPolicy = { utilityScoreLabel: '', utilityScoreDefinition: '', capacityPolicy: '', zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 2, maxProducts: 4 }, { zone: 'BANNER', recommendationType: 'BANNER', maxBlocks: null, maxProducts: null }] };
 const recommendations = [option(1, [1, 2]), option(2, [3, 4]), option(3, [1, 5]), option(4, [6, 7]), option(5, [8], 'BANNER')];
 
-test('new campaign auto-fills whole F06 groups within capacity, without duplicate products', () => {
+test('new campaign auto-fills whole F06 groups within capacity, including overlaps across blocks', () => {
   const ranked = recommendations.map((item, index) => ({ ...item, utility: [50, 40, 60, 30, 20][index] }));
-  assert.deepEqual(initialRecommendationIds(ranked, policy), [3, 2, 5]);
+  assert.deepEqual(initialRecommendationIds(ranked, policy), [3, 1, 5]);
   assert.deepEqual(initialRecommendationIds([], policy), []);
   assert.deepEqual(initialRecommendationIds([option(6, [1, 1])], policy), []);
+  assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [2, 1])], policy), [1]);
 });
 
 const manual: DraftPlacement = {
@@ -49,11 +50,35 @@ test('moving or removing one placement preserves unrelated rows and exact proven
   assert.deepEqual(draftErrors(rows, policy), [], 'an existing source need not still appear in the ready recommendation picker');
 });
 
+test('reuses one product in two BUNDLE blocks and BANNER with independent placement identity', () => {
+  const a = { ...manual, placementId: 101 };
+  const b = { ...manual, placementId: 102, blockNo: 5, position: 4 };
+  const c = { ...manual, placementId: 103, zone: 'BANNER', blockNo: 1, position: 1 };
+  assert.deepEqual(draftErrors([a, b, c], policy), []);
+  const moved = movePlacement([a, b, c], 102, 'BUNDLE', 6);
+  assert.deepEqual(moved.map(row => row.blockNo), [4, 6, 1]);
+  assert.equal(placementRequest(moved[1]).placementId, 102);
+  assert.equal(samePlacements(moved.filter(row => row.placementId !== 102), [a, c]), true);
+});
+test('equivalent groups ignore placement order and provenance but preserve zone and CROSS_SELL anchor', () => {
+  const block = (zone: string, blockNo: number, ids: number[], anchorProductId?: number) =>
+    ids.map((productId, i) => ({ ...manual, zone, blockNo, position: blockNo * 10 + i, productId,
+      anchorProductId, sourceRecommendationId: blockNo, recommendationType: zone as RecommendationOption['type'] }));
+  const first = block('BUNDLE', 1, [1, 2]);
+  assert.deepEqual(duplicateGroupErrors([...first, ...block('BUNDLE', 2, [1, 3]), ...block('FBT', 1, [2, 1])]), []);
+  assert.match(duplicateGroupErrors([...first, ...block('BUNDLE', 2, [2, 1])]).join(' '), /Bundle Block 2.*Bundle Block 1/);
+  assert.match(duplicateGroupErrors([...block('FBT', 1, [1, 2]), ...block('FBT', 2, [2, 1])]).join(' '), /FBT Block 2.*FBT Block 1/);
+  const cross = block('CROSS_SELL', 1, [1, 2], 1);
+  assert.deepEqual(duplicateGroupErrors([...cross, ...block('CROSS_SELL', 2, [2, 1], 2)]), []);
+  assert.match(duplicateGroupErrors([...cross, ...block('CROSS_SELL', 2, [2], 1)]).join(' '), /Cross-sell Block 2.*Cross-sell Block 1/);
+  assert.deepEqual(duplicateGroupErrors([...block('PROMOTION', 1, [1, 2]), ...block('PROMOTION', 2, [2, 1])]), []);
+});
+
 test('adds one recommendation product independently and will not recreate absent members on save', () => {
   const rows = addPlacements([manual], 'BUNDLE', [1], new Map(), recommendations[0]);
   assert.deepEqual(rows.map(placementRequest), [placementRequest(manual),
     { productId: 1, zone: 'BUNDLE', blockNo: 5, position: 4, sourceRecommendationId: 1 }]);
-  assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 1);
+  assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 2);
   assert.equal(addPlacements(rows, 'BUNDLE', [99], new Map(), null).length, rows.length, 'manual product needs eligible snapshot data');
 });
 
@@ -74,10 +99,10 @@ test('dropping library products into an existing block keeps that block and avoi
 test('capacity feedback explains both product and block limits before the layout changes', () => {
   const productLimit = { ...policy, zones: [{ ...policy.zones[0], maxProducts: 2 }] };
   const threeProducts = [manual, sourced, { ...manual, productId: 9, position: 6 }];
-  assert.match(capacityFeedback(threeProducts, productLimit)?.message ?? '', /tối đa 2 sản phẩm.*thành 3/);
+  assert.match(capacityFeedback(threeProducts, productLimit)?.message ?? '', /up to 2 placements.*create 3/);
   assert.equal(capacityFeedback(threeProducts, productLimit)?.zone, 'BUNDLE');
   const blockLimit = { ...policy, zones: [{ ...policy.zones[0], maxBlocks: 1 }] };
-  assert.match(capacityFeedback([manual, { ...sourced, blockNo: 5 }], blockLimit)?.message ?? '', /tối đa 1 block/);
+  assert.match(capacityFeedback([manual, { ...sourced, blockNo: 5 }], blockLimit)?.message ?? '', /up to 1 block/);
   assert.equal(capacityFeedback([manual, sourced], policy), null);
 });
 
@@ -101,37 +126,38 @@ function transport(t: TestContext) {
 test('F07 reads all recommendation pages, preserves Store scope and submits only contract fields', async t => {
   const f = transport(t);
   f.respond(path => Response.json({ items: path.includes('page=0&') ? recommendations.slice(0, 2) : recommendations.slice(2), totalElements: 5, page: 0, pageSize: 2 }));
-  const page = await f07f08Api.recommendations(1);
+  const page = await f07f08Api.recommendations({ miningRunId: 1 });
   assert.equal(page.items.length, 5);
   assert.equal(f.calls.length, 2);
   assert.ok(f.calls.every(call => !call.path.includes('storeId')));
+  assert.ok(f.calls.every(call => call.path.startsWith('/api/layouts/recommendations?miningRunId=1&')));
   f.respond(() => Response.json(empty));
   const placements = [
-    { productId: 1, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
+    { productId: 1, placementId: 31, zone: 'BUNDLE' as const, blockNo: 2, position: 1, sourceRecommendationId: 10, sku: 'display-only' },
     { productId: 2, zone: 'CROSS_SELL' as const, blockNo: 1, position: 1, sourceRecommendationId: null },
   ];
   await f07f08Api.savePlacements(2, 7, placements);
   assert.deepEqual(JSON.parse(String(f.calls.at(-1)!.init.body)), { expectedVersion: 7, placements: [
-    { productId: 1, zone: 'BUNDLE', blockNo: 2, position: 1, sourceRecommendationId: 10 },
+    { productId: 1, placementId: 31, zone: 'BUNDLE', blockNo: 2, position: 1, sourceRecommendationId: 10 },
     placements[1],
   ] });
   await f07f08Api.preview(2);
   assert.equal(f.calls.at(-1)!.path, '/api/layouts/2/preview');
 });
 
-test('campaign creation sends selected F06 sources to Backend', async t => {
+test('campaign creation sends the selected Analysis and its F06 sources to Backend', async t => {
   const f = transport(t);
   f.respond(() => Response.json({ items: [{ miningRunId: 9, snapshotId: 4 }], totalElements: 1, page: 0, pageSize: 100 }));
   const analyses = await f07f08Api.analyses();
   assert.equal(analyses.items[0].miningRunId, 9);
   assert.equal(f.calls[0].path, '/api/layouts/analyses?page=0&pageSize=100');
-  await f07f08Api.recommendations(4, undefined, 9);
-  assert.match(f.calls[1].path, /snapshotId=4&miningRunId=9/);
+  await f07f08Api.recommendations({ miningRunId: 9 });
+  assert.match(f.calls[1].path, /miningRunId=9/);
   f.respond(() => Response.json({ campaignId: 12 }));
-  await f07f08Api.createCampaign('Weekend essentials', 9, 4, [101, 102]);
+  await f07f08Api.createCampaign('Weekend essentials', 214, [101, 102]);
   assert.equal(f.calls[2].path, '/api/campaigns');
   assert.deepEqual(JSON.parse(String(f.calls[2].init.body)), {
-    name: 'Weekend essentials', miningRunId: 9, snapshotId: 4, recommendationIds: [101, 102],
+    name: 'Weekend essentials', miningRunId: 214, recommendationIds: [101, 102],
   });
 });
 
@@ -166,4 +192,13 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
   const url = new URL(f.calls[0].path, 'http://localhost');
   assert.equal(url.pathname, '/api/layouts/products');
   assert.deepEqual(Object.fromEntries(url.searchParams), { snapshotId: '5', q: 'tea & milk', page: '2', pageSize: '20' });
+});
+
+
+test('reports the incomplete block without disallowing a draft save', () => {
+  const first: DraftPlacement = { ...manual, zone: 'BUNDLE', blockNo: 8 };
+  const error = 'BUNDLE block 8: A bundle must contain at least two different products.';
+  assert.deepEqual(draftErrors([first], policy), []);
+  assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
+  assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
 });
