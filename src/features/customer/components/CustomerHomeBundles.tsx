@@ -1,60 +1,38 @@
-import { useState } from 'react';
-import type { AuthUser } from '../../../services/authService';
+import { ArrowRight, PackageOpen } from 'lucide-react';
 import type { StoreData } from '../customerHomeModel';
-import { isCombo } from '../customerRecommendationPlacements';
-import type { Placement } from '../customer.types';
-import { useCustomerCart } from '../hooks/useCustomerCart';
-import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
+import { formatCustomerMoney } from '../customerMoney';
+import { StoreImage } from './CustomerMedia';
+import { storeCombos } from '../customerRecommendationPlacements';
 
-type BundleNavigation = {
-  user: AuthUser | null | undefined;
-  onLogin: () => void;
-  onReload: () => void;
+export function homeBundlePlacements(home: StoreData['home']) {
+  return home?.fallbackType === null ? storeCombos(home) : [];
+}
+
+export function CustomerHomeBundles({ bundles, onBundle, onProduct }: {
+  bundles: StoreData[];
   onBundle: (slug: string, blockNo: number) => void;
   onProduct: (slug: string, productId: number) => void;
-  loading: boolean;
-};
-
-export function homeBundlePlacements(home: StoreData['home']): Placement[] {
-  return home?.fallbackType === null
-    ? home.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(isCombo) : [])
-    : [];
-}
-
-export function CustomerHomeBundles({ bundles, ...navigation }: BundleNavigation & { bundles: StoreData[] }) {
-  return <div className="customer-combo-list customer-home-bundle-grid">
-    {bundles.map(({ store, home }) => <StoreBundles key={store.storeSlug} {...navigation} store={store} placements={homeBundlePlacements(home)} />)}
-  </div>;
-}
-
-function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, onProduct, loading }: BundleNavigation & {
-  store: StoreData['store'];
-  placements: Placement[];
 }) {
-  const slug = store.storeSlug;
-  const cart = useCustomerCart(slug, user);
-  const [selected, setSelected] = useState<Placement | null>(null);
-  const addBundle = (placement: Placement) => {
-    if (!user) { onLogin(); return; }
-    if (!placement.bundleKey) return;
-    setSelected(placement);
-    void cart.mutate({ kind: 'bundle', bundleKey: placement.bundleKey }).then(error => {
-      if (error?.code === 'BUNDLE_UNAVAILABLE') onReload();
-    });
-  };
-  // One controller per Store keeps all of its cards on the same cart version.
-  const feedbackBlock = placements.some(placement => placement.blockNo === selected?.blockNo)
-    ? selected?.blockNo
-    : placements[0]?.blockNo;
-  return <>{placements.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={slug} storeName={store.name}
-    placement={placement} signedIn={Boolean(user)} blocked={cart.blocked || loading} onAdd={addBundle}
-    onOpen={blockNo => onBundle(slug, blockNo)} onProduct={productId => onProduct(slug, productId)}
-    feedback={placement.blockNo === feedbackBlock && (cart.message || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">
-      {cart.pending && !cart.message ? <p>Adding bundle…</p> : <>
-        <p>{cart.message}</p>
-        {cart.components && selected && <CustomerBundleResult components={cart.components} products={selected.products} />}
-        {cart.signInRequired && <button type="button" onClick={onLogin}>Sign in</button>}
-        {cart.needsReload && !cart.signInRequired && !cart.pending && <button type="button" onClick={() => void cart.load()}>Reload cart</button>}
-      </>}
-    </div> : null} />)}</>;
+  return <div className="customer-home-bundle-grid">{bundles.flatMap(({ store, home }) =>
+    homeBundlePlacements(home).map(placement => {
+      const products = placement.products;
+      const available = products.filter(product => product.availability === 'AVAILABLE').length;
+      const total = products.reduce((sum, product) => sum + product.sellingPrice, 0);
+      return <article key={`${store.storeSlug}/${placement.blockNo}`} className="customer-home-bundle-card" data-store={store.storeSlug} data-placement={placement.blockNo}>
+        <div className="customer-home-bundle-media">
+          <span className="customer-home-bundle-badge">Combo pick</span>
+          {products.slice(0, 4).map(product => <button key={product.productId} aria-label={`View ${product.name}`} onClick={() => onProduct(store.storeSlug, product.productId)} className="customer-home-bundle-image">
+            <span className="customer-home-bundle-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<PackageOpen size={30} aria-hidden="true" />} /></span>
+            <span className="customer-home-bundle-product-name">{product.name}</span>
+          </button>)}
+        </div>
+        <div className="customer-home-bundle-body">
+          <span className="customer-home-bundle-kicker">FROM {store.name}</span>
+          <h3>{products.slice(0, 2).map(product => product.name).join(' + ') || 'Store bundle'}{products.length > 2 ? ` + ${products.length - 2} more` : ''}</h3>
+          <p>{products.length} items in this combo</p>
+          <div className="customer-home-bundle-summary"><span>Combined price<strong>{formatCustomerMoney(total)}</strong></span><span>{available < products.length ? `${available} of ${products.length} available` : 'All items available'}</span></div>
+          <button className="customer-home-bundle-cta" aria-label={`View combo: ${products.slice(0, 2).map(product => product.name).join(' and ')}`} onClick={() => onBundle(store.storeSlug, placement.blockNo)}>View combo <ArrowRight size={18} aria-hidden="true" /></button>
+        </div>
+      </article>;
+    }))}</div>;
 }
