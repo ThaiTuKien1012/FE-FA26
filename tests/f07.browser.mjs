@@ -312,7 +312,10 @@ try {
     button.click();
     return true;
   })()`, 'Select Layout B'); await until("document.body.innerText.includes('Campaign decision saved')");
-  await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
+  await click('Publish campaign');
+    await until("!!document.querySelector('dialog[open][aria-labelledby=f08-publish-title]')", 'publish confirmation opens');
+    await click('Confirm publish');
+    await until("document.body.innerText.includes('Campaign published')");
   await capture('f08-campaign'); await click('Layout design');
   checks.push('offline simulation, matching report decision and publishing use current versions');
   // Keep dates valid: empty date fields used to hide the missing campaign-state guard.
@@ -414,7 +417,10 @@ try {
     assert.equal(await evaluate(`${history}.querySelector('time').dateTime`), '2026-12-04T06:00:00Z');
     await until("(() => { const choice = [...document.querySelectorAll('.f07-layout-choice')].find(button => button.querySelector('strong')?.textContent === 'Choose Layout B'); if (!choice || choice.disabled) return false; choice.click(); return true; })()");
     await until("document.body.innerText.includes('Campaign decision saved.')");
-    await click('Publish campaign'); await until("document.body.innerText.includes('Campaign publish completed')");
+    await click('Publish campaign');
+    await until("!!document.querySelector('dialog[open][aria-labelledby=f08-publish-title]')", 'publish confirmation opens');
+    await click('Confirm publish');
+    await until("document.body.innerText.includes('Campaign published')");
     await until(`!${banner} && !${option}.textContent.includes('Changes requested')`);
     await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
     assert.equal(await evaluate(rejectButton), false);

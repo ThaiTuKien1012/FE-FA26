@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, LockKeyhole, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
@@ -26,7 +26,7 @@ const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
   placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
-  priority?: { role: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotions?: ReactNode };
+  priority?: { role: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotions?: ReactNode; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
   onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
@@ -248,13 +248,14 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
           <section className="f07-source-section" aria-label="Promotion Products">
             <div className="f07-source-heading"><div><span className="f07-eyebrow">PROMOTION</span><h3>Promotion Products</h3></div></div>
+            <p className="f07-muted">Search the Store catalogue, add a product, then save this layout before configuring its offer.</p>
             <form onSubmit={event => {
               event.preventDefault(); setPromotionError(''); setPromotionPending(true);
               void storeApi.listProducts({ search: promotionQuery.trim(), status: 'ACTIVE', pageSize: 20 })
                 .then(result => { setPromotionProducts(result.content); if (!result.content.length) setPromotionError('No matching products.'); })
                 .catch(error => setPromotionError(error.message)).finally(() => setPromotionPending(false));
             }}>
-              <label className="f07-search"><Search size={16} /><input aria-label="Find a product for promotion"
+              <label className="f07-search"><Search size={16} /><input ref={priority.promotionSearchRef} aria-label="Find a product for promotion"
                 value={promotionQuery} onChange={event => setPromotionQuery(event.target.value)} placeholder="Name or SKU" /></label>
               <button type="submit" className="f07-button" disabled={promotionPending}>Find products</button>
             </form>
@@ -336,6 +337,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${dropTarget === zone.zone ? 'is-drop-target' : ''}`} aria-label={`${zone.zone} zone`}
               onDragOver={event => { if (edit && dragged) { event.preventDefault(); setDropTarget(zone.zone); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }} onDrop={event => { event.preventDefault(); drop(zone.zone); }}>
               <div className="f07-zone-heading"><div><h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} {historicBaseline ? 'products' : 'placements'}{!historicBaseline ? ` · ${groups.length}${zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks` : ''}</span></div>
+              {edit && zone.zone === 'PROMOTION' && <div className="f07-actions">
+                <button type="button" className="f07-button" onClick={priority?.onFindPromotionProduct}><Plus size={15} />Add promotion product</button>
+              </div>}
               {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
               {historicBaseline ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
                 : <div className="f07-zone-blocks">{groups.map(group => {

@@ -72,3 +72,8 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+
+.f08-publish-dialog{width:min(480px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;overflow-wrap:anywhere}
+.f08-publish-dialog form{display:grid;gap:12px}
+.f08-publish-dialog .f07-actions{justify-content:flex-end;flex-wrap:wrap}
+.f07-publish-name{font-weight:700}

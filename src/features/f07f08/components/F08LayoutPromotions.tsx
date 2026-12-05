@@ -7,7 +7,7 @@ import { previewPromotionPrice, promotionApi, promotionPayload, promotionTargets
 
 interface Props {
   campaignId: number; layouts: LayoutView[]; selectedLayoutId: number | null;
-  editable: boolean; disabled: boolean;
+  editable: boolean; disabled: boolean; onFindProduct: (role: 'A' | 'B') => void;
 }
 
 const empty: PromotionDraft = {
@@ -20,7 +20,7 @@ const offerLabel = (record: PromotionRecord) => record.discountType === 'PERCENT
 const formatUtc = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 const timeLabel = (instant: string) => `${formatUtc.format(new Date(instant))} UTC`;
 
-export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled }: Props) {
+export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled, onFindProduct }: Props) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [layoutId, setLayoutId] = useState(selectedLayoutId ?? layouts[0]?.layoutId);
@@ -113,13 +113,20 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
   return <section className="f07-panel f07-campaign-card" aria-label="Layout Promotions">
     <div className="f07-panel-heading"><div><h2>Layout Promotions</h2>
       <p className="f07-muted">Eligible offers apply on the selected active layout.</p></div>
-      {editable && <button type="button" className="f07-button f07-primary" disabled={!targets.length || pending || disabled} onClick={() => openOffer()}><Plus size={16} />Add offer</button>}
+      {editable && <div className="f07-actions">
+        <button type="button" className="f07-button" disabled={!layout || pending || disabled}
+          onClick={() => layout && onFindProduct(layout.role)}>Find product for offer</button>
+        <button type="button" className="f07-button f07-primary" disabled={!targets.length || pending || disabled}
+          onClick={() => openOffer()}><Plus size={16} />Add offer</button>
+      </div>}
     </div>
     {layouts.length > 1 && <label className="f07-field">Promotion layout<select value={layoutId} disabled={pending || disabled}
       onChange={event => { setError(''); setStatus(''); setValidation(undefined); setLayoutId(Number(event.target.value)); }}>
       {layouts.map(choice => <option key={choice.layoutId} value={choice.layoutId}>Layout {choice.role}</option>)}
     </select></label>}
-    {editable && !targets.length && <p className="f07-muted">Save a Product Promotion placement{layout?.role === 'B' ? ' or eligible Bundle block' : ''} on this layout before configuring an offer.</p>}
+    {editable && !targets.some(item => item.type === 'PRODUCT') && <p className="f07-muted">
+      To set a product discount, use Find product for offer and save its Product Promotion placement on this layout.
+    </p>}
     {error && <p role="alert" className="f07-warning">{error}</p>}
     {status && <p role="status" className="f07-check-status is-valid">{status}</p>}
     <div className="f07-library-list">{visible.map(record => {
@@ -150,8 +157,15 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
         <label className="f07-field">Offer target<select autoFocus required value={targetKey} disabled={pending || disabled} onChange={event => {
           setTargetKey(event.target.value); change('discountType', 'PERCENT');
         }}><option value="">Choose a saved Product or Bundle</option>
-          {targets.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+          {(['PRODUCT', 'BUNDLE'] as const).map(type => {
+            const group = targets.filter(item => item.type === type);
+            return group.length > 0 && <optgroup key={type} label={type === 'PRODUCT' ? 'Product promotions' : 'Bundle promotions'}>
+              {group.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
+            </optgroup>;
+          })}
         </select></label>
+        {layout && !targets.some(item => item.type === 'PRODUCT') && <button type="button" className="f07-button"
+          disabled={pending || disabled} onClick={() => { dialog.current?.close(); onFindProduct(layout.role); }}>Find product for offer</button>}
         <div className="f07-form-grid">
           <label className="f07-field">Discount type<select value={draft.discountType} disabled={pending || disabled}
             onChange={event => change('discountType', event.target.value as PromotionDraft['discountType'])}>

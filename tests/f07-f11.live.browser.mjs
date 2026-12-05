@@ -169,10 +169,10 @@ try {
   await click(merchant, 'Run offline simulation'); await has(merchant, 'Offline simulation report saved.');
   await has(merchant, '3 evaluation transactions');
   await click(merchant, 'Choose Layout B'); await has(merchant, 'Campaign decision saved.');
-  await click(merchant, 'Publish campaign'); await has(merchant, 'Campaign publish completed.');
+  await click(merchant, 'Publish campaign'); await click(merchant, 'Confirm publish'); await has(merchant, 'Campaign published.');
   await click(merchant, 'Withdraw to draft'); await has(merchant, 'Campaign withdraw completed.');
   await click(merchant, 'Choose Layout B'); await has(merchant, 'Campaign decision saved.');
-  await click(merchant, 'Publish campaign'); await has(merchant, 'Campaign publish completed.');
+  await click(merchant, 'Publish campaign'); await click(merchant, 'Confirm publish'); await has(merchant, 'Campaign published.');
   await responsive(merchant, 'f08-campaign');
   checks.push(`F07/F08 real UI: create, ${config.recommendationId ? 'add approved F06 source' : 'group manual products'}, save, READY, simulate, decide, publish, withdraw, republish`);
 
