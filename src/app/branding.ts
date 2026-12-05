@@ -1,6 +1,7 @@
 export const APP_BRAND = {
-  name: 'RetailSpace',
+  name: 'PASPM',
+  tagline: 'Retail Intelligence',
   projectCode: 'PASPM',
   projectName: 'Product Arrangement Support Platform',
-  customerTitle: 'RetailSpace | Stores, Brands & Everyday Favorites',
+  customerTitle: 'PASPM | Stores, Brands & Everyday Favorites',
 } as const;

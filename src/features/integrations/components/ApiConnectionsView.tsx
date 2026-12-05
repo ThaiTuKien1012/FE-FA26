@@ -485,7 +485,7 @@ export const ApiConnectionsView: React.FC = () => {
                   <input
                     type="text"
                     required
-                    placeholder="https://pos.retailspace.local/api"
+                    placeholder="https://pos.example.com/api"
                     value={newConnUrl}
                     onChange={(e) => setNewConnUrl(e.target.value)}
                     className="w-full p-2 border border-[#E7E2D8] rounded-lg text-[#191c1b] font-mono outline-none focus:border-[#1e3a2f]"

@@ -7,7 +7,7 @@ import {
 import { ActiveNavScreen } from '../../types/mining';
 import { SYSTEM_MINING_NAV } from '../../features/f05/f05.navigation';
 import { AuthUser } from '../../services/authService';
-import { AppLogo } from '../common/AppLogo';
+import { AppWordmark } from '../common/AppLogo';
 import { AvatarDropdown } from '../common/AvatarDropdown';
 
 interface AppLayoutProps {
@@ -70,7 +70,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const isStoreAdmin = role === 'Store Admin';
   const isMerchandiser = role === 'Merchandiser';
   const isCustomer = role === 'End-Customer';
-  const compactPlanner = !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
+  const compactPlanner = currentScreen === 'profile' || !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
   const [plannerNavOpen, setPlannerNavOpen] = useState(false);
   useEffect(() => { setPlannerNavOpen(false); }, [currentScreen]);
 
@@ -101,19 +101,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       {/* Structural Sidebar - Sticky top-0 and full viewport height */}
       <aside className={isSystemAdmin || compactPlanner?"w-full md:w-[260px] h-auto max-h-[38dvh] md:max-h-none md:h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 relative md:sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]":"w-full md:w-[260px] h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]"} data-purpose="sidebar">
         <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)]">
-          {/* Brand Header: HUPM Synchronized 4-Tile Logo */}
           <div className="p-5 md:h-20 md:py-0 border-b border-[#E7E2D8] flex items-center space-x-3.5" data-purpose="brand-logo">
-            <div className="shrink-0 flex items-center justify-center">
-              <AppLogo className="w-11 h-11" />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="text-base font-bold tracking-tight text-[#191C1B] leading-tight truncate">
-                HUPM
-              </span>
-              <span className="text-[10px] font-medium tracking-[0.08em] text-[#707973] uppercase truncate mt-0.5">
-                Analytics Platform
-              </span>
-            </div>
+            <AppWordmark />
             {compactPlanner && <button type="button" aria-label="Toggle planner navigation" aria-expanded={plannerNavOpen} aria-controls="planner-main-navigation" onClick={() => setPlannerNavOpen(open => !open)} className="ml-auto rounded-lg p-2 text-[#1e3a2f] focus-visible:outline-2 md:hidden">{plannerNavOpen ? <X size={20} /> : <Menu size={20} />}</button>}
           </div>
 

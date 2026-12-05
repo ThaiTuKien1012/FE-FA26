@@ -170,8 +170,12 @@ export default function App() {
   }, [currentScreen, currentUser]);
 
   const handleNavigate = (screen: ActiveNavScreen) => {
+    if (screen === 'profile' && currentScreen === 'profile') return;
     scrollPositions.current[currentScreen] = window.scrollY;
-    if (screen === 'admin-stores') {
+    if (screen === 'profile' && currentUser) {
+      window.history.pushState({ screen }, '', getPathForScreen(screen));
+      setCurrentScreen(screen);
+    } else if (screen === 'admin-stores') {
       window.history.pushState({ screen }, '', getPathForScreen(screen));
       setCurrentScreen(screen);
       window.dispatchEvent(new Event('popstate'));
@@ -503,10 +507,10 @@ export default function App() {
           )}
 
           {/* Account Profile & Security Settings */}
-          {currentScreen === 'profile' && (
+          {currentScreen === 'profile' && currentUser && (
             <ProfileView
+              key={currentUser.id}
               currentUser={currentUser}
-              onNavigateBack={() => handleNavigate(currentUser?.defaultScreen || 'overview')}
               onLogout={handleLogout}
               onLogoutAll={handleLogoutAll}
             />

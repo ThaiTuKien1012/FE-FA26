@@ -1,5 +1,5 @@
 /**
- * HUPM Product Arrangement (PlanogramIQ) Design System Tokens
+ * Product Arrangement Support Platform design system tokens
  * Brand Guidelines: Nordic Architectural Atelier & Natural Earthy
  */
 

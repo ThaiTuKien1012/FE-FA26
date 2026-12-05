@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+  <defs>
+    <linearGradient id="pine" x2="100%" y2="100%">
+      <stop stop-color="#25473A"/>
+      <stop offset="1" stop-color="#1E3A2F"/>
+    </linearGradient>
+    <linearGradient id="emerald" x2="100%" y2="100%">
+      <stop stop-color="#34D399"/>
+      <stop offset="1" stop-color="#10B981"/>
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="46" height="46" rx="14" fill="url(#pine)"/>
+  <rect x="52" y="2" width="46" height="46" rx="14" fill="url(#emerald)"/>
+  <rect x="2" y="52" width="46" height="46" rx="14" fill="url(#emerald)"/>
+  <rect x="52" y="52" width="46" height="46" rx="14" fill="url(#pine)"/>
+</svg>
