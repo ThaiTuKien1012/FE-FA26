@@ -295,9 +295,6 @@ export class AuthSession<U> {
     this.clearLocal(notice, noticeKind);
     this.channel?.postMessage({ type: 'signed-out', epoch: this.epoch, notice, noticeKind });
   };
-  updateAvatar = (avatarUrl: string) => {
-    if (this.state.user) this.update({ user: { ...this.state.user, avatarUrl } });
-  };
   logout = (all = false): Promise<{ confirmed: boolean }> => {
     if (this.logoutPromise) return this.logoutPromise;
     let credentials = this.credentials;

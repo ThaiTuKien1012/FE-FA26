@@ -9,6 +9,7 @@ import { SYSTEM_MINING_NAV } from '../../features/f05/f05.navigation';
 import { AuthUser } from '../../services/authService';
 import { AppWordmark } from '../common/AppLogo';
 import { AvatarDropdown } from '../common/AvatarDropdown';
+import { AccountAvatar } from '../common/AccountAvatar';
 
 interface AppLayoutProps {
   currentScreen: ActiveNavScreen;
@@ -93,7 +94,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         ? 'System Administrator' 
         : isMerchandiser 
           ? 'Senior Merchandiser' 
-          : 'Customer Representative'
+          : 'Customer'
   );
 
   return (
@@ -173,7 +174,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <div>
                 <div className="px-3.5 mb-2">
                   <span className="text-[11px] font-bold tracking-wider text-[#707973] uppercase">
-                    CUSTOMER
+                    SHOPPING
                   </span>
                 </div>
                 <ul className="space-y-1">
@@ -183,7 +184,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                       className="w-full flex items-center px-3.5 py-2.5 text-sm font-medium rounded-xl bg-[#1E3A2F] text-white cursor-pointer shadow-[0_1px_3px_rgba(41,37,36,0.08)]"
                     >
                       <ShoppingBag className="w-4 h-4 mr-3 shrink-0 text-white" />
-                      <span>Storefront Kiosk</span>
+                      <span>Continue shopping</span>
                     </button>
                   </li>
                 </ul>
@@ -194,9 +195,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* User Account Footer with Logout / Switch Role */}
         <div className={`p-4 border-t border-[#E7E2D8] bg-[#FAF8F5] items-center justify-between shrink-0 ${compactPlanner && !plannerNavOpen ? 'hidden md:flex' : 'flex'}`} data-purpose="user-profile-badge">
-          <div className="flex items-center space-x-3 min-w-0">
+          <button type="button" onClick={() => onNavigate('profile')} aria-label="Open Profile & Security"
+            className="flex flex-1 items-center space-x-3 min-w-0 rounded-lg text-left cursor-pointer hover:bg-[#EDF5F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A2F]">
             <div className="w-9 h-9 rounded-lg bg-[#1E3A2F] text-white flex items-center justify-center font-bold text-xs tracking-wider shrink-0 shadow-[0_1px_3px_rgba(41,37,36,0.08)]">
-              {currentUser?.avatarUrl ? <img src={currentUser.avatarUrl} alt="Profile avatar" className="h-full w-full rounded-lg object-cover" /> : (currentUser?.avatarText || (isStoreAdmin ? 'SA' : isSystemAdmin ? 'KT' : isMerchandiser ? 'ME' : 'CU'))}
+              <AccountAvatar initials={currentUser?.avatarText || (isStoreAdmin ? 'SA' : isSystemAdmin ? 'KT' : isMerchandiser ? 'ME' : 'CU')} className="h-full w-full rounded-lg object-cover" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#191C1B] truncate leading-tight">
@@ -206,10 +208,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 {currentUser?.department || (isMerchandiser ? 'Retail Planner' : (currentUser?.role || role))}
               </p>
             </div>
-          </div>
+          </button>
 
           {onLogout && (
             <button
+              type="button"
+              aria-label="Sign out"
               onClick={onLogout}
               className="p-1.5 rounded-lg text-[#8C857B] hover:text-[#BA1A1A] hover:bg-[#FDF3F2] transition-colors cursor-pointer"
               title="Sign Out / Switch Role"
