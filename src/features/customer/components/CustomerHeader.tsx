@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { ArrowRight, Heart, Menu, Search, SearchX, ShoppingCart, UserRound, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
-import { AppLogo } from '../../../components/common/AppLogo';
+import { AppWordmark } from '../../../components/common/AppLogo';
 import { AvatarDropdown } from '../../../components/common/AvatarDropdown';
 import type { AuthUser } from '../../../services/authService';
 import { containerClass } from './CustomerCommerce';
@@ -33,11 +33,12 @@ interface CustomerHeaderProps {
   menuOpen?: boolean;
   onToggleMenu?: () => void;
   english?: boolean;
+  brandVariant?: 'homepage' | 'compact';
   searchSuggestions?: CustomerSearchSuggestion[];
   onSuggestionSelect?: (suggestion: CustomerSearchSuggestion) => void;
 }
 
-export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnly, toggleSavedOnly, cartCount, openCart, onLogin, showSignInLabel, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, searchSuggestions = [], onSuggestionSelect }: CustomerHeaderProps) {
+export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnly, toggleSavedOnly, cartCount, openCart, onLogin, showSignInLabel, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, brandVariant = 'compact', searchSuggestions = [], onSuggestionSelect }: CustomerHeaderProps) {
   const [searchFocused, setSearchFocused] = useState(false);
   return (<>
       {searchFocused && <button type="button" tabIndex={-1} className="customer-search-backdrop" aria-label={english ? 'Close search suggestions' : 'Đóng gợi ý tìm kiếm'} onClick={() => { setSearchFocused(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} />}
@@ -50,8 +51,8 @@ export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnl
 
       <div className={searchFocused ? 'customer-search-header-layer' : ''}>
       <header className={`fm-header ${setQuery ? '' : 'customer-header-compact'} ${containerClass} flex min-h-[88px] items-center gap-9 max-[1100px]:min-h-[82px] max-[1100px]:gap-6 max-[800px]:gap-[18px] max-[580px]:min-h-[122px] max-[580px]:flex-wrap max-[580px]:justify-between max-[580px]:gap-0 max-[580px]:py-4`}>
-        <a href="/customer-home" onClick={event => { if (onHome) { event.preventDefault(); onHome(); } }} className="fm-logo inline-flex items-center gap-[9px] whitespace-nowrap text-[25px] tracking-[-1.2px] text-[#088178] max-[1100px]:gap-[7px] max-[1100px]:text-[23px] max-[800px]:text-[21px] max-[580px]:text-2xl max-[360px]:text-[21px]" aria-label={`${APP_BRAND.name} — ${english ? 'Home' : 'Trang chủ'}`}>
-          <AppLogo className="fm-brand-symbol size-8 shrink-0 max-[800px]:size-7 max-[580px]:size-[29px]" /><strong className="font-[750]">{APP_BRAND.name}</strong>
+        <a href="/customer-home" onClick={event => { if (onHome) { event.preventDefault(); onHome(); } }} className="fm-logo inline-flex items-center" aria-label={`${APP_BRAND.name} — ${english ? 'Home' : 'Trang chủ'}`}>
+          <AppWordmark variant={brandVariant} />
         </a>
         {setQuery && <form className="fm-search relative flex h-11 min-w-0 flex-1 items-center gap-[11px] rounded-full border border-[#eceeee] bg-[#fafafa] p-[5px] pl-[18px] max-[800px]:gap-[7px] max-[800px]:pl-3 max-[580px]:order-3 max-[580px]:mt-[14px] max-[580px]:h-[38px] max-[580px]:basis-full" role="search" onFocus={() => setSearchFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchFocused(false); }} onKeyDown={event => { if (event.key === 'Escape') { setSearchFocused(false); (event.currentTarget.querySelector('input') as HTMLInputElement | null)?.blur(); } }} onSubmit={event => { event.preventDefault(); onSearch?.(); setSearchFocused(false); }}>
           <Search size={18} className="shrink-0 text-[#929a9a] max-[580px]:size-[15px]" />

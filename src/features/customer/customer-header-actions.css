@@ -20,6 +20,11 @@
   .customer-header-count{top:-5px;right:-6px}
   .customer-shopping .customer-header-menu{width:40px;height:40px;border-radius:12px;background:#f4f7f3;color:#0b5556}
 }
+@media(max-width:410px){
+  .customer-shopping.freshora-home .fm-header{grid-template-columns:minmax(0,1fr);row-gap:8px}
+  .customer-shopping.freshora-home .fm-header-actions{grid-column:1;grid-row:2;justify-self:end}
+  .customer-shopping.freshora-home .fm-search{grid-row:3}
+}
 @media(max-width:360px){
   .customer-shopping.freshora-home .fm-logo{font-size:18px}
   .customer-shopping .fm-saved-trigger{display:none}

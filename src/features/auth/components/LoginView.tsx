@@ -2,6 +2,8 @@ import { authCopy, authRequestMessage, authResponseMessage } from '../authMessag
 import { useAuthFields } from './AuthFormFeedback';
 import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { loginCopy, loginErrorFeedback, type LoginFeedback } from '../loginFeedback';
+import { APP_BRAND } from '../../../app/branding';
+import { AppWordmark } from '../../../components/common/AppLogo';
 import './LoginCard.css';
 import { AuthToast } from './AuthToast';
 import {
@@ -273,15 +275,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         <header className="login-header flex items-center justify-between" data-purpose="brand-header">
           <a href="/customer-home" className="login-brand flex items-center gap-3 text-white"
             onClick={event => { if (onNavigateHome && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigateHome(); } }}>
-            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-lg">
-              <svg className="w-5 h-5 text-emerald-100" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zm-9 9h7v7H4v-7zm9 0h7v7h-7v-7z"></path>
-              </svg>
-            </div>
-            <div>
-              <span className="block text-sm font-bold tracking-[0.2em] uppercase leading-tight">RetailSpace</span>
-              <span className="block text-[10px] font-medium tracking-wide uppercase text-white/65">Operations Platform</span>
-            </div>
+            <AppWordmark variant="overlay" />
           </a>
           <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
@@ -392,7 +386,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         {/* BEGIN: MainFooter */}
         <footer className="login-footer w-full text-xs text-white/60 z-20 border-t border-white/10">
           <p>
-            RetailSpace Operations Platform © 2026 | Smart retail operations platform
+            {APP_BRAND.name} © 2026 · {APP_BRAND.tagline}
           </p>
         </footer>
         {/* END: MainFooter */}

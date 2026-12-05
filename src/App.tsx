@@ -75,7 +75,10 @@ export default function App() {
   });
 
   const [storeProducts, setStoreProducts] = useState<ProductItem[]>([]);
-  const [customerStoreSlug, setCustomerStoreSlug] = useState(() => customerResume?.slug ?? new URLSearchParams(window.location.search).get('store'));
+  const [customerStoreSlug, setCustomerStoreSlug] = useState<string | null>(() =>
+    currentScreen === 'profile' && currentUser?.role === 'End-Customer'
+      ? window.history.state?.customerStoreSlug ?? null
+      : customerResume?.slug ?? new URLSearchParams(window.location.search).get('store'));
   const [customerProductId, setCustomerProductId] = useState<string | null>(() => customerResume?.productId ?? getCustomerProductId(window.location.pathname));
   const [customerBundleNo, setCustomerBundleNo] = useState<number | null>(() => Number(new URLSearchParams(window.location.search).get('bundle')) || null);
   const [editingProductId, setEditingProductId] = useState(() => new URLSearchParams(window.location.search).get('productId') ?? '');
@@ -91,15 +94,6 @@ export default function App() {
   }, [currentScreen]);
 
   useEffect(() => authService.subscribe(() => setCurrentUser(authService.getCurrentUser())), []);
-
-  useEffect(() => {
-    const handleAvatarUpdated = (event: Event) => {
-      const avatarUrl = (event as CustomEvent<string>).detail;
-      authService.updateAvatar(avatarUrl);
-    };
-    window.addEventListener('paspm-avatar-updated', handleAvatarUpdated);
-    return () => window.removeEventListener('paspm-avatar-updated', handleAvatarUpdated);
-  }, []);
 
   // Synchronize browser URL bar on load and handle back/forward browser buttons
   useEffect(() => {
@@ -123,7 +117,7 @@ export default function App() {
       if (screenFromUrl) {
         if (routeScreen === 'customer-storefront' && screenFromUrl === 'customer-home') window.history.replaceState({ screen: screenFromUrl }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
         setCustomerProductId(getCustomerProductId(window.location.pathname));
-        setCustomerStoreSlug(new URLSearchParams(window.location.search).get('store'));
+        setCustomerStoreSlug(screenFromUrl === 'profile' ? window.history.state?.customerStoreSlug ?? null : new URLSearchParams(window.location.search).get('store'));
         setCustomerBundleNo(Number(new URLSearchParams(window.location.search).get('bundle')) || null);
         if (screenFromUrl === 'store-edit-product') setEditingProductId(new URLSearchParams(window.location.search).get('productId') ?? '');
         setCurrentScreen(screenFromUrl);
@@ -170,8 +164,16 @@ export default function App() {
   }, [currentScreen, currentUser]);
 
   const handleNavigate = (screen: ActiveNavScreen) => {
+    if (screen === 'profile' && currentScreen === 'profile') return;
+    if (screen === 'customer-storefront' && currentUser?.role === 'End-Customer' && currentScreen === 'profile') {
+      openCustomerStore(customerStoreSlug);
+      return;
+    }
     scrollPositions.current[currentScreen] = window.scrollY;
-    if (screen === 'admin-stores') {
+    if (screen === 'profile' && currentUser) {
+      window.history.pushState({ screen, ...(currentUser.role === 'End-Customer' ? { customerStoreSlug } : {}) }, '', getPathForScreen(screen));
+      setCurrentScreen(screen);
+    } else if (screen === 'admin-stores') {
       window.history.pushState({ screen }, '', getPathForScreen(screen));
       setCurrentScreen(screen);
       window.dispatchEvent(new Event('popstate'));
@@ -503,10 +505,10 @@ export default function App() {
           )}
 
           {/* Account Profile & Security Settings */}
-          {currentScreen === 'profile' && (
+          {currentScreen === 'profile' && currentUser && (
             <ProfileView
+              key={currentUser.id}
               currentUser={currentUser}
-              onNavigateBack={() => handleNavigate(currentUser?.defaultScreen || 'overview')}
               onLogout={handleLogout}
               onLogoutAll={handleLogoutAll}
             />

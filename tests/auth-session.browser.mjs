@@ -138,6 +138,8 @@ async function fixture(page, { requestId, request }) {
       assert.equal(header('X-CSRF-Token'), state.csrf); code = state.logoutStatus;
       body = { message: 'Logged out' };
       if (code === 200) headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=; Max-Age=0; Path=/' }, { name: 'Set-Cookie', value: 'PASPM-REFRESH=; Max-Age=0; HttpOnly; Path=/' });
+    } else if (path === '/api/store/profile') {
+      body = { storeId: 1, name: 'Fixture Store' };
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
     } else if (path === '/api/products') body = { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
@@ -563,7 +565,7 @@ try {
   assert.ok(calls.some(c => c.path === '/api/auth/google'));
   await first.evaluate(`(async()=>${session}.endLocal())()`); await emailLogin(first);
   await first.evaluate("history.pushState({},'', '/profile');window.dispatchEvent(new Event('popstate'))");
-  await has(first, 'Account Profile & Security Settings'); await click(first, 'Sign out all devices');
+  await has(first, 'Profile & Security'); await click(first, 'Sign out all devices');
   await has(first, 'Sign out all devices?'); await click(first, 'Cancel');
   assert.equal(await first.evaluate("!!document.querySelector('dialog')"), false);
   await click(first, 'Sign out all devices');
