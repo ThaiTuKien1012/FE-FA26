@@ -31,7 +31,7 @@ test('create form has automatic read-only URL, required identity, existing route
 test('edit form keeps existing URL and only includes authorized contact controls for Store Admin',()=>{
  const common={store:record,busy:false,serverError:'',onSubmit:async()=>true,onCancel:()=>{}};
  const admin=render(h(StoreManagementForm,{...common,identity:false}));assert.equal(admin.includes('Store Name *'),false);assert.equal(admin.includes('Store URL *'),false);assert.ok(admin.includes('Phone Number'));assert.match(admin,/<button type="submit"[^>]*disabled=""/);
- const system=render(h(StoreManagementForm,{...common,identity:true}));assert.ok(system.includes('/storefront?store=fresh-market'));assert.equal(system.includes('Customize'),false);assert.equal(system.includes('readOnly=""'),false);
+ const system=render(h(StoreManagementForm,{...common,identity:true}));assert.ok(system.includes('/customer-home?store=fresh-market'));assert.equal(system.includes('Customize'),false);assert.equal(system.includes('readOnly=""'),false);
  for(const [message,friendly]of [['Store name already exists','This store name is already in use.'],['Store slug already exists','This store URL is already in use.']])assert.ok(render(h(StoreManagementForm,{...common,identity:true,serverError:message})).includes(friendly));
 });
 test('Merchandiser branding renders no upload or removal controls; missing images and failures stay distinct',()=>{

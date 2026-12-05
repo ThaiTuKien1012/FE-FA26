@@ -2,7 +2,14 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getCustomerProductId, getPathForScreen, getScreenFromPathname } from '../src/utils/navigationRouter';
 import { ROLE_PERMISSIONS } from '../src/services/authService';
-import { customerCartPath, customerLoginPath, customerLoginTarget } from '../src/features/customer/customerRoutes';
+import { customerCartPath, customerHomePath, customerLoginPath, customerLoginTarget, customerPath } from '../src/features/customer/customerRoutes';
+
+test('store selection uses the customer home while product and cart links keep Store scope', () => {
+  assert.equal(customerHomePath('green-market'), '/customer-home?store=green-market');
+  assert.equal(customerPath('green-market'), '/customer-home?store=green-market');
+  assert.equal(customerPath('green-market', '7'), '/product/7?store=green-market');
+  assert.equal(customerHomePath(null), '/customer-home');
+});
 
 test('cart deep links and customer sign-in retain Store scope and a cart destination', () => {
   assert.equal(getScreenFromPathname('/cart'), 'customer-cart');

@@ -23,7 +23,7 @@ import { ActivateView } from './features/auth/components/ActivateView';
 import { ProfileView } from './features/auth/components/ProfileView';
 import { CustomerHomeView } from './features/customer/components/CustomerHomeView';
 import { CustomerStorefrontView } from './features/customer/components/CustomerStorefrontView';
-import { customerCartPath, customerLoginPath, customerLoginTarget, customerPath } from './features/customer/customerRoutes';
+import { customerCartPath, customerHomePath, customerLoginPath, customerLoginTarget, customerPath } from './features/customer/customerRoutes';
 import { MerchandiserRecommendationsView } from './features/merchandiser/components/MerchandiserRecommendationsView';
 import { ReviewApproveGroupView } from './features/merchandiser/components/ReviewApproveGroupView';
 import { PublishedCampaignStatusView } from './features/merchandiser/components/PublishedCampaignStatusView';
@@ -58,7 +58,7 @@ export default function App() {
   const [customerResume] = useState(() => currentUser?.role === 'End-Customer'
     ? customerLoginTarget(window.location.pathname, window.location.search) : null);
   const [currentScreen, setCurrentScreen] = useState<ActiveNavScreen>(() => {
-    if (customerResume) return customerResume.cart ? 'customer-cart' : customerResume.productId ? 'customer-product' : 'customer-storefront';
+    if (customerResume) return customerResume.cart ? 'customer-cart' : customerResume.productId ? 'customer-product' : 'customer-home';
     const screenFromUrl = typeof window !== 'undefined' ? getScreenFromPathname(window.location.pathname) : null;
     if (screenFromUrl === 'login' && authService.getCurrentUser()) {
       const user=authService.getCurrentUser()!;
@@ -66,6 +66,7 @@ export default function App() {
       return user.defaultScreen;
     }
     if (screenFromUrl) {
+      if (screenFromUrl === 'customer-storefront' && !new URLSearchParams(window.location.search).get('bundle')) return 'customer-home';
       return screenFromUrl;
     }
     const user = authService.getCurrentUser();
@@ -103,7 +104,9 @@ export default function App() {
   // Synchronize browser URL bar on load and handle back/forward browser buttons
   useEffect(() => {
     const returnTo=currentScreen==='f06-recommendations'&&window.location.pathname===getPathForScreen('login')?recommendationReturnPath(window.location.search):null;
-    if (customerResume) window.history.replaceState({ screen: currentScreen }, '', customerResume.cart ? customerCartPath(customerResume.slug) : customerPath(customerResume.slug, customerResume.productId));
+    if (customerResume) window.history.replaceState({ screen: currentScreen }, '', customerResume.cart ? customerCartPath(customerResume.slug) : customerResume.productId ? customerPath(customerResume.slug, customerResume.productId) : customerHomePath(customerResume.slug));
+    else if (currentScreen === 'customer-home' && window.location.pathname === '/storefront') window.history.replaceState({ screen: currentScreen }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
+    else if (currentScreen === 'customer-home' && window.location.pathname === '/customer-home' && window.location.search) window.history.replaceState({ screen: currentScreen }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
     else if(returnTo){window.history.replaceState({screen:'f06-recommendations'},'',returnTo);window.dispatchEvent(new Event('popstate'));}
     else syncBrowserUrl(currentScreen, true);
 
@@ -115,8 +118,10 @@ export default function App() {
         setCurrentScreen(fallback);
         return;
       }
-      const screenFromUrl = getScreenFromPathname(path);
+      const routeScreen = getScreenFromPathname(path);
+      const screenFromUrl = routeScreen === 'customer-storefront' && !new URLSearchParams(window.location.search).get('bundle') ? 'customer-home' : routeScreen;
       if (screenFromUrl) {
+        if (routeScreen === 'customer-storefront' && screenFromUrl === 'customer-home') window.history.replaceState({ screen: screenFromUrl }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
         setCustomerProductId(getCustomerProductId(window.location.pathname));
         setCustomerStoreSlug(new URLSearchParams(window.location.search).get('store'));
         setCustomerBundleNo(Number(new URLSearchParams(window.location.search).get('bundle')) || null);
@@ -194,8 +199,8 @@ export default function App() {
   };
 
   const openCustomerStore = (slug: string | null, id: string | null = null) => {
-    const screen = id ? 'customer-product' : 'customer-storefront';
-    const url = customerPath(slug, id);
+    const screen = id ? 'customer-product' : 'customer-home';
+    const url = id ? customerPath(slug, id) : customerHomePath(slug);
     if (window.location.pathname + window.location.search !== url) window.history.pushState({ screen }, '', url);
     setCustomerStoreSlug(slug);
     setCustomerProductId(id);
@@ -204,8 +209,14 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
+  const selectCustomerHomeStore = (slug: string) => {
+    const url = customerHomePath(slug);
+    if (window.location.pathname + window.location.search !== url) window.history.pushState({ screen: 'customer-home' }, '', url);
+    setCustomerStoreSlug(slug);
+  };
+
   const openCustomerBundle = (slug: string, blockNo: number) => {
-    const url = customerPath(slug) + '&bundle=' + encodeURIComponent(String(blockNo));
+    const url = '/storefront?' + new URLSearchParams({ store: slug, bundle: String(blockNo) });
     window.history.pushState({ screen: 'customer-storefront' }, '', url);
     setCustomerStoreSlug(slug);
     setCustomerProductId(null);
@@ -215,7 +226,7 @@ export default function App() {
   };
 
   const handleCustomerLogin = () => {
-    const slug = currentScreen === 'customer-home' ? null : customerStoreSlug;
+    const slug = customerStoreSlug;
     const id = currentScreen === 'customer-product' ? customerProductId : null;
     window.history.pushState({ screen: 'login' }, '', customerLoginPath(slug, id, currentScreen === 'customer-cart'));
     setCurrentScreen('login');
@@ -333,9 +344,9 @@ export default function App() {
 
   if (publicScreens.includes(currentScreen) && (!currentUser || currentUser.role === 'End-Customer')) {
     const customerNavigation = {
-      user: currentUser, onHome: () => handleNavigate('customer-home'), onLogin: handleCustomerLogin,
+      user: currentUser, onHome: () => openCustomerStore(null), onLogin: handleCustomerLogin,
       // `null` means "all Stores", which is the customer home.
-      onStore: (slug: string | null) => slug === null ? handleNavigate('customer-home') : openCustomerStore(slug),
+      onStore: (slug: string | null) => openCustomerStore(slug),
       onRegister: () => { syncBrowserUrl('register'); setCurrentScreen('register'); },
       onCart: () => openCustomerCart(currentScreen === 'customer-home' ? null : customerStoreSlug),
       onProfile: () => handleNavigate('profile'), onLogout: handleLogout,
@@ -352,7 +363,7 @@ export default function App() {
         onBack={() => openCustomerStore(customerStoreSlug)} />;
     }
     if (currentScreen === 'customer-home') {
-      return <CustomerHomeView {...customerNavigation} onProduct={(slug, id) => openCustomerStore(slug, String(id))} onBundle={openCustomerBundle} />;
+      return <CustomerHomeView {...customerNavigation} initialStoreSlug={customerStoreSlug} onSelectStore={selectCustomerHomeStore} onProduct={(slug, id) => openCustomerStore(slug, String(id))} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />;
     }
     if (currentScreen === 'customer-storefront') {
       return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo}

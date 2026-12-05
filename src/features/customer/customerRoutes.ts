@@ -1,8 +1,13 @@
 import { isStoreSlug } from './customer.api';
 
 export function customerPath(slug: string | null, productId: string | null = null): string {
-  const path = productId ? `/product/${encodeURIComponent(productId)}` : '/storefront';
+  if (!productId) return customerHomePath(slug);
+  const path = `/product/${encodeURIComponent(productId)}`;
   return slug ? path + '?' + new URLSearchParams({ store: slug }) : path;
+}
+
+export function customerHomePath(slug: string | null): string {
+  return '/customer-home' + (isStoreSlug(slug) ? '?' + new URLSearchParams({ store: slug }) : '');
 }
 
 export function customerCartPath(slug: string | null): string {
