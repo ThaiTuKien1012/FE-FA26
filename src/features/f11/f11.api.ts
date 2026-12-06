@@ -3,7 +3,7 @@ import { authService } from '../../services/authService';
 import { parseSafeMiningJson } from '../f05/f05.numbers';
 import type { CampaignReport, Page } from '../f07f08/f07f08.api';
 import { periodError } from './f11.model';
-import type { AdditionFilter, BundleAdditions, SnapshotUtility } from './f11.types';
+import type { AdditionFilter, BundleAdditions, CampaignAnalytics, SnapshotUtility } from './f11.types';
 export class DashboardApiError extends Error {
   constructor(public status: number, message: string, public code?: string) { super(message); }
 }
@@ -65,5 +65,9 @@ export const f11Api = {
   async report(id: number, signal?: AbortSignal): Promise<CampaignReport> {
     positiveId(id);
     return request(`/api/campaign-reports/${id}`, signal);
+  },
+  async campaignAnalytics(campaignId: number, signal?: AbortSignal): Promise<CampaignAnalytics> {
+    positiveId(campaignId);
+    return request(`/api/dashboard/campaigns/${campaignId}/analytics`, signal);
   },
 };

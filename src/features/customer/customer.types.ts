@@ -1,5 +1,12 @@
 export type Availability = 'AVAILABLE' | 'OUT_OF_STOCK';
 export type StoreSummary = { storeSlug: string; name: string; iconUrl: string | null; bannerUrl: string | null };
+export type PromotionOffer = {
+  referencePrice: number;
+  discountAmount: number;
+  promotionalPrice: number;
+  startsAt: string;
+  endsAt: string;
+};
 export type StoreProduct = {
   productId: number;
   name: string;
@@ -7,17 +14,28 @@ export type StoreProduct = {
   imageUrl: string | null;
   unit: string;
   sellingPrice: number;
+  promotion?: PromotionOffer;
   category: { categoryId: number; name: string } | null;
   availability: Availability;
 };
 export type Placement = {
-  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER';
+  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER' | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
   blockNo: number;
   startPosition: number;
   products: StoreProduct[];
   bundleKey?: string;
+  interactionKey?: string;
+  promotion?: PromotionOffer;
   /** CROSS_SELL anchor (BE DEC-20261130-05). Older backends omit it; absent and null mean "no single anchor". */
   anchorProductId?: number | null;
+};
+export type PlacedProduct = { product: StoreProduct; placement: Placement };
+export type InteractionEventType = 'CLICK' | 'ADD_TO_CART_CLICK';
+export type InteractionRequest = {
+  interactionId: string;
+  eventType: InteractionEventType;
+  interactionKey: string;
+  productId?: number;
 };
 export type HighlightKey = 'PUSH_PRIORITY' | 'SEASONAL' | 'NEW_ARRIVALS';
 export type Highlight = { key: HighlightKey; products: StoreProduct[] };
@@ -64,3 +82,41 @@ export type CartView = {
 };
 export type BundleComponent = { productId: number; requested: number; added: number };
 export type BundleAddResult = { cart: CartView; components: BundleComponent[] };
+
+
+export type OrderSummary = {
+  orderId: string;
+  fulfillmentStatus: string;
+  paymentStatus: string;
+  totalAmount: number;
+  createdAt: string;
+  expiresAt: string;
+  version: string;
+};
+
+export type CheckoutLine = {
+  productId: number;
+  name: string;
+  quantity: number;
+  unitPrice: number;
+  discountAmount: number;
+  lineTotal: number;
+};
+export type CheckoutQuote = {
+  quoteId: string;
+  cartVersion: string;
+  currency: 'VND';
+  quotedAt: string;
+  expiresAt: string;
+  items: CheckoutLine[];
+  subtotal: number;
+  savings: number;
+  totalAmount: number;
+};
+export type OrderDetail = OrderSummary & {
+  currency: 'VND';
+  subtotal: number;
+  savings: number;
+  paidAmount: number;
+  items: CheckoutLine[];
+};

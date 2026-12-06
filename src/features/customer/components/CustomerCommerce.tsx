@@ -1,7 +1,7 @@
 import React from 'react';
 import { ArrowUpRight, Heart, Plus } from 'lucide-react';
 import type { StoreProduct } from '../customer.types';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { englishUnitLabel, unitLabel } from '../data/customerLocale';
 import { ProductImage } from './CustomerMedia';
 import '../customer-shopping.css';
@@ -61,12 +61,12 @@ export function ProductCard({ product, saved, quantity, onSave, onOpen, onAdd, b
           }}>{product.name}</a> : <button className="text-left hover:text-[#088178]" onClick={onOpen}>{product.name}</button>}
         </h3>
         <div className="fm-product-price mb-[11px] flex flex-wrap items-baseline gap-1">
-          <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(product.sellingPrice)}</strong>
+          <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(customerProductPrice(product))}</strong>
           <span className="text-[9px] text-[#65796d]">/ {english ? englishUnitLabel(product.unit) : unitLabel(product.unit)}</span>
         </div>
         {showAvailability && <p className="mb-2 text-xs text-[#4d6658]">{english ? (unavailable ? 'Out of stock' : 'In stock') : (unavailable ? 'Hết hàng' : 'Còn hàng')}</p>}
         {onAdd ? <button className="fm-add-cart flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full bg-[#088178] px-2 py-2 text-[10px] text-white hover:bg-[#06685f] disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={blocked || unavailable} onClick={onAdd} aria-label={iconOnlyAdd ? `${unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add to cart' : 'Thêm vào giỏ')} ${product.name}` : showAvailability ? `Thêm ${product.name} vào giỏ` : undefined}>
+          disabled={blocked || unavailable} onClick={onAdd} aria-label={iconOnlyAdd ? `${unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add to cart' : 'Thêm vào giỏ')} ${product.name}` : showAvailability ? (english ? `Add ${product.name} to cart` : `Thêm ${product.name} vào giỏ`) : undefined}>
           {iconOnlyAdd ? <Plus size={22} aria-hidden="true" /> : english ? (unavailable && !showAvailability ? 'Out of stock' : 'Add to cart') : (unavailable && !showAvailability ? 'Hết hàng' : 'Thêm vào giỏ')}
           {quantity > 0 && showQuantityBadge !== false && <span className="fm-in-cart grid size-4 place-items-center rounded-full bg-white/20 text-[8px]">{quantity}</span>}
         </button> : <button className="fm-view-product flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full border border-[#088178] bg-white px-2 py-2 text-[10px] font-medium text-[#08755d] hover:bg-[#ecf7f1]"

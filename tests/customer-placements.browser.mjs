@@ -52,8 +52,8 @@ class CDP {
   }
 }
 let page, closing = false;
-const calls = [], unexpected = [], errors = [], checks = [];
-const state = { role: 'END_CUSTOMER', anchors: true, conflictNext: false, homepageBundles: true };
+const calls = [], interactions = [], unexpected = [], errors = [], checks = [];
+const state = { role: 'END_CUSTOMER', anchors: true, conflictNext: false, homepageBundles: true, storeBundles: false, track: false, trackingFailure: false };
 const products = new Map(recoProducts(origin).map(item => [item.productId, item]));
 let cart = { version: 0, items: [] };
 const cartBody = () => ({
@@ -137,6 +137,45 @@ async function moduleChecks(selector, label) {
   for (const price of text.match(/[\d.]+ ₫/g) ?? []) assert.match(price, /^\d{1,3}(\.\d{3})* ₫$/, label + ' shows whole đồng: ' + price);
 }
 
+async function compactStoreChecks(width, label) {
+  await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', label);
+  const geometry = await page.evaluate(`[...document.querySelectorAll('.customer-store-combos [data-combo]')].map(card => {
+    const box = element => element.getBoundingClientRect();
+    const body = card.querySelector('.customer-combo-card-body');
+    const style = getComputedStyle(body);
+    const primary = box(card.querySelector('.customer-reco-primary'));
+    const secondary = box(card.querySelector('.customer-reco-secondary'));
+    const title = body.querySelector('h3');
+    return {
+      top: box(card).top,
+      left: box(card).left,
+      height: box(card).height,
+      padding: parseFloat(style.paddingTop),
+      gap: parseFloat(getComputedStyle(card.parentElement).columnGap),
+      clamped: getComputedStyle(title).webkitLineClamp === '2',
+      sameActionRow: primary.top === secondary.top && primary.right <= secondary.left && secondary.right < box(card).right,
+      footerTop: primary.top,
+      rows: [...body.querySelectorAll('.customer-combo-card-items li')].map(row => {
+        const thumbnail = box(row.querySelector('.customer-combo-card-photo'));
+        const price = row.querySelector('.customer-combo-card-price');
+        return { height: box(row).height, thumbnail: thumbnail.width, square: thumbnail.height === thumbnail.width,
+          priceFits: price.scrollWidth <= price.clientWidth && box(price).right <= box(row).right };
+      }),
+    };
+  })`);
+  assert.equal(new Set(geometry.map(card => card.left)).size, width === 390 ? 1 : width === 768 ? 2 : 4, label + ': responsive columns');
+  for (const card of geometry) {
+    assert.ok(card.padding >= 12 && card.padding <= 16, label + ': compact padding');
+    assert.ok(card.gap >= 12 && card.gap <= 16, label + ': consistent card gaps');
+    assert.ok(card.clamped && card.sameActionRow, label + ': two-line title and actions share a row');
+    for (const row of card.rows) {
+      assert.ok(row.height >= 40 && row.height <= 48, label + ': compact product row');
+      assert.ok(row.thumbnail >= 32 && row.thumbnail <= 40 && row.square && row.priceFits, label + ': square thumbnail and unclipped price');
+    }
+    assert.ok(geometry.filter(other => other.top === card.top).every(other => other.height === card.height && other.footerTop === card.footerTop), label + ': cards and actions align');
+  }
+}
+
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
   if (url.pathname.startsWith('/videos/')) return page.call('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
@@ -150,6 +189,12 @@ async function fixture({ requestId, request }) {
   const cartPath = `/api/storefront/${STOREFRONT_SLUG}/cart`;
   if (['/api/auth/login', '/api/auth/refresh'].includes(url.pathname)) body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: null, status: 'ACTIVE', emailVerified: true };
+  else if (state.track && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/interactions` && request.method === 'POST') {
+    const auth = Object.entries(request.headers).some(([key]) => key.toLowerCase() === 'authorization');
+    const status = state.trackingFailure ? 503 : 204;
+    interactions.push({ sent, auth, status });
+    return page.call('Fetch.fulfillRequest', { requestId, responseCode: status });
+  }
   else if (url.pathname === cartPath && request.method === 'GET') body = cartBody();
   else if (url.pathname.startsWith(cartPath) && request.method !== 'GET') {
     assert.equal(ifMatch, `"${cart.version}"`, 'every cart write sends the last confirmed version');
@@ -170,11 +215,20 @@ async function fixture({ requestId, request }) {
   }
   else if (front = recoStorefrontFixture(url.pathname, request.method, origin, state.anchors)) {
     responseCode = front.status; body = front.body;
-    if (state.homepageBundles && url.pathname.endsWith('/home')) {
+    if ((state.homepageBundles || state.storeBundles) && url.pathname.endsWith('/home')) {
       body.zones.find(zone => zone.name === 'BUNDLE').placements.push(
         { type: 'BUNDLE', blockNo: 3, startPosition: 1, bundleKey: 'reco-combo-3', products: [P.milk, P.kiwi, P.eggs, P.apple].map(id => products.get(id)) },
-        { type: 'BUNDLE', blockNo: 4, startPosition: 1, bundleKey: 'reco-combo-4', products: [{ ...products.get(P.honey), imageUrl: null }] },
+        { type: 'BUNDLE', blockNo: 4, startPosition: 1, bundleKey: 'reco-combo-4', products: [{ ...products.get(P.honey), imageUrl: null }, ...(state.storeBundles ? [products.get(P.coffee)] : [])] },
       );
+    }
+    if (state.track && url.pathname.endsWith('/home')) {
+      for (const zone of body.zones) for (const placement of zone.placements) {
+        placement.interactionKey = `signed-${placement.type}-${placement.blockNo}`;
+      }
+      for (const type of ['EXPIRY', 'SEASONAL', 'PROMOTION']) {
+        body.zones.push({ name: type, placements: [{ type, blockNo: 1, startPosition: 1,
+          products: [products.get(P.apple)], interactionKey: `unexpected-${type}` }] });
+      }
     }
   }
   else { unexpected.push(request.method + ' ' + url.pathname + url.search); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
@@ -204,7 +258,7 @@ try {
   const homepageBundle = blockNo => `document.querySelector(${q(`#fm-bundles [data-combo="${blockNo}"]`)})`;
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].map(card=>card.querySelectorAll('li').length)`), [2, 3, 4, 1], 'Homepage shows all public components including a bundle with a hidden product');
   assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-items a').getAttribute('href')`), productPath(P.milk), 'Homepage product links retain their Store');
-  assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-total strong').textContent`), '47.001 ₫', 'Homepage total sums the current API prices before rounding');
+  assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-total strong').textContent`), '44.651 ₫', 'Homepage renders the server price for a complete bundle offer with whole VND rounding');
   assert.ok(await page.evaluate(`!!${homepageBundle(4)}.querySelector('.customer-combo-card-photo svg')`), 'missing bundle image shows a placeholder');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
@@ -221,33 +275,43 @@ try {
   await clickButton('Sign in to add bundle', homepageBundle(1));
   await until('location.pathname === "/login"', 'Homepage bundle prompts sign in');
   state.homepageBundles = false;
+  state.storeBundles = true;
 
   // 1. Store page as a guest: featured BANNER products and combo cards; the combo add asks to sign in.
   await go(storePath);
   await until('!!document.querySelector("[data-module=BANNER] [data-product-id]")', 'featured products');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BANNER] [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.apple, P.iceCream, P.oil], 'BANNER: response order, deduplicated, max 3');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2], 'BUNDLE: only blocks with 2+ products');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2, 3, 4], 'BUNDLE: all four eligible blocks');
   const combo2 = await page.evaluate('document.querySelector("[data-combo=\\"2\\"]").innerText');
   for (const expected of ['2 of 3 in stock', 'Bundle total', '128.000 ₫', 'Out of Stock', 'Sign in to add bundle', 'View bundle details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
-  assert.ok(combo1.includes('47.001 ₫'), 'combo total is the sum of current selling prices');
-  for (const hidden of ['44.651', '2.350', '47.000 ₫']) assert.ok(!combo1.includes(hidden), 'a configured bundle promotion is not displayed: ' + hidden);
-  for (const width of [390, 1440]) {
+  assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
+  for (const hidden of ['2.350', '47.000 ₫', '47.001 ₫']) assert.ok(!combo1.includes(hidden), 'only the bundle offer total is displayed: ' + hidden);
+  for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
-    await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', `Store page ${width}`);
-    await shot(`store-${width}`);
-    await moduleShot(`store-modules-${width}`, '[data-module=BANNER],[data-module=BUNDLE]');
+    await moduleShot(`store-guest-bundles-${width}`, '.customer-store-combos');
+    await compactStoreChecks(width, `Guest Store page ${width}`);
+    if (width === 390 || width === 1440) {
+      await shot(`store-${width}`);
+      await moduleShot(`store-modules-${width}`, '[data-module=BANNER],[data-module=BUNDLE]');
+    }
   }
   await viewport(390);
   await clickButton('Sign in to add bundle', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('location.pathname === "/login"', 'guest combo add asks to sign in');
   assert.equal(writes().length, 0, 'a guest never writes the cart');
-  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, current-price total, detail link), guest add -> sign in; 390/1440');
+  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, configured offer and standard totals, detail link), guest add -> sign in; 390/768/1280/1440');
 
   // 2. Store page as a customer: "Add bundle to cart" posts the bundleKey with If-Match and lists the server result.
   await signIn(storePath);
   await until('!!document.querySelector("[data-combo=\\"1\\"]")', 'combos after sign-in');
+  for (const width of [390, 768, 1280, 1440]) {
+    await viewport(width);
+    await compactStoreChecks(width, `Signed-in Store page ${width}`);
+    await moduleShot(`store-customer-bundles-${width}`, '.customer-store-combos');
+  }
+  await viewport(390);
   await clickButton('Add bundle to cart', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('!!document.querySelector("[data-module=BUNDLE] .customer-bundle-result")', 'bundle result');
   assert.deepEqual(await texts('[data-module=BUNDLE] .customer-bundle-result li'), [`Added: ${name(P.milk)} 1/1`, `Skipped: ${name(P.bread)} 0/1`]);
@@ -255,6 +319,18 @@ try {
   await page.evaluate('document.querySelector("[data-module=BUNDLE]").scrollIntoView()');
   await moduleShot('store-combo-added-390', '[data-module=BUNDLE]');
   checks.push('Store page: whole-bundle add sends only bundleKey with If-Match; per-component result names added and skipped items');
+
+  await clickButton('Add bundle to cart', `document.querySelector('[data-combo="3"]')`);
+  await until(`document.querySelector('.customer-store-combos .customer-bundle-result')?.children.length === 4`, 'Store overlapping bundle results');
+  assert.deepEqual(writes().map(call => [call.ifMatch, call.sent]), [['"0"', { bundleKey: 'reco-combo-1' }], ['"1"', { bundleKey: 'reco-combo-3' }]]);
+  assert.equal(cart.items.find(item => item.productId === P.milk)?.quantity, 2, 'Store overlapping bundles increment the shared product');
+  assert.equal(cart.items.find(item => item.productId === P.bread), undefined, 'Store leaves out-of-stock product out of the cart');
+  await clickButton('Open cart (5)');
+  await until("document.querySelector('dialog[open]')?.innerText.includes('167.001 ₫')", 'Store cart shows the subtotal from actual prices and quantities');
+  assert.equal(await page.evaluate(`document.querySelector(${q(`dialog[open] button[aria-label="Increase quantity of ${name(P.milk)}"]`)}).previousElementSibling.textContent`), '2', 'Store cart shows the shared product quantity');
+  await clickButton('Close cart');
+  state.storeBundles = false;
+  checks.push('Store page: compact layout for signed-in customers at 390/768/1280/1440, overlapping quantities, current-price total and partial add');
 
   // Add two overlapping bundles from the Homepage with the same Store cart version.
   cart = { version: 0, items: [] };
@@ -328,7 +404,7 @@ try {
   for (const width of [390, 1440]) {
     await viewport(width);
     await moduleChecks('[data-module=CART_SUGGESTIONS]', `Cart ${width}`);
-    const box = await page.evaluate('(()=>{const s=document.querySelector(".customer-cart-summary").getBoundingClientRect(),r=document.querySelector("[data-module=CART_SUGGESTIONS]").getBoundingClientRect(),l=document.querySelector("[aria-label=\\"Products in your cart\\"]").getBoundingClientRect();return {s:[s.left,s.top,s.bottom],r:[r.left,r.top,r.right],l:[l.left,l.top,l.bottom]}})()');
+    const box = await page.evaluate('(()=>{const s=document.querySelector(".customer-cart-summary").getBoundingClientRect(),r=document.querySelector("[data-module=CART_SUGGESTIONS]").getBoundingClientRect(),l=document.querySelector("[aria-label=\\"Items in your cart\\"]").getBoundingClientRect();return {s:[s.left,s.top,s.bottom],r:[r.left,r.top,r.right],l:[l.left,l.top,l.bottom]}})()');
     if (width === 390) assert.ok(box.r[1] >= box.s[2], 'mobile: suggestions come after the summary, never between the lines and the summary');
     else { assert.ok(box.r[2] <= box.s[0] + 1, 'desktop: suggestions stay in the left column'); assert.ok(box.r[1] >= box.l[2], 'desktop: suggestions under the cart lines'); }
     await shot(`cart-${width}`);
@@ -357,12 +433,89 @@ try {
   state.anchors = true;
   cart = { version: cart.version, items: [line(P.apple, 1)] };
   await signIn(`/cart?store=${STOREFRONT_SLUG}`);
-  await has('Shopping Cart');
+  await has('Shopping cart');
   await until("document.querySelector('.customer-cart-subtotal')?.textContent !== 'Loading…'", 'cart loaded');
   await sleep(300);
   assert.equal(await page.evaluate('!document.querySelector("[data-module=CART_SUGGESTIONS]")'), true, 'no module without related data');
   state.anchors = true;
   checks.push('Cart: absent anchors fall back to containment; no module without data');
+
+  // Phase 4 handler coverage uses signed context fixtures and controls the delivery outcome.
+  state.track = true;
+  state.anchors = false;
+  const click = async selector => {
+    await until(`!!document.querySelector(${q(selector)})`, selector);
+    await page.evaluate(`document.querySelector(${q(selector)}).click()`);
+  };
+  const expectInteraction = async (action, eventType, interactionKey, productId, auth = true, attempts = 1) => {
+    const first = interactions.length;
+    await action();
+    const deadline = Date.now() + 4000;
+    while (interactions.length < first + attempts && Date.now() < deadline) await sleep(25);
+    await sleep(175);
+    const rows = interactions.slice(first);
+    assert.equal(rows.length, attempts, 'one event per actual click (retries may repeat its transport)');
+    const interactionId = rows[0].sent.interactionId;
+    assert.match(interactionId, /^[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}$/);
+    for (const row of rows) {
+      assert.deepEqual(row.sent, { interactionId, eventType, interactionKey, ...(productId === undefined ? {} : { productId }) });
+      assert.equal(row.auth, auth);
+    }
+    return interactionId;
+  };
+  await signIn(storePath);
+  await until('!!document.querySelector("[data-module=BANNER] h3 a")', 'store loaded without recording events');
+  await sleep(175);
+  assert.equal(interactions.length, 0);
+  const banner = await expectInteraction(() => click('[data-module=BANNER] h3 a'), 'CLICK', 'signed-BANNER-1', P.apple);
+  await until(`location.pathname === "/product/${P.apple}"`, 'banner click navigates');
+  await go('/customer-home');
+  const writesBeforeGuestClick = writes().length;
+  await expectInteraction(() => click('#fm-bundles [data-combo="1"] .customer-reco-primary'),
+    'ADD_TO_CART_CLICK', 'signed-BUNDLE-1', undefined, false);
+  await until('location.pathname === "/login"', 'guest tracked add still asks to sign in');
+  assert.equal(writes().length, writesBeforeGuestClick);
+
+  await signIn(storePath);
+  await expectInteraction(() => click('.customer-store-combos [data-combo="1"] .customer-reco-secondary'), 'CLICK', 'signed-BUNDLE-1');
+  await until('!!document.querySelector(".customer-combo-add")', 'bundle details accessible');
+  state.trackingFailure = true;
+  const writesBeforeGroup = writes().length;
+  await expectInteraction(() => clickButton('Add combo to cart', 'document.querySelector(".customer-combo-info")'),
+    'ADD_TO_CART_CLICK', 'signed-BUNDLE-1', undefined, true, 2);
+  assert.equal(writes().length, writesBeforeGroup + 1, 'two failed tracking deliveries leave the bundle write independent');
+  await until('!!document.querySelector(".customer-combo-notice .customer-combo-notice-products")', 'failed tracking does not block bundle cart results');
+  state.trackingFailure = false;
+
+  await signIn(productPath(P.milk));
+  const crossSellClick = await expectInteraction(() => click(`${crossSell} [data-product-id="${P.apple}"] h3 a`),
+    'CLICK', 'signed-CROSS_SELL-2', P.apple);
+  assert.notEqual(crossSellClick, banner, 'a reused Product has a different event ID and signed block context');
+  await until(`location.pathname === "/product/${P.apple}"`, 'cross-sell click navigates');
+  await signIn(productPath(P.milk));
+  state.trackingFailure = true;
+  await expectInteraction(() => click(`${fbt} [data-product-id="${P.kiwi}"] h3 a`), 'CLICK', 'signed-FBT-1', P.kiwi, true, 2);
+  await until(`location.pathname === "/product/${P.kiwi}"`, 'failed tracking does not block Product Detail navigation');
+  state.trackingFailure = false;
+
+  await signIn(productPath(P.milk));
+  state.conflictNext = true;
+  await expectInteraction(() => clickButton(`Add ${name(P.honey)} to cart`), 'ADD_TO_CART_CLICK', 'signed-CROSS_SELL-1', P.honey);
+  await has('The cart changed');
+  await until(`!!(${buttonByLabel(`Add ${name(P.honey)} to cart`)})`, 'cart usable after rejected mutation');
+
+  const beforeUntracked = interactions.length;
+  for (const section of ['Expiry Priority', 'Seasonal Priority', 'Product Promotions']) {
+    await go(storePath);
+    await click(`section[aria-label="${section}"] .fm-view-product, section[aria-label="${section}"] .fm-picture-button`);
+    await until(`location.pathname === "/product/${P.apple}"`, section);
+  }
+  await go(storePath);
+  await click('#shop-products .fm-picture-button');
+  await until('location.pathname.startsWith("/product/")', 'catalog Product navigation');
+  await sleep(175);
+  assert.equal(interactions.length, beforeUntracked, 'reloads, operational sections and Catalog create no events');
+  checks.push('Phase 4: actual signed-in and guest handlers, one group intent, reused Product context, stable retry ID, independent cart and navigation, no implicit or unsupported events');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, evidence }, null, 2));

@@ -1,8 +1,9 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CircleAlert, PackageOpen, ShoppingBag } from 'lucide-react';
 import type { CustomerNavigation } from './CustomerStorefrontView';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerApi } from '../customer.api';
-import { formatCustomerMoney } from '../customerMoney';
+import { customerBundlePrice, formatCustomerMoney } from '../customerMoney';
 import { isCombo } from '../customerRecommendationPlacements';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
@@ -15,9 +16,9 @@ import { containerClass } from './CustomerCommerce';
 import '../customer-shopping.css';
 import '../customer-combo.css';
 
-type Props = CustomerNavigation & { storeSlug: string; blockNo: number; onProduct: (id: number) => void; onBundle: (blockNo: number) => void };
+type Props = CustomerNavigation & { storeSlug: string; blockNo: number; interactionSource?: InteractionSource; onProduct: OpenCustomerProduct; onBundle: OpenCustomerBundle };
 
-export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
+export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
   const home = useCustomerResource(useCallback(signal => customerApi.home(storeSlug, signal), [storeSlug]));
   const cart = useCustomerCart(storeSlug, user);
   const cartDialog = useRef<HTMLDialogElement>(null);
@@ -39,7 +40,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
   const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && isCombo(item)) : []) ?? [];
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
-  const total = products.length ? products.reduce((sum, product) => sum + product.sellingPrice, 0) : null;
+  const total = placement ? customerBundlePrice(placement) : null;
   const title = products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') || 'Product bundle';
   const addCombo = () => {
     if (!user) { onLogin(); return; }
@@ -51,6 +52,14 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
         : error.code === 'CART_VERSION_CONFLICT' ? 'Your cart changed. Review it before trying again.'
         : 'We couldn’t add this combo. Please try again or check your cart.' });
     });
+  };
+  const displayedSource = placementInteractionSource(storeSlug, placement);
+  // A refresh may resolve the same block number from a different revision.
+  const source = interactionSource && interactionSource.interactionKey !== displayedSource?.interactionKey ? undefined : displayedSource;
+  const openProduct = (productId: number) => {
+    const productSource = source && placementInteractionSource(storeSlug, placement, productId);
+    recordCustomerInteraction(user, 'CLICK', productSource);
+    onProduct(productId, productSource);
   };
 
   return <div className="customer-shopping customer-combo-detail" lang="en">
@@ -66,28 +75,28 @@ export function CustomerComboDetailView({ storeSlug, blockNo, onProduct, onBundl
       {placement && <>
         <div className="customer-combo-heading"><span>SHOP TOGETHER · {home.data?.store.name}</span><h1>{title}</h1><p>{products.length} items picked to go well together.</p></div>
         <div className="customer-combo-layout">
-          <div className="customer-combo-gallery">{products.map(product => <button key={product.productId} className="customer-combo-gallery-item" onClick={() => onProduct(product.productId)} aria-label={`View ${product.name}`}>
+          <div className="customer-combo-gallery">{products.map(product => <button key={product.productId} className="customer-combo-gallery-item" onClick={() => openProduct(product.productId)} aria-label={`View ${product.name}`}>
             <span className="customer-combo-gallery-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<PackageOpen size={34} aria-hidden="true" />} /></span>
             <strong>{product.name}</strong>
           </button>)}</div>
           <div className="customer-combo-info">
             <span className="customer-combo-store">FROM {home.data?.store.name}</span>
             <h2>Everything in this combo</h2>
-            <ul>{products.map(product => <li key={product.productId}><button onClick={() => onProduct(product.productId)}>{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of stock</small>}</li>)}</ul>
+            <ul>{products.map(product => <li key={product.productId}><button onClick={() => openProduct(product.productId)}>{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of stock</small>}</li>)}</ul>
             <div className="customer-combo-total"><span>Combined price</span><strong>{formatCustomerMoney(total)}</strong></div>
             <p className="customer-combo-stock">{available === products.length ? 'All items available' : `${available} of ${products.length} items available`}</p>
             {cart.needsReload && <div className="customer-combo-cart-reload" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{cart.signInRequired ? 'Sign in to continue.' : 'Refresh your cart before adding this combo.'}</span><button type="button" onClick={cart.signInRequired ? onLogin : () => void cart.load()}>{cart.signInRequired ? 'Sign in' : 'Refresh cart'}</button></div>}
-            <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked} onClick={addCombo}><ShoppingBag size={18} />{!placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo'}</button>
+            <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked} onClick={() => { recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source); addCombo(); }}><ShoppingBag size={18} />{!placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo'}</button>
             <button className="customer-combo-store-button" onClick={() => onStore(storeSlug)}>Explore {home.data?.store.name} <ArrowRight size={17} /></button>
           </div>
         </div>
         {home.data && otherBundles.length > 0 && <section className="customer-combo-more" aria-labelledby="customer-combo-more-title">
           <div className="customer-combo-more-heading"><div><span>KEEP EXPLORING</span><h2 id="customer-combo-more-title">More combos from this store</h2></div><button onClick={() => onStore(storeSlug)}>Explore store <ArrowRight size={17} /></button></div>
-          <CustomerHomeBundles bundles={[{ store: home.data.store, home: { ...home.data, zones: [{ name: 'BUNDLE', placements: otherBundles }] } }]}
-            onBundle={(_, nextBlockNo) => onBundle(nextBlockNo)} onProduct={(_, productId) => onProduct(productId)} />
+          <CustomerHomeBundles storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} bundles={[{ store: home.data.store, home: { ...home.data, zones: [{ name: 'BUNDLE', placements: otherBundles }] } }]}
+            onBundle={(_, nextBlockNo, source) => onBundle(nextBlockNo, source)} onProduct={(_, productId, source) => onProduct(productId, source)} />
         </section>}
       </>}
     </main>
-    <CustomerCartDialog dialogRef={cartDialog} storeName={home.data?.store.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={onCart} english />
+    <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={home.data?.store.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={onCart} english />
   </div>;
 }

@@ -14,6 +14,7 @@ import { f11Api } from './f11.api';
 import { defaultPeriod, dashboardError, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
 import { BundleActivity } from './BundleActivity';
 import type { Period, SnapshotUtility } from './f11.types';
+import { CampaignAnalyticsDetails } from './CampaignAnalyticsDetails';
 import './f11.css';
 
 const RefreshContext=createContext<{revision:number;register:()=>()=>void}|null>(null);
@@ -147,6 +148,44 @@ function SnapshotPanel() {
 }
 type Resource<T> = ReturnType<typeof useResource<T>>;
 type CampaignResource = ReturnType<typeof useResource<{ items: CampaignView[] }>>;
+function CampaignPicker({ campaigns, value, onChange, optional = false, label }: { campaigns: CampaignResource; value: string; onChange: (value: string) => void; optional?: boolean; label: string }) {
+  return <>
+    <label className="f07-field">{label}<select value={value} onChange={event => onChange(event.target.value)} disabled={campaigns.loading || !!campaigns.error}><option value="">{optional ? 'All Store campaigns' : 'Select a campaign'}</option>{campaigns.data?.items.map(item => <option value={item.campaignId} key={item.campaignId}>{item.name} · {item.status}</option>)}</select></label>
+    {campaigns.loading && <p role="status">Loading Store campaigns…</p>}
+    {!!campaigns.error && <Failure error={campaigns.error} retry={campaigns.retry} />}
+    {campaigns.data?.items.length === 0 && <p>No Store campaigns yet.</p>}
+  </>;
+}
+function CampaignAnalyticsSelection({ campaignId, onMissing }: { campaignId: number; onMissing: () => void }) {
+  const resource = useResource(useCallback((signal: AbortSignal) => f11Api.campaignAnalytics(campaignId, signal), [campaignId]));
+  const missing = (resource.error as { status?: number })?.status === 404;
+  useEffect(() => { if (missing) onMissing(); }, [missing, onMissing]);
+  return <>
+    {resource.loading && <p role="status">Loading campaign analytics…</p>}
+    {!!resource.error && !missing && <Failure error={resource.error} retry={resource.retry} />}
+    {resource.data && <CampaignAnalyticsDetails data={resource.data} />}
+  </>;
+}
+function CampaignAnalyticsPanel({ campaigns }: { campaigns: CampaignResource }) {
+  const [campaign, setCampaign] = useState(() => typeof window === 'undefined' ? ''
+    : new URLSearchParams(window.location.search).get('campaignId') ?? '');
+  const [missing, setMissing] = useState(false);
+  const selected = campaigns.data?.items.find(item => String(item.campaignId) === campaign);
+  const unknownSelection = !!campaign && !!campaigns.data && !selected;
+  return <Panel title="Campaign analytics">
+    <p className="f07-muted">Store Revenue covers all Store orders recognized during the campaign’s ACTIVE periods.</p>
+    <div className="f11-analytics-picker">
+      <CampaignPicker campaigns={campaigns} value={selected ? campaign : ''} label="Analytics campaign"
+        onChange={value => { setCampaign(value); setMissing(false); }} />
+    </div>
+    {(missing || unknownSelection) && <p role="alert">The selected campaign was not found. Select another Store campaign.</p>}
+    {selected && <CampaignAnalyticsSelection key={selected.campaignId} campaignId={selected.campaignId} onMissing={() => {
+      setCampaign('');
+      setMissing(true);
+      campaigns.retry();
+    }} />}
+  </Panel>;
+}
 function AdditionsPanel({ campaigns }: { campaigns: CampaignResource }) {
   const [preset, setPreset] = useState('30');
   const [custom, setCustom] = useState(defaultPeriod);
@@ -344,7 +383,7 @@ function CampaignPerformance({ campaigns, activeLayout, selection, setSelection,
     {!missing && id && <CampaignResults key={id} campaignId={Number(id)} campaign={campaign} mode={mode} onMissing={refreshAfterMissingReports} />}
   </div>;
 }
-const tabs = ['Overview', 'Utility Analysis', 'Bundle Activity', 'Campaign Performance'] as const;
+const tabs = ['Overview', 'Utility Analysis', 'Bundle Activity', 'Campaign Performance', 'Campaign analytics'] as const;
 type Tab = typeof tabs[number];
 const tabId = (tab: Tab) => 'f11-' + tabs.indexOf(tab);
 
@@ -415,11 +454,11 @@ function Overview({ onCampaign, salesForPeriod, activeLayout }: { onCampaign: (i
   </div>;
 }
 function DashboardContent({refreshing,onRefresh,salesForPeriod}:{refreshing:boolean;onRefresh:()=>void;salesForPeriod?:SalesForPeriod}) {
-  const [tab, setTab] = useState<Tab>('Overview');
+  const [tab, setTab] = useState<Tab>(() => new URLSearchParams(window.location.search).has('campaignId') ? 'Campaign analytics' : 'Overview');
   const [reportCampaign, setReportCampaign] = useState<string>();
   const [campaignMode, setCampaignMode] = useState<CampaignMode>('live');
   const activeLayout = useResource(useCallback((signal: AbortSignal) => f07f08Api.activeLayout(signal), []));
-  const [visited, setVisited] = useState<Tab[]>(['Overview']);
+  const [visited, setVisited] = useState<Tab[]>(['Overview', tab]);
   const campaigns = useResource(useCallback((signal: AbortSignal) => f07f08Api.campaigns(signal), []));
   const activate = (next: Tab) => {
     setTab(next);
@@ -454,6 +493,10 @@ function DashboardContent({refreshing,onRefresh,salesForPeriod}:{refreshing:bool
     </div>
     <div role="tabpanel" id={tabId('Campaign Performance') + '-panel'} aria-labelledby={tabId('Campaign Performance')} hidden={!campaignTab}>
       {visited.includes('Campaign Performance') && <CampaignPerformance campaigns={campaigns} activeLayout={activeLayout} selection={reportCampaign} setSelection={setReportCampaign} mode={campaignMode} setMode={setCampaignMode} />}
+
+    </div>
+    <div role="tabpanel" id={tabId('Campaign analytics') + '-panel'} aria-labelledby={tabId('Campaign analytics')} hidden={tab !== 'Campaign analytics'}>
+      {visited.includes('Campaign analytics') && <CampaignAnalyticsPanel campaigns={campaigns} />}
     </div>
     <div role="tabpanel" id={tabId('Utility Analysis') + '-panel'} aria-labelledby={tabId('Utility Analysis')} hidden={tab !== 'Utility Analysis'}>
       {visited.includes('Utility Analysis') && <SnapshotPanel />}

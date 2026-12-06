@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -13,6 +13,9 @@ export class CustomerApiError extends Error {
 export function customerErrorMessage({ status, code }: { status: number | null; code?: string }): string {
   if (status === 409) {
     switch (code) {
+      case 'CHECKOUT_QUOTE_STALE': return 'The quote changed or expired. Review and confirm the new quote.';
+      case 'ZERO_TOTAL_NOT_PAYABLE': return 'An order must have a payable total.';
+      case 'ORDER_NOT_CANCELLABLE': return 'This order is no longer eligible for cancellation.';
       case 'CART_VERSION_CONFLICT': return 'The cart changed. Review it before trying again.';
       case 'CART_QUANTITY_LIMIT': return 'The limit is 99 units per product. Your cart is unchanged.';
       case 'INSUFFICIENT_SELLABLE_STOCK': return 'The requested quantity is unavailable. Your cart is unchanged.';
@@ -30,16 +33,16 @@ export function customerErrorMessage({ status, code }: { status: number | null; 
   }
 }
 
-const longFields = new Set(['cartId', 'itemId', 'version']);
+const longFields = new Set(['cartId', 'itemId', 'orderId', 'version', 'quoteId', 'cartVersion']);
 
-function readCartJson(body: string): unknown {
+export function readInt64Json(body: string): unknown {
   const parse = JSON.parse as (source: string, reviver: (key: string, value: unknown,
     context?: { source?: string }) => unknown) => unknown;
   return parse(body, (key, value, context) => {
     if (!longFields.has(key) || value === null) return value;
     const source = context?.source ?? (Number.isSafeInteger(value) ? String(value) : '');
     if (typeof value !== 'number' || !/^\d{1,19}$/.test(source) || BigInt(source) > 9223372036854775807n) {
-      throw new Error('Cart int64 cannot be represented safely');
+      throw new Error('Response int64 cannot be represented safely');
     }
     return source;
   });
@@ -52,7 +55,7 @@ function componentsOf(value: unknown): BundleComponent[] | undefined {
   return value;
 }
 
-async function read<T>(transport: Transport, path: string, init?: RequestInit, cart = false): Promise<T> {
+async function read<T>(transport: Transport, path: string, init?: RequestInit, preserveLongs = false): Promise<T> {
   let response: Response;
   try {
     response = await transport(path, init);
@@ -63,7 +66,7 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, c
   let payload: unknown;
   try {
     const body = await response.text();
-    payload = cart && response.ok ? readCartJson(body) : JSON.parse(body);
+    payload = preserveLongs && response.ok ? readInt64Json(body) : JSON.parse(body);
   } catch {
     // Keep HTTP status even if an error response has no JSON body.
     if (response.ok) throw new CustomerApiError(502);
@@ -124,6 +127,23 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
         publicRequest, `${storePath(slug)}/home`, { signal });
       return { ...home, store: normalizeStore(home.store) };
     },
+    async recordInteraction(slug: string, event: InteractionRequest, authenticated: boolean): Promise<void> {
+      const request = authenticated ? cartRequest : publicRequest;
+      const path = `${storePath(slug)}/interactions`;
+      const body = JSON.stringify(event);
+      // Reuse the exact request body if delivery is uncertain or the server fails.
+      for (let attempt = 0; attempt < 2; attempt++) {
+        try {
+          const response = await request(path, {
+            method: 'POST', headers: { 'Content-Type': 'application/json' }, body, keepalive: true,
+            signal: AbortSignal.timeout(5000),
+          });
+          if (response.status < 500) return;
+        } catch {
+          // A network failure does not establish whether the server accepted the event.
+        }
+      }
+    },
     products(slug: string, filters: ProductQuery, signal?: AbortSignal) {
       const params = new URLSearchParams();
       for (const [key, value] of Object.entries(filters)) if (value !== undefined && value !== '') params.set(key, String(value));
@@ -132,6 +152,27 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     product: (slug: string, id: number, signal?: AbortSignal) =>
       read<StoreProduct>(publicRequest, `${storePath(slug)}/products/${id}`, { signal }),
+    quote: (slug: string) =>
+      read<CheckoutQuote>(cartRequest, `${storePath(slug)}/checkout/quotes`, { method: 'POST' }, true),
+    async confirmOrder(slug: string, quoteId: string, key: string) {
+      if (!/^[1-9]\d{0,18}$/.test(quoteId) || BigInt(quoteId) > 9223372036854775807n) throw new CustomerApiError(400);
+      return read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders`, {
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
+        body: `{"quoteId":${quoteId}}`,
+      }, true);
+    },
+    cancelOrder: (slug: string, orderId: string, key: string) =>
+      read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/cancel`,
+        { method: 'POST', headers: { 'Idempotency-Key': key } }, true),
+    async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal): Promise<OrderSummary[]> {
+      const rows = await read<OrderSummary[]>(cartRequest, `${storePath(slug)}/checkout/orders?${new URLSearchParams({
+        page: String(page), pageSize: String(pageSize),
+      })}`, { signal }, true);
+      if (!Array.isArray(rows)) throw new CustomerApiError(502);
+      return rows;
+    },
+    order: (slug: string, orderId: string, signal?: AbortSignal) =>
+      read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}`, { signal }, true),
     async getCart(slug: string, signal?: AbortSignal) {
       return normalizeCart(await read<CartResponse>(cartRequest, `${storePath(slug)}/cart`, { signal }, true));
     },

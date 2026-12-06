@@ -169,10 +169,10 @@ try {
   await click(merchant, 'Run offline simulation'); await has(merchant, 'Offline simulation report saved.');
   await has(merchant, '3 evaluation transactions');
   await click(merchant, 'Choose Layout B'); await has(merchant, 'Campaign decision saved.');
-  await click(merchant, 'Publish campaign'); await has(merchant, 'Campaign publish completed.');
+  await click(merchant, 'Publish campaign'); await click(merchant, 'Confirm publish'); await has(merchant, 'Campaign published.');
   await click(merchant, 'Withdraw to draft'); await has(merchant, 'Campaign withdraw completed.');
   await click(merchant, 'Choose Layout B'); await has(merchant, 'Campaign decision saved.');
-  await click(merchant, 'Publish campaign'); await has(merchant, 'Campaign publish completed.');
+  await click(merchant, 'Publish campaign'); await click(merchant, 'Confirm publish'); await has(merchant, 'Campaign published.');
   await responsive(merchant, 'f08-campaign');
   checks.push(`F07/F08 real UI: create, ${config.recommendationId ? 'add approved F06 source' : 'group manual products'}, save, READY, simulate, decide, publish, withdraw, republish`);
 
@@ -215,10 +215,10 @@ try {
   await has(owner, 'Store dashboard'); await has(owner, '#'+config.snapshotId);
   await setInput(owner, 'input[type=number]', config.snapshotId); await click(owner, 'Find snapshot');
   await has(owner, '#'+config.snapshotId);
-  await owner.evaluate(`(()=>{const e=[...document.querySelectorAll('.f11-panel')][1].querySelector('select');e.value=${JSON.stringify(String(uiCampaignId))};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await select(owner, '[aria-label="Bundle additions"] select', uiCampaignId);
   await click(owner, 'Apply filters');
-  await until(owner, `document.querySelector('.f11-totals dd')?.textContent.trim() === '3'`, 'three UI bundle actions');
-  await owner.evaluate(`(()=>{const e=[...document.querySelectorAll('.f11-panel')][2].querySelector('select');e.value=${JSON.stringify(String(uiCampaignId))};e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+  await until(owner, `document.querySelector('[aria-label="Bundle additions"] .f11-totals dd')?.textContent.trim() === '3'`, 'three UI bundle actions');
+  await select(owner, '[aria-label="Layout A vs B · Simulated"] select', uiCampaignId);
   await has(owner, 'Saved report');
   await owner.evaluate(`(()=>{const labels=[...document.querySelectorAll('label')];const e=labels.find(x=>x.textContent.startsWith('Saved report')).querySelector('select');e.value=e.options[1].value;e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await has(owner, '3 evaluation transactions');

@@ -36,14 +36,14 @@ describe('public storefront placements', () => {
   it('matches only placements of the requested type containing the current product', () => {
     const view = home(placement('FBT', 1, 7, 8), placement('FBT', 2, 1, 4),
       placement('CROSS_SELL', 3, 3, 1), placement('BANNER', 4, 1, 9), placement('BUNDLE', 5, 1, 6));
-    expect(productFbt(view, 1).map(item => item.productId)).toEqual([4]);
-    expect(productCrossSell(view, 1).map(item => item.productId)).toEqual([3]);
+    expect(productFbt(view, 1).map(({ product }) => product.productId)).toEqual([4]);
+    expect(productCrossSell(view, 1).map(({ product }) => product.productId)).toEqual([3]);
   });
 
   it('excludes the current product, deduplicates and keeps the first eight in response order', () => {
     const view = home(placement('FBT', 8, 1, 9, 3, 1), placement('FBT', 1, 3, 5, 1, 4, 8),
       placement('FBT', 2, 7, 6, 10, 11, 1));
-    expect(productFbt(view, 1).map(item => item.productId)).toEqual([9, 3, 5, 4, 8, 7, 6, 10]);
+    expect(productFbt(view, 1).map(({ product }) => product.productId)).toEqual([9, 3, 5, 4, 8, 7, 6, 10]);
   });
 
   it('returns no relations without a home, an eligible placement or another product', () => {
@@ -54,7 +54,7 @@ describe('public storefront placements', () => {
 
   it('includes singleton Cross-sell blocks without requiring a cart product in the same block', () => {
     const view = home(placement('CROSS_SELL', 1, 12), placement('CROSS_SELL', 2, 13), placement('FBT', 3, 12, 14));
-    expect(placementProducts(view, 'CROSS_SELL').map(item => item.productId)).toEqual([12, 13]);
+    expect(placementProducts(view, 'CROSS_SELL').map(({ product }) => product.productId)).toEqual([12, 13]);
     expect(productCrossSell(view, 14)).toEqual([]);
   });
 });

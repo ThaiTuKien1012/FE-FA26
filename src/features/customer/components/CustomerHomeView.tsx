@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
-import type { StoreProduct } from '../customer.types';
-import { matchingProductNames, type HomeProduct } from '../customerHomeModel';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
+import type { Placement, StoreProduct } from '../customer.types';
+import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -18,7 +19,7 @@ import type { CustomerNavigation } from './CustomerStorefrontView';
 import '../customer-shopping.css';
 import '../customer-freshora.css';
 
-type Props = CustomerNavigation & { initialStoreSlug?: string | null; onSelectStore: (storeSlug: string) => void; onProduct: (storeSlug: string, productId: number) => void; onBundle: (storeSlug: string, blockNo: number) => void; onCartForStore: (storeSlug: string) => void };
+type Props = CustomerNavigation & { initialStoreSlug?: string | null; onSelectStore: (storeSlug: string) => void; onProduct: (storeSlug: string, productId: number, source?: InteractionSource) => void; onBundle: (storeSlug: string, blockNo: number, source?: InteractionSource) => void; onCartForStore: (storeSlug: string) => void };
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
 
 export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, onProduct, onBundle, onCart, onCartForStore, initialStoreSlug, onSelectStore }: Props) {
@@ -47,7 +48,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     void cart.load();
     if (!cartDialog.current?.open) cartDialog.current?.showModal();
   };
-  const addProduct = (product: HomeProduct) => {
+  const addProduct = (product: HomeProduct, source?: InteractionSource) => {
+    recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
     if (!user) { onLogin(); return; }
     void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }).then(error => {
       if (!error) setAddedProduct(previous => ({ product, sequence: (previous?.sequence ?? 0) + 1 }));
@@ -67,13 +69,17 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       onAdd={() => addProduct(product)}
       blocked={cart.blocked} iconOnlyAdd showQuantityBadge={false} english />
   </div>;
-  const hotCard = (product: HomeProduct) => <div className="freshora-hot-product" key={`${product.storeSlug}/${product.productId}`}>
-    <span className="freshora-hot-badge">Hot pick</span>
+  const hotCard = (product: HomeProduct & { placement?: Placement }) => <div className="freshora-hot-product" key={`${product.storeSlug}/${product.productId}`}>
+    <span className="freshora-hot-badge">Featured</span>
     <ProductCard product={product} saved={saved.includes(`${product.storeSlug}/${product.productId}`)}
       quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
       onSave={() => home.toggleSaved(`${product.storeSlug}/${product.productId}`)}
-      onOpen={() => onProduct(product.storeSlug, product.productId)}
-      onAdd={() => addProduct(product)}
+      onOpen={() => {
+        const source = placementInteractionSource(product.storeSlug, product.placement, product.productId);
+        recordCustomerInteraction(user, 'CLICK', source);
+        onProduct(product.storeSlug, product.productId, source);
+      }}
+      onAdd={() => addProduct(product, placementInteractionSource(product.storeSlug, product.placement, product.productId))}
       blocked={cart.blocked} iconOnlyAdd showQuantityBadge={false} english />
   </div>;
   const highlights = homeHighlightSections(model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug) ?? []);
@@ -127,6 +133,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           <p>Browse the products and categories from this store.</p>
           <div className="freshora-hero-actions">
             <button className="freshora-primary-button" onClick={() => scrollTo('fm-products')}>Shop products <ArrowRight size={18} aria-hidden="true" /></button>
+            {selectedStoreSlug && <a className="freshora-hero-secondary" href={'/storefront?' + new URLSearchParams({ store: selectedStoreSlug })}>Visit store <ArrowRight size={17} aria-hidden="true" /></a>}
             <button className="freshora-hero-secondary" onClick={() => { setCategoryMenuOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Browse categories <ArrowRight size={17} aria-hidden="true" /></button>
           </div>
           {stores.length > 1 && <div className="freshora-banner-controls" aria-label="Choose store">
@@ -140,16 +147,16 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
-        {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Hot Deals</h2></div>
+        {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
+          <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured products</h2></div>
           </div>
           {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
           <div className="fm-products-grid customer-product-grid freshora-products-grid freshora-hot-grid">{banners.map(hotCard)}</div>
         </section>}
-        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title"><div className={`${containerClass} freshora-shell`}>
-          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by your favorite stores.</p></div></div>
+        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
+          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Recommended Bundles</h2><p>Good products, picked together by your favorite stores.</p></div></div>
           <div className="freshora-combo-content"><div className="freshora-combo-intro"><span>BETTER TOGETHER</span><h3>More to enjoy, together.</h3><p>Explore ready-made combinations from your favorite stores.</p><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" /></div>
-            <CustomerHomeBundles bundles={bundles} onBundle={onBundle} onProduct={onProduct} />
+            <CustomerHomeBundles storeCart={cart} user={user} onLogin={onLogin} onReload={home.reload} loading={home.loading} bundles={bundles} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
@@ -178,6 +185,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       </>}
     </main>
     <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={() => selectedStoreSlug ? onCartForStore(selectedStoreSlug) : onCart?.()}>View cart</button></div></footer>
-    <CustomerCartDialog dialogRef={cartDialog} storeName={selectedStore?.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={() => { if (selectedStoreSlug) onCartForStore(selectedStoreSlug); }} english />
+    <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={selectedStore?.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={() => { if (selectedStoreSlug) onCartForStore(selectedStoreSlug); }} english />
   </div>;
 }

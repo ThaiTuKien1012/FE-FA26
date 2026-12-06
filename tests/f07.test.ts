@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, groupedPlacements, initialRecommendationIds, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, layoutEditorPolicy, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -80,6 +80,26 @@ test('adds one recommendation product independently and will not recreate absent
     { productId: 1, zone: 'BUNDLE', blockNo: 5, position: 4, sourceRecommendationId: 1 }]);
   assert.equal(addPlacements(rows, 'BUNDLE', [1, 2], new Map(), recommendations[0]).filter(row => row.productId === 1).length, 2);
   assert.equal(addPlacements(rows, 'BUNDLE', [99], new Map(), null).length, rows.length, 'manual product needs eligible snapshot data');
+});
+
+test('CROSS_SELL presentation shares authoritative anchor consensus and identifies both conflict blocks', () => {
+  const group = (blockNo: number, anchorProductId: number, ids: number[], sourceRecommendationId: number) =>
+    ids.map((productId, index) => ({
+      placementId: blockNo * 10 + index, productId, blockNo, position: index + 1,
+      zone: 'CROSS_SELL', anchorProductId, sourceRecommendationId, recommendationType: 'CROSS_SELL',
+    } as DraftPlacement));
+  const left = group(3, 4, [3, 4, 6], 13);
+  const different = group(4, 6, [3, 4, 6], 14);
+  const duplicate = group(4, 4, [6, 3], 15);
+  assert.equal(effectiveCrossSellAnchor(left), 4);
+  assert.equal(effectiveCrossSellAnchor(different), 6);
+  assert.equal(effectiveCrossSellAnchor([left[0], different[0]]), null);
+  const manual = { ...left[0], sourceRecommendationId: null, recommendationType: null };
+  assert.equal(effectiveCrossSellAnchor([manual]), null);
+  assert.deepEqual(duplicateGroups([...left, ...different]), []);
+  assert.deepEqual(duplicateGroups([...left, ...duplicate]).map(group => [group.blockNo, group.firstBlockNo]),
+    [[4, 3]]);
+  assert.match(duplicateGroupErrors([...left, ...duplicate])[0], /same anchor and recommended products/);
 });
 
 test('dropping library products into an existing block keeps that block and avoids duplicates', () => {
@@ -201,4 +221,64 @@ test('reports the incomplete block without disallowing a draft save', () => {
   assert.deepEqual(draftErrors([first], policy), []);
   assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
   assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
+});
+
+test('F08 rejection uses the reviewed version and trimmed feedback and is limited to Store Admins', async t => {
+  const f = transport(t);
+  await assert.rejects(f07f08Api.reject(31, 7, 'Review shelf placement.'), /role/);
+  assert.equal(f.calls.length, 0);
+
+  t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', storeId: 1, role: 'Store Admin' }) as any);
+  f.respond(() => Response.json({ campaignId: 31, status: 'DRAFT', version: 8 }));
+  const draft = await f07f08Api.reject(31, 7, '\u001c  Review shelf placement.  \u00a0');
+  assert.equal(draft.status, 'DRAFT');
+  assert.equal(f.calls[0].path, '/api/campaigns/31/reject');
+  assert.equal(f.calls[0].init.method, 'POST');
+  assert.deepEqual(JSON.parse(String(f.calls[0].init.body)), { expectedVersion: 7, feedback: 'Review shelf placement.' });
+  assert.equal(f.calls.length, 1);
+});
+
+test('F08 history preserves immutable rejection records for Store staff only', async t => {
+  const f = transport(t);
+  const history = [{
+    historyId: 15, campaignId: 31, campaignVersion: 7, layoutId: 19, layoutVersion: 2,
+    actorId: 8, actorRole: 'STORE_ADMIN', feedback: 'Review shelf placement.',
+    previousStatus: 'PUBLISHED', newStatus: 'DRAFT', occurredAt: '2026-12-03T00:00:00Z',
+  }];
+  f.respond(() => Response.json(history));
+  assert.deepEqual(await f07f08Api.rejections(31), history);
+
+  t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', storeId: 1, role: 'Store Admin' }) as any);
+  assert.deepEqual(await f07f08Api.rejections(31), history);
+  assert.ok(f.calls.every(call => call.path === '/api/campaigns/31/rejections' && !call.init.method));
+
+  t.mock.method(authService, 'getCurrentUser', () => ({ id: 'fixture', role: 'System Admin' }) as any);
+  await assert.rejects(f07f08Api.rejections(31), /Store staff account/);
+  assert.equal(f.calls.length, 2);
+});
+
+
+test('Phase 3 shares capacity across zones of one layout and retains separate A and B source sets', () => {
+  const limit = { maxBlocks: 2, maxPlacements: 3 };
+  const phase3: LayoutPolicy = { ...policy, phase3Capacity: { version: 1, totalPlacements: 2, updatedAt: "2026-12-04T00:00:00Z", updatedBy: null,
+    sections: { EXPIRY: limit, SEASONAL: limit, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
+  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'PROMOTION']);
+  const layoutB = layoutEditorPolicy(phase3, true, 'B');
+  assert.ok(layoutB.zones.some(row => row.zone === 'BUNDLE'));
+  assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [3], 'BANNER')], layoutB), [1]);
+  assert.deepEqual(layoutEditorPolicy(phase3, false, 'A').zones, policy.zones);
+});
+
+test('Phase 3 priority placements share one block with independent reuse and stable original rank', () => {
+  const product = { productId: 11, sku: 'sku11', productName: 'Rice', productStatus: 'ACTIVE', deleted: false,
+    sellableQuantity: 2, snapshotWeightedUtility: null, eligible: true, validationErrors: [] };
+  const lookup = new Map([[11, product], [22, { ...product, productId: 22 }]]);
+  const first = addPlacements([], 'EXPIRY', [11], lookup, null);
+  const reused = addPlacements(addPlacements(first, 'EXPIRY', [22, 11], lookup, null), 'SEASONAL', [11], lookup, null);
+  assert.deepEqual(reused.map(row => [row.zone, row.blockNo, row.position]), [['EXPIRY', 1, 1], ['EXPIRY', 1, 2], ['SEASONAL', 1, 1]]);
+  const frozen = { ...reused[0], placementId: 50, priorityEvidence: { source: 'EXPIRY', rankingPosition: 1, referenceDate: '2026-12-04', policyVersion: 'V1' } };
+  const reordered = shiftPlacement([frozen, ...reused.slice(1)], 50, 1);
+  assert.equal(reordered[0].position, 2);
+  assert.deepEqual(reordered[0].priorityEvidence, frozen.priorityEvidence);
+  assert.equal(placementRequest(reordered[0]).placementId, 50);
 });

@@ -279,3 +279,18 @@
   .freshora-benefits p{font-size:10px}
 }
 @media(max-width:360px){.freshora-home .freshora-hero h1{font-size:33px}.freshora-home .fm-product-picture{height:145px}.freshora-promo>div{width:68%}}
+
+.freshora-combo-content .customer-home-bundle-grid > .customer-combo-card { align-self: stretch; scroll-snap-align: start; }
+
+.freshora-hero-actions { flex-wrap: wrap; }
+.freshora-combo-content .customer-home-bundle-grid { min-width: 0; }
+.freshora-combo-content .customer-combo-list.customer-home-bundle-grid {
+  grid-auto-flow: row;
+  grid-auto-columns: auto;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+@media (max-width: 1000px) {
+  .freshora-combo-content .customer-combo-list.customer-home-bundle-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}

@@ -42,3 +42,38 @@
 .f07-check-status{display:block;margin-top:7px;color:#6d7974;font-size:12px;font-weight:600}
 .f07-check-status.is-valid{color:#356b54}
 .f07-check-status.is-invalid{color:#a25f19}
+
+.f07-reject { color: #8f3028; border-color: #dba69e; background: #fff4f0 }
+.f07-reject:hover:not(:disabled) { background: #fce5df }
+.f07-modal textarea { width: 100%; min-height: 100px; resize: vertical; padding: 10px 12px; border: 1px solid #c8d8cc; border-radius: 8px; background: #fff; color: inherit; font: inherit }
+
+.f08-reject-field { display: grid; gap: 8px; font-size: inherit }
+.f08-reject-field > label { margin-bottom: 2px; font-weight: 650; color: var(--hupm-text-main) }
+.f08-reject-help { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px }
+.f08-reject-actions { justify-content: flex-end; margin-top: 16px }
+.f08-rejection-banner > div { min-width: 0 }
+.f08-rejection-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere }
+.f08-rejection-meta { margin: 4px 0 10px }
+.f08-reject-field textarea:focus { outline: 2px solid var(--hupm-forest); outline-offset: 2px }
+
+.f07-cross-sell-anchor { margin: 8px 0; padding: 6px 8px; background: var(--hupm-forest-subtle); color: var(--hupm-forest); border-radius: 6px; overflow-wrap: anywhere }
+.f07-cross-sell-targets { margin: 8px 0 4px; font-weight: 650 }
+.f07-anchor-row-label { display: block; color: var(--hupm-info); margin-bottom: 3px }
+.f07-validation h2 { font-weight: 700 }
+.f07-validation a { text-decoration: underline; text-underline-offset: 2px }
+.f07-canvas-block[id] { scroll-margin-top: 90px }
+
+.f07-block-products > .f07-cross-sell-targets,
+.f07-block-products > .f07-anchor-placement { grid-column: 1 / -1 }
+.f07-validation[aria-labelledby="f07-layout-validation-title"] { scroll-margin-top: 90px }
+
+.f07-designer .f07-library-card .f07-button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+
+.f08-publish-dialog{width:min(480px,calc(100% - 32px));max-height:calc(100dvh - 32px);overflow:auto;overflow-wrap:anywhere}
+.f08-publish-dialog form{display:grid;gap:12px}
+.f08-publish-dialog .f07-actions{justify-content:flex-end;flex-wrap:wrap}
+.f07-publish-name{font-weight:700}

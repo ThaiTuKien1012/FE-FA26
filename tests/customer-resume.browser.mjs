@@ -175,16 +175,16 @@ try {
 
   // Branding uses the actual image when it loads and the same default for null and 404 images.
   const brandingHome = `/storefront?store=${STOREFRONT_SLUG}`;
-  const iconSelector = 'img[alt="Logo for Fixture Store"]';
-  const bannerSelector = 'img[alt="Cover image for Fixture Store"]';
+  const iconSelector = 'img[alt="Biểu tượng Fixture Store"]';
+  const bannerSelector = 'img[alt="Ảnh bìa Fixture Store"]';
   const loaded = selector => `document.querySelector(${JSON.stringify(selector)})?.naturalWidth > 0`;
   for (const [mode, store] of [['available', STOREFRONT_WITH_IMAGES], ['null', STOREFRONT_STORE], ['broken', STOREFRONT_WITH_BROKEN_IMAGES]]) {
     state.storefront = store;
     const firstCall = calls.length;
-    await openAsGuest('/storefront');
-    await until(mode === 'available' ? `${loaded('.storefront-store-card ' + iconSelector)} && ${loaded('.storefront-store-card ' + bannerSelector)}` : '!!document.querySelector(".storefront-store-card svg.lucide-store")', 'Store picker icon: ' + mode);
+    await openAsGuest('/cart');
+    await until(mode === 'available' ? `${loaded('.customer-cart-store-card .customer-cart-store-logo')} && ${loaded('.customer-cart-store-card .customer-cart-store-banner')}` : '!!document.querySelector(".customer-cart-store-card svg.lucide-store")', 'Store picker icon: ' + mode);
     if (mode !== 'available') {
-      await until(`!document.querySelector(${JSON.stringify('.storefront-store-card ' + bannerSelector)})`, 'Default picker banner: ' + mode);
+      await until(`!document.querySelector(${JSON.stringify('.customer-cart-store-card .customer-cart-store-banner')})`, 'Default picker banner: ' + mode);
     }
     await openAsGuest(brandingHome);
     await until('document.querySelector("#shop-main h1")?.textContent === "Fixture Store"', 'Store heading: ' + mode);
@@ -234,7 +234,7 @@ try {
   ]);
   assert.deepEqual(await productLinks(crossSell), [['Cà phê rang xay', `/product/${CROSS_SELL_PRODUCT_ID}?store=${STOREFRONT_SLUG}`]]);
   const fbtText = await page.evaluate(`document.querySelector(${JSON.stringify(fbt)}).innerText`);
-  for (const expected of ['39.000 ₫', '42.000 ₫', 'In stock', 'Out of Stock']) assert.ok(fbtText.includes(expected), expected);
+  for (const expected of ['39.000 ₫', '42.000 ₫', 'In stock', 'Out of stock']) assert.ok(fbtText.includes(expected), expected);
   assert.equal(await page.evaluate("document.querySelector('button[aria-label=\"Add Dâu tươi to cart\"]').disabled"), true);
   const cartCalls = () => calls.filter(call => call.path.startsWith(`/api/storefront/${STOREFRONT_SLUG}/cart`));
   const writes = () => cartCalls().filter(call => call.method === 'POST');
@@ -275,10 +275,10 @@ try {
   await clickText('Add to cart'); // the Store page is English since the F10-F11 integration
   await until('!!document.querySelector(".fm-cart-trigger") && document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'cart badge after server add');
   await clickText('Open cart (1)');
-  await clickText('View shopping cart');
+  await clickText('View full cart');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'full cart route');
   await has('21.001 ₫');
-  await clickText(`Increase quantity ${STOREFRONT_PRODUCT.name}`);
+  await clickText(`Increase quantity of ${STOREFRONT_PRODUCT.name}`);
   await has('42.001 ₫');
   for (const width of [1440, 768, 390]) {
     await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -292,7 +292,7 @@ try {
   await clickText('Cancel');
   assert.equal(cartWrites.filter(call => call.method === 'DELETE').length, 0, 'Cancel leaves the server cart untouched');
   await clickText('Clear cart');
-  await clickText('Confirm clear');
+  await clickText('Remove all');
   await has('Your cart is empty.');
   assert.equal(cartWrites.at(-1).path, `/api/storefront/${STOREFRONT_SLUG}/cart`);
   assert.equal(cartWrites.at(-1).method, 'DELETE');
@@ -313,16 +313,18 @@ try {
 
   state.bundle = true;
   await page.evaluate(`history.pushState({}, '', ${JSON.stringify(storePath)}); window.dispatchEvent(new Event('popstate'))`);
-  await has('Recommended Bundles'); // Store page combo cards (owner-selected placements): add or open the combo detail page
+  await has('Shop together'); // Store page combo cards (owner-selected placements): add or open the combo detail page
   await until(`!!document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]')`, 'combo detail link');
   await page.evaluate(`document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]').click()`);
   await until(`location.pathname + location.search === ${JSON.stringify(storePath + '&bundle=1')}`, 'combo page');
-  await has('Products in this bundle');
-  await clickText('Add bundle to cart');
-  await has('Added: Fixture oat milk 1/1');
-  await has('Skipped: Fixture bread 0/1');
-  await clickText('Open cart (1)');
-  await has('Added from bundle');
+  await has('Everything in this combo');
+  await clickText('Add combo to cart');
+  const bundleNotice = 'aside[role="alert"][aria-label="Combo cart update"]';
+  await until(`document.querySelector(${JSON.stringify(bundleNotice)})?.innerText.includes('1 of 2 items added to your cart.')`, 'partial bundle totals');
+  assert.match(await page.evaluate(`document.querySelector(${JSON.stringify(bundleNotice)}).innerText`), /Not added:\s*Fixture bread/);
+  assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(bundleNotice + ' [aria-label="Items added to your cart"] [title]')})?.title`), STOREFRONT_PRODUCT.name);
+  await clickText('View cart');
+  await has('Added from a combo');
   await clickText(`Remove ${STOREFRONT_PRODUCT.name}`);
   await has('Your cart is empty.');
   assert.match(cartWrites.at(-1).path, /\/items\/71$/);
@@ -361,7 +363,7 @@ try {
 
   await clickText('Account menu');
   await clickText('Profile & Security');
-  await has('Account Profile & Security Settings');
+  await until('location.pathname === "/profile" && [...document.querySelectorAll("h1,h2")].some(heading => heading.textContent.trim() === "Profile & Security")', 'customer profile heading');
   await clickText('Sign out all devices');
   await until('!!document.querySelector("dialog")', 'sign-out-all confirmation');
   await page.evaluate("[...document.querySelectorAll('dialog button')].find(button=>button.textContent.trim()==='Sign out all devices').click()");

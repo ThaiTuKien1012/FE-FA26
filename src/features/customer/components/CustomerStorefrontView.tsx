@@ -2,7 +2,7 @@ import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Package, Store } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
-import type { StoreProduct, StoreSummary } from '../customer.types';
+import type { Placement, StoreProduct, StoreSummary } from '../customer.types';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
@@ -15,7 +15,9 @@ import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
 import { CustomerComboDetailView } from './CustomerComboDetailView';
 import { CustomerHomeBundles } from './CustomerHomeBundles';
-import { storeCombos } from '../customerRecommendationPlacements';
+import { featuredBannerProducts, storeCombos } from '../customerRecommendationPlacements';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
+import { customerPath } from '../customerRoutes';
 import { matchingProductNames } from '../customerHomeModel';
 import '../customer-freshora.css';
 import '../customer-store.css';
@@ -35,8 +37,9 @@ export interface CustomerNavigation {
 interface Props extends CustomerNavigation {
   storeSlug: string | null;
   bundleNo?: number | null;
-  onBundle: (blockNo: number) => void;
-  onProduct: (id: number) => void;
+  interactionSource?: InteractionSource;
+  onBundle: OpenCustomerBundle;
+  onProduct: OpenCustomerProduct;
 }
 
 export function CustomerStorefrontView(props: Props) {
@@ -116,10 +119,17 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
     saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
     onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} english />;
-  const hotCard = (product: StoreProduct) => <ProductCard product={product}
+  const hotCard = (product: StoreProduct, placement?: Placement) => <ProductCard product={product} productHref={customerPath(storeSlug, String(product.productId))}
     saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
-    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading}
+    onOpen={() => {
+      const source = placementInteractionSource(storeSlug, placement, product.productId);
+      recordCustomerInteraction(navigation.user, 'CLICK', source);
+      onProduct(product.productId, source);
+    }} onAdd={() => {
+      recordCustomerInteraction(navigation.user, 'ADD_TO_CART_CLICK', placementInteractionSource(storeSlug, placement, product.productId));
+      add(product);
+    }} blocked={cart.blocked || home.loading || products.loading}
     iconOnlyAdd english />;
   const categoryOptions = new Map(home.data?.catalog.flatMap(group => group.categoryId === null ? [] : [[group.categoryId, group.name]]));
   catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
@@ -129,7 +139,8 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const selectCategory = (id?: number) => { setCategoryId(id); setPage(0); window.setTimeout(() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }), 0); };
   const highlights = highlightSections(home.data);
   const bundles = storeCombos(home.data);
-  const featuredHome = home.data && { ...home.data, zones: home.data.zones.filter(zone => zone.name === 'BANNER') };
+  const featured = featuredBannerProducts(home.data);
+  const featuredHome = home.data && { ...home.data, zones: [{ name: 'BANNER' as const, placements: [...new Set(featured.map(item => item.placement))].map(placement => ({ ...placement, products: featured.filter(item => item.placement === placement).map(item => item.product) })) }] };
   const searchableProducts = new Map<number, StoreProduct>();
   home.data?.catalog.forEach(group => group.products.forEach(product => searchableProducts.set(product.productId, product)));
   home.data?.zones.forEach(zone => zone.placements.forEach(placement => placement.products.forEach(product => searchableProducts.set(product.productId, product))));
@@ -190,14 +201,24 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Đăng nhập</button>}
           {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Tải lại giỏ hàng</button>}
         </div>}
-        {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section id="shop-featured" className={`${containerClass} customer-store-layout`}>
+        {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section data-module="BANNER" id="shop-featured" className={`${containerClass} customer-store-layout`}>
           <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Featured products</h2></div></div>
-          <CustomerRecommendations home={featuredHome} card={card} spotlightCard={hotCard} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
+          <CustomerRecommendations user={navigation.user} home={featuredHome} card={card} spotlightCard={hotCard} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
         </section>}
-        {bundles.length > 0 && home.data && <section className="customer-store-combos"><div className={containerClass}>
+        {bundles.length > 0 && home.data && <section className="customer-store-combos" data-module="BUNDLE"><div className={containerClass}>
           <div className="customer-store-section-heading"><div><span>MADE TO GO TOGETHER</span><h2>Shop together</h2><p>Good things come in pairs. Find your next favorite combo.</p></div></div>
-          <CustomerHomeBundles bundles={[{ store, home: home.data }]} onBundle={(_, blockNo) => onBundle(blockNo)} onProduct={(_, id) => onProduct(id)} />
+          <CustomerHomeBundles storeCart={cart} user={navigation.user} loading={home.loading} onLogin={navigation.onLogin} onReload={home.reload} bundles={[{ store, home: home.data }]} onBundle={(_, blockNo, source) => onBundle(blockNo, source)} onProduct={(_, id, source) => onProduct(id, source)} />
         </div></section>}
+        {([['EXPIRY', 'Expiry Priority'], ['SEASONAL', 'Seasonal Priority'], ['PROMOTION', 'Product Promotions']] as const).map(([key, label]) => {
+          const products = new Map(home.data?.zones.find(zone => zone.name === key)?.placements
+            .flatMap(placement => placement.products).map(product => [product.productId, product]));
+          return products.size > 0 && <section className="storefront-catalog" key={key} aria-label={label}>
+            <div className={containerClass}>
+              <div className="customer-store-section-heading"><h2>{label}</h2></div>
+              <div className="storefront-product-grid customer-product-grid">{[...products.values()].map(card)}</div>
+            </div>
+          </section>;
+        })}
         {hasFullCatalog && home.data && <>
           <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
           <section id="shop-default-catalog" className="storefront-catalog">
@@ -235,7 +256,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           </div>
         </section>
         {!hasFullCatalog && <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />}
-        <CustomerCartDialog dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} english />
+        <CustomerCartDialog user={navigation.user} dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} english />
       </>}
     </main>
   </>;

@@ -4,19 +4,21 @@ import type { ActiveLayout, CampaignReport, CampaignView, LayoutSnapshot, Layout
 import { matchingReport } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
 import { reportSourceLabel } from '../f07.analysis';
+import { F08CampaignRejectionHistory } from './F08CampaignRejectionHistory';
 import { F08ReportDetails } from './F08ReportDetails';
 import { LayoutStatus } from './F07LayoutDesigner';
 
 const nextDay = (date: string) => { const day = new Date(date + 'T00:00:00Z'); day.setUTCDate(day.getUTCDate() + 1); return day.toISOString().slice(0, 10); };
 interface Props {
   campaign: CampaignView; a: LayoutView; b: LayoutView; reports: CampaignReport[]; snapshot?: LayoutSnapshot;
-  merchant: boolean; busy: boolean; dirty: boolean; active: ActiveLayout | null; feedbackError: string; feedbackNotice: string;
+  merchant: boolean; storeAdmin: boolean; busy: boolean; dirty: boolean; active: ActiveLayout | null; feedbackError: string; feedbackNotice: string;
   onDecide: (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => void;
   onAction: (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback') => void;
+  onReject: () => void;
   onSimulate: (start: string, end: string) => void; onDesign: () => void;
 }
 
-export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, busy, dirty, active, feedbackError, feedbackNotice, onDecide, onAction, onSimulate, onDesign }: Props) {
+export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, storeAdmin, busy, dirty, active, feedbackError, feedbackNotice, onDecide, onAction, onReject, onSimulate, onDesign }: Props) {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reportId, setReportId] = useState<number | null>(null);
@@ -53,7 +55,10 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       <div className="f07-step"><span>03</span><div><h3>{campaign.status === 'ACTIVE' ? 'Live on your store' : 'Publish & activate'}</h3><div className="f07-actions">
         {merchant && campaign.status === 'DRAFT' && <button className="f07-button f07-primary" disabled={disabled || !campaign.decision || !selected?.valid || selected.status !== 'READY'} onClick={() => onAction('publish')}><Send size={14} />Publish campaign</button>}
         {merchant && campaign.status === 'PUBLISHED' && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}><RotateCcw size={14} />Withdraw to draft</button>}
-        {!merchant && campaign.status === 'PUBLISHED' && <button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={14} />Activate campaign</button>}
+        {storeAdmin && campaign.status === 'PUBLISHED' && <>
+          <button type="button" className="f07-button" disabled={disabled} onClick={onReject}>Reject campaign</button>
+          <button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={14} />Activate campaign</button>
+        </>}
         {!merchant && campaign.status === 'ACTIVE' && <><button className="f07-button" disabled={disabled} onClick={() => onAction('end')}>End campaign</button><button className="f07-button" disabled={disabled} onClick={() => onAction('rollback')}><RotateCcw size={14} />Restore previous campaign</button></>}
         {campaign.status === 'ENDED' && <p className="f07-muted">This campaign is no longer shown in your store. {active?.defaultLayout ? 'Your store is showing its usual product catalogue.' : `Customers are now seeing ${active?.campaign?.name ?? 'another campaign'}.`} To show a new layout, create a new campaign.</p>}
         {!merchant && campaign.status === 'DRAFT' && <p className="f07-muted">Waiting for a Merchandiser to choose and publish a layout.</p>}
@@ -82,5 +87,6 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         } : undefined} />
       </> : <div className="f07-empty"><FlaskConical size={28} /><strong>No simulation reports yet</strong><p>{merchant ? 'Choose an evaluation period after training to compare the two ready layouts.' : 'Saved simulation reports from your Merchandiser will appear here.'}</p></div>}
     </div>
+    <F08CampaignRejectionHistory key={campaign.campaignId} campaignId={campaign.campaignId} version={campaign.version} />
   </section>;
 }

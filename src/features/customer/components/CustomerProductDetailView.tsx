@@ -3,15 +3,16 @@ import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingBag, Store } from 'l
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { Placement, StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerPath } from '../customerRoutes';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerComboNotice } from './CustomerComboNotice';
-import { CustomerComboCard } from './CustomerPlacementModules';
+import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { ProductImage } from './CustomerMedia';
@@ -24,15 +25,16 @@ import '../customer-recommendations.css';
 interface Props extends CustomerNavigation {
   storeSlug: string | null;
   productId: string | null;
-  onProduct: (id: number) => void;
-  onBundle: (blockNo: number) => void;
+  interactionSource?: InteractionSource;
+  onProduct: OpenCustomerProduct;
+  onBundle: OpenCustomerBundle;
   onBack: () => void;
 }
 
 const unitNames: Record<string, string> = { head: 'item', kg: 'kg', pack: 'pack', loaf: 'loaf', bottle: 'bottle', box: 'box', jar: 'jar', tub: 'tub', cup: 'cup', bar: 'bar', punnet: 'punnet', bag: 'bag', each: 'item', carton: 'carton', can: 'can' };
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
-  onLogin, onProfile, onLogout, onCart, onProduct, onBundle }: Props) {
+  onLogin, onProfile, onLogout, onCart, onProduct, onBundle, interactionSource }: Props) {
   const id = /^\d+$/.test(productId ?? '') ? Number(productId) : 0;
   const valid = isStoreSlug(storeSlug) && id > 0 && id <= 2147483647;
   const loadProduct = useCallback((signal: AbortSignal) => valid && storeSlug
@@ -49,6 +51,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const savedKey = `${storeSlug}/${id}`;
   const isSaved = saved.includes(savedKey);
   const [quantity, setQuantity] = useState(1);
+  const [feedbackSection, setFeedbackSection] = useState<string>();
   const [notice, setNotice] = useState<{ item: StoreProduct; quantity: number; error: boolean; sequence: number } | null>(null);
   const [comboNotice, setComboNotice] = useState<{ placement: Placement; error?: string; components?: NonNullable<typeof cart.components> } | null>(null);
   const [selectedCombo, setSelectedCombo] = useState<Placement | null>(null);
@@ -62,7 +65,9 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   }, [notice]);
   const dialog = useRef<HTMLDialogElement>(null);
   const openCart = () => { if (!user) (onCart ?? onLogin)(); else { void cart.load(); dialog.current?.showModal(); } };
-  const addToCart = (item: StoreProduct, count: number) => {
+  const addToCart = (item: StoreProduct, count: number, source?: InteractionSource, section?: string) => {
+    recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
+    setFeedbackSection(section);
     if (!user) { onLogin(); return; }
     setNotice(null);
     void cart.mutate({ kind: 'add', productId: item.productId, quantity: count }).then(error => {
@@ -78,6 +83,12 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
       if (error?.code === 'BUNDLE_UNAVAILABLE') home.reload();
       if (error) setComboNotice({ placement, error: 'We couldn’t add this combo. Please try again.' });
     });
+  };
+  const currentSource = interactionSource?.storeSlug === storeSlug && interactionSource.productId === id
+    && (['BANNER', 'CROSS_SELL', 'FBT'].includes(interactionSource.placementType)) ? interactionSource : undefined;
+  const openPlacedProduct = (productId: number, source: InteractionSource | undefined) => {
+    recordCustomerInteraction(user, 'CLICK', source);
+    onProduct(productId, source);
   };
 
   return <div className="customer-shopping customer-product-page" lang="en">
@@ -102,10 +113,10 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             <span className="customer-product-category">{product.category?.name ?? 'STORE PICK'}</span>
             <h1>{product.name}</h1>
             <button type="button" className="customer-product-store-link" onClick={() => onStore(storeSlug)}><Store size={16} /> {storeName} <ArrowRight size={15} /></button>
-            <div className="customer-product-price"><strong>{money(product.sellingPrice)}</strong><span>/ {unitNames[product.unit] ?? product.unit}</span></div>
+            <div className="customer-product-price"><strong>{money(customerProductPrice(product))}</strong><span>/ {unitNames[product.unit] ?? product.unit}</span></div>
             <div className={`customer-product-stock ${product.availability === 'AVAILABLE' ? 'is-available' : 'is-unavailable'}`}><span />{product.availability === 'AVAILABLE' ? 'In stock' : 'Out of stock'}</div>
             <div className="customer-product-quantity-row"><span>Quantity</span><div className="customer-product-quantity"><button type="button" onClick={() => setQuantity(value => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="Decrease quantity"><Minus size={17} /></button><strong>{quantity}</strong><button type="button" onClick={() => setQuantity(value => Math.min(99, value + 1))} disabled={quantity >= 99 || product.availability !== 'AVAILABLE'} aria-label="Increase quantity"><Plus size={17} /></button></div></div>
-            <button type="button" className="customer-product-add" onClick={() => addToCart(product, quantity)} disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}><ShoppingBag size={20} />{product.availability === 'AVAILABLE' ? 'Add to cart' : 'Out of stock'}<ArrowRight size={19} /></button>
+            <button type="button" className="customer-product-add" onClick={() => addToCart(product, quantity, currentSource)} disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}><ShoppingBag size={20} />{product.availability === 'AVAILABLE' ? 'Add to cart' : 'Out of stock'}<ArrowRight size={19} /></button>
             <button type="button" className="customer-product-view-cart" onClick={onCart}>View cart <ArrowRight size={16} /></button>
           </section>
         </div>
@@ -115,18 +126,20 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         {([{ key: 'FBT', title: 'Frequently Bought Together', products: productFbt(home.data, id) },
           { key: 'CROSS_SELL', title: 'You May Also Like', products: productCrossSell(home.data, id) }] as const).map(section => {
           if (!section.products.length) return null;
-          return <section key={section.key} className="customer-product-related" aria-labelledby={`product-${section.key.toLowerCase()}-title`} data-module={section.key}><div className="customer-product-related-heading"><span className="customer-product-category">DISCOVER MORE</span><h2 id={`product-${section.key.toLowerCase()}-title`}>{section.title}</h2></div>
-            <div className="customer-product-related-grid">{section.products.map(item => {
+          return <section key={section.key} className="customer-product-related" aria-labelledby={`product-${section.key.toLowerCase().replace('_', '-')}-title`} data-module={section.key}><div className="customer-product-related-heading"><span className="customer-product-category">DISCOVER MORE</span><h2 id={`product-${section.key.toLowerCase().replace('_', '-')}-title`}>{section.title}</h2></div>
+            {feedbackSection === section.key && cart.message && <p role="status">{cart.message}</p>}
+            <div className="customer-product-related-grid">{section.products.map(({ product: item, placement }) => {
+              const source = placementInteractionSource(storeSlug, placement, item.productId);
               const key = `${storeSlug}/${item.productId}`;
               return <ProductCard key={key} product={item} showAvailability blocked={cart.blocked} english showQuantityBadge={false}
-                productHref={customerPath(storeSlug, String(item.productId))} onOpen={() => onProduct(item.productId)}
+                productHref={customerPath(storeSlug, String(item.productId))} onOpen={() => openPlacedProduct(item.productId, source)}
                 saved={saved.includes(key)} onSave={() => toggle(key)} quantity={cart.cart?.items.find(line => line.productId === item.productId)?.quantity ?? 0}
-                onAdd={() => addToCart(item, 1)} />;
+                onAdd={() => addToCart(item, 1, source, section.key)} />;
             })}</div>
           </section>;
         })}
-        {combos.length > 0 && <section className="customer-product-related" aria-labelledby="product-combos-title" data-module="BUNDLE"><div className="customer-product-related-heading"><span className="customer-product-category">SHOP TOGETHER</span><h2 id="product-combos-title">Related Bundles</h2></div><div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug!} placement={placement} signedIn={Boolean(user)} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div></section>}
-        <CustomerCartDialog dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} english />
+        {combos.length > 0 && <section className="customer-product-related" aria-labelledby="product-combos-title" data-module="BUNDLE"><div className="customer-product-related-heading"><span className="customer-product-category">SHOP TOGETHER</span><h2 id="product-combos-title">Related Bundles</h2></div>{comboNotice?.components && <CustomerBundleResult components={comboNotice.components} products={comboNotice.placement.products} />}<div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug!} placement={placement} user={user} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div></section>}
+        <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} english />
       </>}
     </main>
   </div>;

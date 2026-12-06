@@ -1,3 +1,4 @@
+import { customerOrdersPath } from '../customerRoutes';
 import { useState } from 'react';
 import { ArrowRight, Heart, Menu, Search, SearchX, ShoppingCart, UserRound, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';

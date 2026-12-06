@@ -205,27 +205,27 @@ try {
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
   if (!process.argv.includes('--production')) {
     await navigate(first, '/');
-    await until(first, "location.pathname === '/customer-home' && !!document.querySelector('.freshora-store-card')", 'fresh guest opens the existing home');
+    await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'fresh guest opens the existing home');
     assert.equal(await first.evaluate("!!document.querySelector('#identifier')"), false);
     await reload(first);
-    await until(first, "!!document.querySelector('.freshora-store-card')", 'guest home survives refresh');
+    await until(first, "[...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'guest home survives refresh');
     await input(first, 'input[type=search]', 'no-fixture-match');
     await has(first, 'No products found');
     await input(first, 'input[type=search]', 'Fixture oat milk');
     await until(first, "document.querySelectorAll('#fm-products .fm-product').length === 1", 'guest searches products');
     await click(first, 'Clear filters');
-    await first.evaluate("[...document.querySelectorAll('.freshora-category-tabs button')].find(b=>b.textContent==='Dairy').click()");
-    assert.equal(await first.evaluate("document.querySelector('.freshora-category-tabs button.is-active').textContent"), 'Dairy');
-    await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Filter by store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-    await until(first, "document.querySelector('select[aria-label=\"Filter by store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
+    await first.evaluate(`(()=>{const e=document.querySelector('select[aria-label="Filter by category"]');e.value='Dairy';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    assert.equal(await first.evaluate(`document.querySelector('select[aria-label="Filter by category"]').value`), 'Dairy');
+    await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Choose store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await until(first, "document.querySelector('select[aria-label=\"Choose store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
     const guestCalls = calls.length;
-    await first.evaluate("document.querySelector('.freshora-store-card').click()");
+    await first.evaluate("[...document.querySelectorAll('a')].find(a=>a.textContent.trim()==='Visit store').click()");
     await until(first, "location.pathname==='/storefront' && !!document.querySelector('.fm-add-cart:not(:disabled)')", 'guest opens available Store products');
     await first.evaluate("document.querySelector('.fm-add-cart:not(:disabled)').click()");
     await until(first, "location.pathname==='/login' && new URLSearchParams(location.search).get('returnStore')==='fixture-store'", 'guest purchase requires sign-in and keeps Store');
     assert.equal(calls.slice(guestCalls).some(call => call.path.includes('/cart')), false, 'Guest never sends a cart read or write');
     await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-    await until(first, "location.pathname==='/customer-home' && !!document.querySelector('.freshora-store-card')", 'back home after purchase sign-in');
+    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back home after purchase sign-in');
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 500 });
       await click(first, 'Sign in'); await has(first, 'Sign in to your account');
@@ -236,7 +236,7 @@ try {
       assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-purpose=login-card] a').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44})()"), true, 'Homepage link fits and has a touch target at ' + width);
       await capture(first, 'login-home-link-' + width);
       await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-      await until(first, "location.pathname === '/customer-home' && !!document.querySelector('.freshora-store-card')", 'Login back to guest home');
+      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'Login back to guest home');
       assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
     }
     await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -266,7 +266,7 @@ try {
       await sleep(400); // Confirm the signed-out destination stays stable.
       await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' inactivity dialog sign-out returns Login');
       await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-      await until(first, "location.pathname === '/customer-home' && !!document.querySelector('.freshora-store-card')", role + ' Login back to Homepage');
+      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", role + ' Login back to Homepage');
       assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'Leaving Login clears the sign-out toast');
     }
     checks.push('All four roles: Sign out, Profile sign-out-all and inactivity dialog Sign out return Login with confirmed notices; Back to home opens Guest Homepage and clears the toast');
@@ -282,7 +282,7 @@ try {
     const assertBackLinks = async () => assert.equal(await first.evaluate(`[...document.querySelectorAll('.auth-flow-card a[href]')].map(a=>[a.textContent,a.getAttribute('href')]).join() === 'Back to sign in,/login'`), true);
     await navigate(first, '/login'); await has(first, 'Sign in to your account');
     assert.equal(await first.evaluate("!document.querySelector('.login-card input[type=checkbox],.login-card [role=alert]') && document.querySelector('.login-primary').innerText==='Sign in' && !document.querySelector('.login-primary svg')"), true, 'Default Login has no early errors, checkbox or primary arrow');
-    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-card')).backgroundColor==='rgb(255, 255, 255)' && getComputedStyle(document.querySelector('.login-card h1')).textAlign!=='center' && document.querySelector('#identifier').getBoundingClientRect().height>=44 && document.querySelector('#identifier').getBoundingClientRect().height<=48"), true);
+    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-card')).backgroundColor==='rgb(255, 255, 255)' && getComputedStyle(document.querySelector('.login-card h1')).textAlign==='center' && document.querySelector('#identifier').getBoundingClientRect().height>=44 && document.querySelector('#identifier').getBoundingClientRect().height<=48"), true);
     await first.evaluate("document.querySelector('.login-back').focus()");
     await first.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     await first.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
@@ -297,7 +297,10 @@ try {
     await first.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...primaryBounds, button: 'left', clickCount: 1 });
     await click(first, 'Sign in');
     await until(first, "document.querySelector('#identifier-error')?.textContent==='Please enter your email address.' && document.querySelector('#passcode-error')?.textContent==='Please enter your password.'", 'required field feedback');
-    assert.equal(await first.evaluate("document.activeElement.id==='identifier' && document.querySelector('#identifier').getAttribute('aria-invalid')==='true' && getComputedStyle(document.querySelector('#identifier')).backgroundColor==='rgb(255, 248, 246)'"), true, 'First invalid field is focused with accessible inline error styling');
+    assert.equal(await first.evaluate("document.activeElement.id"), 'identifier', 'First invalid field is focused');
+    assert.equal(await first.evaluate("document.querySelector('#identifier').getAttribute('aria-invalid')"), 'true', 'First invalid field is marked invalid');
+    await until(first, "getComputedStyle(document.querySelector('#identifier')).backgroundColor==='rgb(255, 248, 246)'", 'First invalid field has error styling after transition');
+    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('#identifier')).backgroundColor"), 'rgb(255, 248, 246)', 'First invalid field has error styling');
     await capture(first, 'login-field-validation');
     await input(first, '#identifier', 'invalid'); await click(first, 'Sign in');
     await until(first, "document.querySelector('#identifier-error')?.textContent==='Please enter a valid email address.' && document.querySelector('#identifier').getAttribute('aria-describedby')==='identifier-error'", 'invalid email feedback');
@@ -410,7 +413,7 @@ try {
     await first.evaluate("document.querySelector('.auth-flow-card a[href=\"/login\"]').click()");
     await has(first, 'Sign in to your account');
     await first.evaluate("document.querySelector('a[href=\"/customer-home\"]').click()");
-    await until(first, "location.pathname==='/customer-home' && !!document.querySelector('.freshora-store-card')", 'back to guest home');
+    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back to guest home');
     await navigate(first, '/activate?email=fixture@example.invalid&code=invalid');
     await has(first, 'This verification link is invalid.'); await assertBackLinks();
     await saveEvidence('after-invalid-verification-link');

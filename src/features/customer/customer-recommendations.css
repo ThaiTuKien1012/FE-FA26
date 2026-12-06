@@ -83,7 +83,7 @@
   .customer-featured-grid.is-1 .customer-featured-media{height:240px}
   .customer-featured-grid.is-2 .customer-featured-card{grid-template-columns:180px minmax(0,1fr)}
   .customer-featured-grid.is-2 .customer-featured-media{height:180px}
-  .customer-store-combos .customer-combo-list,.customer-product-combos .customer-combo-list{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .customer-product-combos .customer-combo-list{grid-template-columns:repeat(3,minmax(0,1fr))}
   .customer-suggestion-rail{grid-auto-columns:minmax(220px,calc((100% - 30px)/4))}
 }
 @media(prefers-reduced-motion:reduce){.customer-suggestion-rail{scroll-behavior:auto}}
@@ -96,3 +96,94 @@
 .customer-home-bundle-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
 @media(max-width:1000px){.customer-home-bundle-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 @media(max-width:600px){.customer-home-bundle-grid{grid-template-columns:minmax(0,1fr)}}
+
+/* Compact Store bundles use the shared card with shorter rows and a paired footer. */
+.customer-store-combos .customer-combo-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 14px;
+}
+
+.customer-store-combos .customer-combo-card-body {
+  padding: 14px;
+}
+
+.customer-store-combos .customer-combo-card-body h3 {
+  display: -webkit-box;
+  overflow: hidden;
+  font-size: 16px;
+  line-height: 1.25;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.customer-store-combos .customer-combo-card-count {
+  margin: 4px 0 8px;
+  font-size: 12px;
+}
+
+.customer-store-combos .customer-combo-card-items li {
+  gap: 6px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.customer-store-combos .customer-combo-card-items a {
+  flex: 1;
+  gap: 6px;
+  padding-block: 2px;
+  line-height: 1.25;
+}
+
+.customer-store-combos .customer-combo-card-photo {
+  flex-basis: 36px;
+  width: 36px;
+}
+
+.customer-store-combos .customer-combo-card-product {
+  gap: 1px;
+}
+
+.customer-store-combos .customer-combo-card-product small {
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.customer-store-combos .customer-combo-card-total {
+  padding-top: 8px;
+}
+
+.customer-store-combos .customer-combo-card-actions {
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+  padding-top: 8px;
+}
+
+.customer-store-combos :is(.customer-reco-primary, .customer-reco-secondary) {
+  gap: 4px;
+  padding: 4px 6px;
+  font-size: 12px;
+  line-height: 1.25;
+  text-align: center;
+}
+
+.customer-store-combos .customer-reco-primary > svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (min-width: 700px) {
+  .customer-store-combos .customer-combo-list {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1024px) {
+  .customer-store-combos .customer-combo-list {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+@media (min-width: 1280px) {
+  .customer-store-combos .customer-combo-list {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}

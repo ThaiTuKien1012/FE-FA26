@@ -11,10 +11,12 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'f05-mining': '/mining',
   'f06-recommendations': '/recommendations',
   'f11-dashboard': '/store/dashboard',
+  'store-orders': '/store/orders',
   'f07-f08-workspace': '/layouts-campaigns',
   'customer-storefront': '/storefront',
   'customer-home': '/customer-home',
   'customer-cart': '/cart',
+  'customer-orders': '/orders',
   'customer-product': '/product',
 
   // Merchandiser Screens
@@ -50,6 +52,7 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'admin-run-mining': '/admin/mining/run',
   'admin-mining-history': '/admin/mining/history',
   'lambda-policy': '/admin/lambda-policy',
+  'layout-capacity-policy': '/admin/layout-capacity-policy',
   'setup': '/admin/setup',
   'results': '/admin/results',
   'failure': '/admin/failure',
