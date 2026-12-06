@@ -192,19 +192,19 @@ try {
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'SEASONAL')), ['Mật ong nguyên chất']);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
-  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before the catalogue');
+  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights');
   assert.equal(/giảm giá|khuyến mãi|discount|sale|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');
   await shot('homepage-highlights');
   await page.evaluate('document.querySelector("#fm-highlights [data-highlight=SEASONAL] h3 button").click()');
   await until(`location.pathname + location.search === "/product/511?store=${STOREFRONT_SLUG}"`, 'a highlight card opens the product in its Store');
-  checks.push('Home: three highlight sections above the catalogue, first-section deduplication, no discount labels, a card opens its product');
+  checks.push('Home: three highlight sections after the catalogue, first-section deduplication, no discount labels, a card opens its product');
 
-  // 1b. The Store page, opened from the Store card of the home.
+  // 1b. The Store page, opened from the Store hero action of the home.
   await openAsGuest('/customer-home');
-  await until('!!document.querySelector(".freshora-store-card")', 'home again');
-  await page.evaluate('document.querySelector(".freshora-store-card").click()');
+  await until('!!document.querySelector(".freshora-primary-button")', 'home again');
+  await page.evaluate('document.querySelector(".freshora-primary-button").click()');
   await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'Store page');
   await until('!!document.querySelector("#shop-highlights")', 'cold-start highlights on the Store page');
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#shop-highlights h2')].map(h => h.textContent)"), titles);
@@ -217,7 +217,7 @@ try {
 
   // 1c. Missing field (older backend or an active campaign) means no section.
   state.highlights = false;
-  await openAsGuest('/customer-home'); await until('!!document.querySelector(".freshora-store-card")', 'home without highlights');
+  await openAsGuest('/customer-home'); await until('!!document.querySelector(".freshora-primary-button")', 'home without highlights');
   assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a home without the highlights field shows no section (missing means [])');
   await openAsGuest(`/storefront?store=${STOREFRONT_SLUG}`); await has('Fixture Store');
   assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a Store page without the highlights field shows no section');

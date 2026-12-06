@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { createCustomerApi } from '../../src/features/customer/customer.api';
-import { placementInteractionSource } from '../../src/features/customer/customerInteractions';
+import { recordCustomerInteraction, placementInteractionSource } from '../../src/features/customer/customerInteractions';
 import type { Placement } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
@@ -58,5 +58,16 @@ describe('customer interaction transport', () => {
       interactionId: '7ed9c708-1a6b-4734-ad45-51c51e69f064', eventType: 'CLICK', interactionKey: 'stale-context', productId,
     }, false);
     expect(request).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('banner add intent', () => {
+  it('records a signed Banner source on a subsequent add', async () => {
+    const send = vi.spyOn((await import('../../src/features/customer/customer.api')).customerApi, 'recordInteraction').mockResolvedValue(undefined);
+    const source = placementInteractionSource(slug, { ...bundle, type: 'BANNER', interactionKey: 'signed-banner' }, productId);
+    recordCustomerInteraction(null, 'ADD_TO_CART_CLICK', source);
+    await vi.waitFor(() => expect(send).toHaveBeenCalledOnce());
+    expect(send.mock.calls[0][1]).toMatchObject({ eventType: 'ADD_TO_CART_CLICK', interactionKey: 'signed-banner', productId });
+    send.mockRestore();
   });
 });

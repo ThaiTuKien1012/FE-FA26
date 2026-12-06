@@ -73,7 +73,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
     void cart.mutate({ kind: 'add', productId, quantity });
   };
   const currentSource = interactionSource?.storeSlug === storeSlug && interactionSource.productId === id
-    && (interactionSource.placementType === 'CROSS_SELL' || interactionSource.placementType === 'FBT') ? interactionSource : undefined;
+    && (['BANNER', 'CROSS_SELL', 'FBT'].includes(interactionSource.placementType)) ? interactionSource : undefined;
   const openPlacedProduct = (productId: number, source: InteractionSource | undefined) => {
     recordCustomerInteraction(user, 'CLICK', source);
     onProduct(productId, source);

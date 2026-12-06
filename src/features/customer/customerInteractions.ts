@@ -25,8 +25,7 @@ export type OpenCustomerBundle = (blockNo: number, source?: InteractionSource) =
 
 export function recordCustomerInteraction(user: AuthUser | null | undefined, eventType: InteractionEventType,
   source: InteractionSource | undefined): void {
-  if (!source || (user && user.role !== 'End-Customer')
-    || (source.placementType === 'BANNER' && eventType === 'ADD_TO_CART_CLICK')) return;
+  if (!source || (user && user.role !== 'End-Customer')) return;
   // The event is created by this handler and remains independent of navigation and cart writes.
   void Promise.resolve().then(() => customerApi.recordInteraction(source.storeSlug, {
     interactionId: globalThis.crypto.randomUUID(), eventType, interactionKey: source.interactionKey,
