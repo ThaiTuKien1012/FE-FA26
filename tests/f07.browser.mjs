@@ -428,7 +428,7 @@ try {
   }
   await until(`${history}?.querySelector('li')?.textContent.includes('Move the anchor product.')`);
   assert.equal(await evaluate(`${history}.querySelector('li').textContent.includes('Move the anchor product.')`), true, 'newest rejection appears first');
-  await click('Activate campaign'); await until("document.body.innerText.includes('Campaign activate completed')");
+  await click('Activate campaign'); await until("document.body.innerText.includes('Campaign is now live in your store.')");
   await until(`${history}?.textContent.includes('Review bundle quantities.') && ${history}?.textContent.includes('Move the anchor product.')`);
   assert.equal(await evaluate(rejectButton), false);
   await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
@@ -438,7 +438,7 @@ try {
   await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
   await capture('campaign-rejection-history-desktop');
   checks.push('Store Admin confirmation, trimmed limits, stale reload, double-submit guard, and two immutable rejection records through Merchandiser republish and Store Admin activation');
-  await click('Restore previous campaign'); await until("document.body.innerText.includes('Campaign rollback completed')");
+  await click('Restore previous campaign'); await until("/Previous campaign restored|Campaign stopped/.test(document.body.innerText)");
   checks.push('Store Admin activation and rollback consume their correct response types');
   // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.
   role = 'MERCHANDISER'; await go('/layouts-campaigns'); await until("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'New campaign')");

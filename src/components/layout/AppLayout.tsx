@@ -1,14 +1,15 @@
 import React, { useEffect, useState } from 'react';
 import {
   Package, BarChart3, Bell, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
-  Layers, Store, LayoutGrid, Settings, Upload, History, ReceiptText, Menu, X,
+  Layers, Store, LayoutGrid, LayoutDashboard, Settings, Upload, History, ReceiptText, Menu, X,
   type LucideIcon
 } from 'lucide-react';
 import { ActiveNavScreen } from '../../types/mining';
 import { SYSTEM_MINING_NAV } from '../../features/f05/f05.navigation';
 import { AuthUser } from '../../services/authService';
-import { AppLogo } from '../common/AppLogo';
+import { AppWordmark } from '../common/AppLogo';
 import { AvatarDropdown } from '../common/AvatarDropdown';
+import { AccountAvatar } from '../common/AccountAvatar';
 
 interface AppLayoutProps {
   currentScreen: ActiveNavScreen;
@@ -70,7 +71,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const isStoreAdmin = role === 'Store Admin';
   const isMerchandiser = role === 'Merchandiser';
   const isCustomer = role === 'End-Customer';
-  const compactPlanner = !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'store-orders' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
+  const compactPlanner = currentScreen === 'profile' || !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'store-orders' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
   const [plannerNavOpen, setPlannerNavOpen] = useState(false);
   useEffect(() => { setPlannerNavOpen(false); }, [currentScreen]);
 
@@ -93,7 +94,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
         ? 'System Administrator' 
         : isMerchandiser 
           ? 'Senior Merchandiser' 
-          : 'Customer Representative'
+          : 'Customer'
   );
 
   return (
@@ -101,19 +102,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
       {/* Structural Sidebar - Sticky top-0 and full viewport height */}
       <aside className={isSystemAdmin || compactPlanner?"w-full md:w-[260px] h-auto max-h-[38dvh] md:max-h-none md:h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 relative md:sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]":"w-full md:w-[260px] h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]"} data-purpose="sidebar">
         <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)]">
-          {/* Brand Header: HUPM Synchronized 4-Tile Logo */}
           <div className="p-5 md:h-20 md:py-0 border-b border-[#E7E2D8] flex items-center space-x-3.5" data-purpose="brand-logo">
-            <div className="shrink-0 flex items-center justify-center">
-              <AppLogo className="w-11 h-11" />
-            </div>
-            <div className="flex flex-col min-w-0">
-              <span className="text-base font-bold tracking-tight text-[#191C1B] leading-tight truncate">
-                HUPM
-              </span>
-              <span className="text-[10px] font-medium tracking-[0.08em] text-[#707973] uppercase truncate mt-0.5">
-                Analytics Platform
-              </span>
-            </div>
+            <AppWordmark />
             {compactPlanner && <button type="button" aria-label="Toggle planner navigation" aria-expanded={plannerNavOpen} aria-controls="planner-main-navigation" onClick={() => setPlannerNavOpen(open => !open)} className="ml-auto rounded-lg p-2 text-[#1e3a2f] focus-visible:outline-2 md:hidden">{plannerNavOpen ? <X size={20} /> : <Menu size={20} />}</button>}
           </div>
 
@@ -123,6 +113,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <SidebarSection title="STORE">
                 <SidebarItem screen="my-store" label="My Store" icon={Store} active={currentScreen === 'my-store'} onNavigate={onNavigate} />
                 <SidebarItem screen="store-orders" label="Store Orders" icon={ReceiptText} active={currentScreen === 'store-orders'} onNavigate={onNavigate} />
+                <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutDashboard} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
               </SidebarSection>
             )}
             {isMerchandiser && (
@@ -131,7 +122,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f03-utility" label="Utility Planner" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
-                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
                 </SidebarSection>
                 <SidebarSection title="TRANSACTION REVIEW">
@@ -157,7 +147,6 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f03-product-scores" label="Product Priorities" icon={SlidersHorizontal} active={currentScreen.startsWith('f03-')} onNavigate={onNavigate} />
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
-                  <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutGrid} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
                 </SidebarSection>
               </>
@@ -187,7 +176,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <div>
                 <div className="px-3.5 mb-2">
                   <span className="text-[11px] font-bold tracking-wider text-[#707973] uppercase">
-                    CUSTOMER
+                    SHOPPING
                   </span>
                 </div>
                 <ul className="space-y-1">
@@ -197,7 +186,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                       className="w-full flex items-center px-3.5 py-2.5 text-sm font-medium rounded-xl bg-[#1E3A2F] text-white cursor-pointer shadow-[0_1px_3px_rgba(41,37,36,0.08)]"
                     >
                       <ShoppingBag className="w-4 h-4 mr-3 shrink-0 text-white" />
-                      <span>Storefront Kiosk</span>
+                      <span>Continue shopping</span>
                     </button>
                   </li>
                 </ul>
@@ -208,9 +197,10 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
 
         {/* User Account Footer with Logout / Switch Role */}
         <div className={`p-4 border-t border-[#E7E2D8] bg-[#FAF8F5] items-center justify-between shrink-0 ${compactPlanner && !plannerNavOpen ? 'hidden md:flex' : 'flex'}`} data-purpose="user-profile-badge">
-          <div className="flex items-center space-x-3 min-w-0">
+          <button type="button" onClick={() => onNavigate('profile')} aria-label="Open Profile & Security"
+            className="flex flex-1 items-center space-x-3 min-w-0 rounded-lg text-left cursor-pointer hover:bg-[#EDF5F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A2F]">
             <div className="w-9 h-9 rounded-lg bg-[#1E3A2F] text-white flex items-center justify-center font-bold text-xs tracking-wider shrink-0 shadow-[0_1px_3px_rgba(41,37,36,0.08)]">
-              {currentUser?.avatarUrl ? <img src={currentUser.avatarUrl} alt="Profile avatar" className="h-full w-full rounded-lg object-cover" /> : (currentUser?.avatarText || (isStoreAdmin ? 'SA' : isSystemAdmin ? 'KT' : isMerchandiser ? 'ME' : 'CU'))}
+              <AccountAvatar initials={currentUser?.avatarText || (isStoreAdmin ? 'SA' : isSystemAdmin ? 'KT' : isMerchandiser ? 'ME' : 'CU')} className="h-full w-full rounded-lg object-cover" />
             </div>
             <div className="min-w-0">
               <p className="text-xs font-semibold text-[#191C1B] truncate leading-tight">
@@ -220,10 +210,12 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 {currentUser?.department || (isMerchandiser ? 'Retail Planner' : (currentUser?.role || role))}
               </p>
             </div>
-          </div>
+          </button>
 
           {onLogout && (
             <button
+              type="button"
+              aria-label="Sign out"
               onClick={onLogout}
               className="p-1.5 rounded-lg text-[#8C857B] hover:text-[#BA1A1A] hover:bg-[#FDF3F2] transition-colors cursor-pointer"
               title="Sign Out / Switch Role"

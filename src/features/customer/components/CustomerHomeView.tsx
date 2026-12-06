@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
@@ -6,90 +6,124 @@ import type { Placement, StoreProduct } from '../customer.types';
 import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
+import { useCustomerCart } from '../hooks/useCustomerCart';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
-import { StoreImage } from './CustomerMedia';
+import { CustomerAddNotice } from './CustomerAddNotice';
+import { CustomerCartDialog } from './CustomerCartDialog';
+import { ProductImage, StoreImage } from './CustomerMedia';
 import { containerClass, ProductCard } from './CustomerCommerce';
 import type { CustomerNavigation } from './CustomerStorefrontView';
 import '../customer-shopping.css';
 import '../customer-freshora.css';
 
-type Props = CustomerNavigation & { onProduct: (storeSlug: string, productId: number, source?: InteractionSource) => void; onBundle: (storeSlug: string, blockNo: number, source?: InteractionSource) => void };
+type Props = CustomerNavigation & { initialStoreSlug?: string | null; onSelectStore: (storeSlug: string) => void; onProduct: (storeSlug: string, productId: number, source?: InteractionSource) => void; onBundle: (storeSlug: string, blockNo: number, source?: InteractionSource) => void; onCartForStore: (storeSlug: string) => void };
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
 
-export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, onLogout, onProduct, onBundle, onCart }: Props) {
-  const home = useCustomerHome();
+export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, onProduct, onBundle, onCart, onCartForStore, initialStoreSlug, onSelectStore }: Props) {
+  const home = useCustomerHome(initialStoreSlug);
   const { model, filter, saved, visible, filtered } = home;
   const [menuOpen, setMenuOpen] = useState(false);
   const [storeMenuOpen, setStoreMenuOpen] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
-  const [bannerIndex, setBannerIndex] = useState(0);
-  const [bannerStore, setBannerStore] = useState<string | null>(null);
+  const [addedProduct, setAddedProduct] = useState<{ product: HomeProduct; sequence: number } | null>(null);
+  const cartDialog = useRef<HTMLDialogElement>(null);
   useEffect(() => { const previous = document.title; document.title = APP_BRAND.customerTitle; return () => { document.title = previous; }; }, []);
+  useEffect(() => {
+    if (!addedProduct) return;
+    const timeout = window.setTimeout(() => setAddedProduct(null), 8000);
+    return () => window.clearTimeout(timeout);
+  }, [addedProduct]);
 
   const stores = model?.stores ?? [];
-  const categoriesByStore = stores.map(store => ({
-    store,
-    categories: homeCategories((model?.products ?? []).filter(product => product.storeSlug === store.storeSlug)).slice(0, 6),
-  }));
-  const heroStores = stores.slice(0, 2);
-  const activeHeroStore = heroStores.length ? heroStores[bannerIndex % heroStores.length] : null;
-  const bannerStores = stores.filter(store => model?.featured.some(product => product.storeSlug === store.storeSlug));
-  const selectedBannerStore = bannerStores.some(store => store.storeSlug === bannerStore) ? bannerStore : bannerStores[0]?.storeSlug;
-  const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedBannerStore);
-  const bundles = model?.storefronts.filter(item => homeBundlePlacements(item.home).length > 0) ?? [];
-  const card = (slug: string, storeName: string, product: StoreProduct, placement?: Placement) => <ProductCard key={`${slug}/${product.productId}`}
+  const selectedStoreSlug = home.selectedStoreSlug;
+  const selectStore = (slug: string) => { home.setStore(slug); onSelectStore(slug); };
+  const cart = useCustomerCart(selectedStoreSlug ?? '', user);
+  const selectedStore = stores.find(store => store.storeSlug === selectedStoreSlug);
+  const openQuickCart = () => {
+    if (!selectedStoreSlug) { onCart?.(); return; }
+    if (user?.role !== 'End-Customer') { onCartForStore(selectedStoreSlug); return; }
+    void cart.load();
+    if (!cartDialog.current?.open) cartDialog.current?.showModal();
+  };
+  const addProduct = (product: HomeProduct, source?: InteractionSource) => {
+    recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
+    if (!user) { onLogin(); return; }
+    void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }).then(error => {
+      if (!error) setAddedProduct(previous => ({ product, sequence: (previous?.sequence ?? 0) + 1 }));
+    });
+  };
+  const activeHeroStore = selectedStore;
+  const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
+  const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
+  const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
     product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
-    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => {
-      const source = placementInteractionSource(slug, placement, product.productId);
-      recordCustomerInteraction(user, 'CLICK', source);
-      onProduct(slug, product.productId, source);
-    }} />;
-  const homeCard = (product: HomeProduct) => card(product.storeSlug, product.storeName, product);
-  const highlights = homeHighlightSections(model?.storefronts ?? []);
-  const searchMatches = matchingProductNames(model?.products ?? [], filter.query).map(product => ({
+    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} english />;
+  const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>
+    <ProductCard product={product} saved={saved.includes(`${product.storeSlug}/${product.productId}`)}
+      quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
+      onSave={() => home.toggleSaved(`${product.storeSlug}/${product.productId}`)}
+      onOpen={() => onProduct(product.storeSlug, product.productId)}
+      onAdd={() => addProduct(product)}
+      blocked={cart.blocked} iconOnlyAdd showQuantityBadge={false} english />
+  </div>;
+  const hotCard = (product: HomeProduct & { placement?: Placement }) => <div className="freshora-hot-product" key={`${product.storeSlug}/${product.productId}`}>
+    <span className="freshora-hot-badge">Featured</span>
+    <ProductCard product={product} saved={saved.includes(`${product.storeSlug}/${product.productId}`)}
+      quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
+      onSave={() => home.toggleSaved(`${product.storeSlug}/${product.productId}`)}
+      onOpen={() => {
+        const source = placementInteractionSource(product.storeSlug, product.placement, product.productId);
+        recordCustomerInteraction(user, 'CLICK', source);
+        onProduct(product.storeSlug, product.productId, source);
+      }}
+      onAdd={() => addProduct(product, placementInteractionSource(product.storeSlug, product.placement, product.productId))}
+      blocked={cart.blocked} iconOnlyAdd showQuantityBadge={false} english />
+  </div>;
+  const highlights = homeHighlightSections(model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug) ?? []);
+  const searchMatches = matchingProductNames((model?.products ?? []).filter(product => product.storeSlug === selectedStoreSlug), filter.query).map(product => ({
     key: `${product.storeSlug}/${product.productId}`, label: product.name, detail: product.storeName, imageUrl: product.imageUrl,
   }));
 
   return <div className="customer-shopping customer-home freshora-home" lang="en">
+    {addedProduct && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
     <a className="customer-skip" href="#fm-main">Skip to main content</a>
-    <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} savedCount={saved.length}
-      savedOnly={filter.savedOnly} toggleSavedOnly={() => { home.toggleSavedOnly(); scrollTo('fm-products'); }} cartCount={null}
-      openCart={onCart} onLogin={onLogin} onHome={onHome} showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout}
+    <CustomerHeader brandVariant="homepage" query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} savedCount={saved.length}
+      savedOnly={filter.savedOnly} toggleSavedOnly={() => { home.toggleSavedOnly(); scrollTo('fm-products'); }} cartCount={selectedStoreSlug ? cart.count : null}
+      openCart={openQuickCart} onLogin={onLogin} onHome={onHome} showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout}
       menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} searchSuggestions={searchMatches}
-      onSuggestionSelect={suggestion => { const [slug, id] = suggestion.key.split('/'); onProduct(slug, Number(id)); }} />
+      onSuggestionSelect={suggestion => { const [slug, id] = suggestion.key.split('/'); onProduct(slug, Number(id)); }} english />
     <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
       <div className={`freshora-nav-links ${menuOpen ? 'is-open' : ''}`}>
         {[['Shop', 'fm-products']].map(([label, id]) =>
           <a key={id} href={`#${id}`} onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>{label}</a>)}
+        <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
         <div className="freshora-store-menu-wrap freshora-category-menu-wrap">
           <button type="button" className={categoryMenuOpen ? 'is-active' : ''} aria-expanded={categoryMenuOpen} aria-controls="freshora-category-menu" onClick={() => { setCategoryMenuOpen(open => !open); setStoreMenuOpen(false); }}>Categories</button>
           {categoryMenuOpen && <div id="freshora-category-menu" className="freshora-store-menu freshora-category-menu" aria-label="Choose a category">
-            <strong>Categories by store</strong>
-            <div>{categoriesByStore.map(({ store, categories }) => <section key={store.storeSlug} className="freshora-category-menu-store">
-              <div><CustomerStoreLogo store={store} className="size-8 rounded-lg" /><b>{store.name}</b></div>
-              {categories.length > 0 ? <div>{categories.map(category => <button key={category.name} type="button" onClick={() => { home.setStore(store.storeSlug); home.setCategory(category.name); setCategoryMenuOpen(false); setMenuOpen(false); scrollTo('fm-products'); }}>
-                <strong>{category.name}</strong>
-              </button>)}</div> : <small>No categories available yet.</small>}
-            </section>)}</div>
+            <strong>Categories at {selectedStore?.name ?? 'this store'}</strong>
+            <div className="freshora-current-categories">
+              <button type="button" onClick={() => { home.setCategory(null); setCategoryMenuOpen(false); setMenuOpen(false); scrollTo('fm-products'); }}>All products</button>
+              {home.categories.map(category => <button key={category.name} type="button" onClick={() => { home.setCategory(category.name); setCategoryMenuOpen(false); setMenuOpen(false); scrollTo('fm-products'); }}>{category.name}</button>)}
+              {home.categories.length === 0 && <small>No categories available yet.</small>}
+            </div>
           </div>}
         </div>
         <div className="freshora-store-menu-wrap">
           <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
           {storeMenuOpen && <div id="freshora-store-menu" className="freshora-store-menu" role="menu" aria-label="Choose a store">
             <strong>Choose a store</strong>
-            <div>{stores.map(store => <button key={store.storeSlug} type="button" role="menuitem" onClick={() => { setStoreMenuOpen(false); setMenuOpen(false); onStore(store.storeSlug); }}>
+            <div>{stores.map(store => <button key={store.storeSlug} type="button" role="menuitem" onClick={() => { setStoreMenuOpen(false); setMenuOpen(false); selectStore(store.storeSlug); }}>
               <CustomerStoreLogo store={store} className="size-11 rounded-xl" />
               <span><b>{store.name}</b><small>{store.productCount === null ? 'Explore store' : `${store.productCount} products`}</small></span>
             </button>)}</div>
             {!stores.length && <p>No stores are open right now.</p>}
           </div>}
         </div>
-        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Recommended Bundles</a>}
+        <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>
       </div>
-      <span className="freshora-nav-note">Fresh finds from stores you love</span>
     </nav></div>
     <main id="fm-main">
       <section className={`${containerClass} freshora-shell freshora-hero freshora-hero-store`} aria-labelledby="home-title">
@@ -98,13 +132,14 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
           <h1 id="home-title" aria-live="polite">{activeHeroStore?.name ?? 'Fresh groceries'}</h1>
           <p>Browse the products and categories from this store.</p>
           <div className="freshora-hero-actions">
-            <button className="freshora-primary-button" onClick={() => activeHeroStore && onStore(activeHeroStore.storeSlug)}>Visit store <ArrowRight size={18} aria-hidden="true" /></button>
-            <button className="freshora-hero-secondary" onClick={() => scrollTo('fm-categories')}>Browse categories <ArrowRight size={17} aria-hidden="true" /></button>
+            <button className="freshora-primary-button" onClick={() => scrollTo('fm-products')}>Shop products <ArrowRight size={18} aria-hidden="true" /></button>
+            {selectedStoreSlug && <a className="freshora-hero-secondary" href={'/storefront?' + new URLSearchParams({ store: selectedStoreSlug })}>Visit store <ArrowRight size={17} aria-hidden="true" /></a>}
+            <button className="freshora-hero-secondary" onClick={() => { setCategoryMenuOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Browse categories <ArrowRight size={17} aria-hidden="true" /></button>
           </div>
-          {heroStores.length > 1 && <div className="freshora-banner-controls" aria-label="Store banners">
-            <button aria-label="Previous store banner" onClick={() => setBannerIndex(index => (index - 1 + heroStores.length) % heroStores.length)}><ArrowLeft size={17} /></button>
-            <span>{bannerIndex + 1} / {heroStores.length}</span>
-            <button aria-label="Next store banner" onClick={() => setBannerIndex(index => (index + 1) % heroStores.length)}><ArrowRight size={17} /></button>
+          {stores.length > 1 && <div className="freshora-banner-controls" aria-label="Choose store">
+            <button aria-label="Previous store" onClick={() => selectStore(stores[(stores.findIndex(store => store.storeSlug === selectedStoreSlug) - 1 + stores.length) % stores.length].storeSlug)}><ArrowLeft size={17} /></button>
+            <span>{stores.findIndex(store => store.storeSlug === selectedStoreSlug) + 1} / {stores.length}</span>
+            <button aria-label="Next store" onClick={() => selectStore(stores[(stores.findIndex(store => store.storeSlug === selectedStoreSlug) + 1) % stores.length].storeSlug)}><ArrowRight size={17} /></button>
           </div>}
         </div>
         <div className="freshora-hero-art" aria-hidden="true"><StoreImage src={activeHeroStore?.bannerUrl ?? null} alt="" className="freshora-hero-store-image" fallback={<img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" />} /></div>
@@ -112,25 +147,23 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
-        {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured Products</h2></div>
-            {bannerStores.length > 1 && <label className="text-sm font-medium">Store <select aria-label="Featured products store" className="ml-2 rounded-lg border border-[#dce6df] bg-white px-3 py-2" value={selectedBannerStore ?? ''} onChange={event => { setBannerStore(event.target.value); setBannerIndex(0); }}>{bannerStores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>}
+        {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
+          <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured products</h2></div>
           </div>
-          <div className="fm-products-grid customer-product-grid freshora-products-grid">{banners.map(product => card(product.storeSlug, product.storeName, product, product.placement))}</div>
+          {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
+          <div className="fm-products-grid customer-product-grid freshora-products-grid freshora-hot-grid">{banners.map(hotCard)}</div>
         </section>}
-        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title"><div className={`${containerClass} freshora-shell`}>
-          <div className="freshora-section-heading"><h2 id="fm-bundles-title">Recommended Bundles</h2></div>
-          <CustomerHomeBundles bundles={bundles} user={user} onLogin={onLogin} onReload={home.reload} loading={home.loading}
-            onBundle={onBundle} onProduct={onProduct} />
+        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
+          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Recommended Bundles</h2><p>Good products, picked together by your favorite stores.</p></div></div>
+          <div className="freshora-combo-content"><div className="freshora-combo-intro"><span>BETTER TOGETHER</span><h3>More to enjoy, together.</h3><p>Explore ready-made combinations from your favorite stores.</p><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" /></div>
+            <CustomerHomeBundles storeCart={cart} user={user} onLogin={onLogin} onReload={home.reload} loading={home.loading} bundles={bundles} onBundle={onBundle} onProduct={onProduct} />
+          </div>
         </div></section>}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-products-title">All products</h2><p>Explore real products and current prices from every store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
-          <div className="freshora-category-tabs" role="group" aria-label="Filter products by category">
-            <button aria-pressed={filter.category === null} className={filter.category === null ? 'is-active' : ''} onClick={() => home.setCategory(null)}>All products</button>
-            {home.categories.map(category => <button key={category.name} aria-pressed={filter.category === category.name} className={filter.category === category.name ? 'is-active' : ''} onClick={() => home.setCategory(category.name)}>{category.name}</button>)}
-          </div>
+          <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
           <div className="freshora-product-toolbar"><strong>{filter.savedOnly ? 'Saved products' : 'Shop all products'}</strong><span>{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
-            <label>Store <select aria-label="Filter by store" value={filter.storeSlug ?? ''} onChange={event => home.setStore(event.target.value || null)}><option value="">All stores</option>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
+            <label>Store <select aria-label="Choose store" value={selectedStoreSlug ?? ''} onChange={event => selectStore(event.target.value)}>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
+            <label>Category <select aria-label="Filter by category" value={filter.category ?? ''} onChange={event => home.setCategory(event.target.value || null)}><option value="">All categories</option>{home.categories.map(category => <option key={category.name} value={category.name}>{category.name}</option>)}</select></label>
             <button className={filter.savedOnly ? 'is-active' : ''} aria-pressed={filter.savedOnly} onClick={home.toggleSavedOnly}><Heart size={15} fill={filter.savedOnly ? 'currentColor' : 'none'} /> Saved</button>
             {home.hasFilters && <button className="freshora-clear" onClick={home.reset}>Clear filters</button>}
           </div>
@@ -151,6 +184,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onStore, onProfile, on
         </section>
       </>}
     </main>
-    <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={onCart}>View cart</button></div></footer>
+    <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={() => selectedStoreSlug ? onCartForStore(selectedStoreSlug) : onCart?.()}>View cart</button></div></footer>
+    <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={selectedStore?.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={() => { if (selectedStoreSlug) onCartForStore(selectedStoreSlug); }} english />
   </div>;
 }

@@ -1,3 +1,4 @@
+import type { F03PushPage } from '../f03/f03.api';
 import { authService } from '../../services/authService';
 import { parseSafeMiningJson } from '../f05/f05.numbers';
 import type { CampaignReport, Page } from '../f07f08/f07f08.api';
@@ -39,6 +40,27 @@ export const f11Api = {
     }
     if (filter.campaignId !== undefined) { positiveId(filter.campaignId); query.set('campaignId', String(filter.campaignId)); }
     return request('/api/dashboard/bundle-additions' + (query.size ? `?${query}` : ''), signal);
+  },
+  dueBatches(signal?: AbortSignal): Promise<F03PushPage> {
+    return request('/api/utility/expiry-push-batches?page=0&pageSize=5', signal);
+  },
+  async productNames(ids: readonly number[], signal: AbortSignal): Promise<Map<number, string>> {
+    const initialScope = scope();
+    const uniqueIds = [...new Set(ids)].slice(0, 5);
+    const names = new Map<number, string>();
+    await Promise.all(uniqueIds.map(async id => {
+      try {
+        positiveId(id);
+        const product = await request<{ id: number; name: string }>(`/api/products/${id}`, signal);
+        if (product.id === id && product.name?.trim()) names.set(id, product.name);
+      } catch {
+        // A missing product cannot hide a valid priority batch.
+        signal.throwIfAborted();
+      }
+    }));
+    signal.throwIfAborted();
+    if (scope() !== initialScope) throw new DashboardApiError(401, 'The active session changed.');
+    return names;
   },
   async report(id: number, signal?: AbortSignal): Promise<CampaignReport> {
     positiveId(id);

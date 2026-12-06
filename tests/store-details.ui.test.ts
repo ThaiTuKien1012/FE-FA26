@@ -49,7 +49,7 @@ test('Store Details has contact-only cards and a high contrast profile placehold
   for(const text of ['Address','Phone Number','Not set','+84 123'])assert.ok(html.includes(text));
   assert.equal(html.includes(store.name),false);assert.equal(html.includes('Store URL'),false);
   const header=render(h(StoreDetailsHeader,{store,image,action:h('button',null,'Deactivate Store')}));
-  assert.ok(header.includes('Fresh Market'));assert.ok(header.includes('/storefront?store=fresh-market'));assert.ok(header.includes('>Active</span>'));assert.ok(header.includes('Deactivate Store'));
+  assert.ok(header.includes('Fresh Market'));assert.ok(header.includes('/customer-home?store=fresh-market'));assert.ok(header.includes('>Active</span>'));assert.ok(header.includes('Deactivate Store'));
   assert.ok(header.includes('text-[#EDF5EF]'));
   const own=render(h(StoreImagePreview,{image,kind:'icon',identity:true}));assert.ok(own.includes('text-[#6D7974]'));assert.equal(own.includes('text-[#EDF5EF]'),false);
 });

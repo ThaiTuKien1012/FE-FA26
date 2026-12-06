@@ -22,7 +22,7 @@ function spaLink(open: () => void, track: () => void) {
   };
 }
 
-export const comboPath = (storeSlug: string, blockNo: number) => `${customerPath(storeSlug)}&bundle=${blockNo}`;
+export const comboPath = (storeSlug: string, blockNo: number) => '/storefront?' + new URLSearchParams({ store: storeSlug, bundle: String(blockNo) });
 
 export function comboTitle(products: StoreProduct[]) {
   return products.length ? products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') : 'Product bundle';

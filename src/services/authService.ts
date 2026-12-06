@@ -100,7 +100,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
     ]
   },
   'End-Customer': {
-    department: 'Retail Loyalty Customer',
+    department: 'Customer',
     defaultScreen: 'customer-home',
     allowedScreens: [
       'customer-home',

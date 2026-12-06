@@ -327,8 +327,8 @@ try {
   assert.equal(cart.items.find(item => item.productId === P.bread), undefined, 'Store leaves out-of-stock product out of the cart');
   await clickButton('Open cart (5)');
   await until("document.querySelector('dialog[open]')?.innerText.includes('167.001 ₫')", 'Store cart shows the subtotal from actual prices and quantities');
-  assert.equal(await page.evaluate(`document.querySelector(${q(`dialog[open] button[aria-label="Increase quantity ${name(P.milk)}"]`)}).previousElementSibling.textContent`), '2', 'Store cart shows the shared product quantity');
-  await clickButton('Close shopping cart');
+  assert.equal(await page.evaluate(`document.querySelector(${q(`dialog[open] button[aria-label="Increase quantity of ${name(P.milk)}"]`)}).previousElementSibling.textContent`), '2', 'Store cart shows the shared product quantity');
+  await clickButton('Close cart');
   state.storeBundles = false;
   checks.push('Store page: compact layout for signed-in customers at 390/768/1280/1440, overlapping quantities, current-price total and partial add');
 
@@ -404,7 +404,7 @@ try {
   for (const width of [390, 1440]) {
     await viewport(width);
     await moduleChecks('[data-module=CART_SUGGESTIONS]', `Cart ${width}`);
-    const box = await page.evaluate('(()=>{const s=document.querySelector(".customer-cart-summary").getBoundingClientRect(),r=document.querySelector("[data-module=CART_SUGGESTIONS]").getBoundingClientRect(),l=document.querySelector("[aria-label=\\"Products in your cart\\"]").getBoundingClientRect();return {s:[s.left,s.top,s.bottom],r:[r.left,r.top,r.right],l:[l.left,l.top,l.bottom]}})()');
+    const box = await page.evaluate('(()=>{const s=document.querySelector(".customer-cart-summary").getBoundingClientRect(),r=document.querySelector("[data-module=CART_SUGGESTIONS]").getBoundingClientRect(),l=document.querySelector("[aria-label=\\"Items in your cart\\"]").getBoundingClientRect();return {s:[s.left,s.top,s.bottom],r:[r.left,r.top,r.right],l:[l.left,l.top,l.bottom]}})()');
     if (width === 390) assert.ok(box.r[1] >= box.s[2], 'mobile: suggestions come after the summary, never between the lines and the summary');
     else { assert.ok(box.r[2] <= box.s[0] + 1, 'desktop: suggestions stay in the left column'); assert.ok(box.r[1] >= box.l[2], 'desktop: suggestions under the cart lines'); }
     await shot(`cart-${width}`);
@@ -433,7 +433,7 @@ try {
   state.anchors = true;
   cart = { version: cart.version, items: [line(P.apple, 1)] };
   await signIn(`/cart?store=${STOREFRONT_SLUG}`);
-  await has('Shopping Cart');
+  await has('Shopping cart');
   await until("document.querySelector('.customer-cart-subtotal')?.textContent !== 'Loading…'", 'cart loaded');
   await sleep(300);
   assert.equal(await page.evaluate('!document.querySelector("[data-module=CART_SUGGESTIONS]")'), true, 'no module without related data');
@@ -464,10 +464,10 @@ try {
     return interactionId;
   };
   await signIn(storePath);
-  await until('!!document.querySelector("[data-module=BANNER] .customer-reco-link")', 'store loaded without recording events');
+  await until('!!document.querySelector("[data-module=BANNER] h3 a")', 'store loaded without recording events');
   await sleep(175);
   assert.equal(interactions.length, 0);
-  const banner = await expectInteraction(() => click('[data-module=BANNER] .customer-reco-link'), 'CLICK', 'signed-BANNER-1', P.apple);
+  const banner = await expectInteraction(() => click('[data-module=BANNER] h3 a'), 'CLICK', 'signed-BANNER-1', P.apple);
   await until(`location.pathname === "/product/${P.apple}"`, 'banner click navigates');
   await go('/customer-home');
   const writesBeforeGuestClick = writes().length;
@@ -481,10 +481,10 @@ try {
   await until('!!document.querySelector(".customer-combo-add")', 'bundle details accessible');
   state.trackingFailure = true;
   const writesBeforeGroup = writes().length;
-  await expectInteraction(() => clickButton('Add bundle to cart', 'document.querySelector(".customer-combo-info")'),
+  await expectInteraction(() => clickButton('Add combo to cart', 'document.querySelector(".customer-combo-info")'),
     'ADD_TO_CART_CLICK', 'signed-BUNDLE-1', undefined, true, 2);
   assert.equal(writes().length, writesBeforeGroup + 1, 'two failed tracking deliveries leave the bundle write independent');
-  await until('!!document.querySelector(".customer-combo-info .customer-bundle-result")', 'failed tracking does not block bundle cart results');
+  await until('!!document.querySelector(".customer-combo-notice .customer-combo-notice-products")', 'failed tracking does not block bundle cart results');
   state.trackingFailure = false;
 
   await signIn(productPath(P.milk));

@@ -138,6 +138,8 @@ async function fixture(page, { requestId, request }) {
       assert.equal(header('X-CSRF-Token'), state.csrf); code = state.logoutStatus;
       body = { message: 'Logged out' };
       if (code === 200) headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=; Max-Age=0; Path=/' }, { name: 'Set-Cookie', value: 'PASPM-REFRESH=; Max-Age=0; HttpOnly; Path=/' });
+    } else if (path === '/api/store/profile') {
+      body = { storeId: 1, name: 'Fixture Store' };
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
     } else if (path === '/api/products') body = { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
@@ -203,27 +205,27 @@ try {
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
   if (!process.argv.includes('--production')) {
     await navigate(first, '/');
-    await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Visit store')", 'fresh guest opens the existing home');
+    await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'fresh guest opens the existing home');
     assert.equal(await first.evaluate("!!document.querySelector('#identifier')"), false);
     await reload(first);
-    await until(first, "[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Visit store')", 'guest home survives refresh');
+    await until(first, "[...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'guest home survives refresh');
     await input(first, 'input[type=search]', 'no-fixture-match');
     await has(first, 'No products found');
     await input(first, 'input[type=search]', 'Fixture oat milk');
     await until(first, "document.querySelectorAll('#fm-products .fm-product').length === 1", 'guest searches products');
     await click(first, 'Clear filters');
-    await first.evaluate("[...document.querySelectorAll('.freshora-category-tabs button')].find(b=>b.textContent==='Dairy').click()");
-    assert.equal(await first.evaluate("document.querySelector('.freshora-category-tabs button.is-active').textContent"), 'Dairy');
-    await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Filter by store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
-    await until(first, "document.querySelector('select[aria-label=\"Filter by store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
+    await first.evaluate(`(()=>{const e=document.querySelector('select[aria-label="Filter by category"]');e.value='Dairy';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    assert.equal(await first.evaluate(`document.querySelector('select[aria-label="Filter by category"]').value`), 'Dairy');
+    await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Choose store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await until(first, "document.querySelector('select[aria-label=\"Choose store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
     const guestCalls = calls.length;
-    await click(first, 'Visit store');
+    await first.evaluate("[...document.querySelectorAll('a')].find(a=>a.textContent.trim()==='Visit store').click()");
     await until(first, "location.pathname==='/storefront' && !!document.querySelector('.fm-add-cart:not(:disabled)')", 'guest opens available Store products');
     await first.evaluate("document.querySelector('.fm-add-cart:not(:disabled)').click()");
     await until(first, "location.pathname==='/login' && new URLSearchParams(location.search).get('returnStore')==='fixture-store'", 'guest purchase requires sign-in and keeps Store');
     assert.equal(calls.slice(guestCalls).some(call => call.path.includes('/cart')), false, 'Guest never sends a cart read or write');
     await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Visit store')", 'back home after purchase sign-in');
+    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back home after purchase sign-in');
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 500 });
       await click(first, 'Sign in'); await has(first, 'Sign in to your account');
@@ -234,7 +236,7 @@ try {
       assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-purpose=login-card] a').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44})()"), true, 'Homepage link fits and has a touch target at ' + width);
       await capture(first, 'login-home-link-' + width);
       await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Visit store')", 'Login back to guest home');
+      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'Login back to guest home');
       assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
     }
     await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -264,7 +266,7 @@ try {
       await sleep(400); // Confirm the signed-out destination stays stable.
       await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' inactivity dialog sign-out returns Login');
       await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Visit store')", role + ' Login back to Homepage');
+      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", role + ' Login back to Homepage');
       assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'Leaving Login clears the sign-out toast');
     }
     checks.push('All four roles: Sign out, Profile sign-out-all and inactivity dialog Sign out return Login with confirmed notices; Back to home opens Guest Homepage and clears the toast');
@@ -411,7 +413,7 @@ try {
     await first.evaluate("document.querySelector('.auth-flow-card a[href=\"/login\"]').click()");
     await has(first, 'Sign in to your account');
     await first.evaluate("document.querySelector('a[href=\"/customer-home\"]').click()");
-    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Visit store')", 'back to guest home');
+    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back to guest home');
     await navigate(first, '/activate?email=fixture@example.invalid&code=invalid');
     await has(first, 'This verification link is invalid.'); await assertBackLinks();
     await saveEvidence('after-invalid-verification-link');
@@ -566,7 +568,7 @@ try {
   assert.ok(calls.some(c => c.path === '/api/auth/google'));
   await first.evaluate(`(async()=>${session}.endLocal())()`); await emailLogin(first);
   await first.evaluate("history.pushState({},'', '/profile');window.dispatchEvent(new Event('popstate'))");
-  await has(first, 'Account Profile & Security Settings'); await click(first, 'Sign out all devices');
+  await has(first, 'Profile & Security'); await click(first, 'Sign out all devices');
   await has(first, 'Sign out all devices?'); await click(first, 'Cancel');
   assert.equal(await first.evaluate("!!document.querySelector('dialog')"), false);
   await click(first, 'Sign out all devices');

@@ -1,6 +1,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { LogOut, Package, Settings } from 'lucide-react';
 import type { AuthUser } from '../../services/authService';
+import { AccountAvatar } from './AccountAvatar';
 
 interface AvatarDropdownProps {
   user?: AuthUser | null;
@@ -58,7 +59,7 @@ export const AvatarDropdown: React.FC<AvatarDropdownProps> = ({ user, onProfile,
         className="w-8 h-8 rounded-full bg-[#1E3A2F] text-white flex items-center justify-center font-bold text-xs tracking-wider shadow-[0_1px_3px_rgba(41,37,36,0.08)] cursor-pointer hover:bg-[#25473A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A2F]"
         title="Account menu"
       >
-        {user?.avatarUrl ? <img src={user.avatarUrl} alt="Profile avatar" className="h-full w-full rounded-full object-cover" /> : initials}
+        <AccountAvatar initials={initials} className="h-full w-full rounded-full object-cover" />
       </button>
 
       {isOpen && (
@@ -66,7 +67,7 @@ export const AvatarDropdown: React.FC<AvatarDropdownProps> = ({ user, onProfile,
           <div className="px-3 py-2 border-b border-[#E7E2D8]/80">
             <p className="font-bold text-sm text-[#191C1B] truncate">{user?.name || 'User'}</p>
             <p className="text-[11px] text-[#707973] truncate">{user?.email || ''}</p>
-            <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-[#E5F3EB] text-[#1E3A2F]">{user?.role || 'Guest'}</div>
+            <div className="mt-1.5 inline-flex items-center px-2 py-0.5 rounded text-[10px] font-semibold bg-[#E5F3EB] text-[#1E3A2F]">{user?.role === 'End-Customer' ? 'Customer' : user?.role || 'Guest'}</div>
           </div>
           <div className="pt-1 mt-1 border-t border-[#E7E2D8]/80">
             <button type="button" onClick={() => { setIsOpen(false); onProfile(); }} className="w-full px-3 py-2 text-left flex items-center gap-2 hover:bg-[#FAF8F5] cursor-pointer text-[#191C1B] font-semibold text-xs">

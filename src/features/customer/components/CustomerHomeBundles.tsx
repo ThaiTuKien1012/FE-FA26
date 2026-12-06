@@ -14,6 +14,7 @@ type BundleNavigation = {
   onBundle: (slug: string, blockNo: number, source?: InteractionSource) => void;
   onProduct: (slug: string, productId: number, source?: InteractionSource) => void;
   loading: boolean;
+  storeCart?: ReturnType<typeof useCustomerCart>;
 };
 
 export function homeBundlePlacements(home: StoreData['home']): Placement[] {
@@ -28,12 +29,13 @@ export function CustomerHomeBundles({ bundles, ...navigation }: BundleNavigation
   </div>;
 }
 
-function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, onProduct, loading }: BundleNavigation & {
+function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, onProduct, loading, storeCart }: BundleNavigation & {
   store: StoreData['store'];
   placements: Placement[];
 }) {
   const slug = store.storeSlug;
-  const cart = useCustomerCart(slug, user);
+  const ownCart = useCustomerCart(storeCart ? '' : slug, user);
+  const cart = storeCart ?? ownCart;
   const [selected, setSelected] = useState<Placement | null>(null);
   const addBundle = (placement: Placement) => {
     if (!user) { onLogin(); return; }

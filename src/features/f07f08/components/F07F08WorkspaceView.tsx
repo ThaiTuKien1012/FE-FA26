@@ -394,11 +394,24 @@ export function F07F08WorkspaceView() {
       return;
     }
     void run(async () => {
-      if (kind === 'activate') {
+      let restored: Awaited<ReturnType<typeof f07f08Api.rollback>> | null = null;
+      if (kind === 'rollback') restored = await f07f08Api.rollback(bundle.campaign.campaignId, bundle.campaign.version);
+      else if (kind === 'activate') {
         await f07f08Api.activate(bundle.campaign.campaignId, bundle.campaign.version, belowCost ? true : undefined);
         setBelowCost(false);
       } else await f07f08Api[kind](bundle.campaign.campaignId, bundle.campaign.version);
-      await reloadCampaign(bundle.campaign.campaignId); setNotice('Campaign ' + kind + ' completed.');
+
+      await reloadCampaign(bundle.campaign.campaignId);
+      const notices = {
+        publish: 'Campaign published. A Store Admin can now make it live in the store.',
+        withdraw: 'Campaign returned to draft. Choose a layout again before publishing.',
+        activate: 'Campaign is now live in your store.',
+        end: 'Campaign ended. Your store is showing its usual product catalogue.',
+        rollback: restored?.defaultLayout
+          ? 'Campaign stopped. Your store is showing its usual product catalogue.'
+          : `Previous campaign restored. Customers are now seeing ${restored?.campaign?.name ?? 'the previous campaign'}.`,
+      };
+      setNotice(notices[kind]);
     });
   };
   const openRejection = () => {

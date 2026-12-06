@@ -8,9 +8,9 @@ export function StoreImage({ src, alt, className, fallback = null }: {
   return <img src={src} alt={alt} className={className} onError={() => setFailedSource(src)} />;
 }
 
-export function ProductImage({ src, name, className = '' }: { src: string | null; name: string; className?: string }) {
+export function ProductImage({ src, name, className = '', english = true }: { src: string | null; name: string; className?: string; english?: boolean }) {
   const [failedSource, setFailedSource] = useState<string | null>(null);
   return src && failedSource !== src
     ? <img src={src} alt={name} className={className} loading="lazy" onError={() => setFailedSource(src)} />
-    : <span className="customer-image-empty" role="img" aria-label={`No image available ${name}`}><span>No image available</span></span>;
+    : <span className="customer-image-empty" role="img" aria-label={english ? `No image for ${name}` : `Chưa có ảnh ${name}`}><span>{english ? 'No image' : 'Chưa có ảnh'}</span></span>;
 }

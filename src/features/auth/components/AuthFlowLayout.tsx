@@ -1,5 +1,7 @@
 import React, { useCallback } from 'react';
 import { ArrowLeft, Check } from 'lucide-react';
+import { APP_BRAND } from '../../../app/branding';
+import { AppWordmark } from '../../../components/common/AppLogo';
 import { AuthToast } from './AuthToast';
 import { authCopy, authRequestMessage } from '../authMessages';
 import './LoginCard.css';
@@ -16,15 +18,7 @@ return <div className="login-page auth-flow-page relative bg-[#102019] text-[#19
             event.preventDefault();
             onNavigateHome();
           }}>
-            <div className="w-11 h-11 rounded-xl bg-white/15 backdrop-blur-md border border-white/25 flex items-center justify-center shadow-lg">
-              <svg className="w-5 h-5 text-emerald-100" fill="currentColor" viewBox="0 0 24 24">
-                <path d="M4 4h7v7H4V4zm9 0h7v7h-7V4zm-9 9h7v7H4v-7zm9 0h7v7h-7v-7z"></path>
-              </svg>
-            </div>
-            <div>
-              <span className="block text-sm font-bold tracking-[0.2em] uppercase leading-tight">RetailSpace</span>
-              <span className="block text-[10px] font-medium tracking-wide uppercase text-white/65">Operations Platform</span>
-            </div>
+            <AppWordmark variant="overlay" />
           </a>
           <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
             <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
@@ -66,7 +60,7 @@ return <div className="login-page auth-flow-page relative bg-[#102019] text-[#19
 }}><span className="login-back-icon"><ArrowLeft aria-hidden="true" /></span>Back to sign in</a>
 <ol className="auth-flow-steps" aria-label="Progress">{steps.map((label,index)=><li key={label} data-completed={index < completedThrough || undefined} aria-current={step===index+1?'step':undefined}><span className="auth-step-circle">{index < completedThrough ? <Check aria-hidden="true"/> : index+1}</span><span className="auth-step-label">{label}</span></li>)}</ol>
 <h1>{title}</h1><p className="login-subtitle">{subtitle}</p>{children}
-</div></main></div><footer className="login-footer text-xs text-white/60 border-t border-white/10"><p>RetailSpace Operations Platform &copy; 2026 | Smart retail operations platform</p></footer></div></div>;
+</div></main></div><footer className="login-footer text-xs text-white/60 border-t border-white/10"><p>{APP_BRAND.name} &copy; 2026 · {APP_BRAND.tagline}</p></footer></div></div>;
 }
 export function AuthFlowFeedback({error,success,onDismiss,errorTitle}: {error:string|null;success:string|null;onDismiss:()=>void;errorTitle:string}) {
  const dismiss=useCallback(onDismiss,[onDismiss]);

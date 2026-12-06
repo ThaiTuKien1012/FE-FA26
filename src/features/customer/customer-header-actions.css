@@ -1,0 +1,31 @@
+.customer-shopping .fm-header-actions{gap:12px}
+.customer-header-utilities{display:inline-flex;flex:none;align-items:center;gap:4px;padding:5px;border:1px solid #e1eae3;border-radius:18px;background:#f4f7f3}
+.customer-shopping .customer-header-action{position:relative;display:grid;flex:none;place-items:center;width:44px;height:44px;min-width:44px;min-height:44px;padding:0;border:0;border-radius:13px;background:transparent;color:#0b5556;transition:background .18s ease,color .18s ease,box-shadow .18s ease}
+.customer-shopping .customer-header-action:hover,.customer-shopping .customer-header-action:focus-visible{background:#fff;color:#06756d;box-shadow:0 2px 8px #124f4014}
+.customer-shopping .customer-header-action.is-active{background:#fff0ed;color:#c9493c}
+.customer-shopping .customer-header-action.is-active:hover{background:#ffe7e2;color:#ae382f}
+.customer-shopping .customer-header-action:focus-visible,.customer-shopping .customer-header-account button:focus-visible,.customer-shopping .customer-header-menu:focus-visible{outline:2px solid #087f74;outline-offset:2px}
+.customer-header-count{position:absolute;top:-5px;right:-6px;display:grid;place-items:center;min-width:20px;height:20px;padding:0 5px;border:2px solid #fff;border-radius:999px;background:#d9503f;color:#fff;font-size:10px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.customer-header-account{display:flex;flex:none;align-items:center}
+.customer-shopping .customer-header-account button[aria-label="Account menu"]{width:48px;height:48px;min-width:48px;min-height:48px;border:2px solid #fff;background:#0b4340;color:#fff;font-size:12px;letter-spacing:.04em;box-shadow:0 0 0 1px #dce9e1,0 5px 12px #093c3b18}
+.customer-shopping .customer-header-account button[aria-label="Account menu"]:hover{background:#08635c}
+.customer-shopping .customer-header-account .customer-sign-in{min-height:44px;padding-inline:16px;border-radius:12px}
+@media(max-width:580px){
+  .customer-shopping .fm-header-actions{gap:7px}
+  .customer-header-utilities{gap:0;padding:3px;border-radius:14px}
+  .customer-shopping .customer-header-action{width:38px;height:38px;min-width:38px;min-height:38px;border-radius:11px}
+  .customer-shopping .customer-header-action svg{width:21px;height:21px}
+  .customer-shopping .customer-header-account button[aria-label="Account menu"]{width:40px;height:40px;min-width:40px;min-height:40px;font-size:11px}
+  .customer-shopping .customer-header-account .customer-sign-in{min-height:40px;padding-inline:11px}
+  .customer-header-count{top:-5px;right:-6px}
+  .customer-shopping .customer-header-menu{width:40px;height:40px;border-radius:12px;background:#f4f7f3;color:#0b5556}
+}
+@media(max-width:410px){
+  .customer-shopping.freshora-home .fm-header{grid-template-columns:minmax(0,1fr);row-gap:8px}
+  .customer-shopping.freshora-home .fm-header-actions{grid-column:1;grid-row:2;justify-self:end}
+  .customer-shopping.freshora-home .fm-search{grid-row:3}
+}
+@media(max-width:360px){
+  .customer-shopping.freshora-home .fm-logo{font-size:18px}
+  .customer-shopping .fm-saved-trigger{display:none}
+}

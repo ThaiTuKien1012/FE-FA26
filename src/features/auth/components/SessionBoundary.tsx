@@ -1,9 +1,10 @@
-import React, { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 import { AlertCircle } from 'lucide-react';
 import { AuthToast } from './AuthToast';
 import { authService } from '../../../services/authService';
 import { syncBrowserUrl } from '../../../utils/navigationRouter';
 import { SessionDialog, sessionPrimary, sessionSecondary } from '../../../components/common/SessionDialog';
+import { AccountAvatarProvider } from '../../../components/common/AccountAvatar';
 
 export function SessionBoundary({ children }: { children: React.ReactNode }) {
   const state = useSyncExternalStore(authService.subscribe, authService.getSnapshot);
@@ -24,7 +25,7 @@ export function SessionBoundary({ children }: { children: React.ReactNode }) {
     </main>
   );
   return <>
-    <React.Fragment key={authService.getSessionId()}>{children}</React.Fragment>
+    <AccountAvatarProvider key={authService.getSessionId()} avatarUrl={state.user?.avatarUrl}>{children}</AccountAvatarProvider>
     {state.status === 'anonymous' && state.notice && (state.noticeKind === 'success' ?
       <AuthToast key={authService.getSessionId() + state.notice} kind="success" title={state.notice} message=""
         source="session-success" dismissLabel="Dismiss sign-out notification" onDismiss={authService.dismissSuccessNotice} /> :
