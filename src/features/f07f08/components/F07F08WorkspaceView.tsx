@@ -9,6 +9,7 @@ import { f07f08Api, trimCampaignRejectionFeedback, type PriorityMode, type Campa
 import { analysisErrorMessage, analysisOptionLabel, campaignSourceLabel, isAnalysisSelectable, preselectedAnalysisId, recommendationScope, requestedAnalysisWarning, shouldReloadAnalyses } from '../f07.analysis';
 import { addPlacements, draftErrors, initialRecommendationIds, layoutEditorPolicy, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
+import { campaignValidationMessage } from '../f08.validation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
 import { F08CampaignRejectionHistory } from './F08CampaignRejectionHistory';
 import { F08LayoutPromotions } from './F08LayoutPromotions';
@@ -227,6 +228,8 @@ export function F07F08WorkspaceView() {
     catch (e) {
       if (!alive.current) return;
       if (onError?.(e)) return;
+      const validation = campaignValidationMessage(e);
+      if (validation) { setError(validation); return; }
       if ((e as { code?: string })?.code === 'RECOMMENDATION_NOT_FROM_ANALYSIS' && selectedId !== null) {
         await loadDetails(selectedId);
         if (alive.current) setError(message(e));
@@ -374,6 +377,8 @@ export function F07F08WorkspaceView() {
       setPublishOpen(false);
       setNotice('Campaign published. A Store Admin must activate it before shoppers see this layout.');
     }, cause => {
+      const validation = campaignValidationMessage(cause, selectedLayout?.placements);
+      if (validation) { setPublishError(validation); return true; }
       if (!isPromotionValidation(cause) && (cause as { status?: number })?.status === 409) {
         setPublishOpen(false);
         return false;
