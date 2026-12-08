@@ -35,9 +35,10 @@ function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
 }
 
 function OrderStatuses({ order }: { order: OrderSummary }) {
+  const pickup = order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
   return <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
-    <div><dt className="text-[#57534e]">Order status</dt><dd className="font-semibold">{order.fulfillmentStatus}</dd></div>
-    <div><dt className="text-[#57534e]">Payment status</dt><dd className="font-semibold">{order.paymentStatus}</dd></div>
+    <div><dt className="text-[#57534e]">Order status</dt><dd className="font-semibold">{pickup ? 'Awaiting pickup' : order.fulfillmentStatus.replaceAll('_', ' ')}</dd></div>
+    <div><dt className="text-[#57534e]">Payment</dt><dd className="font-semibold">{pickup ? 'Pay at pickup' : order.paymentStatus.replaceAll('_', ' ')}</dd></div>
   </dl>;
 }
 
@@ -110,11 +111,14 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
 function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole }) {
   const resource = useOrderResource(useCallback((signal: AbortSignal) => storeOrdersApi.detail(orderId, signal), [orderId]));
   const [pending, setPending] = useState(false);
+  const [confirmPickup, setConfirmPickup] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: string; success?: string }>({});
   const inFlight = useRef(false);
   const lastUpdate = useRef<StatusUpdate | null>(null);
   const order = resource.data;
-  const next = order && nextOrderStatus(role, order.fulfillmentStatus);
+  const next = order && nextOrderStatus(role, order.fulfillmentStatus, order.paymentStatus);
+  const pickup = order?.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
+  const pickupExpired = pickup && !(Date.parse(order.expiresAt) > Date.now());
 
   async function advance() {
     if (!order || !next || inFlight.current) return;
@@ -127,10 +131,12 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
       const updated = await storeOrdersApi.advance(update);
       lastUpdate.current = null;
       resource.update(updated);
-      setFeedback({ success: `Order updated to ${updated.fulfillmentStatus}.` });
+      setConfirmPickup(false);
+      setFeedback({ success: pickup ? 'Payment and pickup confirmed. Stock has been updated.' : `Order updated to ${updated.fulfillmentStatus}.` });
     } catch (error) {
       setFeedback({ error: storeOrderError(error) });
       if (isStoreOrderConflict(error)) {
+        setConfirmPickup(false);
         lastUpdate.current = null;
         resource.reload();
       }
@@ -150,13 +156,24 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           <h2 className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
           <time className="text-sm text-[#57534e]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
         </div>
-        {next && <button type="button" onClick={() => void advance()} disabled={pending} className={primary}>
-          {pending ? 'Updating order…' : actionLabels[next]}
+        {next && !pickupExpired && <button type="button" onClick={() => pickup ? setConfirmPickup(true) : void advance()} disabled={pending} className={primary}>
+          {pending ? 'Updating order…' : pickup ? 'Confirm payment & pickup' : actionLabels[next]}
         </button>}
+        {pickup && role === 'Merchandiser' && <p className="text-sm text-[#57534e]">A Store Admin confirms payment and pickup.</p>}
         {order.fulfillmentStatus === 'READY' && role === 'Merchandiser'
           && <p className="text-sm text-[#57534e]">A Store Admin completes this order.</p>}
       </div>
       <OrderStatuses order={order} />
+      {pickup && <p className="text-sm text-[#57534e]">Reserved until {localDateTime(order.expiresAt)}. Payment is collected at pickup.</p>}
+      {pickupExpired && <p role="status" className="text-sm text-[#9b211a]">This pickup window has expired. Refresh the order to check its status.</p>}
+      {confirmPickup && pickup && <div className="rounded-xl border border-[#d3e9df] bg-[#f5faf5] p-4" role="group" aria-label="Confirm payment at pickup">
+        <p className="font-semibold">Have you received {formatWholeVnd(order.totalAmount)} and handed over this order?</p>
+        <p className="mt-1 text-sm text-[#57534e]">Confirming records the payment, deducts the reserved stock and completes the order.</p>
+        <div className="mt-4 flex flex-wrap gap-2">
+          <button type="button" className={action} disabled={pending} onClick={() => setConfirmPickup(false)}>Not yet</button>
+          <button type="button" className={primary} disabled={pending} onClick={() => void advance()}>{pending ? 'Confirming…' : 'Confirm payment and complete'}</button>
+        </div>
+      </div>}
       <OrderAmounts order={order} />
     </>}
   </section>;

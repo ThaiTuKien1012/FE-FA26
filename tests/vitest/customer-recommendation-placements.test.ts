@@ -57,6 +57,16 @@ describe('product detail', () => {
     expect(productFbt({ ...home(), catalog: [{ categoryId: 1, name: 'x', products: [product(2)] }] }, 1)).toEqual([]);
     expect(productFbt(undefined, 1)).toEqual([]);
   });
+  it('FBT: combines a public selection split into single-product blocks', () => {
+    const split = home(block('FBT', 1, [16]), block('FBT', 2, [17]), block('FBT', 3, [18]));
+    expect(ids(productFbt(split, 16))).toEqual([17, 18]);
+    expect(ids(productFbt(split, 17))).toEqual([16, 18]);
+    expect(cartFbtSuggestion(split, [17])?.product.productId).toBe(16);
+    expect(cartFbtSuggestion(split, [17, 16])?.product.productId).toBe(18);
+    expect(cartFbtSuggestion(split, [17], [16])?.product.productId).toBe(18);
+    expect(cartFbtSuggestion(split, [16, 17, 18])).toBeNull();
+    expect(ids(productFbt(home(block('FBT', 1, [16, 17]), block('FBT', 2, [18])), 18))).toEqual([]);
+  });
   it('related combos: BUNDLE blocks with at least two products that contain this product', () => {
     expect(productCombos(view, 1).map(item => item.blockNo)).toEqual([1]);
     expect(productCombos(view, 13).map(item => item.blockNo)).toEqual([2]);
@@ -75,7 +85,7 @@ describe('Store page', () => {
     const partial = block('BUNDLE', 1, [12], { bundleKey: 'valid-persisted-block' });
     const invalid = block('BUNDLE', 2, [13]);
     expect(storeCombos(home(partial, invalid)).map(item => item.blockNo)).toEqual([1]);
-    expect(productCombos(home(partial, invalid), 12)).toEqual([partial]);
+    expect(productCombos(home(partial, invalid), 12)).toEqual([]);
   });
 
   it('featured: BANNER products in response order, deduped, at most three', () => {

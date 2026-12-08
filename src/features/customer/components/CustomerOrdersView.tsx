@@ -21,9 +21,10 @@ function statusLabel(status: string) {
 }
 
 function OrderStatuses({ order }: { order: OrderSummary }) {
+  const pickup = order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
   return <>
-    <div><dt className={muted}>Order status</dt><dd className="font-semibold">{statusLabel(order.fulfillmentStatus)}</dd></div>
-    <div><dt className={muted}>Payment status</dt><dd className="font-semibold">{statusLabel(order.paymentStatus)}</dd></div>
+    <div><dt className={muted}>Order status</dt><dd className="font-semibold">{pickup ? 'Awaiting pickup' : statusLabel(order.fulfillmentStatus)}</dd></div>
+    <div><dt className={muted}>Payment</dt><dd className="font-semibold">{pickup ? 'Pay at pickup' : statusLabel(order.paymentStatus)}</dd></div>
   </>;
 }
 
@@ -168,6 +169,7 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
         <OrderStatuses order={visibleOrder} />
         <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
       </dl>
+      {eligible && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">Pay at the store when you collect your order. Collect it before {formatDateTime(order.expiresAt, 'Asia/Ho_Chi_Minh')} ICT.</p>}
       {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>Cancel order</button>}
       {cancelled && <p role="status" className="mt-3 text-sm text-[#086c64]">Order cancelled. Reserved stock has been released.</p>}
       {failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{failure}</p>}

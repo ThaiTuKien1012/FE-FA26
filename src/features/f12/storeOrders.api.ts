@@ -32,7 +32,7 @@ export function createStoreOrdersApi(request: (url: string, init?: RequestInit) 
       return readOrderResponse<OrderDetail>(await request(ordersPath + '/' + encodeURIComponent(orderId), { signal }));
     },
     async advance({ orderId, version, status, key }: StatusUpdate) {
-      if (!customerOrderId(version)) throw new StoreOrderError(400);
+      if (version !== '0' && !customerOrderId(version)) throw new StoreOrderError(400);
       return readOrderResponse<OrderDetail>(await request(ordersPath + '/' + encodeURIComponent(orderId) + '/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
@@ -51,6 +51,8 @@ export function storeOrderError(error: unknown): string {
     if (error.status === 409) {
       if (error.code === 'ORDER_VERSION_CONFLICT') return 'This order changed. Review its current status before trying again.';
       if (error.code === 'ORDER_STATUS_CONFLICT') return 'The order cannot move to that status. Review its current status.';
+      if (error.code === 'INSUFFICIENT_SELLABLE_STOCK') return 'The reserved items are no longer available. Refresh the order before trying again.';
+      if (error.code === 'PAYMENT_REVIEW_REQUIRED') return 'This order has a transfer attempt that needs review. It cannot be completed at pickup.';
       return 'The order update could not be applied. Review its current status.';
     }
   }

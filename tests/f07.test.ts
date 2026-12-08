@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
 import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, layoutEditorPolicy, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, layoutEditorPolicy, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -23,6 +23,15 @@ const manual: DraftPlacement = {
   snapshotWeightedUtility: 14, valid: true, validationErrors: [],
 };
 const sourced = { ...manual, productId: 8, blockNo: 4, position: 5, recommendationId: 88, sourceRecommendationId: 88 };
+
+test('saved layout uses the backend section grouping, while an unsaved draft shows its current placements', () => {
+  const layout = { sections: [{ zone: 'FBT', blocks: [] }, { zone: 'BUNDLE', blocks: [
+    { blockNo: 4, products: [sourced, manual] },
+  ] }] };
+  assert.deepEqual(canvasBlocks(layout, [manual], 'BUNDLE', false).map(block => block.products.map(row => row.productId)), [[8, 7]]);
+  assert.deepEqual(canvasBlocks(layout, [manual], 'BUNDLE', true).map(block => block.products.map(row => row.productId)), [[7]]);
+  assert.deepEqual(canvasBlocks(layout, [], 'FBT', false), []);
+});
 
 test('F07 validates capacity by actual zone/block and rejects duplicate products or positions', () => {
   assert.deepEqual(draftErrors([manual, sourced], policy), []);

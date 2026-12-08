@@ -70,6 +70,7 @@ async function fixture({ requestId, request }) {
   else if (pathname === '/api/auth/me') data = { userId: 1, storeId: 2, name: 'Fixture Staff', email: 'staff@example.invalid', status: 'ACTIVE', roleCode: state.role, emailVerified: true };
   else if (pathname === '/api/products') data = { content: [], totalElements: 0, totalPages: 0 };
   else if (pathname === '/api/categories') data = [];
+  else if (pathname === '/api/utility/config') data = {};
   else if (pathname === '/api/store/orders') {
     assert.equal(url.searchParams.get('pageSize'), '20');
     const page = url.searchParams.get('page');
@@ -96,9 +97,10 @@ async function fixture({ requestId, request }) {
       state.nextWrite = 'normal';
       return call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
     } else {
-      assert.equal(update.status, { CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
+      assert.equal(update.status, { PENDING_PAYMENT: 'COMPLETED', CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
       if (update.status === 'COMPLETED') assert.equal(state.role, 'STORE_ADMIN');
       state.order.fulfillmentStatus = update.status;
+      if (state.order.paymentStatus === 'UNPAID') state.order.paymentStatus = 'PAID';
       state.order.version += 1;
       data = detail();
     }
@@ -171,6 +173,29 @@ try {
   await navigate('/store/orders?order=320');
   await click('button', 'Complete order');
   await has('Order updated to COMPLETED.');
+  state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
+    version: 0, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+  await login('MERCHANDISER');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting pickup');
+  assert.equal(await evaluate(`Boolean(${el('button', 'Confirm payment & pickup')})`), false);
+  await login('STORE_ADMIN');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Pay at pickup');
+  const pickupWrites = state.writes.length;
+  await click('button', 'Confirm payment & pickup');
+  await has('Have you received');
+  assert.equal(state.writes.length, pickupWrites, 'opening the confirmation must not update the order');
+  await click('button', 'Not yet');
+  assert.equal(state.writes.length, pickupWrites, 'canceling the confirmation must not update the order');
+  await click('button', 'Confirm payment & pickup');
+  await click('button', 'Confirm payment and complete');
+  await has('Payment and pickup confirmed.');
+  assert.equal(state.writes.length, pickupWrites + 1);
+  assert.equal(state.writes.at(-1).expectedVersion, 0);
+  assert.equal(state.order.paymentStatus, 'PAID');
   if (evidence) await mkdir(evidence, { recursive: true });
   for (const width of [390, 768, 1280, 1440]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -181,7 +206,7 @@ try {
     }
   }
   assert.deepEqual(browserErrors, []);
-  console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser restriction, Store Admin completion, missing order, responsive 390/768/1280/1440.');
+  console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser restriction, Store Admin completion, unpaid pickup confirmation with version zero, missing order, responsive 390/768/1280/1440.');
 } finally {
   ws?.close();
   if (chrome.exitCode === null && chrome.signalCode === null) {

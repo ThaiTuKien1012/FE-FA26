@@ -89,7 +89,14 @@ export interface Placement {
   validationErrors: string[];
 }
 
+export interface LayoutSection {
+  zone: string;
+  blocks: { blockNo: number; products: Placement[] }[];
+}
+
 export interface LayoutView extends LayoutSummary {
+  /** Saved server projection. Draft editing still uses placements. */
+  sections?: LayoutSection[];
   source?: CampaignSource | null;
   weightedUtilityScore: number | null;
   evaluatedHuimProductCount?: number | null;

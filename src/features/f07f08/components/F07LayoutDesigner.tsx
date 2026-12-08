@@ -5,7 +5,7 @@ import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { storeApi, type F02Product } from '../../store/store.api';
 import { f07f08Api, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
-import { addPlacements, bundleValidationErrors, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, groupedPlacements, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
+import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
 import { F07LayoutScores } from './F07LayoutScores';
 import './F07Workspace.css';
 
@@ -40,6 +40,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const setRole = priority?.onRole ?? setLegacyRole;
   const historicBaseline = role === 'A' && !priority;
   const current = role === 'A' ? a : b;
+  const baselineProducts = canvasBlocks(a, a.placements, 'BASELINE', false).flatMap(block => block.products);
   const editableLayout = !historicBaseline && canEdit;
   const policy = layoutEditorPolicy(configuredPolicy, Boolean(priority), role);
   const [suggestions, setSuggestions] = useState<PrioritySuggestions>();
@@ -219,9 +220,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
       <aside className="f07-library f07-panel">
         <div className="f07-panel-heading"><div><h2>{priority ? 'Product & Recommendation Library' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
         {historicBaseline ? <section className="f07-source-section" aria-label="Layout A baseline">
-          <div className="f07-source-heading"><div><span className="f07-eyebrow">LAYOUT A</span><h3>Most purchased products</h3></div><span>{a.placements.length} products</span></div>
+          <div className="f07-source-heading"><div><span className="f07-eyebrow">LAYOUT A</span><h3>Most purchased products</h3></div><span>{baselineProducts.length} products</span></div>
           <p className="f07-muted">Ranked by purchase frequency</p>
-          <div className="f07-baseline-list">{a.placements.map((row, index) => <article key={row.productId} className="f07-baseline-row">
+          <div className="f07-baseline-list">{baselineProducts.map((row, index) => <article key={row.productId} className="f07-baseline-row">
             <span className="f07-rank">{index + 1}</span><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} />
             <span className="f07-baseline-meta">Utility {formatUtility(row.snapshotWeightedUtility)}</span>
           </article>)}</div>
@@ -332,8 +333,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">
           {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : editableZones).map(zone => {
-            const groups = groupedPlacements(placements, zone.zone);
-            const count = historicBaseline ? a.placements.length : groups.reduce((sum, group) => sum + group.products.length, 0);
+            const groups = canvasBlocks(current, placements, zone.zone, dirty);
+            const count = historicBaseline ? baselineProducts.length : groups.reduce((sum, group) => sum + group.products.length, 0);
             return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${dropTarget === zone.zone ? 'is-drop-target' : ''}`} aria-label={`${zone.zone} zone`}
               onDragOver={event => { if (edit && dragged) { event.preventDefault(); setDropTarget(zone.zone); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }} onDrop={event => { event.preventDefault(); drop(zone.zone); }}>
               <div className="f07-zone-heading"><div><h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} {historicBaseline ? 'products' : 'placements'}{!historicBaseline ? ` · ${groups.length}${zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks` : ''}</span></div>
@@ -341,7 +342,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                 <button type="button" className="f07-button" onClick={priority?.onFindPromotionProduct}><Plus size={15} />Add promotion product</button>
               </div>}
               {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
-              {historicBaseline ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
+              {historicBaseline ? <div className="f07-baseline-products">{baselineProducts.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
                 : <div className="f07-zone-blocks">{groups.map(group => {
                   const conflict = duplicates.find(item => item.zone === zone.zone
                     && (item.blockNo === group.blockNo || item.firstBlockNo === group.blockNo));

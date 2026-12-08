@@ -18,7 +18,7 @@ import '../customer-combo.css';
 
 type Props = CustomerNavigation & { storeSlug: string; blockNo: number; interactionSource?: InteractionSource; onProduct: OpenCustomerProduct; onBundle: OpenCustomerBundle };
 
-export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart }: Props) {
+export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource, onProduct, onBundle, onStore, user, onLogin, onHome, onProfile, onLogout, onCart, onCartForStore }: Props) {
   const home = useCustomerResource(useCallback(signal => customerApi.home(storeSlug, signal), [storeSlug]));
   const cart = useCustomerCart(storeSlug, user);
   const cartDialog = useRef<HTMLDialogElement>(null);
@@ -97,6 +97,6 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
         </section>}
       </>}
     </main>
-    <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={home.data?.store.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={onCart} english />
+    <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={home.data?.store.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
   </div>;
 }

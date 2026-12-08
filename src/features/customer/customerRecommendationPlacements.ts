@@ -53,10 +53,20 @@ export function storeCombos(home: StoreHome | undefined): Placement[] {
   return placementsOf(home, 'BUNDLE').filter(isCombo).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
 }
 
+/** Some public layouts expose a bought-together selection as separate one-product blocks. */
+function fbtGroups(home: StoreHome | undefined): Placement[][] {
+  const blocks = placementsOf(home, 'FBT');
+  if (blocks.length > 1 && blocks.every(block => block.products.length === 1)) {
+    return [blocks];
+  }
+  return blocks.map(block => [block]);
+}
+
 /** Product detail "Frequently Bought Together": other products of the FBT blocks that contain this product. */
 export function productFbt(home: StoreHome | undefined, productId: number): PlacedProduct[] {
   const self = new Set([productId]);
-  return collect(placementsOf(home, 'FBT').filter(block => contains(block, self)), self, RECOMMENDATION_CAPS.FBT);
+  const groups = fbtGroups(home).filter(blocks => blocks.some(block => contains(block, self)));
+  return collect(groups.flat(), self, RECOMMENDATION_CAPS.FBT);
 }
 
 /** Product detail "You May Also Like": CROSS_SELL blocks whose anchor is this product (fallback: containing it). */
@@ -65,10 +75,11 @@ export function productCrossSell(home: StoreHome | undefined, productId: number)
   return collect(placementsOf(home, 'CROSS_SELL').filter(block => crossSellMatches(block, self)), self, RECOMMENDATION_CAPS.CROSS_SELL);
 }
 
-/** Product detail "Related Bundles": BUNDLE blocks that contain this product. */
+/** Product detail: show only combinations with another visible item; a one-item block repeats the product being viewed. */
 export function productCombos(home: StoreHome | undefined, productId: number): Placement[] {
   const self = new Set([productId]);
-  return placementsOf(home, 'BUNDLE').filter(block => isCombo(block) && contains(block, self)).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
+  return placementsOf(home, 'BUNDLE').filter(block => isCombo(block) && contains(block, self)
+    && block.products.some(product => product.productId !== productId)).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
 }
 
 /** Cart "You May Also Need": CROSS_SELL anchored on (fallback: containing) a cart product; never a cart product; sellable only. */
@@ -88,11 +99,13 @@ export type CartFbtSuggestion = PlacedProduct & { trigger: StoreProduct };
 export function cartFbtSuggestion(home: StoreHome | undefined, cartProductIds: Iterable<number>, alreadySuggested: Iterable<number> = []): CartFbtSuggestion | null {
   const inCart = new Set(cartProductIds);
   const skip = new Set([...inCart, ...alreadySuggested]);
-  for (const block of placementsOf(home, 'FBT')) {
-    const trigger = block.products.find(product => inCart.has(product.productId));
+  for (const blocks of fbtGroups(home)) {
+    const trigger = blocks.flatMap(block => block.products).find(product => inCart.has(product.productId));
     if (!trigger) continue;
-    const product = block.products.find(item => !skip.has(item.productId) && item.availability === 'AVAILABLE');
-    if (product) return { trigger, product, placement: block };
+    for (const block of blocks) {
+      const product = block.products.find(item => !skip.has(item.productId) && item.availability === 'AVAILABLE');
+      if (product) return { trigger, product, placement: block };
+    }
   }
   return null;
 }

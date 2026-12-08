@@ -182,7 +182,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <ul className="space-y-1">
                   <li>
                     <button
-                      onClick={() => onNavigate('customer-storefront')}
+                      onClick={() => onNavigate('customer-home')}
                       className="w-full flex items-center px-3.5 py-2.5 text-sm font-medium rounded-xl bg-[#1E3A2F] text-white cursor-pointer shadow-[0_1px_3px_rgba(41,37,36,0.08)]"
                     >
                       <ShoppingBag className="w-4 h-4 mr-3 shrink-0 text-white" />

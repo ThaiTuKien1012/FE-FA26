@@ -22,6 +22,12 @@ export function layoutEditorPolicy(policy: LayoutPolicy, priority: boolean, role
 export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', PROMOTION: 'Product Promotion', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
 export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null; draftPlacementId?: number };
 
+export function canvasBlocks(layout: Pick<LayoutView, 'sections'>, rows: DraftPlacement[], zone: string, dirty: boolean) {
+  const saved = !dirty && layout.sections?.find(section => section.zone === zone);
+  return saved ? saved.blocks.map(block => ({ blockNo: block.blockNo, products: [...block.products] }))
+    : groupedPlacements(rows, zone);
+}
+
 export function placementIdentity(row: DraftPlacement): number {
   return row.placementId ?? row.draftPlacementId ?? row.productId;
 }

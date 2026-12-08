@@ -3,11 +3,14 @@ import { ArrowLeft, ArrowRight, ShoppingBag, Store } from 'lucide-react';
 import { customerApi, isStoreSlug } from '../customer.api';
 import { customerCartPath } from '../customerRoutes';
 import { useCustomerCart } from '../hooks/useCustomerCart';
+import { useCustomerCartsOverview } from '../hooks/useCustomerCartsOverview';
 import { useCustomerResource } from '../hooks/useCustomerResource';
+import { customerCartsItemCount, nonEmptyCustomerCarts } from '../customerCartOverview';
 import { CustomerCheckoutReview } from './CustomerCheckoutReview';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerCartContents } from './CustomerCartContents';
 import { CustomerCartDialog } from './CustomerCartDialog';
+import { CustomerCartsSummary } from './CustomerCartsSummary';
 import { containerClass } from './CustomerCommerce';
 import { StoreImage, type CustomerNavigation } from './CustomerStorefrontView';
 import { formatCustomerMoney as money } from '../customerMoney';
@@ -24,6 +27,12 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const cart = useCustomerCart(valid ? storeSlug : '', navigation.user);
   const selected = stores.data?.find(store => store.storeSlug === storeSlug) ?? cart.cart?.store;
   const customer = navigation.user?.role === 'End-Customer';
+  const overview = useCustomerCartsOverview(!valid && customer, customer ? navigation.user!.id : null);
+  const activeCarts = nonEmptyCustomerCarts(overview.data);
+  const openStoreCart = (slug: string) => {
+    if (navigation.onCartForStore) navigation.onCartForStore(slug);
+    else window.location.assign(customerCartPath(slug));
+  };
   const home = useCustomerResource(useCallback((signal: AbortSignal) => valid && customer ? customerApi.home(storeSlug!, signal) : Promise.resolve(undefined), [valid, customer, storeSlug]));
   const cartIds = cart.cart?.items.map(line => line.productId) ?? [];
   const crossSell = cart.cart ? cartCrossSell(home.data, cartIds) : [];
@@ -45,18 +54,17 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
 
       {!valid ? <>
         <header className="customer-cart-hero customer-cart-hero-picker">
-          <div><span className="customer-cart-eyebrow">YOUR CART</span><h1>Choose a store<br />to view your cart</h1><p>Each store has its own cart. Choose where you shopped to continue.</p></div>
+          <div><span className="customer-cart-eyebrow">YOUR CARTS</span><h1>Everything in your carts</h1><p>See all your picks here, grouped by store. Review and checkout each store separately.</p></div>
           <div className="customer-cart-hero-art" aria-hidden="true"><ShoppingBag size={100} strokeWidth={1.1} /></div>
         </header>
         <section className="customer-cart-store-section" aria-labelledby="cart-stores-title">
-          <div className="customer-cart-section-heading"><div><span className="customer-cart-eyebrow">STORES</span><h2 id="cart-stores-title">Which cart would you like to see?</h2></div><span>Select a store below</span></div>
-          {stores.loading && <p role="status" className="customer-cart-state">Loading stores…</p>}
-          {stores.error && <div role="alert" className="customer-cart-state">We couldn't load the stores. <button type="button" onClick={stores.reload}>Try again</button></div>}
-          {stores.data?.length === 0 && <p role="status" className="customer-cart-state">No stores are open right now. Please check back later.</p>}
-          <div className="customer-cart-store-grid">{stores.data?.map(store => <a href={customerCartPath(store.storeSlug)} key={store.storeSlug} className="customer-cart-store-card">
-            <div className="customer-cart-store-cover"><StoreImage src={store.bannerUrl} alt="" className="customer-cart-store-banner" fallback={<Store size={44} aria-hidden="true" />} /></div>
-            <div className="customer-cart-store-details"><span className="customer-cart-store-icon"><StoreImage src={store.iconUrl} alt="" className="customer-cart-store-logo" fallback={<Store size={22} aria-hidden="true" />} /></span><div><strong>{store.name}</strong><span>View cart</span></div><ArrowRight size={21} aria-hidden="true" /></div>
-          </a>)}</div>
+          <div className="customer-cart-section-heading"><div><span className="customer-cart-eyebrow">YOUR PICKS</span><h2 id="cart-stores-title">{activeCarts.length ? `Items from ${activeCarts.length} ${activeCarts.length === 1 ? 'store' : 'stores'}` : 'Your carts'}</h2></div>{activeCarts.length > 0 && <span>{customerCartsItemCount(activeCarts)} items</span>}</div>
+          {!customer ? <div className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your carts</h2><p>Your picks are saved to your account at each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></div>
+            : overview.loading ? <p role="status" className="customer-cart-state">Loading your carts…</p>
+            : overview.error ? <div role="alert" className="customer-cart-state">We couldn't load your carts. <button type="button" onClick={overview.reload}>Try again</button></div>
+            : activeCarts.length ? <CustomerCartsSummary carts={activeCarts} onOpenCart={openStoreCart} />
+            : <div className="customer-cart-state"><p>Your carts are empty. Find something you like at a store.</p><button type="button" onClick={navigation.onHome}>Continue shopping</button></div>}
+          {!!overview.data?.failedStores.length && <div role="alert" className="customer-cart-state">Some store carts could not be loaded. <button type="button" onClick={overview.reload}>Try again</button></div>}
         </section>
       </> : <>
         <header className="customer-cart-hero customer-cart-hero-selected">
@@ -83,6 +91,6 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         </div>}</div>}
       </>}
     </main>
-    {valid && <CustomerCartDialog user={navigation.user} dialogRef={cartDialog} storeName={selected?.name ?? 'Your store'} state={cart} onLogin={navigation.onLogin} english />}
+    {valid && <CustomerCartDialog user={navigation.user} dialogRef={cartDialog} storeName={selected?.name ?? 'Your store'} state={cart} onLogin={navigation.onLogin} onNavigateCart={navigation.onCartForStore} english />}
   </div>;
 }

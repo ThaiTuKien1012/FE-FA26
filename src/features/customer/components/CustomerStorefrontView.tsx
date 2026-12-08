@@ -32,6 +32,7 @@ export interface CustomerNavigation {
   onStore: (slug: string | null) => void;
   onRegister?: () => void;
   onCart?: () => void;
+  onCartForStore?: (storeSlug: string | null) => void;
 }
 
 interface Props extends CustomerNavigation {
@@ -256,7 +257,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           </div>
         </section>
         {!hasFullCatalog && <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />}
-        <CustomerCartDialog user={navigation.user} dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} english />
+        <CustomerCartDialog user={navigation.user} dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} onNavigateCart={navigation.onCartForStore} english />
       </>}
     </main>
   </>;

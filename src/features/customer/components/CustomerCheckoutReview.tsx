@@ -78,7 +78,7 @@ export function CustomerCheckoutReview({ store, available }: { store: string; av
     {!quote ? <button type="button" className="customer-button disabled:opacity-50" disabled={!available || pending}
       onClick={() => void loadQuote()}>{pending ? 'Loading quote…' : 'Checkout'}</button> : <>
       <h2 ref={heading} tabIndex={-1}>Review your order</h2>
-      <p>Prices and quantities quoted by the store.</p>
+      <p>Check your items and total. Pay when you collect your order at the store.</p>
       <ul className="divide-y divide-[#e2ebe5]">
         {quote.items.map(item => <li key={item.productId} className="min-w-0 space-y-1 py-3">
           <h3 className="break-words font-semibold">{item.name}</h3>
@@ -92,14 +92,14 @@ export function CustomerCheckoutReview({ store, available }: { store: string; av
       </ul>
       <div className="flex flex-wrap items-baseline justify-between gap-2"><span>Subtotal</span><strong>{money(quote.subtotal)}</strong></div>
       <div className="flex flex-wrap items-baseline justify-between gap-2"><span>Savings</span><strong>{money(quote.savings)}</strong></div>
-      <div className="flex flex-wrap items-baseline justify-between gap-2"><span>Total to pay</span><strong>{money(quote.totalAmount)}</strong></div>
+      <div className="flex flex-wrap items-baseline justify-between gap-2"><span>Pay at pickup</span><strong>{money(quote.totalAmount)}</strong></div>
       <p>Valid until <time dateTime={quote.expiresAt}>{formatDateTime(quote.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</time>.</p>
       {expired && !uncertain && <p role="status">This quote has expired. Refresh it before confirming.</p>}
       {quote.totalAmount <= 0 && <p role="status">An order must have a payable total.</p>}
       {expired && !uncertain ? <button type="button" className="customer-button" onClick={() => void loadQuote()}
         disabled={pending || !available}>Refresh quote</button> :
         <button type="button" className="customer-button disabled:opacity-50" onClick={() => void confirm()}
-          disabled={pending || quote.totalAmount <= 0}>{pending ? 'Confirming…' : uncertain ? 'Retry confirmation' : 'Confirm order'}</button>}
+          disabled={pending || quote.totalAmount <= 0}>{pending ? 'Placing order…' : uncertain ? 'Retry placing order' : 'Place order'}</button>}
       {uncertain && <a className="font-semibold text-[#086c64]" href={customerOrdersPath(store)}>My Orders</a>}
     </>}
     {error && <p role="alert" className="text-[#9b211a]">{error}</p>}

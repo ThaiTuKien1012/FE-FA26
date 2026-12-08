@@ -28,6 +28,9 @@ test('F12 staff orders offers only the next legal action for each role', () => {
   }
   assert.equal(nextOrderStatus('Store Admin', 'READY'), 'COMPLETED');
   assert.equal(nextOrderStatus('Merchandiser', 'READY'), null);
+  assert.equal(nextOrderStatus('Store Admin', 'PENDING_PAYMENT', 'UNPAID'), 'COMPLETED');
+  assert.equal(nextOrderStatus('Merchandiser', 'PENDING_PAYMENT', 'UNPAID'), null);
+  assert.equal(nextOrderStatus('Store Admin', 'PENDING_PAYMENT', 'REVIEW_REQUIRED'), null);
   assert.equal(nextOrderStatus('System Admin', 'CONFIRMED'), null);
 });
 
@@ -62,6 +65,17 @@ test('F12 staff order status sends the exact version and status once and preserv
   await assert.rejects(api.advance({ orderId: '32', version: '9007199254740993', status: 'READY', key: 'same-key' }),
     { status: 409, code: 'ORDER_VERSION_CONFLICT' });
   assert.equal(calls, 1);
+});
+
+test('pickup completion sends version zero and reuses the existing status API', async () => {
+  const api = createStoreOrdersApi(async (url, init) => {
+    assert.equal(url, '/api/store/orders/32/status');
+    assert.equal(init?.method, 'PATCH');
+    assert.equal(init?.body, '{"expectedVersion":0,"status":"COMPLETED"}');
+    assert.equal(new Headers(init?.headers).get('Idempotency-Key'), 'pickup-key');
+    return Response.json({ orderId: 32, fulfillmentStatus: 'COMPLETED', paymentStatus: 'PAID' });
+  });
+  assert.equal((await api.advance({ orderId: '32', version: '0', status: 'COMPLETED', key: 'pickup-key' })).paymentStatus, 'PAID');
 });
 
 test('F12 staff order detail preserves a missing or foreign Store response', async () => {

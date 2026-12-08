@@ -52,7 +52,10 @@ import { LayoutCapacityPolicyView } from './features/f07f08/components/LayoutCap
 import { authService, AuthUser } from './services/authService';
 import { ProductItem } from './types/storeInventory';
 
-const storefrontPath = (slug: string | null) => '/storefront' + (slug ? '?' + new URLSearchParams({ store: slug }) : '');
+const hasStorefrontBundle = (search: string) => {
+  const value = new URLSearchParams(search).get('bundle');
+  return value !== null && /^[1-9]\d*$/.test(value) && Number.isSafeInteger(Number(value));
+};
 
 const publicScreens: ActiveNavScreen[] = ['login', 'register', 'activate', 'forgot-password', 'customer-home', 'customer-storefront', 'customer-product', 'customer-cart', 'customer-orders'];
 
@@ -65,7 +68,7 @@ export default function App() {
   const [customerResume] = useState(() => currentUser?.role === 'End-Customer'
     ? customerLoginTarget(window.location.pathname, window.location.search) : null);
   const [currentScreen, setCurrentScreen] = useState<ActiveNavScreen>(() => {
-    if (customerResume) return customerResume.orders ? 'customer-orders' : customerResume.cart ? 'customer-cart' : customerResume.productId ? 'customer-product' : customerResume.home ? 'customer-home' : 'customer-storefront';
+    if (customerResume) return customerResume.orders ? 'customer-orders' : customerResume.cart ? 'customer-cart' : customerResume.productId ? 'customer-product' : 'customer-home';
     const screenFromUrl = typeof window !== 'undefined' ? getScreenFromPathname(window.location.pathname) : null;
     if (screenFromUrl === 'login' && authService.getCurrentUser()) {
       const user=authService.getCurrentUser()!;
@@ -73,7 +76,7 @@ export default function App() {
       return user.defaultScreen;
     }
     if (screenFromUrl) {
-      if (screenFromUrl === 'customer-storefront' && !isStoreSlug(new URLSearchParams(window.location.search).get('store'))) return 'customer-home';
+      if (screenFromUrl === 'customer-storefront' && (!isStoreSlug(new URLSearchParams(window.location.search).get('store')) || !hasStorefrontBundle(window.location.search))) return 'customer-home';
       return screenFromUrl;
     }
     const user = authService.getCurrentUser();
@@ -106,7 +109,7 @@ export default function App() {
   // Synchronize browser URL bar on load and handle back/forward browser buttons
   useEffect(() => {
     const returnTo=currentScreen==='f06-recommendations'&&window.location.pathname===getPathForScreen('login')?recommendationReturnPath(window.location.search):null;
-    if (customerResume) window.history.replaceState({ screen: currentScreen }, '', customerResume.orders ? customerOrdersPath(customerResume.slug, customerResume.orderId) : customerResume.cart ? customerCartPath(customerResume.slug) : customerResume.productId ? customerPath(customerResume.slug, customerResume.productId) : customerResume.home ? customerHomePath(customerResume.slug) : storefrontPath(customerResume.slug));
+    if (customerResume) window.history.replaceState({ screen: currentScreen }, '', customerResume.orders ? customerOrdersPath(customerResume.slug, customerResume.orderId) : customerResume.cart ? customerCartPath(customerResume.slug) : customerResume.productId ? customerPath(customerResume.slug, customerResume.productId) : customerHomePath(customerResume.slug));
     else if (currentScreen === 'customer-home' && window.location.pathname === '/storefront') window.history.replaceState({ screen: currentScreen }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
     else if (currentScreen === 'customer-home' && window.location.pathname === '/customer-home' && window.location.search) window.history.replaceState({ screen: currentScreen }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
     else if(returnTo){window.history.replaceState({screen:'f06-recommendations'},'',returnTo);window.dispatchEvent(new Event('popstate'));}
@@ -122,7 +125,7 @@ export default function App() {
         return;
       }
       const routeScreen = getScreenFromPathname(path);
-      const screenFromUrl = routeScreen === 'customer-storefront' && !isStoreSlug(new URLSearchParams(window.location.search).get('store')) ? 'customer-home' : routeScreen;
+      const screenFromUrl = routeScreen === 'customer-storefront' && (!isStoreSlug(new URLSearchParams(window.location.search).get('store')) || !hasStorefrontBundle(window.location.search)) ? 'customer-home' : routeScreen;
       if (screenFromUrl) {
         if (routeScreen === 'customer-storefront' && screenFromUrl === 'customer-home') window.history.replaceState({ screen: screenFromUrl }, '', customerHomePath(new URLSearchParams(window.location.search).get('store')));
         setCustomerProductId(getCustomerProductId(window.location.pathname));
@@ -175,7 +178,7 @@ export default function App() {
   const handleNavigate = (screen: ActiveNavScreen) => {
     setCustomerInteractionSource(undefined);
     if (screen === 'profile' && currentScreen === 'profile') return;
-    if (screen === 'customer-storefront' && currentUser?.role === 'End-Customer' && currentScreen === 'profile') {
+    if (screen === 'customer-storefront') {
       openCustomerStore(customerStoreSlug);
       return;
     }
@@ -276,11 +279,7 @@ export default function App() {
       }
       else if (destination.cart) openCustomerCart(destination.slug);
       else if (destination.home || destination.productId) openCustomerStore(destination.slug, destination.productId);
-      else {
-        window.history.replaceState({ screen: 'customer-storefront' }, '', storefrontPath(destination.slug));
-        setCustomerStoreSlug(destination.slug);
-        setCurrentScreen('customer-storefront');
-      }
+      else openCustomerStore(destination.slug);
       return;
     }
     const returnTo=recommendationReturnPath(window.location.search)??recommendationReturn.current;
@@ -379,6 +378,7 @@ export default function App() {
       onStore: (slug: string | null) => openCustomerStore(slug),
       onRegister: () => { syncBrowserUrl('register'); setCurrentScreen('register'); },
       onCart: () => openCustomerCart(currentScreen === 'customer-home' ? null : customerStoreSlug),
+      onCartForStore: openCustomerCart,
       onProfile: () => handleNavigate('profile'), onLogout: handleLogout,
     };
     if (currentScreen === 'customer-orders') {

@@ -20,8 +20,9 @@ export function storeOrdersPath(page: number, orderId: string | null = null) {
 
 type NextStatus = 'PREPARING' | 'READY' | 'COMPLETED';
 
-export function nextOrderStatus(role: SystemRole, status: string): NextStatus | null {
+export function nextOrderStatus(role: SystemRole, status: string, paymentStatus?: string): NextStatus | null {
   if (role !== 'Store Admin' && role !== 'Merchandiser') return null;
+  if (status === 'PENDING_PAYMENT') return role === 'Store Admin' && paymentStatus === 'UNPAID' ? 'COMPLETED' : null;
   if (status === 'CONFIRMED') return 'PREPARING';
   if (status === 'PREPARING') return 'READY';
   return status === 'READY' && role === 'Store Admin' ? 'COMPLETED' : null;

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
-import type { Placement, StoreProduct } from '../customer.types';
+import type { StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerPath } from '../customerRoutes';
@@ -11,8 +11,7 @@ import { useCustomerResource } from '../hooks/useCustomerResource';
 import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerAddNotice } from './CustomerAddNotice';
-import { CustomerComboNotice } from './CustomerComboNotice';
-import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
+import { CustomerRelatedCombos } from './CustomerRelatedCombos';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { ProductImage } from './CustomerMedia';
@@ -34,7 +33,7 @@ interface Props extends CustomerNavigation {
 const unitNames: Record<string, string> = { head: 'item', kg: 'kg', pack: 'pack', loaf: 'loaf', bottle: 'bottle', box: 'box', jar: 'jar', tub: 'tub', cup: 'cup', bar: 'bar', punnet: 'punnet', bag: 'bag', each: 'item', carton: 'carton', can: 'can' };
 
 export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
-  onLogin, onProfile, onLogout, onCart, onProduct, onBundle, interactionSource }: Props) {
+  onLogin, onProfile, onLogout, onCart, onCartForStore, onProduct, onBundle, interactionSource }: Props) {
   const id = /^\d+$/.test(productId ?? '') ? Number(productId) : 0;
   const valid = isStoreSlug(storeSlug) && id > 0 && id <= 2147483647;
   const loadProduct = useCallback((signal: AbortSignal) => valid && storeSlug
@@ -53,11 +52,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const [quantity, setQuantity] = useState(1);
   const [feedbackSection, setFeedbackSection] = useState<string>();
   const [notice, setNotice] = useState<{ item: StoreProduct; quantity: number; error: boolean; sequence: number } | null>(null);
-  const [comboNotice, setComboNotice] = useState<{ placement: Placement; error?: string; components?: NonNullable<typeof cart.components> } | null>(null);
-  const [selectedCombo, setSelectedCombo] = useState<Placement | null>(null);
-  useEffect(() => {
-    if (selectedCombo && cart.message === 'Cart updated.' && cart.components) setComboNotice({ placement: selectedCombo, components: cart.components });
-  }, [selectedCombo, cart.message, cart.components]);
   useEffect(() => {
     if (!notice) return;
     const timeout = window.setTimeout(() => setNotice(null), 8000);
@@ -74,16 +68,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
       setNotice(previous => ({ item, quantity: count, error: Boolean(error), sequence: (previous?.sequence ?? 0) + 1 }));
     });
   };
-  const addCombo = (placement: Placement) => {
-    if (!user) { onLogin(); return; }
-    if (!placement.bundleKey) return;
-    setComboNotice(null);
-    setSelectedCombo(placement);
-    void cart.mutate({ kind: 'bundle', bundleKey: placement.bundleKey }).then(error => {
-      if (error?.code === 'BUNDLE_UNAVAILABLE') home.reload();
-      if (error) setComboNotice({ placement, error: 'We couldn’t add this combo. Please try again.' });
-    });
-  };
   const currentSource = interactionSource?.storeSlug === storeSlug && interactionSource.productId === id
     && (['BANNER', 'CROSS_SELL', 'FBT'].includes(interactionSource.placementType)) ? interactionSource : undefined;
   const openPlacedProduct = (productId: number, source: InteractionSource | undefined) => {
@@ -93,7 +77,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
 
   return <div className="customer-shopping customer-product-page" lang="en">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
-    {comboNotice && <CustomerComboNotice components={comboNotice.components} error={comboNotice.error} products={comboNotice.placement.products} storeName={storeName} onDismiss={() => setComboNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
     <CustomerHeader query="" savedCount={saved.length} savedOnly={false} cartCount={cart.count} openCart={product ? openCart : onCart}
       onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} showSignInLabel english />
@@ -138,8 +121,8 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             })}</div>
           </section>;
         })}
-        {combos.length > 0 && <section className="customer-product-related" aria-labelledby="product-combos-title" data-module="BUNDLE"><div className="customer-product-related-heading"><span className="customer-product-category">SHOP TOGETHER</span><h2 id="product-combos-title">Related Bundles</h2></div>{comboNotice?.components && <CustomerBundleResult components={comboNotice.components} products={comboNotice.placement.products} />}<div className="customer-combo-list">{combos.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={storeSlug!} placement={placement} user={user} blocked={cart.blocked || home.loading} onAdd={addCombo} onOpen={onBundle} onProduct={onProduct} />)}</div></section>}
-        <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} english />
+        <CustomerRelatedCombos combos={combos} storeSlug={storeSlug!} user={user} onBundle={onBundle} onProduct={onProduct} />
+        <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
       </>}
     </main>
   </div>;
