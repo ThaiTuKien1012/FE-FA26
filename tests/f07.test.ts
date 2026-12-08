@@ -271,9 +271,9 @@ test('Phase 3 shares capacity across zones of one layout and retains separate A 
   const limit = { maxBlocks: 2, maxPlacements: 3 };
   const phase3: LayoutPolicy = { ...policy, phase3Capacity: { version: 1, totalPlacements: 2, updatedAt: "2026-12-04T00:00:00Z", updatedBy: null,
     sections: { EXPIRY: limit, SEASONAL: limit, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
-  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'PROMOTION']);
+  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL']);
   const layoutB = layoutEditorPolicy(phase3, true, 'B');
-  assert.ok(layoutB.zones.some(row => row.zone === 'BUNDLE'));
+  assert.deepEqual(layoutB.zones.map(row => row.zone), ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT']);
   assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [3], 'BANNER')], layoutB), [1]);
   assert.deepEqual(layoutEditorPolicy(phase3, false, 'A').zones, policy.zones);
 });

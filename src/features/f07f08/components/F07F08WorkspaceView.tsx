@@ -12,7 +12,6 @@ import { simulationUnavailableReason } from '../f08.simulation';
 import { campaignValidationMessage } from '../f08.validation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
 import { F08CampaignRejectionHistory } from './F08CampaignRejectionHistory';
-import { F08LayoutPromotions } from './F08LayoutPromotions';
 import { F08CampaignPanel } from './F08CampaignPanel';
 import { getPathForScreen } from '../../../utils/navigationRouter';
 import './F07Workspace.css';
@@ -49,7 +48,6 @@ export function F07F08WorkspaceView() {
   const [side, setSide] = useState<'A' | 'B'>('B');
   const [campaignSource, setCampaignSource] = useState<CampaignSource>('ANALYSIS');
   const [priorityMode, setPriorityMode] = useState<PriorityMode>('COMBINED');
-  const [belowCost, setBelowCost] = useState(false);
   const [placements, setPlacements] = useState<DraftPlacement[]>([]);
   const [tab, setTab] = useState<'layout' | 'campaign'>('layout');
   const [loading, setLoading] = useState(true);
@@ -252,7 +250,7 @@ export function F07F08WorkspaceView() {
     const action = pendingDiscard.current; pendingDiscard.current = null; setDiscardOpen(false); action?.();
   };
   const refresh = () => requestDiscard(() => { void run(async () => { await overview(); await loadSnapshots(); if (merchant) await loadAnalyses(); if (selectedId !== null) await loadDetails(selectedId); }); });
-  const chooseCampaign = (id: number) => requestDiscard(() => { setBelowCost(false); setError(''); setNotice(''); setSelectedId(id); });
+  const chooseCampaign = (id: number) => requestDiscard(() => { setError(''); setNotice(''); setSelectedId(id); });
   const reloadCampaign = async (id: number) => {
     const [loaded] = await Promise.all([loadDetails(id, side), overview()]);
     if (!loaded) throw new Error('The change may have been saved, but its current state could not be loaded. Refresh before submitting another change.');
@@ -397,8 +395,7 @@ export function F07F08WorkspaceView() {
       let restored: Awaited<ReturnType<typeof f07f08Api.rollback>> | null = null;
       if (kind === 'rollback') restored = await f07f08Api.rollback(bundle.campaign.campaignId, bundle.campaign.version);
       else if (kind === 'activate') {
-        await f07f08Api.activate(bundle.campaign.campaignId, bundle.campaign.version, belowCost ? true : undefined);
-        setBelowCost(false);
+        await f07f08Api.activate(bundle.campaign.campaignId, bundle.campaign.version);
       } else await f07f08Api[kind](bundle.campaign.campaignId, bundle.campaign.version);
 
       await reloadCampaign(bundle.campaign.campaignId);
@@ -465,10 +462,18 @@ export function F07F08WorkspaceView() {
     });
   };
 
+  const openF06 = (selectedCampaign = false) => requestDiscard(() => {
+    const href = selectedCampaign && sourceRun === null && bundle?.campaign.miningRunId
+      ? `${getPathForScreen('f06-recommendations')}?miningRunId=${bundle.campaign.miningRunId}` : sourceHref;
+    window.history.pushState({ screen: 'f06-recommendations' }, '', href);
+    window.dispatchEvent(new PopStateEvent('popstate'));
+    window.scrollTo(0, 0);
+  });
+
   if (!user || !['Merchandiser', 'Store Admin'].includes(user.role)) return <p role="alert">Sign in with a Store staff account to view layouts.</p>;
   return <div className="f07-workspace">
     <header className="f07-page-heading">
-      <div><button type="button" className="f07-source-link" onClick={()=>requestDiscard(()=>{window.history.pushState({screen:'f06-recommendations'},'',sourceHref);window.dispatchEvent(new PopStateEvent('popstate'));window.scrollTo(0,0);})}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1><p className="f07-page-subtitle">{tab === 'layout' ? 'Arrange products for this store.' : 'Choose a layout, publish, then activate it for shoppers.'}</p></div>
+      <div><button type="button" className="f07-source-link" onClick={() => openF06()}>← Recommendations</button><h1>{tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1></div>
       <div className="f07-actions">
         {tab === 'campaign' && bundle && <button className="f07-button" disabled={working} onClick={openCampaignAnalytics}>Campaign analytics</button>}
         <button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>
@@ -477,11 +482,19 @@ export function F07F08WorkspaceView() {
     </header>
     {error && <div role="alert" className="f07-alert"><AlertCircle size={17} /><span>{error}</span></div>}
     {notice && <div role="status" className="f07-success"><CheckCircle2 size={16} /><span>{notice}</span></div>}
-    {dirty && <div role="status" className="f07-unsaved-banner"><AlertCircle size={18} /><div><strong>Layout B has unsaved changes</strong><span>Product, position and block edits are saved only when you select <b>Save Layout B</b>. Switching campaigns, refreshing or leaving before saving will discard your edits.</span></div></div>}
+    {dirty && <div role="status" className="f07-unsaved-banner"><AlertCircle size={18} /><div><strong>Unsaved changes</strong><span>Save Layout {side} before leaving.</span></div></div>}
     {loading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading your layouts…</p> : <>
-      <div className="f07-context"><div><label className="f07-context-label" htmlFor="f07-campaign">CAMPAIGN</label><select id="f07-campaign" aria-label="Working campaign" value={selectedId ?? ''} disabled={working || !campaigns.length} onChange={e => chooseCampaign(Number(e.target.value))}>{!campaigns.length && <option value="">No campaigns yet</option>}{campaigns.map(item => <option key={item.campaignId} value={item.campaignId}>{item.name} · #{item.campaignId} · {item.status}{merchant && item.status === 'DRAFT' && item.unresolvedRejection ? ' · Changes requested' : ''}</option>)}</select></div><div className="f07-context-meta">{bundle && <><LayoutStatus value={bundle.campaign.status} /><span data-campaign-source>{campaignSourceLabel(bundle.campaign)}</span>{bundle.campaign.source !== 'OPERATIONAL' && <span>Snapshot #{bundle.campaign.snapshotId}</span>}</>}<span>{active?.defaultLayout ? 'Store: default layout' : 'Live on store: ' + (active?.campaign?.name || '—')}</span></div></div>
+      <div className={`f07-context ${tab === 'campaign' && bundle?.campaign.status === 'ACTIVE' ? 'f07-context-live' : ''}`}><div><label className="f07-context-label" htmlFor="f07-campaign">Campaign</label><select id="f07-campaign" aria-label="Working campaign" value={selectedId ?? ''} disabled={working || !campaigns.length} onChange={e => chooseCampaign(Number(e.target.value))}>{!campaigns.length && <option value="">No campaigns yet</option>}{campaigns.map(item => <option key={item.campaignId} value={item.campaignId}>{item.name}{merchant && item.status === 'DRAFT' && item.unresolvedRejection ? ' · Changes requested' : ''}</option>)}</select></div><div className="f07-context-meta">{bundle && <LayoutStatus value={bundle.campaign.status} />}</div>{bundle && <details className="f07-context-details"><summary>Campaign details</summary><span data-campaign-source>{campaignSourceLabel(bundle.campaign)}</span><span>{active?.defaultLayout ? 'Store: default layout' : 'Live on store: ' + (active?.campaign?.name || '—')}</span></details>}</div>
       {sourceRun !== null && bundle && bundle.campaign.miningRunId !== sourceRun && <div className="f07-source-hint" role="status">The F06 source uses Analysis #{sourceRun}. This campaign uses {bundle.campaign.miningRunId == null ? 'no Analysis (legacy)' : `Analysis #${bundle.campaign.miningRunId}`}. Select a matching campaign or create a new one.</div>}
       {sourceRun === null && requestedSnapshot && bundle && bundle.campaign.snapshotId !== requestedSnapshot && <div className="f07-source-hint" role="status">The F06 source uses Snapshot #{requestedSnapshot}. This campaign uses Snapshot #{bundle.campaign.snapshotId}. Select a matching campaign or create a new one.</div>}
+      {tab === 'layout' && bundle?.campaign.source !== 'OPERATIONAL' && bundle && <section className="f07-flow" aria-label="Approved product groups">
+        <div className="f07-flow-source">
+          <div><h2>{bundle.recommendations.length} approved groups</h2>
+            <p>Choose groups for Layout B</p>
+          </div>
+          <button type="button" className="f07-button" onClick={() => openF06(true)}>View groups →</button>
+        </div>
+      </section>}
       {unresolvedRejection && <section className="f07-unsaved-banner f08-rejection-banner" aria-labelledby="f08-active-feedback-title">
         <AlertCircle size={18} aria-hidden="true" />
         <div>
@@ -506,11 +519,6 @@ export function F07F08WorkspaceView() {
             onRole: next => requestDiscard(() => {
               setSide(next); setPlacements((next === 'A' ? bundle.a : bundle.b).placements);
             }),
-            promotions: <F08LayoutPromotions key={`${bundle.campaign.campaignId}:${side}`}
-              campaignId={bundle.campaign.campaignId} layouts={[side === 'A' ? bundle.a : bundle.b]}
-              selectedLayoutId={targetLayout?.layoutId ?? null}
-              editable={merchant && bundle.campaign.status === 'DRAFT'} disabled={working || dirty}
-              onFindProduct={findPromotionProduct} />,
           } : undefined}
           onNext={() => { setTab('campaign'); window.scrollTo({ top: 0, behavior: 'smooth' }); }}
           onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onAutoFill={autoFill}
@@ -545,20 +553,11 @@ export function F07F08WorkspaceView() {
           </>}
           <F08CampaignRejectionHistory campaignId={bundle.campaign.campaignId} version={bundle.campaign.version} />
         </section> : <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice={notice} onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => setTab('layout')} />}</div>
-        {bundle.campaign.source && <>
-          {storeAdmin && bundle.campaign.status === 'PUBLISHED' && <label className="f07-field">
-            <input type="checkbox" checked={belowCost} disabled={working} onChange={e => setBelowCost(e.target.checked)} />
-            Approve below-cost offers for this activation
-          </label>}
-          <F08LayoutPromotions key={bundle.campaign.campaignId} campaignId={bundle.campaign.campaignId}
-            layouts={bundle.campaign.layoutBId === null ? [bundle.a] : [bundle.a, bundle.b]}
-            selectedLayoutId={bundle.campaign.selectedLayoutId} editable={merchant && bundle.campaign.status === 'DRAFT'}
-            disabled={working || dirty} onFindProduct={findPromotionProduct} />
-        </>}</>
+        </>
       ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Create a campaign from a completed Analysis. Baseline A is generated automatically, then you can build Layout B with approved F06 recommendations.' : 'A Merchandiser can create a campaign. Its A/B layouts will appear here for review.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
     <dialog ref={dialog} className="f07-modal f07-panel" onCancel={event => { if (busy) event.preventDefault(); else setCreateOpen(false); }} onClose={() => { setCreateOpen(false); createFocus.current?.focus(); }}>
-      <form onSubmit={create}><div className="f07-panel-heading"><div><h2>Create a campaign</h2></div><button type="button" className="f07-icon-button" aria-label="Close create campaign" disabled={busy} onClick={() => setCreateOpen(false)}><X size={18} /></button></div><p className="f07-muted">{campaignSource === 'OPERATIONAL' && policy?.phase3Capacity ? 'Create Layout A using eligible priority products and product promotions.' : 'Choose a completed Analysis and optionally start Layout B with its approved recommendations.'}</p>
+      <form onSubmit={create}><div className="f07-panel-heading"><div><h2>Create a campaign</h2></div><button type="button" className="f07-icon-button" aria-label="Close create campaign" disabled={busy} onClick={() => setCreateOpen(false)}><X size={18} /></button></div><p className="f07-muted">{campaignSource === 'OPERATIONAL' && policy?.phase3Capacity ? 'Create Layout A using eligible priority products.' : 'Choose a completed Analysis and optionally start Layout B with its approved recommendations.'}</p>
         {error && !isNoTransactionDataMessage(error) && <p role="alert" className="f07-alert">{error}</p>}
         {error && isNoTransactionDataMessage(error) && <NoTransactionDataPanel />}
         <label className="f07-field">Campaign name<input autoFocus required maxLength={150} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="e.g. Weekend essentials" /></label>
@@ -575,7 +574,7 @@ export function F07F08WorkspaceView() {
         {analyses.length > 0 && !analyses.some(isAnalysisSelectable) && <p role="status" className="f07-warning">No Analysis has approved recommendations yet. Approve recommendations in F06 first.</p>}
         {recommendationsLoading && <p role="status" className="f07-muted">Checking approved recommendations…</p>}
         {recommendationsError && <p role="alert" className="f07-warning">Could not load recommendations: {recommendationsError}</p>}
-        {createRecommendations?.miningRunId === Number(analysisId) && policy && <p role="status" className="f07-muted">{initialRecommendationIds(createRecommendations.items, layoutEditorPolicy(policy, Boolean(policy.phase3Capacity), 'B')).length} approved recommendation groups will be added to Layout B automatically. You can adjust them after creating the campaign.</p>}
+        {createRecommendations?.miningRunId === Number(analysisId) && policy && <p role="status" className="f07-create-source">F06 has {createRecommendations.items.length} approved groups for this Analysis. {initialRecommendationIds(createRecommendations.items, layoutEditorPolicy(policy, Boolean(policy.phase3Capacity), 'B')).length} fit the current layout and will be added automatically. You can adjust them before saving.</p>}
         {analysisError && <div role="alert" className="f07-warning">{analysisError}<button type="button" className="f07-button" disabled={busy} onClick={() => void loadAnalyses()}>Retry</button></div>}
         {analysesLoaded && !analysisError && analyses.length > 0 && requestedAnalysisWarning(analyses, sourceRun) && <p role="alert" className="f07-warning">{requestedAnalysisWarning(analyses, sourceRun)}</p>}
         {analysesLoaded && !analyses.length && !analysisError && <NoTransactionDataOr><p className="f07-warning">No completed Analysis is available. Run one in Product Combination Analysis and approve its recommendations first.</p></NoTransactionDataOr>}

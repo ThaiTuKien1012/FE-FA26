@@ -11,7 +11,7 @@ export function isOperationalZone(zone: string): zone is OperationalZone {
 
 export function layoutEditorPolicy(policy: LayoutPolicy, priority: boolean, role: 'A' | 'B'): LayoutPolicy {
   if (!priority) return { ...policy, phase3Capacity: undefined };
-  const zones: PlacementZone[] = role === 'A' ? [...OPERATIONAL_ZONES] : [...OPERATIONAL_ZONES, ...ZONES];
+  const zones: PlacementZone[] = role === 'A' ? ['EXPIRY', 'SEASONAL'] : [...ZONES];
   return { ...policy, zones: zones.map(zone => ({
     zone, recommendationType: editableZone(zone) ? zone : null,
     maxBlocks: policy.phase3Capacity?.sections[zone].maxBlocks ?? null,
@@ -19,7 +19,7 @@ export function layoutEditorPolicy(policy: LayoutPolicy, priority: boolean, role
   })) };
 }
 
-export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', PROMOTION: 'Product Promotion', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
+export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', PROMOTION: 'Featured products', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
 export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null; draftPlacementId?: number };
 
 export function canvasBlocks(layout: Pick<LayoutView, 'sections'>, rows: DraftPlacement[], zone: string, dirty: boolean) {

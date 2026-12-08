@@ -1,6 +1,6 @@
 import type { LayoutView } from '../f07f08.api';
 import { formatUtility } from '../f07.designer';
-import { formatPriorityCoverage, HUIM_UTILITY_DEFINITION } from '../f08.simulation';
+import { formatPriorityCoverage } from '../f08.simulation';
 
 interface Props {
   a: LayoutView;
@@ -9,37 +9,26 @@ interface Props {
   distinctProductsB?: number;
 }
 
-/** Current layout scores. Frozen reports render their independently saved measures. */
 export function F07LayoutScores({ a, b, dirtyB, distinctProductsB }: Props) {
-  if (a.source != null || b?.source != null || b == null) {
-    return <>
-      <div className="f07-score-grid">
-        <div className="f07-score">
-          <span>Layout A</span>
-          <strong>{a.distinctProductCount ?? new Set(a.placements.map(row => row.productId)).size}</strong>
-          <small>Distinct products · {a.placementCount ?? a.placements.length} placements</small>
-        </div>
-        {b && <div className="f07-score">
-          <span>Layout B · weighted utility (HUIM)</span>
-          <strong>{dirtyB ? 'Unsaved changes' : formatUtility(b.weightedUtilityScore)}</strong>
-          <small>{distinctProductsB ?? b.distinctProductCount ?? new Set(b.placements.map(row => row.productId)).size} distinct products</small>
-          {!dirtyB && <>
-            <small>Evaluated HUIM products: {b.evaluatedHuimProductCount ?? 'N/A'}</small>
-            {b.evaluatedHuimProductCount === 0 && <small>{b.weightedUtilityExplanation || 'No HUIM products are evaluated.'}</small>}
-          </>}
-        </div>}
-      </div>
-      {b && <p className="f07-score-note">{HUIM_UTILITY_DEFINITION}</p>}
-    </>;
-  }
-  const difference = b.weightedUtilityScore !== null && b.equalSizeBaselineScore !== null
+  const aCount = a.distinctProductCount ?? new Set(a.placements.map(row => row.productId)).size;
+  const bCount = b ? distinctProductsB ?? b.distinctProductCount ?? new Set(b.placements.map(row => row.productId)).size : 0;
+  const difference = b?.weightedUtilityScore != null && b.equalSizeBaselineScore != null
     ? b.weightedUtilityScore - b.equalSizeBaselineScore : null;
-  return <>
-    <div className="f07-score-grid">
-      <div className="f07-score"><span>Layout A · baseline</span><strong>{formatUtility(a.weightedUtilityScore)}</strong><small>{a.placements.length} products · read-only</small><small>Priority coverage {formatPriorityCoverage(a.priorityCoverage, a.priorityCoverageDenominator)} · {a.priorityCoverageDenominator} products</small></div>
-      <div className="f07-score"><span>Layout B · weighted utility</span><strong>{dirtyB ? 'Unsaved changes' : formatUtility(b.weightedUtilityScore)}</strong><small>{distinctProductsB ?? b.distinctProductCount ?? new Set(b.placements.map(row => row.productId)).size} distinct products</small>{!dirtyB && <small>Priority coverage {formatPriorityCoverage(b.priorityCoverage, b.priorityCoverageDenominator)} · {b.priorityCoverageDenominator} products</small>}</div>
-      <div className="f07-score f07-score-accent"><span>Difference vs equal-size A</span><strong>{dirtyB ? 'Save to compare' : `${difference !== null && difference > 0 ? '+' : ''}${formatUtility(difference)}`}</strong><small>{dirtyB ? 'Scores update after saving your layout.' : `Compared with A’s first ${b.equalSizeProductCount ?? '—'} products`}</small></div>
+
+  return <section className="f07-layout-overview" aria-label="Layout overview">
+    <div className="f07-layout-counts">
+      <div><span>Layout A</span><strong>{aCount} products</strong></div>
+      {b && <div><span>Layout B</span><strong>{bCount} products</strong></div>}
     </div>
-    <p className="f07-score-note">Utility score from the selected snapshot</p>
-  </>;
+    <details className="f07-layout-metrics">
+      <summary>View layout scores</summary>
+      <div className="f07-layout-metric-list">
+        <p><span>Layout A utility</span><strong>{formatUtility(a.weightedUtilityScore)}</strong></p>
+        {b && <p><span>Layout B utility</span><strong>{dirtyB ? 'Save to update' : formatUtility(b.weightedUtilityScore)}</strong></p>}
+        {b && a.source == null && b.source == null && <p><span>Difference vs A</span><strong>{dirtyB ? 'Save to compare' : formatUtility(difference)}</strong></p>}
+        {b && a.source != null && <p><span>Evaluated products</span><strong>{b.evaluatedHuimProductCount ?? '—'}</strong></p>}
+        {a.source == null && <p><span>Layout A priority coverage</span><strong>{formatPriorityCoverage(a.priorityCoverage, a.priorityCoverageDenominator)}</strong></p>}
+      </div>
+    </details>
+  </section>;
 }

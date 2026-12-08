@@ -51,11 +51,8 @@ async function click(label) { const expr = '[...document.querySelectorAll("butto
 async function go(path) { await call('Page.navigate', { url: origin + path }); await sleep(500); }
 async function capture(name) { const shot = await call('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(artifacts, name + '.png'), Buffer.from(shot.data, 'base64')); }
 async function checkScoreDescriptions(viewport) {
-  const cards = await evaluate(`Array.from(document.querySelectorAll('.f07-score')).slice(0,2).map(card => {
-    const lines = Array.from(card.querySelectorAll('small'));
-    return lines.length === 2 && lines[1].getBoundingClientRect().top >= lines[0].getBoundingClientRect().bottom;
-  })`);
-  assert.deepEqual(cards, [true, true], `Product count and Priority coverage occupy separate lines on ${viewport}`);
+  const cards = await evaluate(`Array.from(document.querySelectorAll('.f07-layout-counts > div')).map(card => card.getBoundingClientRect().width > 0 && card.querySelector('strong')?.textContent.includes('products'))`);
+  assert.deepEqual(cards, [true, true], `Both layout counts remain readable on ${viewport}`);
 }
 async function fixture({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname;
@@ -190,12 +187,14 @@ try {
   assert.deepEqual(pickerRows.map(row => [row.value, row.disabled]), [['44', false], ['43', true], ['42', false]], 'an Analysis without approved recommendations is disabled');
   assert.match(pickerRows[2].text, /^Analysis #42 · Snapshot 01\/11\/2026 – 10\/11\/2026 · minUtil 0\.5% · completed .+ · 6 approved recommendations$/);
   assert.match(pickerRows[1].text, /no approved recommendations$/);
-  await until("document.querySelector('dialog').innerText.includes('approved recommendation groups will be added to Layout B')", 'recommendations of the Analysis loaded');
+  await until("document.querySelector('dialog').innerText.includes('fit the current layout and will be added automatically')", 'recommendations of the Analysis loaded');
+  assert.equal(await evaluate("document.querySelector('dialog .f07-create-source')?.getAttribute('role')"), 'status');
   assert.ok(calls.some(c => c.path === '/api/layouts/recommendations' && c.query === 'miningRunId=44&page=0&pageSize=100'), 'create options are loaded by miningRunId');
   await click('Cancel');
   checks.push('F06 to F07 link carries the run: the Analysis picker preselects it (rows show snapshot range, minUtil, completed time, approved count; 0 approved disabled); mismatch is visible');
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Design layout')", 'layout loaded before back navigation');
+  assert.match(await evaluate("document.querySelector('.f07-flow h2')?.textContent"), /^\d+ approved groups$/, 'F06 source is concise');
   const navigationEntry = await evaluate('performance.getEntriesByType("navigation")[0].name');
   await click('← Recommendations');
   await until('location.pathname==="/recommendations"', 'back to F06 without page reload');
@@ -216,7 +215,7 @@ try {
   await go('/layouts-campaigns');
   await until("Boolean(document.querySelector('[aria-label=\"Add recommendation 101\"]'))");
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
-  await until("document.querySelectorAll('.f07-score')[1]?.innerText.includes('Priority coverage N/A · 0 products')");
+  await until("document.querySelectorAll('.f07-layout-counts strong')[1]?.textContent.includes('0 products')");
   await click('Add recommendation 101');
   await click('Add recommendation 101');
   await until("document.body.innerText.includes('Both groups contain the same products.')");
@@ -263,6 +262,7 @@ try {
   await click('Check layout');
   await until("document.body.innerText.includes('BUNDLE block 1: A bundle must contain at least two different products.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Mark ready').disabled"), true);
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Continue to campaign').disabled"), true);
   const dragRecommendationProduct = (from, to) => dispatch => evaluate(`(() => {
     const item = document.querySelector(${JSON.stringify(from)}).parentElement;
     const block = document.querySelector(${JSON.stringify(to)});
@@ -277,6 +277,7 @@ try {
   assert.equal(b.placements.find(row => row.productId === 2).blockNo, 1);
   await click('Check layout'); await until("document.body.innerText.includes('Saved layout is valid')");
   await click('Mark ready'); await until("document.body.innerText.includes('Layout B is ready for')");
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Continue to campaign').disabled"), false);
   checks.push('per-product save, sourced and manual provenance, same-block duplicate prevention, individual reorder, preview and READY');
   await capture('f07-saved-desktop');
   await checkScoreDescriptions('desktop');
@@ -307,7 +308,7 @@ try {
   await checkReportUtility();
   await until(`(() => {
     const button = [...document.querySelectorAll('button.f07-layout-choice')]
-      .find(choice => choice.querySelector('strong')?.textContent === 'Choose Layout B');
+      .find(choice => choice.querySelector('strong')?.textContent === 'Layout B');
     if (!button || button.disabled) return false;
     button.click();
     return true;
@@ -325,6 +326,12 @@ try {
     await go('/layouts-campaigns');
     await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
     await click('Campaign & launch');
+    if (status === 'ACTIVE') {
+      await until("document.body.innerText.includes('Live in your store')");
+      assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Evaluation start\"]'))"), false, 'An active campaign does not show the old simulation form');
+      assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Saved simulation reports\"]'))"), true, 'Past analysis remains available');
+      continue;
+    }
     await fillSimulationDates();
     await until("document.querySelector('[aria-label=\"Evaluation end\"]').value==='2026-11-20'");
     assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Run offline simulation').disabled"), true, status + ' must disable simulation even with valid dates and READY layouts');
@@ -415,7 +422,7 @@ try {
     await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
     assert.equal(await evaluate(rejectButton), false);
     assert.equal(await evaluate(`${history}.querySelector('time').dateTime`), '2026-12-04T06:00:00Z');
-    await until("(() => { const choice = [...document.querySelectorAll('.f07-layout-choice')].find(button => button.querySelector('strong')?.textContent === 'Choose Layout B'); if (!choice || choice.disabled) return false; choice.click(); return true; })()");
+    await until("(() => { const choice = [...document.querySelectorAll('.f07-layout-choice')].find(button => button.querySelector('strong')?.textContent === 'Layout B'); if (!choice || choice.disabled) return false; choice.click(); return true; })()");
     await until("document.body.innerText.includes('Campaign decision saved.')");
     await click('Publish campaign');
     await until("!!document.querySelector('dialog[open][aria-labelledby=f08-publish-title]')", 'publish confirmation opens');
