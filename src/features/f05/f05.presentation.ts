@@ -10,7 +10,7 @@ export function analysisStage(progress: MiningProgressView): string {
 
 export function analysisRoundingNote(value: MiningConversionMetadata): string {
   return value.conversionMode === 'WHOLE_UNIT_HALF_UP'
-    ? 'Values used for this analysis were rounded to whole đồng. The saved snapshot is unchanged.'
+    ? 'Values used for this analysis were rounded to whole units. The saved snapshot is unchanged.'
     : value.conversionMode === null ? 'Input rounding information was not recorded for this historical analysis. Its saved results are shown unchanged.' : '';
 }
 

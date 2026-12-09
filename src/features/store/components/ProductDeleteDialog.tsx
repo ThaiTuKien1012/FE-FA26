@@ -34,9 +34,9 @@ export function ProductDeleteDialog({ product, onClose, onDeleted, onNotFound }:
     }
   }
 
-  return <F02Dialog title="Xóa sản phẩm?" busy={busy} onClose={onClose}>
+  return <F02Dialog title="Delete product?" busy={busy} onClose={onClose}>
     <p className="text-sm"><strong>{product.name}</strong> · SKU: {product.sku}</p>
-    <p className="mt-2 text-sm text-[#6d7974]">Sản phẩm sẽ biến mất khỏi danh mục và các lựa chọn mới. Lịch sử vẫn được giữ.</p>
+    <p className="mt-2 text-sm text-[#6d7974]">This product will be removed from the catalog and future selections. Its history will be preserved.</p>
     {error != null && <div role="alert" className="mt-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
       <p>{conflict?.reason || f02ErrorMessage(error)}</p>
       {conflict && conflict.campaigns.length > 0 && <ul className="mt-2 list-disc pl-5">
@@ -44,9 +44,9 @@ export function ProductDeleteDialog({ product, onClose, onDeleted, onNotFound }:
       </ul>}
     </div>}
     <div className="mt-5 flex justify-end gap-2">
-      <button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-[#e7e2d8] px-4 py-2 text-sm">Hủy</button>
+      <button type="button" disabled={busy} onClick={onClose} className="rounded-lg border border-[#e7e2d8] px-4 py-2 text-sm">Cancel</button>
       <button type="button" disabled={busy || notFound} onClick={() => void confirm()} className="rounded-lg bg-red-700 px-4 py-2 text-sm font-semibold text-white disabled:opacity-50">
-        {busy ? 'Đang xóa…' : 'Xóa sản phẩm'}
+        {busy ? 'Deleting…' : 'Delete product'}
       </button>
     </div>
   </F02Dialog>;

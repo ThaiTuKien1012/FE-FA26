@@ -1,3 +1,4 @@
+import { NativePriorityInput } from './NativePriorityInput';
 import { useEffect, useRef, useState } from 'react';
 import { f03Api, type F03Policy } from '../f03.api';
 import { decimalNumber, validLambda } from '../f03.validation';
@@ -21,7 +22,7 @@ export function GlobalLambdaPolicy() {
     <Notice error={error} notice={notice} /><Button aria-label="Refresh Priority Strength Policy" disabled={loading || saving || error.includes('Contact your administrator')} className={secondary} onClick={() => void load()}>Refresh</Button>
     {loading ? <p role="status">Loading Priority Strength Policy…</p> : policy && <>
       <Section title="Current Priority Strength Policy"><Metrics values={[["Allowed Range", `0 – ${policy.lambdaMax}`], ['Current Maximum', policy.lambdaMax], ['Policy Version', policy.version]]} /><p className="mt-4 text-xs text-[#6d7974]">Priority Strength affects the weighting used to create F03 snapshots. Minimum Utility filters product combinations in F05; these are separate settings.</p></Section>
-      <Section title="Edit Priority Strength Policy"><form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-4"><label className="block max-w-md text-sm font-medium">Maximum Priority Strength (λ)<input aria-label="Maximum Priority Strength (λ)" disabled={saving} required type="number" min="0" step="0.000001" className={field} value={maximum} onChange={event => setMaximum(event.target.value)} /></label><p className="text-xs text-[#6d7974]">Stores can choose a Priority Strength between 0 and this maximum.</p><p className="max-w-3xl rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Lowering this limit may make some existing store settings invalid. Saved snapshots are not changed automatically.</p><Button type="submit" disabled={saving} className={primary}>{saving ? 'Saving…' : 'Save Policy'}</Button></form></Section>
+      <Section title="Edit Priority Strength Policy"><form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-4"><label className="block max-w-md text-sm font-medium">Maximum Priority Strength (λ)<NativePriorityInput aria-label="Maximum Priority Strength (λ)" disabled={saving} required className={field} value={maximum} onValueChange={setMaximum} /></label><p className="text-xs text-[#6d7974]">Stores can choose a Priority Strength between 0 and this maximum.</p><p className="max-w-3xl rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Lowering this limit may make some existing store settings invalid. Saved snapshots are not changed automatically.</p><Button type="submit" disabled={saving} className={primary}>{saving ? 'Saving…' : 'Save Policy'}</Button></form></Section>
     </>}
   </div>;
 }

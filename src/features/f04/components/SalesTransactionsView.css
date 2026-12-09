@@ -42,7 +42,6 @@
 .f04-sales .f04s-filter-help strong { font-weight: 500; }
 .f04-sales .f04s-validation-error { display: flex; align-items: flex-start; gap: 7px; color: #b42318; font-size: 13px; margin-top: 12px; }
 .f04-sales .f04s-validation-error svg { flex-shrink: 0; margin-top: 2px; }
-.f04-sales .f04s-list-help { padding: 0 24px 18px; color: var(--f04s-muted); font-size: 12px; }
 .f04-sales .f04s-table-scroll { width: 100%; overflow-x: auto; overscroll-behavior-x: contain; }
 .f04-sales .f04s-table { width: 100%; border-collapse: collapse; font-size: 13px; text-align: left; }
 .f04-sales .f04s-transactions-table { min-width: 1120px; }
@@ -118,7 +117,6 @@
   .f04-sales .f04s-filter-fields > label:first-child { grid-column: 1 / -1; }
   .f04-sales .f04s-filter-actions .f04s-button { flex: 1; }
   .f04-sales .f04s-card-heading { padding: 16px 16px 12px; }
-  .f04-sales .f04s-list-help { padding: 0 16px 16px; }
   .f04-sales.f04s-dialog { width: calc(100vw - 20px); max-height: calc(100dvh - 20px); border-radius: 12px; }
   .f04-sales .f04s-dialog-header, .f04-sales .f04s-section-heading { padding: 14px 16px; }
   .f04-sales .f04s-overview { margin: 12px 16px; padding: 14px; }

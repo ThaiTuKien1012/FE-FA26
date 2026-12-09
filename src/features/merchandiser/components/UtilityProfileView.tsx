@@ -1,3 +1,4 @@
+import { formatWholeVnd } from '../../../utils/money';
 import React, { useState } from 'react';
 import {
   Calculator,
@@ -46,11 +47,11 @@ export const UtilityProfileView: React.FC<UtilityProfileViewProps> = ({
 
   const handleSaveDraft = () => {
     setIsSaved(true);
-    showToast('Hồ sơ trọng số Utility Profile đã được lưu thành công!');
+    showToast('Utility Profile saved.');
   };
 
   const handlePreviewScore = () => {
-    showToast('Đang tính toán lại điểm Utility dự báo theo cấu hình v1...');
+    showToast('Recalculating the estimated utility score using the v1 configuration…');
   };
 
   return (
@@ -150,15 +151,15 @@ export const UtilityProfileView: React.FC<UtilityProfileViewProps> = ({
                           <span className="text-[#707973] font-normal font-mono">/ {prod.sku}</span>
                         </td>
                         <td className="py-3.5 px-3 text-right font-medium text-[#191C1B] tabular-nums font-mono">
-                          {hasPrice ? prod.sellingPrice!.toLocaleString() : '—'}
+                          {hasPrice ? formatWholeVnd(prod.sellingPrice!) : '—'}
                         </td>
                         <td className="py-3.5 px-3 text-right font-medium text-[#707973] tabular-nums font-mono">
-                          {prod.unitCost.toLocaleString()}
+                          {formatWholeVnd(prod.unitCost)}
                         </td>
                         <td className="py-3.5 px-3 text-right">
                           {hasPrice ? (
                             <span className="font-bold text-[#191C1B] tabular-nums font-mono">
-                              {unitUtility!.toLocaleString()}
+                              {formatWholeVnd(unitUtility!)}
                             </span>
                           ) : (
                             <span className="inline-flex items-center px-2 py-0.5 rounded text-[11px] font-semibold bg-rose-50 text-rose-800 border border-rose-200">

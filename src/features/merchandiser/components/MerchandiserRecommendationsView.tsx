@@ -1,3 +1,4 @@
+import { formatWholeVnd } from '../../../utils/money';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { 
   Sparkles, 
@@ -90,7 +91,7 @@ export const MerchandiserRecommendationsView: React.FC<MerchandiserRecommendatio
     if (selectedGroup?.id === groupId) {
       setSelectedGroup(prev => prev ? { ...prev, status: 'Approved', layoutTarget: layout } : null);
     }
-    showToast(`Đã duyệt nhóm sản phẩm cho ${layout}!`);
+    showToast(`Product group approved for ${layout}.`);
   };
 
   const handleReject = (groupId: string) => {
@@ -103,13 +104,13 @@ export const MerchandiserRecommendationsView: React.FC<MerchandiserRecommendatio
     if (selectedGroup?.id === groupId) {
       setSelectedGroup(prev => prev ? { ...prev, status: 'Rejected' } : null);
     }
-    showToast('Đã từ chối nhóm sản phẩm.');
+    showToast('Product group rejected.');
   };
 
   const handleSaveUtilityProfile = (newProfile: UtilityProfileConfig) => {
     setUtilityProfile(newProfile);
     setIsUtilityProfileOpen(false);
-    showToast('Hồ sơ trọng số Utility đã được cập nhật & đồng bộ!');
+    showToast('Utility Profile updated and synced.');
   };
 
   return (
@@ -327,7 +328,7 @@ export const MerchandiserRecommendationsView: React.FC<MerchandiserRecommendatio
               {paginatedGroups.length === 0 ? (
                 <tr>
                   <td colSpan={6} className="py-12 text-center text-[#707973]">
-                    Không tìm thấy nhóm sản phẩm nào phù hợp với bộ lọc.
+                    No product groups match these filters.
                   </td>
                 </tr>
               ) : (
@@ -519,7 +520,7 @@ export const MerchandiserRecommendationsView: React.FC<MerchandiserRecommendatio
 
                       <div className="text-right">
                         <div className="text-xs font-bold text-[#191C1B] font-mono">
-                          {item.unitPrice.toLocaleString('vi-VN')} đ
+                          {formatWholeVnd(item.unitPrice)}
                         </div>
                         <div className="text-[10px] text-[#10B981] font-medium">
                           +{item.utilityContribution} pts

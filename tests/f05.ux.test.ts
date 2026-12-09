@@ -9,11 +9,12 @@ import { MiningProgressCard } from '../src/features/f05/components/MiningProgres
 import { AnalysisPages } from '../src/features/f05/components/AnalysisPages';
 import { analysisErrorMessage, analysisFailure, analysisRoundingNote, analysisStage } from '../src/features/f05/f05.presentation';
 import { F05ApiError } from '../src/features/f05/f05.api';
-import { requestFixture, runFixture } from './f05.fixtures';
+import { requestFixture, runFixture, user } from './f05.fixtures';
+import { authService } from '../src/services/authService';
 import type { MiningProgressView } from '../src/features/f05/f05.types';
 import { snapshot, matrix } from './f03.fixtures';
 import { Matrix, FrozenConfiguration } from '../src/features/f03/components/UtilityMatrix';
-import { SnapshotWarnings } from '../src/features/f03/components/SnapshotWarnings';
+import { SnapshotWarnings, CompactSnapshotWarnings } from '../src/features/f03/components/SnapshotWarnings';
 import { F06RecommendationDetailContent } from '../src/features/f06/components/F06RecommendationDetails';
 import { recommendation } from './f06.fixtures';
 
@@ -52,7 +53,8 @@ test('store analysis hides technical inputs while retaining legacy algorithms, c
   const runs=[{...runFixture('COMPLETED'),algorithm:'EFIM' as const},{...runFixture('COMPLETED'),runId:43,algorithm:'HUI_MINER' as const,patternCount:0}];
   const data={request,runs,runDetail:null,progress:progress('COMPLETED',100)},before=JSON.stringify(data);
   const html=render(createElement(StoreAnalysisContent,{data,selectedRunId:null,onRun:()=>{},onReadError:()=>{}}));
-  for(const label of ['Analysis Results','EFIM','HUI-Miner','0 product combinations','View Results','rounded to whole đồng','saved snapshot is unchanged'])assert.ok(html.includes(label),label);
+  for(const label of ['Analysis result','EFIM','HUI-Miner','Run #43','rounded to whole units','saved snapshot is unchanged'])assert.ok(html.includes(label),label);
+  assert.doesNotMatch(html,/View Results|Hide Results|data-store-run-grid/);
   for(const hidden of ['Technical Details','Additional details','Request key','SPMF','WHOLE_UNIT_HALF_UP','LOSSLESS','Conversion version',request.inputHash,request.snapshotHash,request.requestKey])assert.equal(html.includes(hidden),false,hidden);
   assert.equal(JSON.stringify(data),before);
 });
@@ -67,6 +69,8 @@ test('failure and rounding explanations are readable without changing source met
 test('compact pagination is absent for zero/one page and preserves page callbacks for multiple pages', () => {
   for(const totalElements of [0,1,10])assert.equal(render(createElement(AnalysisPages,{page:{items:[],page:0,pageSize:10,totalElements},label:'Snapshot',onPage:()=>{}})),'');
   assert.ok(render(createElement(AnalysisPages,{page:{items:[],page:0,pageSize:10,totalElements:11},label:'Snapshot',onPage:()=>{}})).includes('Snapshot pages'));
+  const actualPage=render(createElement(AnalysisPages,{page:{items:Array(5).fill({}),page:1,pageSize:20,totalElements:25},label:'Product combination',onPage:()=>{}}));
+  assert.ok(actualPage.includes('Showing 21–25 of 25 product combinations'));
 });
 test('F03 snapshot presentation can hide technical dumps without changing saved matrix/configuration/warnings', () => {
   const value=matrix(),before=JSON.stringify(value);
@@ -76,12 +80,27 @@ test('F03 snapshot presentation can hide technical dumps without changing saved 
   const warnings=render(createElement(SnapshotWarnings,{snapshot:{...snapshot(),warnings:['MISSING_PUSH_DAY','MISSING_PUSH_DAY']},originals:false}));assert.ok(warnings.includes('Repeated 2 times'));assert.equal(warnings.includes('<pre'),false);
 });
 
-test('Merchandiser recommendation details collapse source references while retaining rules, availability and frozen evidence', () => {
+test('Merchandiser recommendation details hide source diagnostics while retaining availability and immutable frozen evidence', () => {
   const item=recommendation(),before=JSON.stringify(item);
   const html=render(createElement(F06RecommendationDetailContent,{item,technical:false}));
   assert.equal(/Technical stock reference|<pre/.test(html),false);
-  assert.match(html,/<details[^>]*><summary[^>]*>Technical source references/);
-  for(const label of ['Input hash','Matrix hash','SPMF threshold','Library version'])assert.ok(html.includes(label),label);
-  for(const label of ['Rules Applied','Current availability','Availability when created','Review History','Historical utility'])assert.ok(html.includes(label),label);
+  assert.doesNotMatch(html,/Technical source references|Input hash|Matrix hash|SPMF threshold|Library version/);
+  assert.match(html,/<details[^>]*><summary[^>]*>[\s\S]*?Analysis information/);
+  for(const label of ['Why this recommendation?','Recommended products','Stock at creation','Analysis information','Historical utility'])assert.ok(html.includes(label),label);
   assert.equal(JSON.stringify(item),before);
+});
+
+
+test('analysis overview reuses collapsed F03 warnings, preserves duplicate counts and saved evidence for both Store roles',t=>{
+  let role: 'Merchandiser'|'Store Admin'='Merchandiser';t.mock.method(authService,'getCurrentUser',()=>({...user,role}));
+  const warnings=['Product 7: MISSING_PUSH_DAY','Product 7: MISSING_PUSH_DAY','Product 999: PUSH_DAY_REACHED','Unmatched historical evidence'];
+  const request={...requestFixture('COMPLETED'),snapshot:{...requestFixture('COMPLETED').snapshot,warnings}};
+  const data={request,runs:[runFixture('COMPLETED')],runDetail:null,progress:progress('COMPLETED',100)},before=JSON.stringify(data);
+  for(role of ['Merchandiser','Store Admin'] as const){
+    const html=render(createElement(StoreAnalysisContent,{data,selectedRunId:null,onRun(){},onReadError(){}}));
+    assert.match(html,/<details data-snapshot-warnings/);assert.doesNotMatch(html,/<details[^>]* open/);
+    for(const text of ['Snapshot Warnings','4 warnings','Repeated 2 times','Product 7:','Product 999:','Some batches have no Push Day','The batch has reached its Push Day.','Unmatched historical evidence'])assert.ok(html.includes(text),text);
+    assert.ok(html.includes(render(createElement(CompactSnapshotWarnings,{snapshot:{status:request.snapshot.status,warnings}}))),'Same F03 markup using only required fields');
+    assert.equal(JSON.stringify(data),before);
+  }
 });

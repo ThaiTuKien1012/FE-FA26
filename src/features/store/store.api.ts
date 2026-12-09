@@ -1,3 +1,4 @@
+import { merchandiserMessage } from '../../utils/merchandiserCopy';
 import { storeAdminMessage } from '../../utils/storeAdminCopy';
 import { authService } from '../../services/authService';
 
@@ -35,7 +36,7 @@ export function f02ErrorMessage(error: unknown): string {
   if (error instanceof TypeError && /fetch|network|load failed/i.test(message)) return 'Unable to connect to the server. Please check your connection and try again.';
   if (/Cannot require expiry while a batch has no expiry date/i.test(message)) return 'Cannot enable expiry tracking because some existing batches have no expiry date.';
   if (/pushDay must be on or before expiryDate/i.test(message)) return 'Push Day must be on or before the expiry date.';
-  return storeAdminMessage(message);
+  return merchandiserMessage(storeAdminMessage(message));
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
@@ -46,7 +47,7 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = authService.getToken();
   const response = await authService.request(path, {
     ...init,
-    headers: { 'Content-Type': 'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers || {}) }
+    headers: { ...(init.body instanceof FormData ? {} : { 'Content-Type': 'application/json' }), ...(token ? { Authorization: `Bearer ${token}` } : {}), ...(init.headers || {}) }
   });
   if (response.status === 204) return undefined as T;
   const data = await response.json().catch(() => ({}));
@@ -74,6 +75,12 @@ export const storeApi = {
     return request<F02ProductPage>(`/api/products${query.toString() ? `?${query}` : ''}`);
   },
   deleteProduct: (id: number) => request<void>(`/api/products/${id}`, { method: 'DELETE' }),
+  uploadImage(id: number, file: File) {
+    const body = new FormData();
+    body.set('file', file);
+    return request<F02Product>(`/api/products/${id}/image`, { method: 'POST', body });
+  },
+  removeImage: (id: number) => request<F02Product>(`/api/products/${id}/image`, { method: 'DELETE' }),
   getProduct: (id: number) => request<F02Product>(`/api/products/${id}`),
   createProduct: (body: F02ProductRequest) => request<F02Product>('/api/products', { method: 'POST', body: productBody(body) }),
   updateProduct: (id: number, body: F02ProductRequest) => request<F02Product>(`/api/products/${id}`, { method: 'PUT', body: productBody(body) }),

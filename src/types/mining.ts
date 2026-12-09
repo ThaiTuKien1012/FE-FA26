@@ -55,6 +55,7 @@ export type ActiveNavScreen =
   | 'admin-run-mining'
   | 'admin-mining-history'
   | 'lambda-policy'
+  | 'layout-capacity-policy'
   | 'setup'           // S02: Mining Setup
   | 'results'         // S05: Mining Run Results
   | 'failure'         // S07: Mining Failure & Retry
@@ -91,8 +92,12 @@ export type ActiveNavScreen =
   | 'f04-transactions' // F04 Store Admin / Merchandiser: Sales Transactions
   | 'f05-mining'       // F05 Merchandiser / Store Admin: High Utility Mining
   | 'f06-recommendations' // F06 own-Store generation workspace
+  | 'f11-dashboard'
+  | 'store-orders'
   | 'f07-f08-workspace' // F07 layouts and F08 campaigns
   | 'customer-home'
+  | 'customer-orders'
+  | 'customer-cart'
   | 'customer-product'
   | 'login'           // Auth: Login Page
   | 'forgot-password' // Auth: Password reset

@@ -10,9 +10,13 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'profile': '/profile',
   'f05-mining': '/mining',
   'f06-recommendations': '/recommendations',
+  'f11-dashboard': '/store/dashboard',
+  'store-orders': '/store/orders',
   'f07-f08-workspace': '/layouts-campaigns',
   'customer-storefront': '/storefront',
   'customer-home': '/customer-home',
+  'customer-cart': '/cart',
+  'customer-orders': '/orders',
   'customer-product': '/product',
 
   // Merchandiser Screens
@@ -26,10 +30,9 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'merchandiser-compare-simulation': '/merchandiser/compare-simulation',
   'merchandiser-keep-layout-a': '/merchandiser/keep-layout-a',
   'f03-utility': '/f03/utility',
-  'f03-expiry-window': '/f03/expiry-window',
   'f03-configuration': '/f03/configuration',
   'f03-seasons': '/f03/seasons',
-  'f03-product-scores': '/f03/product-scores',
+  'f03-product-scores': '/f03/product-weights',
   'f03-preview': '/f03/preview',
   'f03-snapshots': '/f03/snapshots',
   'f03-snapshot-detail': '/f03/snapshot/detail',
@@ -49,6 +52,7 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'admin-run-mining': '/admin/mining/run',
   'admin-mining-history': '/admin/mining/history',
   'lambda-policy': '/admin/lambda-policy',
+  'layout-capacity-policy': '/admin/layout-capacity-policy',
   'setup': '/admin/setup',
   'results': '/admin/results',
   'failure': '/admin/failure',
@@ -76,8 +80,9 @@ for (const path of ['/store/layout', '/store/layout/', '/store-layout', '/store-
 PATH_TO_SCREEN['/f03/snapshot'] = 'f03-snapshots';
 PATH_TO_SCREEN['/f03/snapshot/'] = 'f03-snapshots';
 PATH_TO_SCREEN['/f03-snapshot'] = 'f03-snapshots';
-// The retired expiry-window editor now opens the live Product Weights workspace.
-for (const path of ['/f03/expiry-window', '/f03/expiry-window/', '/f03-expiry-window', '/f03-expiry-window/']) PATH_TO_SCREEN[path] = 'f03-product-scores';
+export function isRetiredF03Path(pathname: string): boolean {
+  return /^\/f03[/-](?:expiry-window|product-scores)\/?$/i.test(pathname.trim());
+}
 
 /**
  * Returns the URL path for a given screen ID
@@ -92,7 +97,7 @@ export function getPathForScreen(screen: ActiveNavScreen): string {
 export function getScreenFromPathname(pathname: string): ActiveNavScreen | null {
   const normalized = pathname.trim().toLowerCase();
   if (/^\/product\/[^/]+\/?$/.test(normalized)) return 'customer-product';
-  if (normalized === '' || normalized === '/') {
+  if (normalized === '' || normalized === '/' || isRetiredF03Path(normalized)) {
     return null;
   }
   return PATH_TO_SCREEN[normalized] || null;
@@ -121,3 +126,22 @@ export function getCustomerProductId(pathname: string): string | null {
   if (!match) return null;
   try { return decodeURIComponent(match[1]); } catch { return null; }
 }
+
+/**
+ * Old Merchandiser screens that no longer exist as a separate page. Their URL and screen id still resolve (bookmarks,
+ * links inside older views), but for the staff roles that can use F06 they lead to the working Recommendations screen
+ * instead of the "Permission Required" page the legacy screen used to show.
+ */
+const LEGACY_SCREEN_REDIRECTS: Partial<Record<ActiveNavScreen, ActiveNavScreen>> = {
+  'merchandiser-recommendations': 'f06-recommendations',
+};
+const LEGACY_REDIRECT_ROLES: readonly string[] = ['Merchandiser', 'Store Admin'];
+
+export function resolveLegacyScreen(screen: ActiveNavScreen, role: string | null | undefined): ActiveNavScreen {
+  const target = LEGACY_SCREEN_REDIRECTS[screen];
+  return target && role && LEGACY_REDIRECT_ROLES.includes(role) ? target : screen;
+}
+
+// Legacy bookmarks open the shared Snapshots screen; Preview is now optional there.
+PATH_TO_SCREEN['/f03/preview'] = 'f03-snapshots';
+PATH_TO_SCREEN['/f03/preview/'] = 'f03-snapshots';

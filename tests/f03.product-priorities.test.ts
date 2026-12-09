@@ -8,8 +8,10 @@ import { scores } from './f03.fixtures';
 test('priority Details retains backend values, selected season and full evidence without editable weights', () => {
   const value = structuredClone(scores), before = JSON.stringify(value);
   const html = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: value, onManageSeasons: () => {} }));
-  for (const label of ['Expiry Risk', 'Seasonal Priority', 'Priority Multiplier', 'Selected Season', 'Readiness', 'Analysis Date', 'Holiday', 'Technical Details', 'How these priorities were selected', '0.25', '1.14', '05/11/2026']) assert.ok(html.includes(label), label);
-  assert.ok(html.includes('&quot;batchId&quot;: 9'));
+  for (const label of ['Expiry Risk', 'Seasonal Priority', 'Priority Multiplier', 'Selected Season', 'Readiness', 'Analysis Date', 'Holiday', 'Sales and stock', 'How these priorities were selected', '0.25', '1.14', '05/11/2026']) assert.ok(html.includes(label), label);
+  assert.doesNotMatch(html, /<pre|Technical Details|Scoring Version|Configuration Version/);
+  assert.ok(html.includes('Eligible Stock'));
+  assert.ok(html.includes('Units Sold'));
   assert.equal(/<input|<select|<textarea/.test(html), false);
   assert.equal(JSON.stringify(value), before);
 });

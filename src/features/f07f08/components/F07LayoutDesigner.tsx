@@ -1,97 +1,382 @@
-import { useMemo, useState } from 'react';
-import { ArrowDown, ArrowUp, Check, CheckCircle2, Eye, Gift, GripVertical, LayoutGrid, LockKeyhole, Package, Plus, RotateCcw, Save, Search, ShieldCheck, Sparkles, Trash2 } from 'lucide-react';
-import type { LayoutPolicy, LayoutProduct, LayoutView, RecommendationOption, RecommendationType } from '../f07f08.api';
-import { designerBlocks, draftErrors, formatUtility, moveBlock, ZONE_LABELS, ZONES } from '../f07.designer';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type Ref } from 'react';
+import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, LockKeyhole, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
+import { authService } from '../../../services/authService';
+import { readRecommendationProductNames } from '../../f06/f06.browse';
+import { F06ProductImage } from '../../f06/components/F06ProductImage';
+import { storeApi, type F02Product } from '../../store/store.api';
+import { f07f08Api, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
+import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
+import { F07LayoutScores } from './F07LayoutScores';
 import './F07Workspace.css';
 
-export const ZONE_COLORS: Record<string, string> = { BASELINE: 'slate', BANNER: 'amber', BUNDLE: 'purple', CROSS_SELL: 'blue', FBT: 'green' };
+export const ZONE_COLORS: Record<string, string> = { EXPIRY: 'amber', SEASONAL: 'green', PROMOTION: 'purple', BASELINE: 'slate', BANNER: 'amber', BUNDLE: 'purple', CROSS_SELL: 'blue', FBT: 'green' };
 export function LayoutStatus({ value }: { value: string }) { return <span className={`f07-status f07-status-${value.toLowerCase()}`}>{value.replaceAll('_', ' ')}</span>; }
 
-function ProductTile({ id, products }: { id: number; products: Record<number, LayoutProduct> }) {
-  const product = products[id];
-  return <div className="f07-product"><div className={`f07-pack f07-pack-${id % 4}`}><Package size={26} strokeWidth={1.4} aria-hidden="true" /></div><div><strong>{product?.name || `Product #${id}`}</strong><small>{product?.sku || `#${id}`}</small></div></div>;
+function ProductTile({ id, name, sku, imageUrl }: { id: number; name?: string; sku?: string; imageUrl?: string }) {
+  return <div className="f07-product"><div className="f07-pack"><F06ProductImage compactFallback id={id} name={name || `Product #${id}`} imageUrl={imageUrl} /></div><div><strong>{name || `Product #${id}`}</strong><small>{sku || `#${id}`}</small></div></div>;
 }
+
+function CrossSellAnchor({ anchor, name }: { anchor: number | null; name?: string }) {
+  return anchor === null ? <p className="f07-cross-sell-anchor">Unanchored group</p>
+    : <p className="f07-cross-sell-anchor"><strong>Anchor Product:</strong> {name || `Product #${anchor}`}</p>;
+}
+
+const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`;
 
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
-  products: Record<number, LayoutProduct>; ids: number[]; dirty: boolean; canEdit: boolean; busy: boolean;
-  onChange: (ids: number[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onReset: () => void;
+  placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
+  priority?: { role: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
+  onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
-export function F07LayoutDesigner({ a, b, policy, recommendations, products, ids, dirty, canEdit, busy, onChange, onSave, onPreview, onReady, onReset }: Props) {
-  const [role, setRole] = useState<'A' | 'B'>('B');
+export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, onChange, onSave, onPreview, onReady, onAutoFill, onReset, onNext }: Props) {
+  const user = useSyncExternalStore(authService.subscribe, authService.getCurrentUser, authService.getCurrentUser);
+  const scope = JSON.stringify([authService.getSessionId(), user?.id, user?.storeId, user?.role, b.snapshotId, b.version]);
+  const cache = useMemo(() => ({ names: new Map<number, string | null>(), images: new Map<number, string>() }), [scope]);
+  const [presentation, setPresentation] = useState<{ scope: string; names: Record<number, string>; images: Record<number, string> }>();
+  const [legacyRole, setLegacyRole] = useState<'A' | 'B'>('B');
+  const role = priority?.role ?? legacyRole;
+  const setRole = priority?.onRole ?? setLegacyRole;
+  const historicBaseline = role === 'A' && !priority;
+  const current = role === 'A' ? a : b;
+  const baselineProducts = canvasBlocks(a, a.placements, 'BASELINE', false).flatMap(block => block.products);
+  const editableLayout = !historicBaseline && canEdit;
+  const policy = layoutEditorPolicy(configuredPolicy, Boolean(priority), role);
+  const [suggestions, setSuggestions] = useState<PrioritySuggestions>();
+  const [priorityQuery, setPriorityQuery] = useState('');
+  const [visibleRanks, setVisibleRanks] = useState(20);
+  const [promotionQuery, setPromotionQuery] = useState('');
+  const [promotionProducts, setPromotionProducts] = useState<F02Product[]>([]);
+  const [rankDetails, setRankDetails] = useState<Record<number, F02Product>>({});
+  const [priorityError, setPriorityError] = useState('');
+  const [promotionError, setPromotionError] = useState('');
+  const [promotionPending, setPromotionPending] = useState(false);
+  const expiry = suggestions?.expiry.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
+  const seasonal = suggestions?.seasonal.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
+
+  function matchesRank(name: string, id: number) {
+    return `${name} ${rankDetails[id]?.sku ?? ''} ${id}`.toLowerCase().includes(priorityQuery.toLowerCase().trim());
+  }
+
+  useEffect(() => {
+    if (!priority || role !== 'A' || !editableLayout) return;
+    const abort = new AbortController();
+    void f07f08Api.prioritySuggestions(current.layoutId, abort.signal).then(value => {
+      if (!abort.signal.aborted) { setSuggestions(value); setPriorityError(''); }
+    }).catch(error => {
+      if (!abort.signal.aborted) setPriorityError(error.message);
+    });
+    return () => abort.abort();
+  }, [Boolean(priority), role, editableLayout, current.layoutId, current.version]);
+
+  const rankIds = [...new Set([...expiry, ...seasonal].map(row => row.productId))].sort((a, b) => a - b).join(',');
+  useEffect(() => {
+    if (!rankIds) return;
+    let active = true;
+    void Promise.allSettled(rankIds.split(',').map(id => storeApi.getProduct(Number(id)))).then(results => {
+      if (active) setRankDetails(previous => ({ ...previous, ...Object.fromEntries(results.flatMap(result =>
+        result.status === 'fulfilled' ? [[result.value.id, result.value]] : [])) }));
+    });
+    return () => { active = false; };
+  }, [rankIds]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<RecommendationType | 'ALL'>('ALL');
-  const [drag, setDrag] = useState<number | null>(null);
+  const [productQuery, setProductQuery] = useState('');
+  const [page, setPage] = useState(0);
+  const [results, setResults] = useState<Page<SnapshotProductOption> | null>(null);
+  const [productError, setProductError] = useState('');
+  const [manualZone, setManualZone] = useState<RecommendationType>('BUNDLE');
   const [feedback, setFeedback] = useState('');
-  const blocks = useMemo(() => designerBlocks(recommendations, b), [recommendations, b]);
-  const errors = draftErrors(ids, blocks, policy);
-  const edit = canEdit && role === 'B' && !busy;
-  const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter) && [String(item.recommendationId), ...item.productIds.map(id => `${products[id]?.name || ''} ${products[id]?.sku || ''} ${id}`)].join(' ').toLowerCase().includes(query.toLowerCase()));
-  const productCount = new Set(ids.flatMap(id => blocks.get(id)?.productIds || [])).size;
-  const difference = b.weightedUtilityScore !== null && b.equalSizeBaselineScore !== null ? b.weightedUtilityScore - b.equalSizeBaselineScore : null;
-  const addError = (id: number) => ids.includes(id) ? 'Already placed in Layout B.' : draftErrors([...ids, id], blocks, policy)[0];
-  function add(id: number) { const error = addError(id); if (error) setFeedback(error); else { setFeedback(''); onChange([...ids, id]); } }
-  function drop(zone: string, target?: number) {
-    if (!edit || drag === null) return;
-    const block = blocks.get(drag);
-    if (!block || block.type !== zone) { setFeedback('Place this block in its matching zone.'); setDrag(null); return; }
-    if (ids.includes(drag)) { onChange(target ? moveBlock(ids, drag, target, blocks) : [...ids.filter(id => id !== drag), drag]); }
-    else add(drag);
-    setDrag(null);
+  const [feedbackZone, setFeedbackZone] = useState<string | null>(null);
+  const [validationRequested, setValidationRequested] = useState(false);
+  const [dragged, setDragged] = useState<
+    | { kind: 'placed'; placementId: number }
+    | { kind: 'product'; productId: number; source: RecommendationOption | null }
+    | { kind: 'group'; source: RecommendationOption }
+    | { kind: 'priority'; product: SnapshotProductOption; zone: OperationalZone }
+    | null
+  >(null);
+  const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const editableZones = policy.zones.filter(zone => zone.zone !== 'PROMOTION' && (editableZone(zone.zone) || isOperationalZone(zone.zone)));
+  const targetZone = editableZones.find(zone => zone.zone === manualZone)?.zone ?? editableZones.find(zone => editableZone(zone.zone))?.zone;
+  const draftPolicy = priority ? { ...policy, phase3Capacity: undefined,
+    zones: policy.zones.map(zone => ({ ...zone, maxBlocks: null, maxProducts: null })) } : policy;
+  const saveErrors = draftErrors(placements, draftPolicy, !priority);
+  const currentCapacity = priority && capacityFeedback(placements, policy);
+  const bundleErrors = bundleValidationErrors(placements);
+  const duplicates = duplicateGroups(placements);
+  const duplicateErrors = duplicates.map(conflict => conflict.message);
+  const distinctCount = new Set(placements.map(row => row.productId)).size;
+  const arrangementErrors = [...new Set([...saveErrors, ...bundleErrors, ...(currentCapacity ? [currentCapacity.message] : []), ...(!dirty && !historicBaseline ? current.validationErrors : [])])]
+    .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.'
+      && !duplicates.some(conflict => conflict.serverMessage === error));
+  const hasValidationErrors = arrangementErrors.length > 0 || duplicates.length > 0;
+  const edit = editableLayout && !busy;
+  const products = new Map(results?.items.map(item => [item.productId, item]));
+  const details: { names: Record<number, string>; images: Record<number, string> } = presentation?.scope === scope ? presentation : { names: {}, images: {} };
+  const productKey = [...new Set([...a.placements.map(p => p.productId), ...placements.map(p => p.productId),
+    ...placements.flatMap(p => p.anchorProductId == null ? [] : [p.anchorProductId]),
+    ...recommendations.flatMap(r => r.anchorProductId == null ? r.productIds : [...r.productIds, r.anchorProductId]), ...(results?.items.map(p => p.productId) ?? [])])].sort((x, y) => x - y).join(',');
+  useEffect(() => {
+    const controller = new AbortController();
+    const ids = productKey ? productKey.split(',').map(Number) : [];
+    void readRecommendationProductNames(ids, controller.signal, cache.names, cache.images).then(names => {
+      if (!controller.signal.aborted) setPresentation({ scope, names, images: Object.fromEntries(cache.images) });
+    }).catch(() => { /* Optional presentation: keep the layout usable if product metadata is unavailable. */ });
+    return () => controller.abort();
+  }, [productKey, scope, cache]);
+  const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter)
+    && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? details.names[id] ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
+      .join(' ').toLowerCase().includes(query.toLowerCase()));
+
+  useEffect(() => {
+    if (!canEdit || role !== 'B') return;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => {
+      void f07f08Api.snapshotProducts(b.snapshotId, productQuery.trim(), page, 20, controller.signal)
+        .then(value => { if (!controller.signal.aborted) setResults(value); })
+        .catch(error => { if (!controller.signal.aborted) setProductError(error instanceof Error ? error.message : 'Unable to load snapshot products.'); });
+    }, 180);
+    return () => { window.clearTimeout(timeout); controller.abort(); };
+  }, [canEdit, role, b.snapshotId, b.version, productQuery, page]);
+  useEffect(() => { if (dirty) setValidationRequested(false); }, [dirty]);
+
+  function apply(next: DraftPlacement[]) {
+    const capacity = capacityFeedback(next, policy);
+    if (capacity && !priority) { setFeedback(capacity.message); setFeedbackZone(capacity.zone); return; }
+    const blocked = draftErrors(next, draftPolicy, false);
+    if (blocked.length) { setFeedback(blocked.join(' ')); setFeedbackZone(null); return; }
+    setFeedback(''); setFeedbackZone(null);
+    onChange(next);
   }
-  function shift(id: number, direction: number) {
-    const peers = ids.filter(item => blocks.get(item)?.type === blocks.get(id)?.type);
-    const index = peers.indexOf(id), other = peers[index + direction];
-    if (other === undefined) return;
-    const next = [...ids], left = next.indexOf(id), right = next.indexOf(other);
-    [next[left], next[right]] = [next[right], next[left]]; onChange(next);
+  function add(zone: RecommendationType, ids: number[], source: RecommendationOption | null, blockNo?: number, fullGroup = false) {
+    const next = addPlacements(placements, zone, ids, products, source, blockNo);
+    if (next.length === placements.length) { setFeedback('This product is already in this block or is unavailable to add.'); setFeedbackZone(zone); return; }
+    if (fullGroup) {
+      const conflict = duplicateGroupErrors(next).find(error => !duplicateErrors.includes(error));
+      if (conflict) { setFeedback(conflict); setFeedbackZone(zone); return; }
+    }
+    apply(next);
   }
+  function drop(zone: string, blockNo?: number) {
+    if (!edit || !editableZones.some(item => item.zone === zone)) return;
+    if (dragged?.kind === 'placed' && (isOperationalZone(zone) || editableZone(zone))) {
+      const original = placements.find(row => placementIdentity(row) === dragged.placementId);
+      if (original && (original.zone === zone || (editableZone(original.zone) && editableZone(zone)))) {
+        apply(movePlacement(placements, dragged.placementId, zone, blockNo));
+      }
+    } else if (dragged?.kind === 'priority' && dragged.zone === zone) {
+      addPriority(dragged.zone, dragged.product, blockNo);
+    } else if (dragged?.kind === 'product' && editableZone(zone)) {
+      if (dragged.source && dragged.source.type !== zone) { setFeedback('Drop this product into its recommendation zone.'); setFeedbackZone(zone); }
+      else add(zone, [dragged.productId], dragged.source, blockNo);
+    } else if (dragged?.kind === 'group' && editableZone(zone)) {
+      if (dragged.source.type !== zone) { setFeedback('Drop this group into its recommendation zone.'); setFeedbackZone(zone); }
+      else add(zone, dragged.source.productIds, dragged.source, blockNo, true);
+    }
+    setDragged(null); setDropTarget(null);
+  }
+  function addPriority(zone: OperationalZone, product: SnapshotProductOption, blockNo?: number) {
+    apply(addPlacements(placements, zone, [product.productId], new Map([[product.productId, product]]), null, blockNo));
+  }
+
+  function operationalCard(zone: OperationalZone, id: number, name: string, summary: string, metadata?: F02Product) {
+    const placed = placements.some(row => row.zone === zone && row.productId === id);
+    const product: SnapshotProductOption = {
+      productId: id, sku: metadata?.sku ?? '', productName: name, productStatus: 'ACTIVE', deleted: false,
+      sellableQuantity: 0, snapshotWeightedUtility: null, eligible: true, validationErrors: [],
+    };
+    return <article className="f07-library-card" key={id} draggable={edit && !placed}
+      onDragStart={event => { event.dataTransfer.setData('text/plain', String(id)); setDragged({ kind: 'priority', zone, product }); }}
+      onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+      <ProductTile id={id} name={name} sku={metadata?.sku} imageUrl={metadata?.imageUrl ?? details.images[id]} />
+      <small>{summary}</small>
+      <div className="f07-card-footer"><span>{placed ? 'In this section' : zone === 'PROMOTION' ? 'Stock checked when saved' : 'Sellable'}</span>
+        <button className="f07-icon-button" aria-label={`Add ${name} to ${ZONE_LABELS[zone]}`}
+          disabled={!edit || placed} onClick={() => addPriority(zone, product)}><Plus size={16} />Add</button></div>
+    </article>;
+  }
+
+  function search(value: string) {
+    setProductQuery(value); setPage(0); setProductError(''); setResults(null);
+  }
+
   return <section className="f07-designer" aria-label="F07 Layout Simulator">
-    <div className="f07-score-grid">
-      <div className="f07-score"><span>Layout A · baseline</span><strong>{formatUtility(a.weightedUtilityScore)}</strong><small>{a.placements.length} products · read-only</small></div>
-      <div className="f07-score"><span>Layout B · weighted utility</span><strong>{dirty ? 'Unsaved changes' : formatUtility(b.weightedUtilityScore)}</strong><small>{productCount} distinct products · {ids.length} blocks</small></div>
-      <div className="f07-score f07-score-accent"><span>Difference vs equal-size A</span><strong>{dirty ? 'Save to compare' : `${difference !== null && difference > 0 ? '+' : ''}${formatUtility(difference)}`}</strong><small>{dirty ? 'Scores update after saving your layout.' : `Compared with A’s first ${b.equalSizeProductCount ?? '—'} products`}</small></div>
-    </div>
-    <p className="f07-score-note">Weighted utility comes from the shared snapshot. It is an analysis score, not sales revenue.</p>
+    <F07LayoutScores a={a} b={priority?.hasLayoutB === false ? null : b} dirtyB={role === 'B' && dirty} distinctProductsB={role === 'B' ? distinctCount : undefined} />
+    {!historicBaseline && hasValidationErrors && (placements.length > 0 || validationRequested) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
+      <h2 id="f07-layout-validation-title">Check Layout {role}</h2>
+      <ul>
+        {duplicates.map(conflict => <li key={conflict.message}>{conflict.message}{' '}
+          <a href={`#${blockId(conflict.zone, conflict.firstBlockNo)}`}>Go to block {conflict.firstBlockNo}</a>
+          {' · '}<a href={`#${blockId(conflict.zone, conflict.blockNo)}`}>Go to block {conflict.blockNo}</a>
+        </li>)}
+        {arrangementErrors.map(error => <li key={error}>{error}</li>)}
+      </ul>
+    </section>}
     <div className="f07-editor-grid">
+      {
       <aside className="f07-library f07-panel">
-        <div className="f07-panel-heading"><div><span className="f07-eyebrow">YOUR BUILDING BLOCKS</span><h2>Recommendation library</h2></div><ShieldCheck size={21} /></div>
-        <p className="f07-muted">Approved and currently ready recommendations from F06. Each block stays together.</p>
+        <div className="f07-panel-heading"><div><h2>{priority ? 'Product & Recommendation Library' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
+        {historicBaseline ? <section className="f07-source-section" aria-label="Layout A baseline">
+          <div className="f07-source-heading"><div><span className="f07-eyebrow">LAYOUT A</span><h3>Most purchased products</h3></div><span>{baselineProducts.length} products</span></div>
+          <p className="f07-muted">Ranked by purchase frequency</p>
+          <div className="f07-baseline-list">{baselineProducts.map((row, index) => <article key={row.productId} className="f07-baseline-row">
+            <span className="f07-rank">{index + 1}</span><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} />
+            <span className="f07-baseline-meta">Utility {formatUtility(row.snapshotWeightedUtility)}</span>
+          </article>)}</div>
+        </section> : <>
+        {priority && role === 'A' && (editableLayout ? <>
+          <label className="f07-search"><Search size={16} /><input aria-label="Search priority products"
+            value={priorityQuery} onChange={event => { setPriorityQuery(event.target.value); setVisibleRanks(20); }} placeholder="Find by product name" /></label>
+          {priorityError && <p role="alert" className="f07-error-text">{priorityError}</p>}
+          {!suggestions && !priorityError && <p role="status">Loading priority products…</p>}
+          <section className="f07-source-section" aria-label="Expiry Priority">
+            <div className="f07-source-heading"><div><span className="f07-eyebrow">PRIORITY</span><h3>Expiry Priority</h3></div><span>{suggestions?.expiry.length ?? 0} products</span></div>
+            <div className="f07-library-list">{expiry.map(row => operationalCard('EXPIRY', row.productId, row.productName,
+              `Rank #${row.position} · Expires ${row.earliestExpiry} · ${row.batches.length} eligible batches`, rankDetails[row.productId]))}</div>
+            {suggestions && expiry.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
+          </section>
+          <section className="f07-source-section" aria-label="Seasonal Priority">
+            <div className="f07-source-heading"><div><span className="f07-eyebrow">PRIORITY</span><h3>Seasonal Priority</h3></div><span>{suggestions?.seasonal.length ?? 0} products</span></div>
+            <div className="f07-library-list">{seasonal.map(row => operationalCard('SEASONAL', row.productId, row.productName,
+              `Rank #${row.position} · Seasonal weight ${formatUtility(row.maxWeight)}`, rankDetails[row.productId]))}</div>
+            {suggestions && seasonal.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
+          </section>
+          {(suggestions?.expiry.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))
+            || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
+            <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
+
+        </> : role === 'A' && <p className="f07-muted">Review the saved sections on the canvas.</p>)}
+        {role === 'B' && <section className="f07-source-section" aria-label="Approved recommendation sources">
+        <div className="f07-source-heading"><div><span className="f07-eyebrow">FROM F06 · APPROVED</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
+        <p className="f07-library-help">Add a whole group to keep its products together. You can adjust their position in the layout on the right.</p>
         <label className="f07-search"><Search size={16} /><input aria-label="Search recommendations" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a product or recommendation…" /></label>
         <label className="f07-field">Recommendation type<select aria-label="Filter recommendation type" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}><option value="ALL">All types ({recommendations.length})</option>{ZONES.map(type => <option key={type} value={type}>{ZONE_LABELS[type]}</option>)}</select></label>
         <div className="f07-library-list">
-          {shown.map(block => { const placed = ids.includes(block.recommendationId), reason = addError(block.recommendationId); return <article key={block.recommendationId} className={`f07-library-card ${placed ? 'is-placed' : ''}`} draggable={edit && !placed && !reason} onDragStart={e => { e.dataTransfer.setData('text/plain', String(block.recommendationId)); e.dataTransfer.effectAllowed = 'copy'; setDrag(block.recommendationId); }} onDragEnd={() => setDrag(null)}>
-            <div className="f07-card-heading"><span className={`f07-type f07-tone-${ZONE_COLORS[block.type]}`}>{block.type.replaceAll('_', ' ')}</span><small>#{block.recommendationId}</small></div>
-            <div className="f07-library-products">{block.productIds.map(id => <ProductTile key={id} id={id} products={products} />)}</div>
-            <div className="f07-card-footer"><span>{block.productIds.length} products</span><button className="f07-icon-button" aria-label={`${placed ? 'Placed' : 'Add'} recommendation ${block.recommendationId}`} disabled={!edit || placed || !!reason} title={reason || 'Add whole block to Layout B'} onClick={() => add(block.recommendationId)}>{placed ? <Check size={16} /> : <Plus size={16} />}{placed ? 'Placed' : 'Add'}</button></div>
-            {!placed && reason && <p className="f07-block-reason">{reason}</p>}
-          </article>; })}
-          {!shown.length && <div className="f07-empty"><Package size={28} /><strong>{recommendations.length ? 'No matching recommendations' : 'No ready recommendations yet'}</strong><p>{recommendations.length ? 'Try another search or type.' : 'Generate and approve recommendations in F06 for this campaign’s snapshot, then refresh.'}</p></div>}
+          {shown.map(source => {
+            const placedFromSource = source.productIds.filter(id => placements.some(row => row.productId === id && row.sourceRecommendationId === source.recommendationId)).length;
+            const candidates = source.productIds.filter(id => products.get(id)?.eligible !== false);
+            const next = addPlacements(placements, source.type, candidates, products, source);
+            const reason = duplicateGroupErrors(next).find(error => !duplicateErrors.includes(error))
+              ?? capacityFeedback(next, policy)?.message ?? draftErrors(next, policy, false)[0];
+            const unavailable = !candidates.length;
+            return <article key={source.recommendationId} className={`f07-library-card ${unavailable ? 'is-placed' : ''}`}
+              draggable={edit && !unavailable} onDragStart={e => { if (e.target !== e.currentTarget) return; e.dataTransfer.setData('text/plain', String(source.recommendationId)); setDragged({ kind: 'group', source }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+              <div className="f07-card-heading"><span className={`f07-type f07-tone-${ZONE_COLORS[source.type]}`}>{ZONE_LABELS[source.type]}</span><span>{placedFromSource === source.productIds.length ? 'Added to layout' : placedFromSource ? `${placedFromSource}/${source.productIds.length} products added` : 'Ready to add'}</span></div>
+              {source.type === 'CROSS_SELL' && <CrossSellAnchor anchor={source.anchorProductId ?? null}
+                name={source.anchorProductId == null ? undefined : products.get(source.anchorProductId)?.productName ?? details.names[source.anchorProductId]} />}
+              <div className="f07-library-products">{(source.type === 'CROSS_SELL'
+                ? [...source.productIds].sort((a, b) => Number(b === source.anchorProductId) - Number(a === source.anchorProductId))
+                : source.productIds).map((id, index) => {
+                const product = products.get(id);
+                const targetStart = source.productIds.includes(source.anchorProductId ?? -1) ? 1 : 0;
+                return <Fragment key={id}>{source.type === 'CROSS_SELL' && index === targetStart
+                  && <p className="f07-cross-sell-targets">{source.anchorProductId == null ? 'Products' : 'Recommended Products'}</p>}
+                  <div draggable={edit && candidates.includes(id)} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', String(id)); setDragged({ kind: 'product', productId: id, source }); }} onDragEnd={e => { e.stopPropagation(); setDragged(null); setDropTarget(null); }}>{source.type === 'CROSS_SELL' && id === source.anchorProductId && <small className="f07-anchor-row-label">Anchor placement</small>}<ProductTile id={id} name={product?.productName ?? details.names[id]} sku={product?.sku} imageUrl={details.images[id]} />
+                  {canEdit && <button className="f07-icon-button" aria-label={`Add product ${id} from recommendation ${source.recommendationId}`} disabled={!edit || !candidates.includes(id)} onClick={() => add(source.type, [id], source)}>Add</button>}
+                </div></Fragment>;
+              })}</div>
+              <div className="f07-card-footer"><span>{source.productIds.length} products</span>{canEdit && <button type="button" className="f07-button f07-group-add" aria-label={`Add recommendation ${source.recommendationId}`} disabled={!edit || unavailable} title={reason || 'Add available products'} onClick={() => add(source.type, candidates, source, undefined, true)}><Plus size={15} />Add group</button>}</div>
+              {canEdit && reason && <p className="f07-block-reason">{reason}</p>}
+            </article>;
+          })}
+          {!shown.length && <p className="f07-muted">{recommendations.length ? 'No groups match your search.' : 'No approved F06 groups are available for this Analysis. Review recommendations in F06 first.'}</p>}
         </div>
-      </aside>
+        </section>}
+        {editableLayout && role === 'B' && <section className="f07-source-section" aria-label="Manual snapshot product source">
+          <div className="f07-source-heading"><div><span className="f07-eyebrow">MORE PRODUCTS</span><h3>Add individually</h3></div></div>
+          <label className="f07-search"><Search size={16} /><input aria-label="Search snapshot products" value={productQuery} onChange={e => search(e.target.value)} placeholder="Name or SKU" /></label>
+          <label className="f07-field">Destination zone<select aria-label="Manual product zone" value={targetZone ?? ''} onChange={e => { if (editableZone(e.target.value)) setManualZone(e.target.value); }}>
+            {editableZones.filter(zone => editableZone(zone.zone)).map(zone => <option key={zone.zone} value={zone.zone}>{ZONE_LABELS[zone.zone]}</option>)}
+          </select></label>
+          {productError && <p role="alert" className="f07-error-text">{productError}</p>}
+          {!results && !productError && <p role="status">Loading snapshot products…</p>}
+          {results?.items.length === 0 && <p>No matching snapshot products.</p>}
+          <div className="f07-library-list">{results?.items.map(product => <article className="f07-library-card" key={product.productId} draggable={edit && product.eligible} onDragStart={event => { event.dataTransfer.setData('text/plain', String(product.productId)); setDragged({ kind: 'product', productId: product.productId, source: null }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+            <ProductTile id={product.productId} name={product.productName} sku={product.sku} imageUrl={details.images[product.productId]} />
+            <small>Sellable: {product.sellableQuantity} · Utility: {formatUtility(product.snapshotWeightedUtility)}</small>
+            {!product.eligible && <p className="f07-block-reason">{product.validationErrors.join(' ') || 'Not eligible for Layout B.'}</p>}
+            <button className="f07-icon-button" aria-label={`Add manual product ${product.productId}`} disabled={!edit || !product.eligible || !targetZone}
+              onClick={() => { if (targetZone && editableZone(targetZone)) add(targetZone, [product.productId], null); }}><Plus size={16} />Add</button>
+          </article>)}</div>
+          {results && <div className="f07-actions">
+            <button className="f07-button" disabled={page === 0} onClick={() => { setResults(null); setProductError(''); setPage(page - 1); }}>Previous products</button>
+            <button className="f07-button" disabled={(page + 1) * results.pageSize >= results.totalElements} onClick={() => { setResults(null); setProductError(''); setPage(page + 1); }}>Next products</button>
+          </div>}
+        </section>}
+        </>}
+      </aside>}
+
       <div className="f07-board f07-panel">
-        <div className="f07-board-heading"><div><span className="f07-eyebrow">DISPLAY ARRANGEMENT</span><h2>Layout canvas</h2><p className="f07-muted">Add whole blocks to their zones. Reorder blocks by dragging or using the arrow buttons.</p></div><LayoutGrid size={22} /></div>
-        <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}><LockKeyhole size={14} />A · Baseline</button><button aria-pressed={role === 'B'} onClick={() => setRole('B')}><Sparkles size={14} />B · Recommendations</button></div><LayoutStatus value={role === 'A' ? a.status : b.status} /></div>
-        {role === 'A' && <div className="f07-readonly"><LockKeyhole size={15} />Baseline A is generated by product frequency and cannot be edited.</div>}
-        {role === 'B' && !canEdit && <div className="f07-readonly"><Eye size={15} />View-only. A Merchandiser can edit a draft campaign’s Layout B.</div>}
-        {feedback && <p role="status" className="f07-warning">{feedback}</p>}
+        <div className="f07-board-heading"><div><h2>Layout Canvas</h2>{!historicBaseline && <p className="f07-muted">{placements.length} placements · {distinctCount} distinct products</p>}</div></div>
+        {role === 'B' && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
+        <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B</button>}</div><LayoutStatus value={current.status} /></div>
+        {historicBaseline && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
+        {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'View only. A Merchandiser can arrange products in this draft campaign.' : 'View only. This campaign is no longer a draft.'}</div>}
+        {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
+        {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">
-          {(role === 'A' ? policy.zones.filter(zone => zone.zone === 'BASELINE') : policy.zones.filter(zone => zone.recommendationType)).map(zone => {
-            const selected = ids.map(id => blocks.get(id)).filter(block => block?.type === zone.recommendationType);
-            const count = role === 'A' ? a.placements.length : selected.reduce((sum, block) => sum + block!.productIds.length, 0);
-            return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${drag !== null && blocks.get(drag)?.type === zone.zone && edit ? 'is-drop-target' : ''}`} aria-label={`${zone.zone} zone`} onDragOver={e => { if (edit) e.preventDefault(); }} onDrop={e => { e.preventDefault(); drop(zone.zone); }}>
-              <div className="f07-zone-heading"><div>{zone.zone === 'BUNDLE' ? <Gift size={18} /> : <LayoutGrid size={18} />}<h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{role === 'A' ? a.placements.length : selected.length}{zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks · {count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} products</span></div>
-              {role === 'A' ? <div className="f07-baseline-products">{a.placements.map(row => <div key={row.productId}><ProductTile id={row.productId} products={products} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div> : <div className="f07-zone-blocks">{selected.map((block, index) => block && <article key={block.recommendationId} className={`f07-canvas-block ${!block.eligible ? 'is-invalid' : ''}`} draggable={edit} onDragStart={e => { e.stopPropagation(); e.dataTransfer.setData('text/plain', String(block.recommendationId)); e.dataTransfer.effectAllowed = 'move'; setDrag(block.recommendationId); }} onDragEnd={() => setDrag(null)} onDrop={e => { e.stopPropagation(); e.preventDefault(); drop(zone.zone, block.recommendationId); }}>
-                <div className="f07-block-heading"><span><GripVertical size={15} />Block {index + 1}<small>#{block.recommendationId}</small></span><div><button className="f07-icon-button" aria-label={`Move block ${block.recommendationId} up`} disabled={!edit || index === 0} onClick={() => shift(block.recommendationId, -1)}><ArrowUp size={14} /></button><button className="f07-icon-button" aria-label={`Move block ${block.recommendationId} down`} disabled={!edit || index === selected.length - 1} onClick={() => shift(block.recommendationId, 1)}><ArrowDown size={14} /></button><button className="f07-icon-button" aria-label={`Remove recommendation ${block.recommendationId}`} disabled={!edit} onClick={() => onChange(ids.filter(id => id !== block.recommendationId))}><Trash2 size={14} /></button></div></div>
-                <div className="f07-block-products">{block.productIds.map(id => <ProductTile key={id} id={id} products={products} />)}</div>
-                {!block.eligible && <p className="f07-error-text">{block.errors.join(' ')}</p>}
-              </article>)}{!selected.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a matching recommendation from the library' : 'No blocks in this zone'}</span></div>}</div>}
+          {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : editableZones).map(zone => {
+            const groups = canvasBlocks(current, placements, zone.zone, dirty);
+            const count = historicBaseline ? baselineProducts.length : groups.reduce((sum, group) => sum + group.products.length, 0);
+            return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${dropTarget === zone.zone ? 'is-drop-target' : ''}`} aria-label={`${zone.zone} zone`}
+              onDragOver={event => { if (edit && dragged) { event.preventDefault(); setDropTarget(zone.zone); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }} onDrop={event => { event.preventDefault(); drop(zone.zone); }}>
+              <div className="f07-zone-heading"><div><h3>{ZONE_LABELS[zone.zone] || zone.zone}</h3></div><span>{count}{zone.maxProducts === null ? '' : ` / ${zone.maxProducts}`} {historicBaseline ? 'products' : 'placements'}{!historicBaseline ? ` · ${groups.length}${zone.maxBlocks === null ? '' : ` / ${zone.maxBlocks}`} blocks` : ''}</span></div>
+
+              {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
+              {historicBaseline ? <div className="f07-baseline-products">{baselineProducts.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
+                : <div className="f07-zone-blocks">{groups.map(group => {
+                  const conflict = duplicates.find(item => item.zone === zone.zone
+                    && (item.blockNo === group.blockNo || item.firstBlockNo === group.blockNo));
+                  const anchor = zone.zone === 'CROSS_SELL' ? effectiveCrossSellAnchor(group.products) : null;
+                  return <article key={group.blockNo} id={role === 'B' ? blockId(zone.zone, group.blockNo) : undefined} tabIndex={conflict ? -1 : undefined} className={`f07-canvas-block ${conflict || group.products.some(row => !row.valid) ? 'is-invalid' : ''} ${dropTarget === `${zone.zone}:${group.blockNo}` ? 'is-drop-target' : ''}`}
+                  onDragOver={event => { if (edit && dragged) { event.preventDefault(); event.stopPropagation(); setDropTarget(`${zone.zone}:${group.blockNo}`); } }}
+                  onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }}
+                  onDrop={event => { event.preventDefault(); event.stopPropagation(); drop(zone.zone, group.blockNo); }}>
+                  <div className="f07-block-heading"><strong>Block {group.blockNo}</strong>{group.products.every(row => row.sourceRecommendationId !== null && row.sourceRecommendationId === group.products[0]?.sourceRecommendationId) && <span>Recommended</span>}</div>
+                  {conflict && <p className="f07-error-text">{conflict.message}</p>}
+                  {zone.zone === 'CROSS_SELL' && <CrossSellAnchor anchor={anchor}
+                    name={anchor == null ? undefined : details.names[anchor] ?? group.products.find(row => row.productId === anchor)?.productName} />}
+                  <div className="f07-block-products">{group.products.map((row, index) => ({ row, index }))
+                    .sort((a, b) => Number(b.row.productId === anchor) - Number(a.row.productId === anchor))
+                    .map(({ row, index }, displayIndex) => <Fragment key={placementIdentity(row)}>
+                    {zone.zone === 'CROSS_SELL' && displayIndex === (group.products.some(item => item.productId === anchor) ? 1 : 0)
+                      && <p className="f07-cross-sell-targets">{anchor === null ? 'Products' : 'Recommended Products'}</p>}
+                    <div className={row.productId === anchor ? 'f07-anchor-placement' : undefined} data-placement-id={placementIdentity(row)} draggable={edit}
+                    onDragStart={event => { event.dataTransfer.setData('text/plain', String(placementIdentity(row))); setDragged({ kind: 'placed', placementId: placementIdentity(row) }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
+                    {row.productId === anchor && <small className="f07-anchor-row-label">Anchor placement</small>}
+                    <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} />
+                    {row.priorityEvidence ? <small>Original rank #{row.priorityEvidence.rankingPosition} · {row.priorityEvidence.referenceDate}</small>
+                      : row.sourceRecommendationId === null && <small>Added individually</small>}
+                    {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
+                    {edit && <div className="f07-actions">
+                      {editableZone(row.zone) && <select aria-label={`Zone for product ${row.productId}`} value={row.zone} onChange={event => { if (editableZone(event.target.value)) apply(movePlacement(placements, placementIdentity(row), event.target.value)); }}>
+                        {editableZones.filter(item => editableZone(item.zone)).map(item => <option key={item.zone} value={item.zone}>{ZONE_LABELS[item.zone]}</option>)}
+                      </select>}
+                      {(editableZone(row.zone) || row.zone === 'PROMOTION') && <select aria-label={`Block for product ${row.productId}`} value={row.blockNo} onChange={event => { if (editableZone(row.zone) || row.zone === 'PROMOTION') apply(movePlacement(placements, placementIdentity(row), row.zone, Number(event.target.value))); }}>
+                        {groups.map(item => <option key={item.blockNo} value={item.blockNo}>Block {item.blockNo}</option>)}
+                        <option value={groups.at(-1)!.blockNo + 1}>New block</option>
+                      </select>}
+                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} up`} disabled={index === 0} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), -1))}><ArrowUp size={14} /></button>
+                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), 1))}><ArrowDown size={14} /></button>
+                      <button className="f07-icon-button" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => placementIdentity(item) !== placementIdentity(row))); }}><Trash2 size={14} /></button>
+                    </div>}
+                  </div></Fragment>)}</div>
+                </article>; })}{!groups.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a product to this zone' : 'No blocks in this zone'}</span></div>}</div>}
             </section>;
           })}
         </div>
-        {role === 'B' && <div className="f07-savebar"><div><strong>{dirty ? 'Changes not saved' : `Saved layout · version ${b.version}`}</strong><small>{dirty ? 'Save to update utility and validate your arrangement.' : b.valid ? 'The saved layout passed validation.' : 'Add valid blocks before marking this layout ready.'}</small></div><div className="f07-actions"><button className="f07-button" disabled={busy || !dirty} onClick={onReset}><RotateCcw size={15} />Discard</button><button className="f07-button" disabled={busy || dirty} onClick={onPreview}><Eye size={15} />Validate</button>{canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || errors.length > 0} onClick={onSave}><Save size={15} />Save Layout B</button><button className="f07-button" disabled={busy || dirty || !b.valid || !ids.length || b.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}</div></div>}
-        {role === 'B' && (errors.length > 0 || !dirty && b.validationErrors.length > 0) && <div className="f07-validation" role="status"><strong>Review this arrangement</strong><ul>{[...new Set([...errors, ...(!dirty ? b.validationErrors : [])])].map(error => <li key={error}>{error}</li>)}</ul></div>}
+        {!historicBaseline && <div className="f07-savebar">
+          <div><strong>{dirty ? 'Changes not saved' : current.status === 'READY' ? `Layout ${role} is ready` : `Saved layout · version ${current.version}`}</strong><small>{dirty ? 'Save your changes to continue.' : current.status === 'READY' ? 'Continue to campaign.' : current.valid ? 'Mark ready to continue.' : 'Add valid products before marking ready.'}</small>{validationRequested && <span role="status" className={busy ? 'f07-check-status' : current.valid ? 'f07-check-status is-valid' : 'f07-check-status is-invalid'}>{busy ? 'Checking the saved layout…' : current.valid ? 'Layout checked — no issues found.' : 'Layout checked — review the issues below.'}</span>}</div>
+          <div className="f07-actions">
+            <button className="f07-button" disabled={busy || !dirty} onClick={onReset} title="Undo unsaved changes and return to the latest saved layout"><RotateCcw size={15} />Undo changes</button>
+            <button className="f07-button" disabled={busy || dirty} onClick={() => { setValidationRequested(true); onPreview(); }}><Eye size={15} />{busy && validationRequested ? 'Checking…' : 'Check layout'}</button>
+            {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || saveErrors.length > 0} onClick={onSave}><Save size={15} />Save Layout {role}</button>
+              <button className="f07-button" disabled={busy || dirty || !current.valid || hasValidationErrors || !placements.length || current.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
+            <button className="f07-button f07-primary" disabled={busy || dirty || current.status !== 'READY' || !current.valid} onClick={onNext}>Continue to campaign <ArrowRight size={16} /></button>
+          </div>
+        </div>}
       </div>
     </div>
   </section>;

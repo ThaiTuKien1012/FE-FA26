@@ -1,0 +1,368 @@
+{
+  "result": "PASS (real Backend)",
+  "checks": [
+    "Homepage matches every active Store layout: zones, blocks, positions and all product IDs in API order",
+    "home: 320/390/768/1440px, no overflow or broken images",
+    "store: 320/390/768/1440px, no overflow or broken images",
+    "detail: 320/390/768/1440px, no overflow or broken images",
+    "default-catalog: 320/390/768/1440px, no overflow or broken images",
+    "Default catalogue preserves complete category groups and product order",
+    "Inactive product returns not-found without leaking private product fields",
+    "cart: 320/390/768/1440px, no overflow or broken images",
+    "Real guest login return, single add from CROSS_SELL, BUNDLE add, quantity update, line remove, clear cancel/confirm"
+  ],
+  "apiResponses": 68,
+  "exceptions": [],
+  "artifacts": "/var/folders/xh/49tf3mqn7dq_hr6pj74lmyjc0000gn/T/paspm-customer-layout-live-zezo2d",
+  "responses": [
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/f02-demo-store-b-2/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/f02-demo-store-b-2/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/f02-demo-store-a-1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/f02-demo-store-a-1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/2/images/5f5b5a97-1e36-42b3-965d-39018a119eab.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/1/images/fc68a560-a5e0-47b4-8e48-455ffe90e706.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/2/images/40afbde5-43ac-464d-b09f-0b901c7b4990.jpg",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/1/images/3d5b2426-1ce5-4f67-aeb7-67617371b02a.jpg",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/44129208-1090-4e4b-83eb-4b79d0d4f527.jpg",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/44129208-1090-4e4b-83eb-4b79d0d4f527.jpg",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products/64",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/f02-demo-store-a-1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/1/images/fc68a560-a5e0-47b4-8e48-455ffe90e706.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/f02-demo-store-a-1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/1/images/3d5b2426-1ce5-4f67-aeb7-67617371b02a.jpg",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products/69",
+      "status": 404
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/44129208-1090-4e4b-83eb-4b79d0d4f527.jpg",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/login",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/44129208-1090-4e4b-83eb-4b79d0d4f527.jpg",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/home",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/products",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/44129208-1090-4e4b-83eb-4b79d0d4f527.jpg",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "ifMatch": "\"10\"",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart/items",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "ifMatch": "\"11\"",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart/bundles",
+      "status": 200
+    },
+    {
+      "method": "POST",
+      "path": "/api/auth/refresh",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/auth/me",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/stores",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart",
+      "status": 200
+    },
+    {
+      "method": "GET",
+      "path": "/api/public/stores/3/images/93a26286-db43-4848-ad82-46eeef9e2329.png",
+      "status": 200
+    },
+    {
+      "method": "PATCH",
+      "ifMatch": "\"12\"",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart/items/15",
+      "status": 200
+    },
+    {
+      "method": "DELETE",
+      "ifMatch": "\"13\"",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart/items/15",
+      "status": 200
+    },
+    {
+      "method": "DELETE",
+      "ifMatch": "\"14\"",
+      "path": "/api/storefront/qa-f07-f11-mwztnod1/cart",
+      "status": 200
+    }
+  ],
+  "date": "2026-11-28",
+  "backendSourceRevision": "2871d2b",
+  "qaCampaignId": 8,
+  "qaLayoutId": 16
+}

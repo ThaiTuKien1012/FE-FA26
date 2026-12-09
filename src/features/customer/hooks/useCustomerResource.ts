@@ -1,0 +1,48 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CustomerApiError } from '../customer.api';
+
+type Result<T> = { data?: T; error?: CustomerApiError };
+
+export function useCustomerResource<T>(request: (signal: AbortSignal) => Promise<T>) {
+  const [version, setVersion] = useState(0);
+  const pending = useRef(true);
+  const lastRefresh = useRef(0);
+  const reload = useCallback(() => {
+    pending.current = true;
+    lastRefresh.current = Date.now();
+    setVersion(previous => previous + 1);
+  }, []);
+  const [result, setResult] = useState<{
+    request: typeof request; version: number; value: Result<T>;
+  }>();
+  useEffect(() => {
+    const abort = new AbortController();
+    pending.current = true;
+    void request(abort.signal).then(data => {
+      if (!abort.signal.aborted) setResult({ request, version, value: { data } });
+    }, error => {
+      if (!abort.signal.aborted) setResult({ request, version, value: {
+        error: error instanceof CustomerApiError ? error : new CustomerApiError(null),
+      } });
+    }).finally(() => {
+      if (!abort.signal.aborted) pending.current = false;
+    });
+    return () => abort.abort();
+  }, [request, version]);
+  useEffect(() => {
+    const refresh = () => {
+      // Browsers can emit both focus and visibilitychange for one return to a tab.
+      if (document.visibilityState !== 'visible' || pending.current || Date.now() - lastRefresh.current < 1000) return;
+      reload();
+    };
+    window.addEventListener('focus', refresh);
+    document.addEventListener('visibilitychange', refresh);
+    return () => {
+      window.removeEventListener('focus', refresh);
+      document.removeEventListener('visibilitychange', refresh);
+    };
+  }, [reload]);
+  const current = result?.request === request ? result : undefined;
+  const loading = current?.version !== version;
+  return { data: current?.value.data, error: loading ? undefined : current?.value.error, loading, reload };
+}

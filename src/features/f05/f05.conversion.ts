@@ -31,7 +31,7 @@ export function sameMiningInput(request: RequestView, run: RunView): boolean {
 
 export function conversionDescription(value: MiningConversionMetadata & { conversionVersion: string }): { label: string; rounding: string; explanation: string } {
   if (value.conversionMode === 'WHOLE_UNIT_HALF_UP') return {
-    label: 'Whole-unit input (WHOLE_UNIT_HALF_UP)', rounding: '1 đồng (HALF_UP)',
+    label: 'Whole-unit input (WHOLE_UNIT_HALF_UP)', rounding: '1 unit (HALF_UP)',
     explanation: 'The backend accepted whole-unit analysis input after the exact input exceeded its numeric limit. Only the analysis input was rounded; the saved F03 snapshot is unchanged.'
   };
   if (value.conversionMode === 'LOSSLESS') return {

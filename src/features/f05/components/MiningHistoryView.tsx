@@ -1,3 +1,4 @@
+import { NoTransactionDataOr } from '../../guidance/NoTransactionDataPanel';
 import { storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
 import { StoreAnalysisList } from './StoreAnalysisList';
 import { AnalysisPages } from './AnalysisPages';
@@ -67,7 +68,7 @@ export function MiningHistoryView({ requestId, selectionError, onSelect, reader=
       </div>
       {loading ? <p role="status" className="mt-6 flex items-center gap-2 text-sm text-[#6D7974]"><Loader2 aria-hidden="true" className="h-4 w-4 animate-spin motion-reduce:animate-none" />{copy('Loading mining history...','Loading analysis history...')}</p> : error ?
         <div role="alert" className="mt-5 rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"><p>{error}</p><p className="mt-2">Use Refresh history to try again manually.</p></div> : data && <>
-          {data.items.length === 0 ? <p className="mt-5 rounded-xl bg-[#FAF8F5] p-5 text-sm text-[#6D7974]">{system?'No analyses have been recorded for this store yet.':'No analyses have been recorded for this store yet.'}</p> :
+          {data.items.length === 0 ? <div className="mt-5"><NoTransactionDataOr><p className="rounded-xl bg-[#FAF8F5] p-5 text-sm text-[#6D7974]">No analyses have been recorded for this store yet.</p></NoTransactionDataOr></div> :
             <div className={system ? "mt-5 overflow-hidden rounded-xl border border-[#E7E2D8]" : "mt-5"}>{system ? <SystemAnalysisList items={data.items} selectedId={requestId} onSelect={onSelect} /> : <StoreAnalysisList items={data.items} selectedId={requestId} onSelect={onSelect} />}</div>}
           {system&&data.items.length>0&&<nav aria-label="Mining history pages" className="mt-4 flex flex-wrap items-center justify-between gap-3 text-sm text-[#6D7974]">
             <span>Page {data.page + 1} of {totalPages} · {data.totalElements} {system?'analyses':'requests'}</span><div className="flex gap-2"><button type="button" disabled={page === 0} className={miningButton} onClick={() => setPage(page - 1)}>{system?'Previous analyses':'Previous requests'}</button><button type="button" disabled={page + 1 >= totalPages} className={miningButton} onClick={() => setPage(page + 1)}>{system?'Next analyses':'Next requests'}</button></div>

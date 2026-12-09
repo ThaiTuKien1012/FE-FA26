@@ -5,6 +5,7 @@ import { spawn } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
+import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
 const base = resolve(tmpdir());
@@ -46,7 +47,7 @@ class CDP {
 }
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
-const state = { serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
+const state = { serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER', loginStatus: 200, loginNetwork: false, holdLogin: false, googleStatus: 200, inactiveLogin: false };
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
 // Importing the bare path after an edit could instantiate a second, unrelated service.
@@ -91,8 +92,34 @@ async function fixture(page, { requestId, request }) {
   let code = 200, body, headers = [{ name: 'Content-Type', value: 'application/json' }];
   const header = name => Object.entries(request.headers).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
   try {
+    const storefront = storefrontFixture(path, method);
+    if (path === '/api/auth/login') {
+      while (state.holdLogin) await sleep(20);
+      assert.deepEqual(Object.keys(JSON.parse(request.postData)).sort(), ['email', 'password'], 'Login keeps its existing API payload');
+      if (state.loginNetwork) return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionFailed' });
+    }
     if (state.network) return page.call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
-    if (['/api/auth/login', '/api/auth/google', '/api/auth/refresh'].includes(path)) {
+    if (storefront) { code = storefront.status; body = storefront.body; }
+    else if (path === '/api/auth/register' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
+      code = 202; body = { message: 'Verification email sent' };
+    } else if (path === '/api/auth/otp/verify' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456' });
+      body = { message: 'Account verified' };
+    } else if (path === '/api/auth/register/complete' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', name: 'Registration Fixture', password: 'FixturePassword12' });
+      body = { message: 'Registration complete' };
+    }
+    else if (path === '/api/auth/password-reset/request' && method === 'POST') {
+      code = 202; body = { message: 'Controlled backend success payload' };
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
+    } else if (path === '/api/auth/password-reset/confirm' && method === 'POST') {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456', password: 'FixturePassword12' });
+      code = 400; body = { error: 'Controlled raw OTP error' };
+    } else if ((path === '/api/auth/login' && (state.rejectLogin || state.loginStatus !== 200)) || (path === '/api/auth/google' && state.googleStatus !== 200)) {
+      code = path === '/api/auth/google' ? state.googleStatus : state.rejectLogin ? 401 : state.loginStatus;
+      body = { error: 'Controlled account-specific backend text', ...(state.inactiveLogin ? { code: 'STORE_INACTIVE' } : {}) };
+    } else if (['/api/auth/login', '/api/auth/google', '/api/auth/refresh'].includes(path)) {
       if (path.endsWith('/refresh')) {
         while (state.holdRefresh) await sleep(20);
         assert.equal(header('X-CSRF-Token'), state.csrf, 'CSRF must match the latest rotation');
@@ -111,13 +138,15 @@ async function fixture(page, { requestId, request }) {
       assert.equal(header('X-CSRF-Token'), state.csrf); code = state.logoutStatus;
       body = { message: 'Logged out' };
       if (code === 200) headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=; Max-Age=0; Path=/' }, { name: 'Set-Cookie', value: 'PASPM-REFRESH=; Max-Age=0; HttpOnly; Path=/' });
+    } else if (path === '/api/store/profile') {
+      body = { storeId: 1, name: 'Fixture Store' };
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
     } else if (path === '/api/products') body = { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
     else if (path === '/api/categories') body = [];
     else if (path === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
     else if (path === '/api/system/utility/lambda-policy') body = { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' };
-    else if (path === '/api/system/mining/stores') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
+    else if (path === '/api/system/mining/stores' || path === '/api/system/stores') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
     else { unexpected.push(path); code = 599; body = { error: 'Unconfigured fixture endpoint' }; }
   } catch (error) { errors.push(error.message); code = 599; body = { error: 'Fixture assertion failed' }; }
   await page.call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: headers, body: Buffer.from(JSON.stringify(body)).toString('base64') });
@@ -137,7 +166,12 @@ async function newPage(targetId) {
   await page.call('Page.enable'); await page.call('Runtime.enable');
   await page.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `window.fixtureDocumentId=crypto.randomUUID();window.fixtureOffset=0;const originalNow=Date.now;Date.now=()=>originalNow()+window.fixtureOffset;
-    window.google={accounts:{id:{initialize:({callback})=>{window.googleCallback=callback},prompt:()=>window.googleCallback({credential:'fixture-google-only'})}}};` });
+    window.fixtureGoogleMode='success';
+    window.google=window.fixtureGoogleSdk={accounts:{id:{
+      initialize:({callback})=>{window.googleCallback=callback},
+      prompt:notice=>{window.googleMoment=notice;if(window.fixtureGoogleMode==='hold')return;if(window.fixtureGoogleMode==='cancel')return notice({isDismissedMoment:()=>true});if(window.fixtureGoogleMode==='throw')throw new Error('private SDK exception');window.googleCallback(window.fixtureGoogleMode==='empty'?{}:{credential:'fixture-google-only'})},
+      cancel:()=>window.googleMoment?.({isDismissedMoment:()=>true})
+    }}};` });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   return page;
 }
@@ -153,7 +187,8 @@ async function authenticated(page) {
   await until(page, `(async()=>${session}.getSnapshot().status==='authenticated')()`, 'authenticated');
 }
 async function emailLogin(page) {
-  await has(page, 'Sign in to the system');
+  if (await page.evaluate("location.pathname === '/customer-home'")) await click(page, 'Sign in');
+  await has(page, 'Sign in to your account');
   await input(page, 'input[type=email]', 'fixture@example.invalid'); await input(page, 'input[type=password]', 'FixturePassword12');
   await page.evaluate("document.querySelector('input[type=password]').form.requestSubmit()");
   await authenticated(page);
@@ -168,6 +203,240 @@ try {
   assert.ok(existsSync(join(profile, 'DevToolsActivePort')), 'Chrome started');
   const [portText, browserPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/); port = Number(portText);
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
+  if (!process.argv.includes('--production')) {
+    await navigate(first, '/');
+    await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'fresh guest opens the existing home');
+    assert.equal(await first.evaluate("!!document.querySelector('#identifier')"), false);
+    await reload(first);
+    await until(first, "[...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'guest home survives refresh');
+    await input(first, 'input[type=search]', 'no-fixture-match');
+    await has(first, 'No products found');
+    await input(first, 'input[type=search]', 'Fixture oat milk');
+    await until(first, "document.querySelectorAll('#fm-products .fm-product').length === 1", 'guest searches products');
+    await click(first, 'Clear filters');
+    await first.evaluate(`(()=>{const e=document.querySelector('select[aria-label="Filter by category"]');e.value='Dairy';e.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    assert.equal(await first.evaluate(`document.querySelector('select[aria-label="Filter by category"]').value`), 'Dairy');
+    await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Choose store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
+    await until(first, "document.querySelector('select[aria-label=\"Choose store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
+    const guestCalls = calls.length;
+    await first.evaluate("[...document.querySelectorAll('a')].find(a=>a.textContent.trim()==='Visit store').click()");
+    await until(first, "location.pathname==='/storefront' && !!document.querySelector('.fm-add-cart:not(:disabled)')", 'guest opens available Store products');
+    await first.evaluate("document.querySelector('.fm-add-cart:not(:disabled)').click()");
+    await until(first, "location.pathname==='/login' && new URLSearchParams(location.search).get('returnStore')==='fixture-store'", 'guest purchase requires sign-in and keeps Store');
+    assert.equal(calls.slice(guestCalls).some(call => call.path.includes('/cart')), false, 'Guest never sends a cart read or write');
+    await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
+    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back home after purchase sign-in');
+    for (const width of [320, 390, 768, 1024, 1280, 1440]) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 500 });
+      await click(first, 'Sign in'); await has(first, 'Sign in to your account');
+      await until(first, "!!document.querySelector('[data-purpose=login-card] a[href=\"/customer-home\"]')", 'homepage link');
+      // Let the existing entrance animation settle before measuring.
+      await sleep(350);
+      assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Login fits ' + width);
+      assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-purpose=login-card] a').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44})()"), true, 'Homepage link fits and has a touch target at ' + width);
+      await capture(first, 'login-home-link-' + width);
+      await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
+      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'Login back to guest home');
+      assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
+    }
+    await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+    for (const [role, path] of [['SYSTEM_ADMIN', '/admin/overview'], ['STORE_ADMIN', '/store/inventory'], ['MERCHANDISER', '/f03/configuration'], ['END_CUSTOMER', '/customer-home']]) {
+      state.role = role;
+      await click(first, 'Sign in'); await emailLogin(first);
+      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' workspace after login');
+      await navigate(first, '/'); await authenticated(first);
+      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' workspace at root');
+      await reload(first); await authenticated(first);
+      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' restored workspace');
+      await first.evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");
+      await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
+      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' sign-out returns Login');
+      assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
+      await emailLogin(first);
+      await first.evaluate("history.pushState({},'', '/profile');window.dispatchEvent(new Event('popstate'))");
+      await until(first, "location.pathname === '/profile'", role + ' Profile route');
+      await click(first, 'Sign out all devices');
+      await has(first, 'Sign out all devices?');
+      await first.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Sign out all devices').click()");
+      await has(first, 'Signed out from all devices.');
+      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' sign-out-all returns Login');
+      assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
+      await emailLogin(first); await idle(first); await click(first, 'Sign out');
+      await has(first, 'Signed out successfully.');
+      await sleep(400); // Confirm the signed-out destination stays stable.
+      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' inactivity dialog sign-out returns Login');
+      await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
+      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", role + ' Login back to Homepage');
+      assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'Leaving Login clears the sign-out toast');
+    }
+    checks.push('All four roles: Sign out, Profile sign-out-all and inactivity dialog Sign out return Login with confirmed notices; Back to home opens Guest Homepage and clears the toast');
+    state.role = 'MERCHANDISER';
+    await navigate(first, '/f03/configuration');
+    await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", 'protected URL requires login');
+    checks.push('Fresh isolated guest root and refresh; guest search/category/Store filters; guest add requires Login without cart API calls; Home → Login → Home at 320/390/768/1024/1280/1440px; four-role login/root/reload/sign-out; protected URL still requires login');
+    const saveEvidence = async name => {
+      if (!process.env.PASPM_UX_EVIDENCE) return;
+      const screenshot = await first.call('Page.captureScreenshot', { format: 'png' });
+      writeFileSync(join(process.env.PASPM_UX_EVIDENCE, name + '.png'), Buffer.from(screenshot.data, 'base64'));
+    };
+    const assertBackLinks = async () => assert.equal(await first.evaluate(`[...document.querySelectorAll('.auth-flow-card a[href]')].map(a=>[a.textContent,a.getAttribute('href')]).join() === 'Back to sign in,/login'`), true);
+    await navigate(first, '/login'); await has(first, 'Sign in to your account');
+    assert.equal(await first.evaluate("!document.querySelector('.login-card input[type=checkbox],.login-card [role=alert]') && document.querySelector('.login-primary').innerText==='Sign in' && !document.querySelector('.login-primary svg')"), true, 'Default Login has no early errors, checkbox or primary arrow');
+    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-card')).backgroundColor==='rgb(255, 255, 255)' && getComputedStyle(document.querySelector('.login-card h1')).textAlign==='center' && document.querySelector('#identifier').getBoundingClientRect().height>=44 && document.querySelector('#identifier').getBoundingClientRect().height<=48"), true);
+    await first.evaluate("document.querySelector('.login-back').focus()");
+    await first.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    await first.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
+    assert.equal(await first.evaluate("document.activeElement.id"), 'identifier', 'Back link tabs to Email');
+    await first.evaluate("document.querySelector('.login-primary').focus()");
+    assert.equal(await first.evaluate("getComputedStyle(document.activeElement).outlineWidth==='2px'"), true, 'Keyboard focus indicator');
+    const primaryBounds = await first.evaluate("(()=>{const r=document.querySelector('.login-primary').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+    await first.call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...primaryBounds });
+    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-primary')).backgroundImage.includes('rgb(21, 51, 39)')"), true, 'Primary hover state');
+    await first.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...primaryBounds, button: 'left', clickCount: 1 });
+    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-primary')).boxShadow.includes('inset')"), true, 'Primary active state');
+    await first.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...primaryBounds, button: 'left', clickCount: 1 });
+    await click(first, 'Sign in');
+    await until(first, "document.querySelector('#identifier-error')?.textContent==='Please enter your email address.' && document.querySelector('#passcode-error')?.textContent==='Please enter your password.'", 'required field feedback');
+    assert.equal(await first.evaluate("document.activeElement.id"), 'identifier', 'First invalid field is focused');
+    assert.equal(await first.evaluate("document.querySelector('#identifier').getAttribute('aria-invalid')"), 'true', 'First invalid field is marked invalid');
+    await until(first, "getComputedStyle(document.querySelector('#identifier')).backgroundColor==='rgb(255, 248, 246)'", 'First invalid field has error styling after transition');
+    assert.equal(await first.evaluate("getComputedStyle(document.querySelector('#identifier')).backgroundColor"), 'rgb(255, 248, 246)', 'First invalid field has error styling');
+    await capture(first, 'login-field-validation');
+    await input(first, '#identifier', 'invalid'); await click(first, 'Sign in');
+    await until(first, "document.querySelector('#identifier-error')?.textContent==='Please enter a valid email address.' && document.querySelector('#identifier').getAttribute('aria-describedby')==='identifier-error'", 'invalid email feedback');
+    await input(first, '#identifier', 'fixture@example.invalid'); await input(first, '#passcode', 'FixturePassword12');
+    state.rejectLogin = true;
+    await click(first, 'Sign in');
+    await until(first, "document.querySelector('#login-email-feedback strong')?.textContent==='Invalid credentials' && document.querySelector('#login-email-feedback p')?.textContent==='Incorrect email or password. Please try again.'", 'generic login error');
+    assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled account-specific backend text'));
+    await saveEvidence('after-login-error');
+    state.rejectLogin = false;
+    await first.evaluate("document.querySelector('#toggle-password-btn').click()");
+    assert.equal(await first.evaluate("document.querySelector('#passcode').type==='text' && document.querySelector('#toggle-password-btn').getAttribute('aria-label')==='Hide password'"), true);
+    await first.evaluate("document.querySelector('#toggle-password-btn').click()");
+    assert.equal(await first.evaluate("document.querySelector('#passcode').type==='password' && document.querySelector('#passcode').autocomplete==='current-password' && document.querySelector('#identifier').autocomplete==='username'"), true);
+
+    const submitLoginError = async () => {
+      await navigate(first, '/login'); await has(first, 'Sign in to your account');
+      await input(first, '#identifier', 'fixture@example.invalid'); await input(first, '#passcode', 'FixturePassword12');
+      await first.evaluate("document.querySelector('[data-login-email-form]').requestSubmit()");
+    };
+    for (const [status, inactive, title, message, kind] of [
+      [401, false, 'Invalid credentials', 'Incorrect email or password. Please try again.', 'error'],
+      [403, false, 'Access restricted', "Please contact your administrator for assistance.", 'error'],
+      [403, true, 'Store unavailable', 'Your store is inactive. Please contact your system administrator.', 'error'],
+      [500, false, 'Sign-in unavailable', "Please try again later.", 'error'],
+      [503, false, 'Sign-in unavailable', "Please try again later.", 'error'],
+      [429, false, 'Too many sign-in attempts', 'Please wait a few minutes before trying again.', 'warning'],
+    ]) {
+      state.loginStatus = status; state.inactiveLogin = inactive;
+      await submitLoginError();
+      await until(first, `document.querySelector('#login-email-feedback strong')?.textContent===${JSON.stringify(title)} && document.querySelector('#login-email-feedback p')?.textContent===${JSON.stringify(message)}`, 'email feedback ' + status + '/' + inactive);
+      assert.equal(await first.evaluate(`document.querySelector('#login-email-feedback').classList.contains('login-error-toast-${kind}')`), true);
+      assert.equal(await first.evaluate("getComputedStyle(document.querySelector('#login-email-feedback')).position==='fixed' && !document.querySelector('.login-card [role=alert]')"), true, 'Email feedback uses a toast outside the card');
+      assert.equal(await first.evaluate("document.querySelector('#login-email-feedback .auth-toast-progress').getAnimations()[0].effect.getTiming().duration"), 6000, 'Progress and auto-dismiss use the same six-second timeline');
+      assert.equal(await first.evaluate("[...document.querySelectorAll('[role=alert],[data-session-notice]')].filter(e=>e.getClientRects().length&&getComputedStyle(e).display!=='none').length"), 1, 'No duplicate session feedback');
+      if (!inactive) assert.equal(await first.evaluate("document.querySelector('#identifier').value==='fixture@example.invalid' && document.querySelector('#passcode').value==='FixturePassword12'"), true, 'Failed sign-in keeps entered credentials');
+      await capture(first, 'email-error-' + status + (inactive ? '-inactive' : ''));
+      if (status === 401) {
+        await first.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+        await first.evaluate("document.querySelector('#login-email-feedback').scrollIntoView({block:'nearest'})");
+        assert.equal(await first.evaluate("(()=>{const r=document.querySelector('#login-email-feedback').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth})()"), true, 'Mobile email feedback remains visible');
+        await capture(first, 'login-error-mobile');
+        await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+      }
+    }
+    state.inactiveLogin = false; state.loginStatus = 200; state.loginNetwork = true;
+    await submitLoginError(); await has(first, "Unable to connect. Please try again.");
+    assert.equal(await first.evaluate("document.querySelector('#login-email-feedback strong').textContent"), 'Connection problem');
+    state.loginNetwork = false;
+    state.loginStatus = 401; state.holdLogin = true;
+    const beforeLogin = calls.filter(c=>c.path==='/api/auth/login').length;
+    await submitLoginError(); await has(first, 'Signing in...');
+    await first.evaluate("document.querySelector('[data-login-email-form]').requestSubmit();document.querySelector('.login-google').click()");
+    await sleep(150);
+    assert.equal(calls.filter(c=>c.path==='/api/auth/login').length, beforeLogin + 1, 'Duplicate submit is blocked');
+    assert.equal(await first.evaluate("document.querySelector('.login-primary').disabled && document.querySelector('.login-google').disabled && document.querySelectorAll('.login-primary svg').length===1"), true);
+    await capture(first, 'login-loading');
+    state.holdLogin = false; await has(first, 'Incorrect email or password. Please try again.');
+    state.loginStatus = 200;
+    checks.push('Login 401 privacy, ambiguous 403 and confirmed STORE_INACTIVE, 500/503, network, 429, fixed toast placement and no duplicate session notice; input values retained for ordinary errors; password visibility/autofill; loading blocks duplicate and conflicting authentication');
+
+    await navigate(first, '/login'); await has(first, 'Sign in to your account');
+    await first.evaluate('delete window.google');
+    await click(first, 'Continue with Google'); await has(first, 'Please sign in with your email and password instead.');
+    assert.equal(await first.evaluate("!!document.querySelector('#login-google-feedback') && !document.querySelector('#login-email-feedback')"), true);
+    await first.evaluate("window.google=window.fixtureGoogleSdk;window.fixtureGoogleMode='hold'");
+    await click(first, 'Continue with Google'); await has(first, 'Cancel Google sign-in');
+    assert.equal(await first.evaluate("document.querySelector('.login-primary').disabled && document.querySelector('.login-google').disabled"), true);
+    await click(first, 'Cancel Google sign-in');
+    assert.equal(await first.evaluate("!document.querySelector('.login-google').disabled && !document.querySelector('.login-primary').disabled"), true);
+    await first.evaluate("window.fixtureGoogleMode='cancel'"); await click(first, 'Continue with Google');
+    await until(first, "!document.querySelector('.login-google').disabled", 'SDK cancellation restores controls');
+    await first.evaluate("window.fixtureGoogleMode='empty'"); await click(first, 'Continue with Google'); await has(first, "Please try again or sign in with your email and password.");
+    for (const [status, inactive, expected] of [[401,false,"Please try again or sign in with your email and password."],[503,false,'Please sign in with your email and password instead.'],[429,false,'Please wait a few minutes before trying again.'],[403,true,'Your store is inactive. Please contact your system administrator.']]) {
+      state.googleStatus = status; state.inactiveLogin = inactive;
+      await navigate(first, '/login'); await has(first, 'Sign in to your account');
+      await click(first, 'Continue with Google');
+      await until(first, `document.querySelector('#login-google-feedback p')?.textContent===${JSON.stringify(expected)}`, 'Google-specific feedback ' + status);
+      assert.equal(await first.evaluate("!document.querySelector('#login-email-feedback') && getComputedStyle(document.querySelector('#login-google-feedback')).position==='fixed' && !document.querySelector('.login-card [role=alert]')"), true);
+      assert.equal(await first.evaluate("document.body.innerText.includes('Controlled account-specific backend text')"), false);
+      await capture(first, 'google-error-' + status);
+      if (inactive) {
+        await first.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+        await first.evaluate("document.querySelector('#login-google-feedback').scrollIntoView({block:'nearest'})");
+        assert.equal(await first.evaluate("(()=>{const r=document.querySelector('#login-google-feedback').getBoundingClientRect();return r.top>=0&&r.bottom<=innerHeight&&document.documentElement.scrollWidth<=innerWidth})()"), true, 'Mobile Google feedback remains visible');
+        await capture(first, 'google-error-mobile');
+        await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+      }
+    }
+    state.googleStatus = 200; state.inactiveLogin = false;
+    checks.push('Google SDK unavailable, missing credential, explicit cancellation, SDK dismissal, 401/503/429/STORE_INACTIVE feedback in one toast outside the card');
+    checks.push('Solid card and 44–48px fields; no Remember me/primary arrow/early alert; keyboard order/focus, password visibility, hover/active/disabled; mobile email/Google errors visible without overflow; 320/390/768/1024/1280/1440px');
+    await navigate(first, '/login'); await has(first, 'Sign in to your account');
+    await click(first, 'Forgot password?'); await has(first, 'Reset your password'); await assertBackLinks();
+    await input(first, '#reset-email', 'fixture@example.invalid'); await click(first, 'Send verification code');
+    await has(first, "If an account exists for this email, we've sent a verification code.");
+    assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled backend success payload'));
+    await assertBackLinks(); await saveEvidence('after-password-reset');
+    await input(first, '#reset-code', '123456');
+    await input(first, '#reset-password', 'FixturePassword12');
+    await input(first, '#reset-confirm', 'FixturePassword12');
+    await click(first, 'Reset password');
+    await has(first, 'Unable to verify this code. Try again or request a new code.');
+    assert.equal(await first.evaluate("!!document.querySelector('.auth-flow-card .auth-flow-otp-error') && !document.querySelector('.auth-toast-error')"), true, 'OTP failure stays inline without a duplicate error toast');
+    assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled raw OTP error'));
+    await first.evaluate("document.querySelector('a[href=\"/login\"]').click()");
+    await has(first, 'Sign in to your account');
+    await click(first, 'Forgot password?'); await has(first, 'Reset your password');
+    await assertBackLinks();
+    await first.evaluate("document.querySelector('.auth-flow-card a[href=\"/login\"]').click()");
+    await has(first, 'Sign in to your account');
+    await first.evaluate("document.querySelector('a[href=\"/customer-home\"]').click()");
+    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back to guest home');
+    await navigate(first, '/activate?email=fixture@example.invalid&code=invalid');
+    await has(first, 'This verification link is invalid.'); await assertBackLinks();
+    await saveEvidence('after-invalid-verification-link');
+    checks.push('generic login error, inline field/OTP validation, private reset success; auth flows return to Login, then Login returns to guest home');
+    await navigate(first, '/login'); await has(first, 'Sign in to your account');
+    await click(first, 'Activate your account');
+    await until(first, "location.pathname==='/activate' && !!document.querySelector('.auth-flow-card a[href=\"/login\"]')", 'Login invitation links to Activate Account');
+    await assertBackLinks();
+    await first.evaluate("document.querySelector('.auth-flow-card a[href=\"/login\"]').click()");
+    await has(first, 'Sign in to your account');
+    await click(first, 'Create an account'); await has(first, 'Create your account'); await assertBackLinks();
+    await input(first, '#reg-email', 'fixture@example.invalid'); await click(first, 'Send verification code');
+    await has(first, 'Verify your email'); await input(first, '#reg-otp', '123456'); await click(first, 'Verify code');
+    await has(first, 'Complete your account');
+    await input(first, '#reg-name', 'Registration Fixture'); await input(first, '#reg-password', 'FixturePassword12'); await input(first, '#reg-confirm', 'FixturePassword12');
+    await first.evaluate("document.querySelector('#reg-terms').click()");
+    // A completed registration whose automatic sign-in fails retains the existing Login fallback.
+    state.rejectLogin = true;
+    await first.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
+    await until(first, "location.pathname==='/login' && !!document.querySelector('#identifier')", 'registration returns to Login when automatic sign-in fails');
+    state.rejectLogin = false;
+    checks.push('Register navigation, OTP and strict completion payload; completed registration falls back to Login when automatic sign-in fails');
+  }
   await navigate(first, '/login'); await emailLogin(first); await has(first, 'Weight Settings');
   assert.equal(await first.evaluate("localStorage.getItem('retailspace_auth_token')"), null);
   assert.equal(await first.evaluate("document.cookie.includes('PASPM-REFRESH')"), false);
@@ -263,7 +532,7 @@ try {
   assert.equal(calls.filter(c => c.path.endsWith('/refresh')).length, beforeRace + 1, 'Web Locks prevent simultaneous rotation');
   state.holdLogout = true;
   await first.evaluate(`(async()=>{void ${session}.logout(true)})()`);
-  await has(first, 'Sign in to the system'); await has(second, 'Sign in to the system');
+  await has(first, 'Sign in to your account'); await has(second, 'Sign in to your account');
   await sleep(1200);
   for (const page of [first, second]) {
     await noLegacyNotice(page);
@@ -294,12 +563,12 @@ try {
   await click(first, 'Stay signed in'); await until(first, "!document.querySelector('dialog')", 'recover after rate limit');
   checks.push('CSRF 403, rate limit 429 and shared backoff preserve the session UI without retry loops');
 
-  await first.evaluate(`(async()=>${session}.endLocal())()`); await has(first, 'Sign in to the system');
-  await click(first, 'Sign in with Google'); await authenticated(first);
+  await first.evaluate(`(async()=>${session}.endLocal())()`); await has(first, 'Sign in to your account');
+  await click(first, 'Continue with Google'); await authenticated(first);
   assert.ok(calls.some(c => c.path === '/api/auth/google'));
   await first.evaluate(`(async()=>${session}.endLocal())()`); await emailLogin(first);
   await first.evaluate("history.pushState({},'', '/profile');window.dispatchEvent(new Event('popstate'))");
-  await has(first, 'Account Profile & Security Settings'); await click(first, 'Sign out all devices');
+  await has(first, 'Profile & Security'); await click(first, 'Sign out all devices');
   await has(first, 'Sign out all devices?'); await click(first, 'Cancel');
   assert.equal(await first.evaluate("!!document.querySelector('dialog')"), false);
   await click(first, 'Sign out all devices');
@@ -317,9 +586,15 @@ try {
   await logoutMessage(first, { type: 'signed-out', notice: 'Signed out.' });
   assert.equal(await first.evaluate(`(async()=>${session}.getSnapshot().notice)()`), 'Signed out successfully.');
   assert.equal(await first.evaluate("document.querySelectorAll('[data-session-toast]').length"), 1);
-  assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(innerWidth-r.right-16)<1&&r.top===16})()"), true);
+  assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(document.documentElement.clientWidth-r.right-16)<1&&r.top===16})()"), true);
+  await capture(first, 'logout-login-toast');
   const loginLayout = await first.evaluate(formBounds);
-  await sleep(3300);
+  await sleep(3000);
+  assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), true, 'Success is still visible halfway through six seconds');
+  const successProgress = await first.evaluate("(()=>{const e=document.querySelector('[data-session-toast] .auth-toast-progress'),a=e.getAnimations()[0];return {duration:a.effect.getTiming().duration,time:a.currentTime,scale:parseFloat(getComputedStyle(e).transform.split('(')[1])}})()");
+  assert.equal(successProgress.duration, 6000);
+  assert.ok(Math.abs(successProgress.scale - (1 - successProgress.time / 6000)) < 0.01, 'Success progress follows its dismissal clock');
+  await until(first, "!document.querySelector('[data-session-toast]')", 'six-second success expiry');
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
   assert.deepEqual(await first.evaluate(formBounds), loginLayout, 'dismissing the toast does not shift the Login layout');
   assert.equal(await first.evaluate(`(async()=>${session}.getSnapshot().notice)()`), '', 'auto-dismiss clears the session notice');
@@ -335,16 +610,17 @@ try {
   await first.evaluate(`(async()=>${session}.logout())()`); await has(first, 'Signed out successfully.');
   await first.evaluate("history.pushState({},'', '/forgot-password');window.dispatchEvent(new Event('popstate'))");
   await until(first, "!document.querySelector('[data-session-toast]')", 'navigation clears success');
-  await first.evaluate("history.pushState({},'', '/login');window.dispatchEvent(new Event('popstate'))"); await has(first, 'Sign in to the system');
-  checks.push('one compact top-right logout toast; unchanged Login layout; 3-second auto-dismiss; manual close; navigation and repeated login/logout clear stale success');
+  await first.evaluate("history.pushState({},'', '/login');window.dispatchEvent(new Event('popstate'))"); await has(first, 'Sign in to your account');
+  checks.push('one compact top-right logout toast on Login; stable layout; six-second progress and auto-dismiss; manual close; navigation and repeated login/logout clear stale success');
 
   await emailLogin(first); await idle(first); await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
-  await noLegacyNotice(first); await reload(first); await has(first, 'Sign in to the system'); await noLegacyNotice(first);
+  await until(first, "location.pathname === '/login'", 'inactivity dialog sign-out returns Login');
+  await noLegacyNotice(first); await reload(first); await has(first, 'Sign in to your account'); await noLegacyNotice(first);
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
   await emailLogin(first);
   await first.evaluate("localStorage.setItem('paspm_session_coordination',JSON.stringify({epoch:'legacy-tab-logout',signedOut:true}))");
   await logoutMessage(first, { type: 'signed-out', notice: 'Signed out.' });
-  await has(first, 'Sign in to the system');
+  await has(first, 'Sign in to your account');
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'legacy message cannot invent backend success');
   checks.push('legacy tab messages never enter state/DOM; duplicate messages do not resurrect toast; inactivity logout and Login reload stay clean');
 
@@ -355,7 +631,7 @@ try {
   await sleep(3300);
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
   await has(first, 'Server-side revocation was not confirmed');
-  await reload(first); await has(first, 'Sign in to the system');
+  await reload(first); await has(first, 'Sign in to your account');
   assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
   state.network = false;
   await emailLogin(first); await idle(first); state.refreshStatus = 401;
@@ -370,6 +646,7 @@ try {
   console.log(JSON.stringify({ result: 'FAIL', error: error.stack, checks, unexpected, errors, artifacts }, null, 2)); process.exitCode = 1;
 } finally {
   closing = true;
+  state.holdLogin = false;
   state.holdLogout = false; state.holdRefresh = false;
   if (browser) { try { await browser.call('Browser.close'); } catch { /* Already closed. */ } browser.ws.close(); }
   pages.forEach(page => page.ws.close());

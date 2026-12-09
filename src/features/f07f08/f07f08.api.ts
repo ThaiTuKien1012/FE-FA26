@@ -1,8 +1,20 @@
 import { authService } from '../../services/authService';
 import { parseSafeMiningJson } from '../f05/f05.numbers';
+import type { MiningNumber } from '../f05/f05.precision';
+import type { MinUtilMode } from '../f05/f05.types';
+import type { RecommendationScope } from './f07.analysis';
 
 export type LayoutRole = 'A' | 'B';
 export type LayoutStatus = 'DRAFT' | 'READY' | 'ARCHIVED';
+import type { LayoutCapacityPolicy } from './f07.capacity';
+
+export type PriorityMode = 'SEASONAL_ONLY' | 'EXPIRY_ONLY' | 'COMBINED';
+export type PrioritySuggestions = {
+  policyVersion: string; referenceDate: string;
+  expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
+  seasonal: { productId: number; productName: string; position: number; maxWeight: number }[];
+};
+export type CampaignSource = 'OPERATIONAL' | 'ANALYSIS';
 export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'ACTIVE' | 'ENDED';
 export type RecommendationType = 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER';
 
@@ -18,10 +30,12 @@ export interface LayoutPolicy {
   utilityScoreDefinition: string;
   capacityPolicy: string;
   zones: ZonePolicy[];
+  phase3Capacity?: LayoutCapacityPolicy;
 }
 
 export interface RecommendationOption {
   recommendationId: number;
+  anchorProductId?: number | null;
   snapshotId: number;
   type: RecommendationType;
   productIds: number[];
@@ -48,37 +62,85 @@ export interface LayoutSummary {
   updatedAt: string;
 }
 
+export interface PlacementRequest {
+  placementId?: number;
+  productId: number;
+  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
+  blockNo: number;
+  position: number;
+  sourceRecommendationId: number | null;
+}
+
 export interface Placement {
+  placementId?: number;
+  anchorProductId?: number | null;
   productId: number;
   recommendationId: number | null;
+  sourceRecommendationId: number | null;
   recommendationType: RecommendationType | null;
   sku: string;
   productName: string;
   zone: string;
   blockNo: number;
   position: number;
-  snapshotWeightedUtility: number;
+  snapshotWeightedUtility: number | null;
+  priorityEvidence?: { source: string; rankingPosition: number; referenceDate: string; policyVersion: string } | null;
   valid: boolean;
   validationErrors: string[];
+}
+
+export interface LayoutSection {
+  zone: string;
+  blocks: { blockNo: number; products: Placement[] }[];
 }
 
 export interface LayoutView extends LayoutSummary {
+  /** Saved server projection. Draft editing still uses placements. */
+  sections?: LayoutSection[];
+  source?: CampaignSource | null;
   weightedUtilityScore: number | null;
+  evaluatedHuimProductCount?: number | null;
+  weightedUtilityExplanation?: string | null;
   equalSizeBaselineScore: number | null;
   equalSizeProductCount: number | null;
+  priorityCoverage: number | null;
+  priorityCoverageDenominator: number;
   valid: boolean;
   validationErrors: string[];
   placements: Placement[];
+  placementCount?: number;
+  distinctProductCount?: number;
 }
+
+/** A COMPLETED Analysis (mining run) with a READY snapshot, from `GET /api/layouts/analyses` (BE DEC-20261130-04). */
+export interface AnalysisOption {
+  miningRunId: number;
+  requestId: number;
+  snapshotId: number;
+  minUtilMode: MinUtilMode;
+  minUtilValue: MiningNumber;
+  completedAt: string;
+  snapshotRangeStart: string;
+  snapshotRangeEnd: string;
+  approvedRecommendationCount: number;
+}
+
+export type AnalysisSummary = Omit<AnalysisOption, 'approvedRecommendationCount'>;
 
 export interface CampaignView {
   campaignId: number;
+  source?: CampaignSource | null;
   snapshotId: number;
+  /** Source Analysis; null for a legacy campaign created before Analysis-based campaigns. */
+  miningRunId: number | null;
+  analysis: AnalysisSummary | null;
   name: string;
   status: CampaignStatus;
   version: number;
   layoutAId: number;
-  layoutBId: number;
+  layoutBId: number | null;
+  priorityMode?: PriorityMode | null;
+  priorityReferenceDate?: string | null;
   selectedLayoutId: number | null;
   decision: 'KEEP_A' | 'CHOOSE_B' | null;
   decisionReportId: number | null;
@@ -87,12 +149,44 @@ export interface CampaignView {
   activatedAt: string | null;
   endedAt: string | null;
   reportIds: number[];
+  unresolvedRejection?: CampaignRejection | null;
+}
+
+export type CampaignSummary = Omit<CampaignView, 'reportIds' | 'layoutAId' | 'layoutBId' | 'analysis' | 'unresolvedRejection'> & {
+  layoutAId: number | null;
+  layoutBId: number | null;
+};
+
+export interface CampaignRejection {
+  historyId: number;
+  campaignId: number;
+  campaignVersion: number;
+  layoutId: number;
+  layoutVersion: number;
+  actorId: number;
+  actorRole: 'STORE_ADMIN';
+  feedback: string;
+  previousStatus: 'PUBLISHED';
+  newStatus: 'DRAFT';
+  occurredAt: string;
+}
+
+// The backend also treats Java's information separators as whitespace.
+export function trimCampaignRejectionFeedback(feedback: string) {
+  return feedback.replace(/^[\s\u001c-\u001f]+|[\s\u001c-\u001f]+$/g, '');
+}
+
+interface CampaignRejectRequest {
+  expectedVersion: number;
+  feedback: string;
 }
 
 export interface CampaignReport {
   reportId: number;
   campaignId: number;
   snapshotId: number;
+  miningRunId: number | null;
+  createdBy: number;
   rangeStart: string;
   rangeEnd: string;
   sourceNamespace: string;
@@ -105,9 +199,9 @@ export interface CampaignReport {
     layoutId: number;
     layoutVersion: number;
     role: LayoutRole;
-    hitRate?: Metric;
-    bundleConversion?: Metric;
-    capturedUtility?: Metric;
+    hitRate: Metric;
+    bundleConversion: Metric;
+    capturedUtility: Metric;
     priorityCoverage: number | null;
     priorityCoverageDenominator: number | null;
   }>;
@@ -122,14 +216,14 @@ export interface Metric {
 
 export interface ActiveLayout {
   defaultLayout: boolean;
-  campaign: CampaignView | null;
+  campaign: CampaignSummary | null;
   layout: LayoutView | null;
 }
 
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const user = authService.getCurrentUser();
   const write = init.method && init.method !== 'GET';
-  const adminAction = /\/(activate|end|rollback)$/.test(path);
+  const adminAction = /\/(activate|end|rollback|reject)$/.test(path);
   if (!user || !['Merchandiser', 'Store Admin'].includes(user.role)) throw new Error('Please sign in with a Store staff account.');
   if (write && user.role !== (adminAction ? 'Store Admin' : 'Merchandiser')) throw new Error('This action is not available to your role.');
   const scope = JSON.stringify([authService.getSessionId(), user.id, user.storeId, user.role]);
@@ -146,8 +240,9 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   catch (error) { if (response.ok) throw error; data = {}; }
   if (!response.ok) {
     const message = typeof data?.error === 'string' ? data.error : typeof data?.message === 'string' ? data.message : `Request failed (${response.status})`;
-    const error = new Error(message) as Error & { status?: number };
+    const error = new Error(message) as Error & { status?: number; code?: string };
     error.status = response.status;
+    if (typeof data?.code === 'string') error.code = data.code;
     throw error;
   }
   return data as T;
@@ -156,7 +251,18 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
 const json = (method: string, body: unknown): RequestInit => ({ method, body: JSON.stringify(body) });
 
 export interface LayoutSnapshot { snapshotId: number; status: string; rangeStart: string; rangeEnd: string; asOfDate: string; }
-export interface LayoutProduct { id: number; name: string; sku: string; }
+export interface SnapshotProductOption {
+  productId: number;
+  sku: string;
+  productName: string;
+  productStatus: string;
+  deleted: boolean;
+  sellableQuantity: number;
+  snapshotWeightedUtility: number | null;
+  priorityEvidence?: { source: string; rankingPosition: number; referenceDate: string; policyVersion: string } | null;
+  eligible: boolean;
+  validationErrors: string[];
+}
 
 // Every picker follows server pagination rather than silently truncating at 100.
 async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>> {
@@ -172,23 +278,47 @@ async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>>
 
 export const f07f08Api = {
   policy: (signal?: AbortSignal) => request<LayoutPolicy>('/api/layouts/policy', { signal }),
-  recommendations: (snapshotId: number, signal?: AbortSignal) => allPages<RecommendationOption>(`/api/layouts/recommendations?snapshotId=${encodeURIComponent(snapshotId)}`, signal),
+  recommendations: (scope: RecommendationScope, signal?: AbortSignal) => allPages<RecommendationOption>('miningRunId' in scope
+    ? `/api/layouts/recommendations?miningRunId=${encodeURIComponent(scope.miningRunId)}`
+    : `/api/layouts/recommendations?snapshotId=${encodeURIComponent(scope.snapshotId)}`, signal),
+  analyses: (signal?: AbortSignal) => allPages<AnalysisOption>('/api/layouts/analyses', signal),
   snapshots: (signal?: AbortSignal) => allPages<LayoutSnapshot>('/api/mining/snapshots', signal),
-  product: (id: number, signal?: AbortSignal) => request<LayoutProduct>(`/api/products/${id}`, { signal }),
+  snapshotProducts: (snapshotId: number, q: string, page: number, pageSize: number, signal?: AbortSignal) => {
+    const query = new URLSearchParams({ snapshotId: String(snapshotId), q, page: String(page), pageSize: String(pageSize) });
+    return request<Page<SnapshotProductOption>>(`/api/layouts/products?${query}`, { signal });
+  },
   layouts: (campaignId?: number) => request<Page<LayoutSummary>>(`/api/layouts?page=0&pageSize=100${campaignId ? `&campaignId=${campaignId}` : ''}`),
   layout: (id: number, signal?: AbortSignal) => request<LayoutView>(`/api/layouts/${id}`, { signal }),
   preview: (id: number, signal?: AbortSignal) => request<LayoutView>(`/api/layouts/${id}/preview`, { signal }),
-  savePlacements: (id: number, expectedVersion: number, recommendationIds: number[]) => request<LayoutView>(`/api/layouts/${id}/placements`, json('PUT', { expectedVersion, recommendationIds })),
+  savePlacements: (id: number, expectedVersion: number, placements: readonly PlacementRequest[]) =>
+    request<LayoutView>(`/api/layouts/${id}/placements`, json('PUT', {
+      expectedVersion,
+      placements: placements.map(({ productId, zone, blockNo, position, sourceRecommendationId, placementId }) =>
+        ({ productId, zone, blockNo, position, sourceRecommendationId, ...(placementId === undefined ? {} : { placementId }) })),
+    })),
   ready: (id: number, expectedVersion: number) => request<LayoutView>(`/api/layouts/${id}/ready`, json('POST', { expectedVersion })),
   campaigns: (signal?: AbortSignal) => allPages<CampaignView>('/api/campaigns', signal),
   campaign: (id: number, signal?: AbortSignal) => request<CampaignView>(`/api/campaigns/${id}`, { signal }),
-  createCampaign: (name: string, snapshotId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, snapshotId, recommendationIds })),
+  createPriorityCampaign: (body: { name: string; source: CampaignSource; priorityMode: PriorityMode;
+    miningRunId?: number; recommendationIds?: number[] }) =>
+    request<CampaignView>('/api/campaigns/priority', json('POST', body)),
+  prioritySuggestions: (layoutId: number, signal?: AbortSignal) =>
+    request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions?mode=COMBINED`, { signal }),
+  createCampaign: (name: string, miningRunId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, recommendationIds })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),
   reports: (id: number, signal?: AbortSignal) => allPages<CampaignReport>(`/api/campaigns/${id}/reports`, signal),
   publish: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/publish`, json('POST', { expectedVersion })),
   withdraw: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/withdraw`, json('POST', { expectedVersion })),
-  activate: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/activate`, json('POST', { expectedVersion })),
+  reject: (id: number, expectedVersion: number, feedback: string) => {
+    const body: CampaignRejectRequest = { expectedVersion, feedback: trimCampaignRejectionFeedback(feedback) };
+    return request<CampaignView>(`/api/campaigns/${id}/reject`, json('POST', body));
+  },
+  rejections: (id: number, signal?: AbortSignal) => request<CampaignRejection[]>(`/api/campaigns/${id}/rejections`, { signal }),
+  activate: (id: number, expectedVersion: number, confirmBelowCost?: true) =>
+    request<CampaignView>(`/api/campaigns/${id}/activate`, json('POST', {
+      expectedVersion, ...(confirmBelowCost ? { confirmBelowCost } : {}),
+    })),
   end: (id: number, expectedVersion: number) => request<CampaignView>(`/api/campaigns/${id}/end`, json('POST', { expectedVersion })),
   rollback: (id: number, expectedVersion: number) => request<ActiveLayout>(`/api/campaigns/${id}/rollback`, json('POST', { expectedVersion })),
   activeLayout: (signal?: AbortSignal) => request<ActiveLayout>('/api/storefront/active-layout', { signal })

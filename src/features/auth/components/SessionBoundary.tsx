@@ -1,7 +1,10 @@
-import React, { useEffect, useSyncExternalStore } from 'react';
-import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { useEffect, useSyncExternalStore } from 'react';
+import { AlertCircle } from 'lucide-react';
+import { AuthToast } from './AuthToast';
 import { authService } from '../../../services/authService';
+import { syncBrowserUrl } from '../../../utils/navigationRouter';
 import { SessionDialog, sessionPrimary, sessionSecondary } from '../../../components/common/SessionDialog';
+import { AccountAvatarProvider } from '../../../components/common/AccountAvatar';
 
 export function SessionBoundary({ children }: { children: React.ReactNode }) {
   const state = useSyncExternalStore(authService.subscribe, authService.getSnapshot);
@@ -9,11 +12,6 @@ export function SessionBoundary({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (state.status === 'authenticated') return authService.startActivity();
   }, [state.status]);
-  useEffect(() => {
-    if (state.status !== 'anonymous' || state.noticeKind !== 'success' || !state.notice) return;
-    const timer = window.setTimeout(authService.dismissSuccessNotice, 3000);
-    return () => window.clearTimeout(timer);
-  }, [state.status, state.notice, state.noticeKind]);
   if (state.status === 'recovering' || state.status === 'offline') return (
     <main className="flex min-h-dvh items-center justify-center bg-[#FAF8F5] p-5">
       <div className="w-full max-w-md rounded-2xl border border-[#E7E2D8] bg-white p-6">
@@ -27,14 +25,11 @@ export function SessionBoundary({ children }: { children: React.ReactNode }) {
     </main>
   );
   return <>
-    <React.Fragment key={authService.getSessionId()}>{children}</React.Fragment>
+    <AccountAvatarProvider key={authService.getSessionId()} avatarUrl={state.user?.avatarUrl}>{children}</AccountAvatarProvider>
     {state.status === 'anonymous' && state.notice && (state.noticeKind === 'success' ?
-      <div role="status" aria-atomic="true" data-session-toast className="fixed right-4 top-4 z-[100] flex w-fit max-w-[calc(100vw-2rem)] items-center gap-3 rounded-xl border border-[#34D399]/30 bg-[#1E3A2F] px-4 py-3 text-sm font-medium text-white shadow-lg">
-        <CheckCircle2 aria-hidden="true" className="h-5 w-5 shrink-0 text-[#34D399]" />
-        <span>{state.notice}</span>
-        <button type="button" aria-label="Dismiss sign-out notification" onClick={authService.dismissSuccessNotice} className="shrink-0 rounded-md p-1 text-white/80 hover:bg-white/10 hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"><X aria-hidden="true" className="h-4 w-4" /></button>
-      </div> :
-      <div role="status" className="fixed inset-x-4 top-4 z-[100] mx-auto max-w-2xl rounded-xl border border-[#E7E2D8] bg-white p-4 text-sm text-[#57534E] shadow-lg">{state.notice}</div>)}
+      <AuthToast key={authService.getSessionId() + state.notice} kind="success" title={state.notice} message=""
+        source="session-success" dismissLabel="Dismiss sign-out notification" onDismiss={authService.dismissSuccessNotice} /> :
+      <div data-session-notice role="status" className="fixed inset-x-4 top-4 z-[100] mx-auto max-w-2xl rounded-xl border border-[#E7E2D8] bg-white p-4 text-sm text-[#57534E] shadow-lg">{state.notice}</div>)}
     {state.status === 'authenticated' && state.attention && <SessionDialog title="Are you still there?">
       <p className="text-pretty">Stay signed in to continue where you left off.</p>
       {state.notice && <p role="alert" className="mt-3 text-[#7A5A00]">{state.notice}</p>}
@@ -44,7 +39,7 @@ export function SessionBoundary({ children }: { children: React.ReactNode }) {
       </div>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse" aria-busy={state.busy}>
         <button autoFocus disabled={state.busy} className={sessionPrimary} onClick={() => void authService.refresh(true).catch(() => {})}>{state.busy ? 'Checking session…' : 'Stay signed in'}</button>
-        <button disabled={state.busy} className={sessionSecondary} onClick={() => void authService.logout()}>Sign out</button>
+        <button disabled={state.busy} className={sessionSecondary} onClick={() => { syncBrowserUrl('login'); void authService.logout(); }}>Sign out</button>
       </div>
     </SessionDialog>}
   </>;

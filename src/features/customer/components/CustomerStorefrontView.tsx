@@ -1,137 +1,271 @@
-import { ArrowLeft, ArrowRight, ArrowUpRight, Check, CheckCircle2, ChevronRight, Clock, Leaf, MapPin, Search, ShoppingCart, Store, X } from 'lucide-react';
+import { useCallback, useRef, useState } from 'react';
+import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Package, Store } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
-import type { ProductItem } from '../customer.types';
-import { APP_BRAND } from '../../../app/branding';
-import { AppLogo } from '../../../components/common/AppLogo';
-import { CUSTOMER_STORES } from '../data/customerStores';
-import { formatCustomerPrice as money } from '../data/customerCatalog';
-import { categoryLabel } from '../data/customerLocale';
-import { useCustomerStorefront } from '../hooks/useCustomerStorefront';
-import { CustomerBannerCarousel } from './CustomerBannerCarousel';
+import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
+import type { Placement, StoreProduct, StoreSummary } from '../customer.types';
+import { useCustomerCart } from '../hooks/useCustomerCart';
+import { useCustomerResource } from '../hooks/useCustomerResource';
+import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerStoreLogo } from './CustomerStoreLogo';
-import { CustomerShoppingDialog } from './CustomerShoppingDialog';
-import { containerClass, PillButton, ProductCard } from './CustomerCommerce';
+import { CustomerCartDialog } from './CustomerCartDialog';
+import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
+import { StoreImage } from './CustomerMedia';
+import { highlightSections } from '../customerHighlights';
+import { CustomerHighlights } from './CustomerHighlights';
+import { CustomerDefaultCatalog, CustomerRecommendations } from './CustomerRecommendations';
+import { CustomerComboDetailView } from './CustomerComboDetailView';
+import { CustomerHomeBundles } from './CustomerHomeBundles';
+import { featuredBannerProducts, storeCombos } from '../customerRecommendationPlacements';
+import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
+import { customerPath } from '../customerRoutes';
+import { matchingProductNames } from '../customerHomeModel';
+import '../customer-freshora.css';
+import '../customer-store.css';
+export { StoreImage } from './CustomerMedia';
 
-interface CustomerStorefrontViewProps {
-  productsByStore?: Record<string, ProductItem[]>;
+export interface CustomerNavigation {
   user?: AuthUser | null;
   onLogout: () => void;
   onProfile: () => void;
   onHome: () => void;
   onLogin: () => void;
-  onProduct: (id: string) => void;
+  onStore: (slug: string | null) => void;
+  onRegister?: () => void;
+  onCart?: () => void;
+  onCartForStore?: (storeSlug: string | null) => void;
 }
 
-export function CustomerStorefrontView({ productsByStore, user, onLogout, onProfile, onHome, onLogin, onProduct }: CustomerStorefrontViewProps) {
-  const shop = useCustomerStorefront(productsByStore);
-  const {
-    selectedStore, storeProducts, categories, brands, bundles,
-    query, setQuery, category, setCategory, brand, setBrand, saved, savedOnly,
-    sort, setSort, filteredProducts, hasFilters, resetFilters, chooseStore, toggleSavedOnly,
-    cart, cartProducts, cartCount, cartTotal, addToCart, updateQuantity, toggleSaved,
-    selectedProduct, dialogMode, dialogRef, openCart, closeDialog,
-    receipt, receiptRef, completeDemoOrder, notice, setNotice, scrollTo,
-  } = shop;
+interface Props extends CustomerNavigation {
+  storeSlug: string | null;
+  bundleNo?: number | null;
+  interactionSource?: InteractionSource;
+  onBundle: OpenCustomerBundle;
+  onProduct: OpenCustomerProduct;
+}
 
-  return (
-    <div className="customer-storefront isolate min-h-screen bg-white text-sm leading-normal text-[#212529] [&_button]:cursor-pointer [&_button]:transition-colors [&_:focus-visible]:outline-2 [&_:focus-visible]:outline-offset-4 [&_:focus-visible]:outline-[#088178] motion-reduce:[&_*]:transition-none" lang="vi">
-      <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Chuyển đến nội dung chính</a>
-      <CustomerHeader query={query} setQuery={setQuery} onSearch={() => scrollTo()} savedCount={saved.length} savedOnly={savedOnly} toggleSavedOnly={toggleSavedOnly} cartCount={cartCount} openCart={openCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout} />
-      <div className="border-y border-[#e9eded]">
-        <div className={`${containerClass} flex min-h-14 items-center justify-between gap-4 text-[11px] max-[580px]:min-h-12 max-[580px]:text-[10px]`}>
-          <nav aria-label="Điều hướng cửa hàng" className="flex items-center gap-6 whitespace-nowrap max-[580px]:gap-4">
-            <a href="/customer-home" onClick={event => { event.preventDefault(); onHome(); }} className="flex items-center gap-1.5 text-[#6f7c76] hover:text-[#088178]"><ArrowLeft size={13} />Trang chủ</a>
-            <a href="/storefront" aria-current="page" className="font-semibold text-[#088178]">Cửa hàng</a>
-            <a href="#shop-stores" className="hover:text-[#088178]">Các cửa hàng</a>
-            <a href="#shop-pairs" className="hover:text-[#088178] max-[580px]:hidden">Gợi ý kết hợp</a>
-          </nav>
-          <span className="flex items-center gap-1.5 text-[10px] text-[#6f7c76] max-[580px]:text-[8px] max-[360px]:hidden"><Leaf size={13} className="text-[#088178]" />Gần bạn mỗi ngày</span>
+export function CustomerStorefrontView(props: Props) {
+  const stores = useCustomerResource(customerApi.stores);
+  if (props.storeSlug && props.bundleNo) return <CustomerComboDetailView key={`${props.storeSlug}/${props.bundleNo}`} {...props} storeSlug={props.storeSlug} blockNo={props.bundleNo} />;
+  return <div className="customer-shopping customer-storefront" lang="en">
+    <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
+    {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
+      <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
+      <main id="shop-main" className={`${containerClass} py-9`}>
+        <SectionHeading id="shop-stores-title" title="Explore stores" />
+        {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
+        {stores.error && <StoreMessage text={stores.error.message} retry={stores.reload} />}
+        {stores.data?.length === 0 && <p role="status">Chưa có cửa hàng đang hoạt động.</p>}
+        <div className="storefront-store-grid grid grid-cols-4 gap-3 max-[800px]:grid-cols-2 max-[580px]:gap-2">
+          {stores.data?.map(store => <button key={store.storeSlug} onClick={() => props.onStore(store.storeSlug)}
+            className="storefront-store-card flex min-w-0 flex-col gap-3 rounded-xl border border-[#e8edeb] bg-white p-3 text-left hover:border-[#b5d7c7] hover:bg-[#f7fbf8]">
+            <span className="flex w-full items-center gap-3">
+              <span className="grid size-11 shrink-0 place-items-center overflow-hidden rounded-lg bg-[#edf7f1] text-[#088178]">
+                <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Biểu tượng ${store.name}`}
+                  className="size-full object-cover" fallback={<Store size={21} aria-hidden="true" />} />
+              </span>
+              <span className="min-w-0 break-words font-semibold">{store.name}</span><ChevronRight className="ml-auto shrink-0 text-[#088178]" size={16} />
+            </span>
+            <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
+              className="h-16 w-full rounded-lg object-cover" />
+          </button>)}
         </div>
-      </div>
-
-      <main id="shop-main" className="pb-14 max-[580px]:pb-20">
-        <div className={`${containerClass} flex items-center justify-between gap-3 py-5 max-[580px]:py-4`}>
-          <div className="flex min-w-0 items-center gap-2 text-[10px] text-[#94a099] max-[580px]:text-[9px]"><span>Cửa hàng</span><ChevronRight size={11} /><span className="truncate text-[#557065]">{selectedStore.name}</span></div>
-          <label className="flex shrink-0 items-center gap-2 text-[10px] text-[#617a6e] max-[580px]:text-[8px]"><Store size={14} /><span className="max-[360px]:hidden">Đang xem</span><select aria-label="Chọn cửa hàng" value={selectedStore.id} onChange={event => chooseStore(event.target.value)} className="max-w-[190px] rounded-full border border-[#dce9e1] bg-[#f0f7f3] py-1.5 pr-6 pl-3 text-[#266b57] max-[580px]:max-w-[145px] max-[580px]:py-1 max-[580px]:pl-2">{CUSTOMER_STORES.map(store => <option key={store.id} value={store.id}>{store.name}</option>)}</select></label>
-        </div>
-
-        <CustomerBannerCarousel variant="shop" selectedStore={selectedStore} featuredProduct={storeProducts[0]} onBrowseProducts={() => { resetFilters(); scrollTo(); }} onBrowseStores={() => scrollTo('shop-stores')} onShopStore={storeId => { chooseStore(storeId); scrollTo(); }} onBannerStoreChange={chooseStore} />
-        <div className={`${containerClass} mt-4 rounded-xl border border-[#dcebe1] bg-[#f5faf6] px-4 py-3 text-[11px] text-[#436858]`}>Bản xem thử tại {selectedStore.name}. Giá và tồn kho chỉ mang tính minh họa; chưa hỗ trợ giao hàng hoặc thanh toán thật.</div>
-
-        <section id="shop-stores" aria-labelledby="shop-stores-title" className={`${containerClass} scroll-mt-5 pt-9 pb-10 max-[580px]:pt-7 max-[580px]:pb-7`}>
-          <div className="mb-4 flex items-center justify-between gap-3"><h2 id="shop-stores-title" className="text-xl font-[650] tracking-[-0.6px] max-[580px]:text-lg">Cửa hàng quanh bạn</h2><span className="text-[9px] text-[#8a9990]">{CUSTOMER_STORES.length} cửa hàng</span></div>
-          <div className="storefront-store-grid grid grid-cols-4 gap-3 max-[800px]:grid-cols-2 max-[580px]:gap-2">
-            {CUSTOMER_STORES.map(store => {
-              const selected = store.id === selectedStore.id;
-              return <button key={store.id} onClick={() => chooseStore(store.id)} aria-label={`Mua tại ${store.name}`} aria-pressed={selected} className={`storefront-store-card relative flex min-w-0 items-center gap-3 rounded-xl border p-3 text-left max-[1100px]:gap-2 max-[580px]:p-2 ${selected ? 'border-[#088178] bg-[#f0f8f4]' : 'border-[#e8edeb] bg-white hover:border-[#b5d7c7] hover:bg-[#f7fbf8]'}`}>
-                <CustomerStoreLogo store={store} className="size-14 rounded-lg max-[1100px]:size-11 max-[580px]:size-10" />
-                <span className="min-w-0"><strong className="block text-[11px] leading-[1.4] font-semibold max-[1100px]:text-[10px] max-[580px]:text-[9px]">{store.name}</strong><span className="mt-1 block text-[8px] text-[#8a9990] max-[580px]:text-[7px]">{store.area}</span><span className={`mt-1.5 flex items-center gap-1 text-[8px] max-[580px]:text-[7px] ${selected ? 'text-[#088178]' : 'text-[#8a9990]'}`}>{selected ? <Check size={10} /> : <span className="size-1 rounded-full bg-[#78b08c]" />}{selected ? 'Đang chọn' : 'Xem cửa hàng'}</span></span>
-              </button>;
-            })}
-          </div>
-        </section>
-
-        <section id="shop-products" aria-labelledby="shop-products-title" className="storefront-catalog scroll-mt-4 bg-[#f5f5f5] py-10 max-[580px]:py-7">
-          <div className={containerClass}>
-            <div className="mb-6 flex flex-wrap items-end justify-between gap-3 max-[580px]:mb-5">
-              <div><span className="text-[8px] tracking-[1.5px] text-[#088178]">SẢN PHẨM TỪ CỬA HÀNG</span><h2 id="shop-products-title" className="mt-2 text-[29px] leading-tight font-[650] tracking-[-1px] max-[580px]:text-[23px]">{savedOnly ? 'Sản phẩm đã lưu' : `Sản phẩm tại ${selectedStore.name}`}</h2><p className="mt-2 flex items-center gap-1 text-[9px] text-[#8b9991]"><MapPin size={12} />{selectedStore.area}<span className="mx-1">·</span>{selectedStore.description}</p></div>
-              <button onClick={openCart} className="flex shrink-0 items-center gap-2 rounded-full border border-[#d5e6de] bg-white px-4 py-2 text-[10px] text-[#088178] hover:bg-[#e9f5ef]"><ShoppingCart size={14} />Giỏ hàng ({cartCount})<ArrowUpRight size={13} /></button>
-            </div>
-
-            <div className="grid grid-cols-[185px_minmax(0,1fr)] items-start gap-6 max-[1100px]:grid-cols-[155px_minmax(0,1fr)] max-[1100px]:gap-4 max-[800px]:grid-cols-1">
-              <aside className="rounded-xl bg-white p-4 max-[800px]:p-3" aria-label="Danh mục sản phẩm">
-                <h3 className="mb-4 text-xs font-semibold max-[800px]:mb-3">Mua theo danh mục</h3>
-                <div className="flex flex-col gap-1 max-[800px]:flex-row max-[800px]:overflow-x-auto max-[800px]:pb-1" aria-label="Lọc theo danh mục">
-                  {categories.map(item => <button key={item} aria-pressed={category === item} onClick={() => setCategory(item)} className={`flex items-center justify-between gap-2 rounded-lg px-3 py-2.5 text-left text-[10px] whitespace-nowrap max-[800px]:shrink-0 max-[800px]:rounded-full max-[800px]:border max-[800px]:px-4 max-[800px]:py-2 ${category === item ? 'border-[#088178] bg-[#edf7f1] text-[#088178]' : 'border-[#e8edeb] text-[#79877f] hover:bg-[#f6f9f7]'}`}>{categoryLabel(item)}<span className="text-[8px] text-[#8faa9b] max-[800px]:hidden">{item === 'All Products' ? storeProducts.length : storeProducts.filter(product => product.category === item).length}</span></button>)}
-                </div>
-                <div className="mt-5 border-t border-[#edf1ee] pt-4 max-[800px]:hidden"><span className="text-[8px] tracking-wider text-[#93a39a]">CỬA HÀNG ĐANG XEM</span><p className="mt-2 text-xs font-medium text-[#386c56]">{selectedStore.name}</p><p className="mt-1 text-[9px] leading-relaxed text-[#94a198]">{selectedStore.address}</p><p className="mt-3 flex items-center gap-1.5 text-[9px] text-[#6d987e]"><Clock size={12} />{selectedStore.hours}</p></div>
-              </aside>
-
-              <div className="min-w-0">
-                <div className="mb-4 flex flex-wrap items-center justify-between gap-3 text-[9px] text-[#8a9991]">
-                  <p role="status" aria-live="polite">Hiển thị {filteredProducts.length}/{storeProducts.length} sản phẩm{query.trim() && ` cho “${query.trim()}”`}</p>
-                  <div className="flex flex-wrap items-center gap-2">
-                    {hasFilters && <button onClick={resetFilters} className="flex items-center gap-1 text-[#088178]">Xóa bộ lọc<X size={11} /></button>}
-                    <select aria-label="Lọc theo thương hiệu" value={brand} onChange={event => setBrand(event.target.value)} className="max-w-[145px] rounded-full border border-[#e2e8e4] bg-white py-2 pr-6 pl-3 text-[9px] text-[#6d7e73]"><option value="All Products">Tất cả thương hiệu</option>{brands.map(item => <option key={item}>{item}</option>)}</select>
-                    <select aria-label="Sắp xếp sản phẩm" value={sort} onChange={event => setSort(event.target.value as typeof sort)} className="rounded-full border border-[#e2e8e4] bg-white py-2 pr-6 pl-3 text-[9px] text-[#6d7e73]"><option value="featured">Nổi bật</option><option value="price-asc">Giá tăng dần</option><option value="price-desc">Giá giảm dần</option><option value="name">Tên A–Z</option></select>
-                  </div>
-                </div>
-                <div className="storefront-product-grid grid grid-cols-3 gap-x-4 gap-y-5 max-[1100px]:gap-x-3 max-[580px]:grid-cols-2 max-[580px]:gap-x-2">
-                  {filteredProducts.map(product => <ProductCard key={product.id} product={product} saved={saved.includes(product.id)} quantity={cart[product.id] || 0} onSave={() => toggleSaved(product.id)} onOpen={() => onProduct(product.id)} onAdd={() => addToCart(product)} />)}
-                </div>
-                {filteredProducts.length === 0 && <div className="flex min-h-[260px] flex-col items-center justify-center gap-3 rounded-xl bg-white p-7 text-center"><Search size={27} className="text-[#9ab8a8]" /><h3 className="text-lg font-medium">{savedOnly ? 'Chưa có sản phẩm đã lưu tại cửa hàng này' : 'Không tìm thấy sản phẩm'}</h3><p className="mb-2 text-[11px] text-[#8a9991]">Thử từ khóa khác hoặc đổi bộ lọc.</p><PillButton onClick={resetFilters}>Xem tất cả sản phẩm</PillButton></div>}
-                <p className="mt-5 text-right text-[8px] text-[#9ca69f]">Sản phẩm và giá minh họa · VND</p>
-              </div>
-            </div>
-          </div>
-        </section>
-
-        {bundles.length > 0 && <section id="shop-pairs" aria-labelledby="shop-pairs-title" className={`${containerClass} scroll-mt-5 pt-10 max-[580px]:pt-7`}>
-          <div className="mb-5 flex items-center justify-between gap-3"><div><span className="text-[8px] tracking-[1.2px] text-[#088178]">GỢI Ý KẾT HỢP</span><h2 id="shop-pairs-title" className="mt-2 text-[25px] font-[650] tracking-[-0.7px] max-[580px]:text-[22px]">Thêm món cho giỏ hàng</h2></div><span className="text-[9px] text-[#8a9991] max-[580px]:max-w-20 max-[580px]:text-right">Từ cửa hàng này</span></div>
-          <div className="grid grid-cols-2 gap-4 max-[580px]:grid-cols-1 max-[580px]:gap-3">{bundles.map((items, index) => <article key={`${selectedStore.id}-${index}`} className={`storefront-bundle-card flex items-center justify-between gap-4 overflow-hidden rounded-xl p-5 max-[800px]:p-4 ${index === 0 ? 'bg-[#edf5e8]' : 'bg-[#fcf1e6]'}`}>
-            <div className="min-w-0"><p className="text-[8px] text-[#7f9587]">GỢI Ý CHO BẠN</p><h3 className="mt-2 max-w-[210px] text-sm leading-[1.5] font-semibold max-[800px]:text-xs">{items.map(item => item.name).join(' + ')}</h3><strong className="mt-2 block text-sm text-[#2f6450]">{money(items.reduce((sum, item) => sum + item.priceVnd, 0))}</strong><button onClick={() => items.forEach(addToCart)} className="mt-4 flex items-center gap-3 rounded-full bg-[#088178] py-2 pr-2 pl-3 text-[9px] text-white hover:bg-[#06685f]">Thêm cả hai<span className="grid size-5 place-items-center rounded-full bg-white text-[#088178]"><ArrowUpRight size={12} /></span></button></div>
-            <div className="flex shrink-0 items-center gap-1">{items.map(item => <div key={item.id} className="grid h-28 w-16 place-items-center rounded-xl bg-white/55 p-2 max-[1100px]:h-24 max-[1100px]:w-12">{item.image ? <img className="size-full object-contain" src={item.image} alt={item.name} loading="lazy" /> : <Store className="text-[#a3b3a9]" />}</div>)}</div>
-          </article>)}</div>
-        </section>}
       </main>
+    </>}
+  </div>;
+}
 
-      <footer className="bg-[#032724] py-7 text-[#b8d0c4] max-[580px]:pb-24">
-        <div className={`${containerClass} flex items-center justify-between gap-6 max-[580px]:flex-col max-[580px]:items-start max-[580px]:gap-4`}>
-          <a href="/customer-home" onClick={event => { event.preventDefault(); onHome(); }} className="inline-flex items-center gap-2 text-xl font-bold tracking-[-0.8px] text-[#e3f0e7]"><AppLogo className="size-7" variant="system-contrast" />{APP_BRAND.name}</a>
-          <p className="text-[10px] leading-relaxed text-[#83a79b]">Nhiều cửa hàng trong một nơi.<br /><span className="text-[8px]">Bản xem thử · Không thu tiền.</span></p>
-          <button onClick={onHome} className="flex items-center gap-2 text-[10px] hover:text-white">Về trang chủ<ArrowRight size={14} /></button>
+function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...navigation }: Props & {
+  storeSlug: string; stores: StoreSummary[];
+}) {
+  const home = useCustomerResource(useCallback(signal => isStoreSlug(storeSlug) ? customerApi.home(storeSlug, signal) : Promise.reject(new CustomerApiError(404)), [storeSlug]));
+  const [query, setQuery] = useState('');
+  const [search, setSearch] = useState('');
+  const [categoryId, setCategoryId] = useState<number>();
+  const [sort, setSort] = useState<'name' | 'price-asc' | 'price-desc'>('name');
+  const [page, setPage] = useState(0);
+  const [savedOnly, setSavedOnly] = useState(false);
+  const { saved, toggle } = useSavedCustomerProducts();
+  const dialog = useRef<HTMLDialogElement>(null);
+  const storeReady = Boolean(home.data);
+  const requestProducts = useCallback((signal: AbortSignal) => storeReady
+    ? customerApi.products(storeSlug, { search, categoryId, page, pageSize: 20,
+      sortBy: sort === 'name' ? 'name' : 'sellingPrice', sortDirection: sort === 'price-desc' ? 'desc' : 'asc' }, signal)
+    : Promise.resolve(undefined), [storeSlug, storeReady, search, categoryId, page, sort]);
+  const products = useCustomerResource(requestProducts);
+  const hasFullCatalog = home.data?.fallbackType === 'DEFAULT_CATALOG';
+  const loadCategoryOptions = useCallback(async (signal: AbortSignal) => {
+    const categories = new Map<number, string>();
+    if (!storeReady || hasFullCatalog) return categories;
+    // A campaign home contains only placed products. Read the unfiltered Store catalog for its category options.
+    for (let page = 0; ; page++) {
+      const data = await customerApi.products(storeSlug, { page, pageSize: 100 }, signal);
+      for (const { category } of data.items) if (category) categories.set(category.categoryId, category.name);
+      if (data.items.length === 0 || (data.page + 1) * data.pageSize >= data.totalElements) return categories;
+    }
+  }, [storeReady, hasFullCatalog, storeSlug]);
+  const catalogCategories = useCustomerResource(loadCategoryOptions);
+  const cart = useCustomerCart(isStoreSlug(storeSlug) ? storeSlug : '', navigation.user);
+  const store = home.data?.store;
+  const openCart = () => {
+    if (!navigation.user) (navigation.onCart ?? navigation.onLogin)();
+    else { void cart.load(); dialog.current?.showModal(); }
+  };
+  const add = (product: StoreProduct) => {
+    if (product.availability !== 'AVAILABLE') return;
+    if (!navigation.user) navigation.onLogin();
+    else void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 });
+  };
+  const savedKey = (id: number) => `${storeSlug}/${id}`;
+  const card = (product: StoreProduct) => <ProductCard key={product.productId} product={product}
+    saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
+    quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
+    onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} english />;
+  const hotCard = (product: StoreProduct, placement?: Placement) => <ProductCard product={product} productHref={customerPath(storeSlug, String(product.productId))}
+    saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
+    quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
+    onOpen={() => {
+      const source = placementInteractionSource(storeSlug, placement, product.productId);
+      recordCustomerInteraction(navigation.user, 'CLICK', source);
+      onProduct(product.productId, source);
+    }} onAdd={() => {
+      recordCustomerInteraction(navigation.user, 'ADD_TO_CART_CLICK', placementInteractionSource(storeSlug, placement, product.productId));
+      add(product);
+    }} blocked={cart.blocked || home.loading || products.loading}
+    iconOnlyAdd english />;
+  const categoryOptions = new Map(home.data?.catalog.flatMap(group => group.categoryId === null ? [] : [[group.categoryId, group.name]]));
+  catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
+  for (const item of products.data?.items ?? []) if (item.category) categoryOptions.set(item.category.categoryId, item.category.name);
+  const visible = products.data?.items.filter(item => !savedOnly || saved.includes(savedKey(item.productId))) ?? [];
+  const categories = [...categoryOptions];
+  const selectCategory = (id?: number) => { setCategoryId(id); setPage(0); window.setTimeout(() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }), 0); };
+  const highlights = highlightSections(home.data);
+  const bundles = storeCombos(home.data);
+  const featured = featuredBannerProducts(home.data);
+  const featuredHome = home.data && { ...home.data, zones: [{ name: 'BANNER' as const, placements: [...new Set(featured.map(item => item.placement))].map(placement => ({ ...placement, products: featured.filter(item => item.placement === placement).map(item => item.product) })) }] };
+  const searchableProducts = new Map<number, StoreProduct>();
+  home.data?.catalog.forEach(group => group.products.forEach(product => searchableProducts.set(product.productId, product)));
+  home.data?.zones.forEach(zone => zone.placements.forEach(placement => placement.products.forEach(product => searchableProducts.set(product.productId, product))));
+  products.data?.items.forEach(product => searchableProducts.set(product.productId, product));
+  const searchMatches = matchingProductNames([...searchableProducts.values()], query).map(product => ({
+    key: String(product.productId), label: product.name, detail: store?.name, imageUrl: product.imageUrl,
+  }));
+  return <>
+    <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
+      onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
+      searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
+      savedCount={saved.filter(item => item.startsWith(`${storeSlug}/`)).length} savedOnly={savedOnly}
+      toggleSavedOnly={store ? () => { setSavedOnly(!savedOnly); document.getElementById('shop-products')?.scrollIntoView(); } : undefined}
+      cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
+    {store && <nav className="customer-store-primary-nav" aria-label="Store navigation"><div className={containerClass}>
+      <button type="button" onClick={navigation.onHome}>Home</button>
+      <details className="customer-store-category-menu"><summary>Categories <ChevronDown size={15} aria-hidden="true" /></summary>
+        <div className="customer-store-category-options">
+          <button type="button" aria-current={categoryId === undefined ? 'true' : undefined} onClick={event => { selectCategory(); event.currentTarget.closest('details')?.removeAttribute('open'); }}>All products</button>
+          {categories.map(([id, name]) => <button type="button" key={id} aria-current={categoryId === id ? 'true' : undefined} onClick={event => { selectCategory(id); event.currentTarget.closest('details')?.removeAttribute('open'); }}>{name}</button>)}
         </div>
-      </footer>
+      </details>
+      {featuredHome?.zones.some(zone => zone.placements.length > 0) && <button type="button" onClick={() => document.getElementById('shop-featured')?.scrollIntoView({ behavior: 'smooth' })}>Featured</button>}
+      <button type="button" onClick={() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' })}>All products</button>
+    </div></nav>}
+    <main id="shop-main" className="pb-14">
+      <div className={`${containerClass} customer-store-topline`}>
+        <button onClick={() => onStore(null)} className="customer-store-back"><ArrowLeft size={16} /> All stores</button>
+        {stores.length > 0 && <select aria-label="Choose store" value={stores.some(item => item.storeSlug === storeSlug) ? storeSlug : ''}
+          onChange={event => onStore(event.target.value)}
+          className="customer-store-switch">
+          <option value="" disabled>Choose store</option>
+          {stores.map(item => <option key={item.storeSlug} value={item.storeSlug}>{item.name}</option>)}
+        </select>}
+      </div>
+      {home.loading && <p className={containerClass} role="status">Loading store…</p>}
+      {home.error && <div className={containerClass}><StoreMessage
+        text={home.error.status === 404 ? 'Cửa hàng không tồn tại hoặc đang ngừng hoạt động.' : home.error.message}
+        retry={home.error.status === 404 ? undefined : home.reload} /></div>}
+      {store && <>
+        <section className={`${containerClass} customer-store-hero`}>
+          <div className="customer-store-hero-copy"><span className="customer-store-eyebrow">WELCOME TO THE STORE</span><span className="customer-store-logo">
+            <StoreImage key={store.iconUrl} src={store.iconUrl} alt={`Biểu tượng ${store.name}`}
+              className="size-full object-cover" fallback={<Store size={24} aria-hidden="true" />} />
+          </span>
+          <div><h1>{store.name}</h1><p>Fresh finds, picked for you.</p></div>
+          <button className="customer-store-hero-cta" onClick={() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' })}>Shop all products <ArrowRight size={18} /></button></div>
+          <StoreImage key={store.bannerUrl} src={store.bannerUrl} alt={`Ảnh bìa ${store.name}`}
+            className="customer-store-banner" />
+        </section>
+        {cart.message && <div role="status" className={`${containerClass} mt-4 rounded-xl bg-[#f5faf6] px-4 py-3 text-xs text-[#436858]`}>
+          <p>{cart.message}</p>
+          {cart.components && <ul className="mt-2 space-y-1">
+            {cart.components.map(item => <li key={item.productId}>
+              Product #{item.productId} · Added {item.added}/{item.requested}
+            </li>)}
+          </ul>}
+          {cart.signInRequired && <button onClick={navigation.onLogin} className="mt-2 font-semibold underline">Đăng nhập</button>}
+          {cart.needsReload && !cart.signInRequired && !cart.pending && <button onClick={() => void cart.load()} className="mt-2 font-semibold underline">Tải lại giỏ hàng</button>}
+        </div>}
+        {featuredHome && featuredHome.zones.some(zone => zone.placements.length) && <section data-module="BANNER" id="shop-featured" className={`${containerClass} customer-store-layout`}>
+          <div className="customer-store-section-heading"><div><span>HANDPICKED FOR YOU</span><h2>Featured products</h2></div></div>
+          <CustomerRecommendations user={navigation.user} home={featuredHome} card={card} spotlightCard={hotCard} onProduct={onProduct} blocked={cart.blocked || home.loading} english />
+        </section>}
+        {bundles.length > 0 && home.data && <section className="customer-store-combos" data-module="BUNDLE"><div className={containerClass}>
+          <div className="customer-store-section-heading"><div><span>MADE TO GO TOGETHER</span><h2>Shop together</h2><p>Good things come in pairs. Find your next favorite combo.</p></div></div>
+          <CustomerHomeBundles storeCart={cart} user={navigation.user} loading={home.loading} onLogin={navigation.onLogin} onReload={home.reload} bundles={[{ store, home: home.data }]} onBundle={(_, blockNo, source) => onBundle(blockNo, source)} onProduct={(_, id, source) => onProduct(id, source)} />
+        </div></section>}
+        {([['EXPIRY', 'Expiry Priority'], ['SEASONAL', 'Seasonal Priority'], ['PROMOTION', 'Product Promotions']] as const).map(([key, label]) => {
+          const products = new Map(home.data?.zones.find(zone => zone.name === key)?.placements
+            .flatMap(placement => placement.products).map(product => [product.productId, product]));
+          return products.size > 0 && <section className="storefront-catalog" key={key} aria-label={label}>
+            <div className={containerClass}>
+              <div className="customer-store-section-heading"><h2>{label}</h2></div>
+              <div className="storefront-product-grid customer-product-grid">{[...products.values()].map(card)}</div>
+            </div>
+          </section>;
+        })}
+        {hasFullCatalog && home.data && <>
+          <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />
+          <section id="shop-default-catalog" className="storefront-catalog">
+            <div className={containerClass}>
+              <div className="customer-store-section-heading"><div><span>SHOP BY CATEGORY</span><h2>Store catalogue</h2><p>Products grouped and ordered by the store catalogue.</p></div></div>
+              <CustomerDefaultCatalog home={home.data} card={card} english />
+            </div>
+          </section>
+        </>}
+        <section id="shop-products" className="storefront-catalog">
+          <div className={containerClass}>
+            <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
+            <div className="customer-store-filters">
+              <button aria-pressed={savedOnly} onClick={() => { setSavedOnly(!savedOnly); setPage(0); }} className={savedOnly ? 'is-active' : ''}>{savedOnly ? 'Show all products' : 'Saved products'}</button>
+              {catalogCategories.error && <StoreMessage text="Chưa tải được danh mục sản phẩm." retry={catalogCategories.reload} />}
+              <select aria-label="Sort products" value={sort}
+                onChange={event => { setSort(event.target.value as typeof sort); setPage(0); }}
+                className="customer-store-filter-select">
+                <option value="name">Name A–Z</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
+              </select>
+              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Clear search</button>}
+            </div>
+            {search && <p className="customer-store-search-note">Results for “{search}”</p>}
+            {products.loading && <p role="status">Loading products…</p>}
+            {products.error && <StoreMessage text={products.error.message} retry={products.reload} />}
+            {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />No products found.</p>}
+            <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>
+            {products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
+              <nav aria-label="Product pages" className="customer-store-pagination">
+                <button onClick={() => setPage(page - 1)} disabled={page === 0}>Previous</button>
+                <span>Page {page + 1} of {Math.ceil(products.data.totalElements / products.data.pageSize)}</span>
+                <button onClick={() => setPage(page + 1)} disabled={(page + 1) * products.data.pageSize >= products.data.totalElements}
+                  >Next</button>
+              </nav>}
+          </div>
+        </section>
+        {!hasFullCatalog && <CustomerHighlights id="shop-highlights" sections={highlights} card={card} />}
+        <CustomerCartDialog user={navigation.user} dialogRef={dialog} storeName={store.name} state={cart} onLogin={navigation.onLogin} onFullCart={navigation.onCart} onNavigateCart={navigation.onCartForStore} english />
+      </>}
+    </main>
+  </>;
+}
 
-      {cartCount > 0 && <button onClick={openCart} className="fixed inset-x-4 bottom-4 z-20 hidden items-center justify-between gap-3 rounded-full bg-[#088178] py-3 pr-4 pl-3 text-white shadow-lg max-[580px]:flex" aria-label={`Xem giỏ hàng (${cartCount})`}><span className="flex items-center gap-2 text-[11px]"><span className="grid size-7 place-items-center rounded-full bg-white/15"><ShoppingCart size={15} /></span>Giỏ hàng ({cartCount})</span><span className="flex items-center gap-2 text-xs font-semibold">{money(cartTotal)}<ArrowUpRight size={15} /></span></button>}
-      {notice && <div role="status" className="fixed bottom-6 left-1/2 z-40 flex w-max max-w-[calc(100%_-_32px)] -translate-x-1/2 items-center gap-2.5 rounded-xl bg-[#032724] px-4 py-3.5 text-xs text-white shadow-lg max-[580px]:bottom-20 max-[580px]:text-[10px]"><Check size={16} className="shrink-0 text-[#91d3b7]" /><span>{notice}</span><button aria-label="Đóng thông báo" onClick={() => setNotice('')} className="ml-1 text-[#96b4a5]"><X size={14} /></button></div>}
-
-      <CustomerShoppingDialog dialogRef={dialogRef} dialogMode={dialogMode} selectedProduct={selectedProduct} storeName={selectedStore.name} cart={cart} cartProducts={cartProducts} cartCount={cartCount} cartTotal={cartTotal} saved={saved} addToCart={addToCart} toggleSaved={toggleSaved} updateQuantity={updateQuantity} closeDialog={closeDialog} onCartAction={completeDemoOrder} scrollTo={scrollTo} cartActionLabel="Tạo đơn xem thử" />
-      <dialog ref={receiptRef} aria-labelledby="demo-receipt-title" className="fixed inset-0 m-auto max-h-[90dvh] w-[min(460px,calc(100%_-_32px))] overflow-auto rounded-[18px] border-0 bg-white p-7 text-[#212529] shadow-xl backdrop:bg-[#03272470] backdrop:backdrop-blur-[4px]" onClick={event => { if (event.target === event.currentTarget) receiptRef.current?.close(); }}>
-        <button aria-label="Đóng đơn xem thử" onClick={() => receiptRef.current?.close()} className="absolute top-3 right-3 rounded-full p-1 text-[#8a9991]"><X size={20} /></button>
-        {receipt && <><span className="mx-auto mt-2 grid size-12 place-items-center rounded-full bg-[#edf7f1] text-[#088178]"><CheckCircle2 size={26} /></span><h2 id="demo-receipt-title" className="mt-4 text-center text-2xl font-semibold tracking-[-0.7px]">Đơn xem thử đã tạo</h2><p className="mt-2 text-center text-[10px] leading-relaxed text-[#8a9991]">Đây chỉ là mô phỏng. Không có đơn hàng hoặc thanh toán thật.</p><div className="mt-5 rounded-xl bg-[#f5f8f5] p-4"><span className="text-[8px] text-[#8a9991]">{receipt.id}</span><h3 className="mt-1 text-xs font-semibold text-[#2f6450]">{receipt.storeName}</h3><div className="my-4 space-y-3 border-y border-[#e2ebe5] py-4">{receipt.items.map(({ product, quantity }) => <div key={product.id} className="flex justify-between gap-4 text-[10px]"><span>{product.name} × {quantity}</span><strong className="shrink-0 font-medium">{money(product.priceVnd * quantity)}</strong></div>)}</div><div className="flex items-center justify-between gap-4 text-xs"><span>Tổng</span><strong className="text-lg text-[#088178]">{money(receipt.total)}</strong></div></div><button onClick={() => receiptRef.current?.close()} className="mt-5 w-full rounded-full bg-[#088178] py-3 text-[11px] text-white hover:bg-[#06685f]">Tiếp tục xem sản phẩm</button></>}
-      </dialog>
-    </div>
-  );
+export function StoreMessage({ text, retry }: { text: string; retry?: () => void }) {
+  return <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e2ebe5] bg-white p-5">
+    <p className="text-[#436858]">{text}</p>
+    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Thử lại</button>}
+  </div>;
 }

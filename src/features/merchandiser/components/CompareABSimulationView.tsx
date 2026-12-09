@@ -1,3 +1,4 @@
+import { formatWholeVnd } from '../../../utils/money';
 import React, { useState } from 'react';
 import { 
   ArrowRight, 
@@ -70,8 +71,8 @@ export const CompareABSimulationView: React.FC<CompareABSimulationViewProps> = (
           <div className="bg-white rounded-2xl p-5 border border-[#E1D8D6] shadow-[0_1px_3px_rgba(30,58,47,0.02)] flex flex-col justify-between h-36">
             <span className="text-xs font-semibold text-[#707973] tracking-normal">Simulated Bundle Revenue</span>
             <div className="flex items-baseline justify-between mt-2">
-              <span className="text-base text-[#1E3A2F]/70 font-medium">A: <span className="font-bold text-[#1E3A2F]/85">125.4M VND</span></span>
-              <span className="text-base font-bold text-[#1E3A2F]">B: 148.6M VND</span>
+              <span className="text-base text-[#1E3A2F]/70 font-medium">A: <span className="font-bold text-[#1E3A2F]/85">{formatWholeVnd(125400000)}</span></span>
+              <span className="text-base font-bold text-[#1E3A2F]">B: {formatWholeVnd(148600000)}</span>
             </div>
             <div className="pt-3 border-t border-[#E1D8D6]/60 flex items-center justify-between text-[10px] tracking-wider font-semibold text-[#707973]/80 uppercase">
               <span>HISTORICAL / SIMULATED</span>
@@ -126,7 +127,7 @@ export const CompareABSimulationView: React.FC<CompareABSimulationViewProps> = (
                   <div className="flex-1 bg-[#FFF8F6] rounded-full h-3 overflow-hidden border border-[#E1D8D6]/60">
                     <div className="bg-[#D3C9C6] h-full rounded-full transition-all duration-500" style={{ width: '74%' }}></div>
                   </div>
-                  <span className="w-16 text-right text-xs font-medium text-[#707973]">125.4M</span>
+                  <span className="shrink-0 text-right text-xs font-medium whitespace-nowrap text-[#707973]">{formatWholeVnd(125400000)}</span>
                 </div>
                 {/* Bar B */}
                 <div className="flex items-center space-x-3">
@@ -134,7 +135,7 @@ export const CompareABSimulationView: React.FC<CompareABSimulationViewProps> = (
                   <div className="flex-1 bg-[#FFF8F6] rounded-full h-3 overflow-hidden border border-[#E1D8D6]/60">
                     <div className="bg-[#1E3A2F] h-full rounded-full transition-all duration-500" style={{ width: '88%' }}></div>
                   </div>
-                  <span className="w-16 text-right text-xs font-bold text-[#1E3A2F]">148.6M</span>
+                  <span className="shrink-0 text-right text-xs font-bold whitespace-nowrap text-[#1E3A2F]">{formatWholeVnd(148600000)}</span>
                 </div>
               </div>
 

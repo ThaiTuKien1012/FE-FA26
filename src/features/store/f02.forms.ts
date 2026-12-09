@@ -1,8 +1,9 @@
+import { formatWholeVnd } from '../../utils/money';
 import { formatDateTime } from '../../utils/dateTime';
 import type { F02Batch, F02BatchCreateRequest, F02BatchPatchRequest, F02Category, F02ProductRequest, F02Status } from './store.api';
 
 export const storeTimeZone: string = import.meta.env?.VITE_PASPM_STORE_TIME_ZONE || 'Asia/Ho_Chi_Minh';
-export const money = (value: number) => `${value.toLocaleString('en-GB', { maximumFractionDigits: 20 })} ₫`;
+export const money = formatWholeVnd;
 
 export function storeDate(now = new Date(), timeZone = storeTimeZone): string {
   const parts = new Intl.DateTimeFormat('en-GB', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' }).formatToParts(now);
@@ -39,7 +40,7 @@ export function validatePushDay(pushDay: string, expiryDate: string): string {
   return pushDay && expiryDate && pushDay > expiryDate ? 'Push Day must be on or before the expiry date.' : '';
 }
 
-export interface ProductForm { name: string; unit: string; categoryId: string; requiresExpiry: boolean; sellingPrice: string; costPrice: string; status: F02Status; imageUrl: string; description: string; }
+export interface ProductForm { name: string; unit: string; categoryId: string; requiresExpiry: boolean; sellingPrice: string; costPrice: string; status: F02Status; imageUrl: string; currentImageUrl?: string | null; description: string; }
 export const emptyProductForm: ProductForm = { name: '', unit: 'Piece', categoryId: '', requiresExpiry: false, sellingPrice: '0', costPrice: '0', status: 'ACTIVE', imageUrl: '', description: '' };
 export const IMAGE_URL_MAX = 2048, DESCRIPTION_MAX = 2000;
 /** Mirrors the Backend rule (ProductService.validateImageUrl): blank → null, otherwise an absolute http(s) URL with a host. */
@@ -64,7 +65,7 @@ export function productRequest(form: ProductForm, categories: F02Category[]): F0
   if (categoryId !== null && !categories.some(c => c.id === categoryId)) throw new Error('Choose a category available in this store.');
   return { name: text(form.name, 'Product name', 180), unit: text(form.unit, 'Unit', 40), categoryId,
     requiresExpiry: form.requiresExpiry, sellingPrice: price(form.sellingPrice, 'Selling price'), costPrice: price(form.costPrice, 'Cost price'), status: form.status,
-    imageUrl: imageUrlValue(form.imageUrl), description: descriptionValue(form.description) };
+    imageUrl: imageUrlValue(form.imageUrl) ?? form.currentImageUrl ?? null, description: descriptionValue(form.description) };
 }
 export function categoryRequest(form: { name: string; status: F02Status }) {
   if (!['ACTIVE', 'INACTIVE'].includes(form.status)) throw new Error('Choose Active or Inactive.');

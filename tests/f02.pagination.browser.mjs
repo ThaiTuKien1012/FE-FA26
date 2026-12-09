@@ -292,7 +292,7 @@ try {
   await new Promise((done,reject)=>{ws.addEventListener('open',done,{once:true});ws.addEventListener('error',reject,{once:true})});page=new CDP(ws);
   page.on('Fetch.requestPaused',data=>fixture(data).catch(error=>{if(!closing&&!/Invalid InterceptionId/.test(error.message))errors.push(error.message)}));page.on('Runtime.exceptionThrown',data=>errors.push(data.exceptionDetails.exception?.description||data.exceptionDetails.text));
   await page.call('Page.enable');await page.call('Runtime.enable');await page.call('Fetch.enable',{patterns:[{urlPattern:'*'}]});await page.call('Emulation.setTimezoneOverride',{timezoneId:'Asia/Ho_Chi_Minh'});await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  await page.call('Page.navigate',{url:origin+'/login'});await has('Sign in to the system');await login();
+  await page.call('Page.navigate',{url:origin+'/login'});await has('Sign in to your account');await login();
   if(phase==='before') { dataset('Batch',2);await mount('Batch');await capture('before-batches-two-desktop');await page.call('Emulation.setDeviceMetricsOverride',{width:390,height:900,deviceScaleFactor:1,mobile:true});await capture('before-batches-two-mobile'); }
   else await afterChecks();
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (height/pagination controlled fixtures)',phase,checks,measurements,realBackendWrites:0,artifacts},null,2));
