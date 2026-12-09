@@ -4,22 +4,22 @@ import { authCopy } from '../authMessages';
 import { useAuthFields } from './AuthFormFeedback';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Mail, ShieldCheck, Lock, Eye, EyeOff, RotateCw } from 'lucide-react';
-import { authService, AuthUser } from '../../../services/authService';
-import { ActiveNavScreen } from '../../../types/mining';
+import { authService } from '../../../services/authService';
 
 interface RegisterViewProps {
-  onRegisterSuccess: (user: AuthUser, destinationScreen: ActiveNavScreen) => void;
+  onRegistrationComplete: (email: string) => void;
   onNavigateLogin: () => void;
   onNavigateHome: () => void;
 }
 
 export const RegisterView: React.FC<RegisterViewProps> = ({
-  onRegisterSuccess,
+  onRegistrationComplete,
   onNavigateLogin, onNavigateHome
 }) => {
   // Step 1: Email Request, Step 2: OTP Verification, Step 3: Name & Password Setup
   const fields = useAuthFields();
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [completed, setCompleted] = useState(false);
 
   // Form fields
   const [email, setEmail] = useState('');
@@ -165,18 +165,9 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       });
 
       if (res.success) {
-        setSuccessNotice('Account created. Signing in...');
-        // Automatically login with the new credentials
-        const loginRes = await authService.login({ email, password });
-        if (loginRes.success && loginRes.user) {
-          setTimeout(() => {
-            onRegisterSuccess(loginRes.user!, loginRes.user!.defaultScreen);
-          }, 800);
-        } else {
-          setTimeout(() => {
-            onNavigateLogin();
-          }, 1200);
-        }
+        setPassword('');
+        setConfirmPassword('');
+        setCompleted(true);
       } else {
         setErrorMessage(res.message);
       }
@@ -188,6 +179,16 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   };
 
   const dismissFeedback = useCallback(() => { setErrorMessage(null); setSuccessNotice(null); }, []);
+  if (completed) return <AuthFlowLayout title="Account created" subtitle="You're ready to sign in with your new account." steps={['Email address', 'Verification', 'Account setup']} step={3} completedThrough={3} onNavigateLogin={() => onRegistrationComplete(email)} onNavigateHome={onNavigateHome}>
+    <div className="space-y-5">
+      <div role="status" className="rounded-xl bg-emerald-50 p-4 text-emerald-800">
+        <ShieldCheck size={28} aria-hidden="true" className="mb-2" />
+        <p>Your account has been created successfully.</p>
+        <p className="mt-1 break-all font-semibold">{email}</p>
+      </div>
+      <button type="button" onClick={() => onRegistrationComplete(email)} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white">Back to sign in</button>
+    </div>
+  </AuthFlowLayout>;
   return <AuthFlowLayout title={step===1?'Create your account':step===2?'Verify your email':'Complete your account'} subtitle={step===1?'Enter your email to get started.':step===2?'Enter your verification code.':'Enter your name and choose a password.'} steps={['Email address','Verification','Account setup']} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
 <AuthFlowFeedback errorTitle="Registration unavailable" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
               {/* STEP 1: Email Form */}

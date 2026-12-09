@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
-import type { Placement, StoreProduct } from '../customer.types';
+import type { Placement } from '../customer.types';
 import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { placementProducts } from '../customerPlacements';
 import { homeHighlightSections } from '../customerHighlights';
@@ -73,9 +73,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   })).filter(section => section.products.length > 0);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
-  const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
-    product={product} storeLabel={storeName} saved={saved.includes(`${slug}/${product.productId}`)} quantity={0}
-    onSave={() => home.toggleSaved(`${slug}/${product.productId}`)} onOpen={() => onProduct(slug, product.productId)} english />;
   const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>
     <ProductCard product={product} saved={saved.includes(`${product.storeSlug}/${product.productId}`)}
       quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
@@ -193,7 +190,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <button disabled={home.page === home.totalPages} onClick={() => home.setPage(home.page + 1)} aria-label="Next page">Next <ArrowRight size={17} /></button>
           </nav>}
         </section>
-        <CustomerHighlights id="fm-highlights" sections={highlights} card={product => card(product.storeSlug, product.storeName, product)} />
+        <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
         <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">
           <div><StoreIcon size={22} /><strong>Local stores</strong><p>Browse products from the stores around you.</p></div>
           <div><Tag size={22} /><strong>Current prices</strong><p>See product prices from each store.</p></div>

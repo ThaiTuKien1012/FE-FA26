@@ -430,12 +430,19 @@ try {
     await has(first, 'Complete your account');
     await input(first, '#reg-name', 'Registration Fixture'); await input(first, '#reg-password', 'FixturePassword12'); await input(first, '#reg-confirm', 'FixturePassword12');
     await first.evaluate("document.querySelector('#reg-terms').click()");
-    // A completed registration whose automatic sign-in fails retains the existing Login fallback.
-    state.rejectLogin = true;
-    await first.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
-    await until(first, "location.pathname==='/login' && !!document.querySelector('#identifier')", 'registration returns to Login when automatic sign-in fails');
+    // Registration must return to Login even when login would succeed.
     state.rejectLogin = false;
-    checks.push('Register navigation, OTP and strict completion payload; completed registration falls back to Login when automatic sign-in fails');
+    const loginRequestsBeforeRegistration = calls.filter(c => c.path === '/api/auth/login').length;
+    await first.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
+    await has(first, 'Your account has been created successfully.');
+    assert.equal(await first.evaluate("location.pathname"), '/register', 'Success stays visible until the user returns to sign in');
+    await click(first, 'Back to sign in');
+    await until(first, "location.pathname==='/login' && !!document.querySelector('#identifier')", 'successful registration returns to Login');
+    state.rejectLogin = false;
+    await has(first, 'Account created. Sign in to continue.');
+    assert.equal(await first.evaluate("document.querySelector('#identifier').value"), 'fixture@example.invalid');
+    assert.equal(calls.filter(c => c.path === '/api/auth/login').length, loginRequestsBeforeRegistration, 'Registration does not automatically sign in');
+    checks.push('Register OTP and completion return to Login with success notice and email, without automatic sign-in');
   }
   await navigate(first, '/login'); await emailLogin(first); await has(first, 'Weight Settings');
   assert.equal(await first.evaluate("localStorage.getItem('retailspace_auth_token')"), null);

@@ -63,6 +63,7 @@ const StoreManagementView = lazy(() => import('./features/storeManagement/StoreM
   .then(module => ({ default: module.StoreManagementView })));
 
 export default function App() {
+  const [registeredEmail, setRegisteredEmail] = useState('');
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => authService.getCurrentUser());
   const recommendationReturn=useRef(recommendationReturnPath(window.location.search));
   const [customerResume] = useState(() => currentUser?.role === 'End-Customer'
@@ -325,6 +326,7 @@ export default function App() {
   if (currentScreen === 'login' || (!currentUser && !publicScreens.includes(currentScreen))) {
     return (
       <LoginView
+        registeredEmail={registeredEmail}
         onLoginSuccess={handleLoginSuccess}
         onNavigateHome={() => handleNavigate('customer-home')}
         onNavigateRegister={() => {
@@ -349,7 +351,11 @@ export default function App() {
     return (
       <RegisterView
         onNavigateHome={() => handleNavigate('customer-home')}
-        onRegisterSuccess={handleLoginSuccess}
+        onRegistrationComplete={email => {
+          setRegisteredEmail(email);
+          syncBrowserUrl('login');
+          setCurrentScreen('login');
+        }}
         onNavigateLogin={() => {
           syncBrowserUrl('login');
           setCurrentScreen('login');

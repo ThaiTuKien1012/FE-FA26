@@ -20,6 +20,7 @@ import { authService, AuthUser } from '../../../services/authService';
 import { ActiveNavScreen } from '../../../types/mining';
 
 interface LoginViewProps {
+  registeredEmail?: string;
   onLoginSuccess: (user: AuthUser, destinationScreen: ActiveNavScreen) => void;
   onNavigateHome?: () => void;
   onNavigateRegister?: () => void;
@@ -32,6 +33,7 @@ declare global {
 }
 
 export const LoginView: React.FC<LoginViewProps> = ({
+  registeredEmail,
   onLoginSuccess,
   onNavigateHome,
   onNavigateRegister,
@@ -43,7 +45,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const ownsSessionNotice = sessionState.status === 'anonymous' && sessionState.noticeKind !== 'success' && Boolean(sessionState.notice);
   const ownsStoreNotice = ownsSessionNotice && sessionState.notice === authCopy.storeInactive;
   const [inheritedNoticeDismissed, setInheritedNoticeDismissed] = useState(false);
-  const [identifier, setIdentifier] = useState('');
+  const [identifier, setIdentifier] = useState(registeredEmail ?? '');
   const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
   const [busy, setBusy] = useState<'email' | 'google' | 'otp' | null>(null);
@@ -56,7 +58,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const [emailFeedback, setEmailFeedback] = useState<LoginFeedback | null>(null);
   const [googleFeedback, setGoogleFeedback] = useState<LoginFeedback | null>(null);
   const [otpFeedback, setOtpFeedback] = useState<LoginFeedback | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [successNotice, setSuccessNotice] = useState<string | null>(registeredEmail ? 'Account created. Sign in to continue.' : null);
   const [googlePending] = useState<{ token: string; email: string } | null>(null);
   const [googleOtp, setGoogleOtp] = useState('');
   const [forgotOpen, setForgotOpen] = useState(false);
