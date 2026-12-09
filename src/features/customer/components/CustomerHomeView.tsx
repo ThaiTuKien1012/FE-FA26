@@ -4,6 +4,7 @@ import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement, StoreProduct } from '../customer.types';
 import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
+import { placementProducts } from '../customerPlacements';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -57,6 +58,19 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     });
   };
   const activeHeroStore = selectedStore;
+  const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
+  const prioritySections = ([
+    { type: 'EXPIRY', title: 'Enjoy soon' },
+    { type: 'SEASONAL', title: 'In season' },
+  ] as const).map(({ type, title }) => ({
+    type,
+    title,
+    products: placementProducts(selectedHome?.home, type).map(({ product }) => ({
+      ...product,
+      storeSlug: selectedHome?.store.storeSlug ?? '',
+      storeName: selectedHome?.store.name ?? '',
+    })),
+  })).filter(section => section.products.length > 0);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
   const card = (slug: string, storeName: string, product: StoreProduct) => <ProductCard key={`${slug}/${product.productId}`}
@@ -123,7 +137,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             {!stores.length && <p>No stores are open right now.</p>}
           </div>}
         </div>
-        <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>
+        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
       </div>
     </nav></div>
     <main id="fm-main">
@@ -147,6 +161,10 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
+        {prioritySections.map(section => <section key={section.type} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
+          <div className="freshora-section-heading"><h2>{section.title}</h2></div>
+          <div className="fm-products-grid customer-product-grid freshora-products-grid">{section.products.map(homeCard)}</div>
+        </section>)}
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
           <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured products</h2></div>
           </div>

@@ -159,3 +159,47 @@
 .f08-publish-dialog form{display:grid;gap:12px}
 .f08-publish-dialog .f07-actions{justify-content:flex-end;flex-wrap:wrap}
 .f07-publish-name{font-weight:700}
+.f07-toast{position:fixed;top:24px;right:24px;z-index:1100;width:min(420px,calc(100vw - 32px));display:flex;align-items:flex-start;gap:12px;padding:16px 18px;background:#fff;border:1px solid #d5e6d1;border-radius:16px;box-shadow:0 18px 50px #213c2c24;color:#315b48;font-size:14px;line-height:1.5}
+.f07-toast>svg{flex:none;color:#3c9867;margin-top:1px}.f07-toast span{flex:1}.f07-toast button{border:0;background:transparent;color:#647b6c;cursor:pointer;padding:2px;line-height:0}
+@media(max-width:520px){.f07-toast{top:12px;right:16px}}
+.f07-operational-review{width:100%;max-width:none;margin:16px 0 0;padding:20px 24px;display:flex;align-items:center;gap:10px 20px;flex-wrap:wrap;box-shadow:none}
+.f07-operational-review>.f07-eyebrow{width:100%}
+.f07-operational-review h2{font-size:20px;line-height:1.2;letter-spacing:-.02em;overflow-wrap:anywhere}
+.f07-operational-status{display:flex;align-items:center;gap:12px;color:#526c5d;font-size:13px;flex:1;min-width:220px}
+.f07-operational-badge{display:inline-flex;align-items:center;border-radius:999px;background:#eaf3e5;color:#315b48;padding:6px 12px;font-size:12px;font-weight:700;white-space:nowrap}
+.f07-unified-flow{display:flex;flex-direction:column;gap:20px}
+.f07-unified-flow.is-review-first>#f07-campaign-review{order:-1}
+.f07-unified-flow #f07-campaign-review .f08-live-view{max-width:none;margin:0}
+.f07-unified-flow .f08-live-main{grid-template-columns:minmax(0,1fr)}
+.f07-unified-flow .f08-live-intro{background:#fff;padding:30px}
+.f07-unified-flow .f08-live-intro>.f07-button{margin-top:20px}
+.f08-live-reports>.f07-campaign-card{border:0;box-shadow:none;padding:18px 0 0;margin:0}
+.f08-review-card{display:grid;gap:16px;max-width:none;margin:0;padding:30px}
+.f08-review-card h2{font-size:28px;line-height:1.2;margin:0;color:#234438}
+.f08-review-card p{font-size:14px;line-height:1.5;color:#66796d;margin:0}
+.f08-review-card .f07-actions{margin-top:8px}
+@media(max-width:700px){.f08-review-card{padding:20px}.f08-review-card h2{font-size:23px}}
+@media(max-width:700px){.f07-unified-flow .f08-live-intro{padding:20px}}
+.f07-operational-review>.f07-button{margin-left:auto;white-space:nowrap}
+.f07-operational-review>.f07-validation,.f07-operational-review>.f07-muted,.f07-operational-review>section{flex-basis:100%}
+@media(max-width:700px){.f07-operational-review{padding:18px}.f07-operational-review h2{width:100%}.f07-operational-review>.f07-button{margin-left:0}}
+.f08-compact-review{grid-template-columns:minmax(0,1fr);gap:14px;scroll-margin-top:24px}
+.f08-compact-review .f07-campaign-card{padding:24px}
+.f08-compact-review .f07-campaign-heading h2{font-size:20px}
+.f08-compact-review .f07-campaign-heading p{margin:7px 0 0;font-size:14px}
+.f08-compact-review .f08-choice-step{border:0;padding:20px 0}
+.f08-compact-review .f07-layout-choice{min-height:145px;padding:18px}
+.f08-compact-review .f07-layout-choice>strong{font-size:16px;margin-top:10px}
+.f08-compact-review .f07-layout-choice>small{font-size:13px}
+.f08-compact-review .f08-publish-step{padding:16px 0 0}
+.f08-compact-review .f08-publish-step>div{display:flex;align-items:center;justify-content:space-between;gap:14px;flex-wrap:wrap}
+.f08-compact-review .f08-publish-step p{margin:0;font-size:14px}
+.f08-simulation-panel>summary{cursor:pointer;font-size:14px;font-weight:650;color:#315b48}
+.f08-simulation-panel[open]>summary{margin-bottom:22px}
+@media(max-width:520px){.f08-compact-review .f07-campaign-card{padding:18px}.f08-compact-review .f08-publish-step .f07-actions{width:100%}.f08-compact-review .f08-publish-step .f07-button{width:100%;justify-content:center}}
+.f08-publish-dialog{width:min(640px,calc(100vw - 32px));max-height:calc(100dvh - 32px);overflow-y:auto;padding:28px}
+.f08-dialog-choices{margin:8px 0 12px}
+.f08-dialog-choices .f07-layout-choice{min-height:190px;padding:18px}
+.f08-dialog-choices .f07-layout-choice>small{font-size:13px}
+.f08-dialog-choices .f07-layout-choice>strong{font-size:17px}
+@media(max-width:520px){.f08-publish-dialog{padding:20px}.f08-dialog-choices{grid-template-columns:1fr 1fr;gap:10px}.f08-dialog-choices .f07-layout-choice{padding:12px;min-height:190px}.f08-publish-dialog .f07-actions .f07-primary{flex:1;justify-content:center}}

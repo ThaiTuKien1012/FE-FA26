@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type Ref } from 'react';
+import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, LockKeyhole, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
@@ -27,10 +27,10 @@ interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
   placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
   priority?: { role: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
-  onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onAutoFill: () => void; onReset: () => void; onNext: () => void;
+  onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onSaveAndContinue: () => void; onReviewPublish?: () => void; operationalActions?: ReactNode; operationalStage?: string; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
-export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, onChange, onSave, onPreview, onReady, onAutoFill, onReset, onNext }: Props) {
+export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, onChange, onSave, onPreview, onReady, onSaveAndContinue, onReviewPublish, operationalActions, operationalStage, onAutoFill, onReset, onNext }: Props) {
   const user = useSyncExternalStore(authService.subscribe, authService.getCurrentUser, authService.getCurrentUser);
   const scope = JSON.stringify([authService.getSessionId(), user?.id, user?.storeId, user?.role, b.snapshotId, b.version]);
   const cache = useMemo(() => ({ names: new Map<number, string | null>(), images: new Map<number, string>() }), [scope]);
@@ -40,8 +40,14 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const setRole = priority?.onRole ?? setLegacyRole;
   const historicBaseline = role === 'A' && !priority;
   const current = role === 'A' ? a : b;
+  const [priorityEditing, setPriorityEditing] = useState(a.status !== 'READY');
+  useEffect(() => { if (priority) setPriorityEditing(current.status !== 'READY'); }, [Boolean(priority), current.layoutId]);
+  useEffect(() => {
+    if (priority && current.status === 'READY' && !dirty) setPriorityEditing(false);
+  }, [Boolean(priority), role, current.status, current.version, dirty]);
   const baselineProducts = canvasBlocks(a, a.placements, 'BASELINE', false).flatMap(block => block.products);
-  const editableLayout = !historicBaseline && canEdit;
+  const editableLayout = !historicBaseline && canEdit && (!priority || priorityEditing);
+  const showLibrary = editableLayout;
   const policy = layoutEditorPolicy(configuredPolicy, Boolean(priority), role);
   const [suggestions, setSuggestions] = useState<PrioritySuggestions>();
   const [priorityQuery, setPriorityQuery] = useState('');
@@ -203,8 +209,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   }
 
   return <section className="f07-designer" aria-label="F07 Layout Simulator">
-    <F07LayoutScores a={a} b={priority?.hasLayoutB === false ? null : b} dirtyB={role === 'B' && dirty} distinctProductsB={role === 'B' ? distinctCount : undefined} />
-    {!historicBaseline && hasValidationErrors && (placements.length > 0 || validationRequested) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
+    {editableLayout && <F07LayoutScores a={a} b={priority?.hasLayoutB === false ? null : b} dirtyB={role === 'B' && dirty} distinctProductsB={role === 'B' ? distinctCount : undefined} />}
+    {editableLayout && hasValidationErrors && (placements.length > 0 || validationRequested) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
       <h2 id="f07-layout-validation-title">Check Layout {role}</h2>
       <ul>
         {duplicates.map(conflict => <li key={conflict.message}>{conflict.message}{' '}
@@ -214,10 +220,10 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {arrangementErrors.map(error => <li key={error}>{error}</li>)}
       </ul>
     </section>}
-    <div className="f07-editor-grid">
+    <div className={`f07-editor-grid ${showLibrary ? '' : 'f07-editor-grid-readonly'}`}>
       {
-      <aside className="f07-library f07-panel">
-        <div className="f07-panel-heading"><div><h2>{priority ? 'Product & Recommendation Library' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
+      showLibrary && <aside className="f07-library f07-panel">
+        <div className="f07-panel-heading"><div><h2>{priority ? role === 'A' ? 'Choose products' : 'Choose product groups' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
         {historicBaseline ? <section className="f07-source-section" aria-label="Layout A baseline">
           <div className="f07-source-heading"><div><span className="f07-eyebrow">LAYOUT A</span><h3>Most purchased products</h3></div><span>{baselineProducts.length} products</span></div>
           <p className="f07-muted">Ranked by purchase frequency</p>
@@ -309,11 +315,11 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
       </aside>}
 
       <div className="f07-board f07-panel">
-        <div className="f07-board-heading"><div><h2>Layout Canvas</h2>{!historicBaseline && <p className="f07-muted">{placements.length} placements · {distinctCount} distinct products</p>}</div></div>
-        {role === 'B' && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
+        <div className="f07-board-heading"><div><h2>{priority ? editableLayout ? 'Arrange products' : 'Products in this layout' : 'Layout Canvas'}</h2>{!historicBaseline && <p className="f07-muted">{distinctCount} products</p>}</div></div>
+        {role === 'B' && editableLayout && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
         <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B</button>}</div><LayoutStatus value={current.status} /></div>
         {historicBaseline && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
-        {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'View only. A Merchandiser can arrange products in this draft campaign.' : 'View only. This campaign is no longer a draft.'}</div>}
+        {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'A Merchandiser is preparing this layout.' : campaignStatus === 'ACTIVE' ? 'These products are showing in your store.' : campaignStatus === 'PUBLISHED' ? 'Review these products before they go live.' : 'This layout is no longer active.'}</div>}
         {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">
@@ -368,13 +374,19 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
           })}
         </div>
         {!historicBaseline && <div className="f07-savebar">
-          <div><strong>{dirty ? 'Changes not saved' : current.status === 'READY' ? `Layout ${role} is ready` : `Saved layout · version ${current.version}`}</strong><small>{dirty ? 'Save your changes to continue.' : current.status === 'READY' ? 'Continue to campaign.' : current.valid ? 'Mark ready to continue.' : 'Add valid products before marking ready.'}</small>{validationRequested && <span role="status" className={busy ? 'f07-check-status' : current.valid ? 'f07-check-status is-valid' : 'f07-check-status is-invalid'}>{busy ? 'Checking the saved layout…' : current.valid ? 'Layout checked — no issues found.' : 'Layout checked — review the issues below.'}</span>}</div>
+          <div><strong>{operationalStage ?? (dirty ? 'Changes not saved' : current.status === 'READY' ? `Layout ${role} is ready` : `Saved layout · version ${current.version}`)}</strong><small>{operationalStage ? campaignStatus === 'PUBLISHED' ? 'Waiting to go live.' : campaignStatus === 'ACTIVE' ? 'Customers can see this layout.' : campaignStatus === 'DRAFT' ? 'Review the products below.' : 'This display is no longer active.' : dirty ? 'Save your changes to continue.' : current.status === 'READY' ? onReviewPublish ? 'Ready to publish.' : 'Continue to campaign.' : current.valid ? priority && role === 'A' ? 'Continue when your products are ready.' : 'Mark ready to continue.' : 'Add valid products before continuing.'}</small>{validationRequested && <span role="status" className={busy ? 'f07-check-status' : current.valid ? 'f07-check-status is-valid' : 'f07-check-status is-invalid'}>{busy ? 'Checking the saved layout…' : current.valid ? 'Layout checked — no issues found.' : 'Layout checked — review the issues below.'}</span>}</div>
           <div className="f07-actions">
+            {priority ? <>
+              {dirty && <button className="f07-button" disabled={busy} onClick={onReset}><RotateCcw size={15} />Undo changes</button>}
+              {canEdit && priorityEditing ? <button className="f07-button f07-primary" disabled={busy || !placements.length || saveErrors.length > 0 || Boolean(currentCapacity) || bundleErrors.length > 0 || duplicateErrors.length > 0} onClick={dirty || current.status !== 'READY' ? onSaveAndContinue : () => setPriorityEditing(false)}>{!dirty && current.status === 'READY' ? 'Done editing' : `Save Layout ${role}`}<ArrowRight size={16} /></button>
+                : <>{canEdit && current.status === 'READY' && <button className="f07-button" disabled={busy} onClick={() => setPriorityEditing(true)}>Edit products</button>}{canEdit && priority.hasLayoutB && <button className="f07-button" disabled={busy || dirty} onClick={() => setRole(role === 'A' ? 'B' : 'A')}>View Layout {role === 'A' ? 'B' : 'A'} <ArrowRight size={16} /></button>}{operationalActions ?? <button className="f07-button f07-primary" disabled={busy || dirty || current.status !== 'READY' || !current.valid} onClick={onReviewPublish ?? onNext}>{onReviewPublish && canEdit ? 'Review & publish' : canEdit && priority.hasLayoutB ? 'Choose layout to publish' : 'View campaign'} <ArrowRight size={16} /></button>}</>}
+            </> : <>
             <button className="f07-button" disabled={busy || !dirty} onClick={onReset} title="Undo unsaved changes and return to the latest saved layout"><RotateCcw size={15} />Undo changes</button>
             <button className="f07-button" disabled={busy || dirty} onClick={() => { setValidationRequested(true); onPreview(); }}><Eye size={15} />{busy && validationRequested ? 'Checking…' : 'Check layout'}</button>
             {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || saveErrors.length > 0} onClick={onSave}><Save size={15} />Save Layout {role}</button>
               <button className="f07-button" disabled={busy || dirty || !current.valid || hasValidationErrors || !placements.length || current.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
             <button className="f07-button f07-primary" disabled={busy || dirty || current.status !== 'READY' || !current.valid} onClick={onNext}>Continue to campaign <ArrowRight size={16} /></button>
+            </>}
           </div>
         </div>}
       </div>

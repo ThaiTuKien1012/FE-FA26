@@ -1,0 +1,13 @@
+﻿name,unit,requiresExpiry,sellingPrice,costPrice,initialQuantity,shelfLifeDays,description,imagePath
+Táo đỏ giòn,kg,true,59000,39000,45,14,"Táo đỏ tươi, giòn ngọt.",/images/demo-store-a-2026-12/apple.png
+Chuối chín tự nhiên,kg,true,32000,21000,50,7,"Chuối chín thơm, dùng ăn trực tiếp hoặc làm sinh tố.",/images/demo-store-a-2026-12/banana.png
+Cam vàng ngọt,kg,true,48000,31000,42,14,"Cam vàng mọng nước, vị ngọt thanh.",/images/demo-store-a-2026-12/orange.png
+Cà chua tươi,kg,true,28000,17000,40,7,Cà chua chín tươi cho bữa ăn hằng ngày.,/images/demo-store-a-2026-12/tomato.png
+Bông cải xanh,cái,true,35000,22000,35,7,"Bông cải xanh tươi, phù hợp món luộc và xào.",/images/demo-store-a-2026-12/broccoli.png
+Gạo thơm Jasmine 5kg,túi,false,135000,99000,30,0,"Gạo Jasmine hạt dài, thơm nhẹ.",/images/demo-store-a-2026-12/rice.png
+Trứng gà 6 quả,hộp,true,36000,25000,45,21,Hộp sáu quả trứng gà tươi.,/images/demo-store-a-2026-12/eggs.png
+Sữa tươi 1L,hộp,true,39000,29000,40,30,Sữa tươi dung tích một lít.,/images/demo-store-a-2026-12/milk.png
+Bánh mì sandwich,gói,true,30000,20000,35,7,"Bánh mì mềm, tiện dùng cho bữa sáng.",/images/demo-store-a-2026-12/bread.png
+Sữa chua nguyên chất,hộp,true,12000,8000,60,14,Sữa chua nguyên chất vị dịu.,/images/demo-store-a-2026-12/yogurt.png
+Cà phê rang xay 250g,gói,false,85000,59000,28,0,Cà phê rang xay thơm đậm.,/images/demo-store-a-2026-12/coffee.png
+Dầu ăn hướng dương 1L,chai,false,62000,45000,32,0,Dầu ăn hướng dương dùng nấu ăn hằng ngày.,/images/demo-store-a-2026-12/oil.png

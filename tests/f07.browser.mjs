@@ -293,6 +293,7 @@ try {
   await click('Layout A'); assert.equal(await evaluate("document.querySelector('[aria-label=\"Add recommendation 101\"]')===null||document.querySelector('[aria-label=\"Add recommendation 101\"]').disabled"), true);
   await capture('f07-baseline'); await click('Layout B');
   await click('Campaign & launch');
+  await until("Boolean(document.querySelector('[aria-label=\"Evaluation start\"]'))", 'campaign evaluation form');
   await evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
   await click('Run offline simulation'); await until("document.body.innerText.includes('Offline simulation report saved')");
   const checkReportUtility = async () => {
@@ -326,8 +327,8 @@ try {
     await go('/layouts-campaigns');
     await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
     await click('Campaign & launch');
-    if (status === 'ACTIVE') {
-      await until("document.body.innerText.includes('Live in your store')");
+    if (status === 'ACTIVE' || status === 'PUBLISHED') {
+      await until("document.body.innerText.includes('" + (status === 'ACTIVE' ? 'Live in your store' : 'Ready for your store') + "')");
       assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Evaluation start\"]'))"), false, 'An active campaign does not show the old simulation form');
       assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Saved simulation reports\"]'))"), true, 'Past analysis remains available');
       continue;
@@ -347,17 +348,17 @@ try {
   await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await capture('f07-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No mobile page overflow');
-  await checkScoreDescriptions('mobile');
+  assert.equal(await evaluate("document.querySelectorAll('.f07-layout-counts > div').length"), 0, 'Read-only mobile view hides technical layout scores');
   await click('Campaign & launch');
   await capture('f08-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No F08 mobile page overflow');
   checks.push('A/B Product counts and Priority coverage use separate non-overlapping lines on desktop and mobile');
   checks.push('read-only A and mobile layout');
-  role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('View only.')");
+  role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('A Merchandiser is preparing this layout.') || document.body.innerText.includes('Review these products before they go live.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
   await click('Campaign & launch'); await checkReportUtility();
-  const rejectButton = "[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Reject campaign')";
+  const rejectButton = "[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Request changes')";
   const rejectionWrites = () => calls.filter(call => call.path === '/api/campaigns/1/reject').length;
   const dialog = "document.querySelector('dialog[open][aria-labelledby=f08-reject-title]')";
   const feedbackField = 'dialog[open] textarea';
@@ -368,7 +369,7 @@ try {
   })()`);
   const submitRejection = () => click('Reject Campaign');
   const history = "document.querySelector('section[aria-labelledby=f08-rejection-history-title]')";
-  await click('Reject campaign'); await until('!!' + dialog);
+  await click('Request changes'); await until('!!' + dialog);
   const { nodes } = await call('Accessibility.getFullAXTree');
   assert.ok(nodes.some(node => node.role?.value === 'dialog' && node.name?.value === 'Reject Campaign'));
   assert.ok(nodes.some(node => node.role?.value === 'textbox' && node.name?.value === 'Rejection Feedback'));
@@ -382,7 +383,7 @@ try {
   await click('Cancel');
   await until('!' + dialog);
   assert.equal(rejectionWrites(), 0);
-  await click('Reject campaign');
+  await click('Request changes');
   for (const invalidFeedback of ['   ', '1234', '🛒'.repeat(4), 'x'.repeat(1001)]) {
     await fillFeedback(invalidFeedback);
     assert.equal(await evaluate(`${dialog}.querySelector('button[type=submit]').disabled`), true);
@@ -400,7 +401,7 @@ try {
   assert.equal(await evaluate(`!!${banner}`), false);
   assert.equal(await evaluate(`${option}.textContent.includes('Changes requested')`), false);
   for (const rejection of ['Review bundle quantities.', 'Move the anchor product.']) {
-    await click('Reject campaign'); await fillFeedback('  ' + rejection + '  ');
+    await click('Request changes'); await fillFeedback('  ' + rejection + '  ');
     const before = rejectionWrites();
     await evaluate(`(() => {
       const form = ${dialog}.querySelector('form');
@@ -410,7 +411,7 @@ try {
     await until("document.body.innerText.includes('Campaign returned to draft.')");
     assert.equal(rejectionWrites(), before + 1, 'double submit must send one request');
     assert.equal(await evaluate(rejectButton), false);
-    assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Activate campaign')"), false);
+    assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Show in store')"), false);
     await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
     assert.ok((await evaluate(`${history}.textContent`)).includes('Layout #2'));
     role = 'MERCHANDISER'; await go('/layouts-campaigns');
@@ -435,7 +436,7 @@ try {
   }
   await until(`${history}?.querySelector('li')?.textContent.includes('Move the anchor product.')`);
   assert.equal(await evaluate(`${history}.querySelector('li').textContent.includes('Move the anchor product.')`), true, 'newest rejection appears first');
-  await click('Activate campaign'); await until("document.body.innerText.includes('Campaign is now live in your store.')");
+  await click('Show in store'); await until("document.body.innerText.includes('Campaign is now live in your store.')");
   await until(`${history}?.textContent.includes('Review bundle quantities.') && ${history}?.textContent.includes('Move the anchor product.')`);
   assert.equal(await evaluate(rejectButton), false);
   await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
@@ -515,6 +516,40 @@ try {
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
   await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   checks.push('saved rows still render without a recommendation picker match and display server validation');
+  role = 'STORE_ADMIN'; campaign.source = 'ANALYSIS'; campaign.status = 'PUBLISHED'; campaign.selectedLayoutId = b.layoutId;
+  await go('/layouts-campaigns');
+  await until("document.body.innerText.includes('Ready for your store') && document.body.innerText.includes('Products in this layout')", 'Store Admin analysis review');
+  assert.equal(await evaluate("document.querySelectorAll('.f07-tabs').length"), 0, 'Store Admin sees one continuous screen');
+  assert.equal(await evaluate("document.querySelectorAll('.f07-library').length"), 0, 'Read-only Layout B has no unused editor sidebar');
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
+  await capture('store-admin-layout-b-review');
+  campaign.source = 'OPERATIONAL'; campaign.layoutBId = null; campaign.selectedLayoutId = a.layoutId;
+  await go('/layouts-campaigns');
+  await until("document.body.innerText.includes('Ready for Store Admin') && document.body.innerText.includes('Products in this layout')", 'Store Admin operational review');
+  assert.equal(await evaluate("document.querySelectorAll('.f07-tabs,.f07-library').length"), 0, 'Operational review uses one full-width layout');
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
+  await capture('store-admin-layout-a-review');
+  checks.push('Store Admin gets one screen for both Layout A and Layout B review, with clear activation action and no editor sidebar');
+  role = 'MERCHANDISER'; campaign.source = 'ANALYSIS'; campaign.layoutBId = b.layoutId; campaign.status = 'DRAFT';
+  b.status = 'READY'; b.valid = true; b.validationErrors = []; b.placements.forEach(item => { item.valid = true; item.validationErrors = []; });
+  await go('/layouts-campaigns'); await click('Choose layout to publish');
+  await until("!!document.querySelector('dialog[open] [aria-label=\"Choose layout to send\"]')", 'layout picker opens as a dialog');
+  const writesBeforeChoice = calls.filter(item => item.method !== 'GET').length;
+  await evaluate("document.querySelector('dialog[open] .f07-layout-choice:last-child').click()");
+  assert.equal(calls.filter(item => item.method !== 'GET').length, writesBeforeChoice, 'Choosing a layout stays local until Send');
+  assert.equal(await evaluate("document.querySelectorAll('#f07-campaign-review .f07-layout-choices').length"), 0, 'No duplicate inline chooser');
+  await capture('choose-layout-dialog');
+  await click('Cancel');
+  await until("!document.querySelector('dialog[open]')");
+  assert.equal(calls.filter(item => item.method !== 'GET').length, writesBeforeChoice, 'Cancel does not write a decision or publish');
+  await click('Choose layout to publish');
+  await until("!!document.querySelector('dialog[open] [aria-label=\"Choose layout to send\"]')");
+  await evaluate("document.querySelector('dialog[open] .f07-layout-choice:last-child').click()");
+  await click('Send to Store Admin');
+  await until("document.body.innerText.includes('Campaign published') && !document.querySelector('dialog[open]')");
+  assert.equal(campaign.selectedLayoutId, b.layoutId);
+  assert.equal(campaign.status, 'PUBLISHED');
+  checks.push('Layout picker opens in a centered dialog; local selection, Cancel and no duplicate inline chooser');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS', checks, realBackendWrites: 0, artifacts }, null, 2));
 } finally { ws?.close(); chrome.kill(); }

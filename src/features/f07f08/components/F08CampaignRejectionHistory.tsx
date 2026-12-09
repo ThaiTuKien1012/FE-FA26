@@ -4,7 +4,7 @@ import { f07f08Api, type CampaignRejection } from '../f07f08.api';
 
 type HistoryState = { status: 'loading' | 'error' } | { status: 'success'; records: CampaignRejection[] };
 
-export function F08CampaignRejectionHistory({ campaignId, version, hideEmpty = false }: { campaignId: number; version: number; hideEmpty?: boolean }) {
+export function F08CampaignRejectionHistory({ campaignId, version, hideEmpty = false, collapsed = false }: { campaignId: number; version: number; hideEmpty?: boolean; collapsed?: boolean }) {
   const [history, setHistory] = useState<HistoryState>({ status: 'loading' });
   const [attempt, setAttempt] = useState(0);
 
@@ -21,9 +21,9 @@ export function F08CampaignRejectionHistory({ campaignId, version, hideEmpty = f
     return () => controller.abort();
   }, [campaignId, version, attempt]);
 
-  if (hideEmpty && history.status === 'success' && history.records.length === 0) return null;
+  if (hideEmpty && (history.status === 'loading' || (history.status === 'success' && history.records.length === 0))) return null;
 
-  return <section className="f07-panel f07-campaign-card col-span-full" aria-labelledby="f08-rejection-history-title">
+  const historyPanel = <section className="f07-panel f07-campaign-card col-span-full" aria-labelledby="f08-rejection-history-title">
     <h2 id="f08-rejection-history-title" tabIndex={-1}>Rejection history</h2>
     {history.status === 'loading' && <p className="f07-muted" role="status">Loading rejection history…</p>}
     {history.status === 'error' && <div className="f07-actions mt-3">
@@ -44,4 +44,7 @@ export function F08CampaignRejectionHistory({ campaignId, version, hideEmpty = f
         </li>)}
       </ol>)}
   </section>;
+  return collapsed && history.status === 'success' && history.records.length > 0
+    ? <details className="f07-panel f08-live-reports"><summary>Past feedback</summary>{historyPanel}</details>
+    : historyPanel;
 }
