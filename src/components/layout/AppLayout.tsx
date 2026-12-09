@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import {
   Package, BarChart3, Bell, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
-  Layers, Store, LayoutGrid, LayoutDashboard, Settings, Upload, History, ReceiptText, Menu, X,
+  Layers, Store, LayoutGrid, LayoutDashboard, LayoutTemplate, Settings, Upload, History, ReceiptText, Menu, X,
   type LucideIcon
 } from 'lucide-react';
 import { ActiveNavScreen } from '../../types/mining';
@@ -157,16 +157,18 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <SidebarSection title="OVERVIEW">
                   <SidebarItem screen="overview" label="Mining Overview" icon={LayoutGrid} active={currentScreen === 'overview'} onNavigate={onNavigate} />
                 </SidebarSection>
-                <SidebarSection title="ANALYTICS MANAGEMENT">
-                  {SYSTEM_MINING_NAV.filter(item=>item.screen!=='overview').map(item=><React.Fragment key={item.screen}>
-                    <SidebarItem screen={item.screen} label={item.label} icon={item.screen==='setup'?Settings:History} active={currentScreen===item.screen} onNavigate={onNavigate}/>
-                    {item.screen==='setup'&&<SidebarItem screen="lambda-policy" label="Priority Strength Policy" icon={SlidersHorizontal} active={currentScreen === 'lambda-policy'} onNavigate={onNavigate} />}
-                  </React.Fragment>)}
-                </SidebarSection>
                 <SidebarSection title="SYSTEM MANAGEMENT">
-                  <SidebarItem screen="layout-capacity-policy" label="Layout Capacity Policy" icon={SlidersHorizontal} active={currentScreen === 'layout-capacity-policy'} onNavigate={onNavigate} />
-                  <SidebarItem screen="admin-stores" label="Stores" icon={Store} active={currentScreen === 'admin-stores'} onNavigate={onNavigate} />
+                  <SidebarItem screen="admin-stores" label="Store Management" icon={Store} active={currentScreen === 'admin-stores'} onNavigate={onNavigate} />
                   <SidebarItem screen="users" label="Users & Roles" icon={Users} active={currentScreen === 'users'} onNavigate={onNavigate} />
+                </SidebarSection>
+                <SidebarSection title="ANALYTICS MANAGEMENT">
+                  <SidebarItem screen="lambda-policy" label="Priority Strength Policy" icon={SlidersHorizontal} active={currentScreen === 'lambda-policy'} onNavigate={onNavigate} />
+                  {SYSTEM_MINING_NAV.filter(item => item.screen !== 'overview').map(item => (
+                    <SidebarItem key={item.screen} screen={item.screen} label={item.label} icon={item.screen === 'setup' ? Settings : History} active={currentScreen === item.screen} onNavigate={onNavigate} />
+                  ))}
+                </SidebarSection>
+                <SidebarSection title="LAYOUT MANAGEMENT">
+                  <SidebarItem screen="layout-capacity-policy" label="Layout Capacity" icon={LayoutTemplate} active={currentScreen === 'layout-capacity-policy'} onNavigate={onNavigate} />
                 </SidebarSection>
               </>
             )}

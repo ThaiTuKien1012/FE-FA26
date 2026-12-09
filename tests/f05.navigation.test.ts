@@ -41,12 +41,11 @@ test('Store context is preserved while request/run context stays within History 
 });
 
 test('sidebar matches the required groups and has exactly one active item for each destination',()=>{
-  const menus=[...SYSTEM_MINING_NAV.map(x=>x.screen),'users','lambda-policy'] as ActiveNavScreen[];
+  const menus=[...SYSTEM_MINING_NAV.map(x=>x.screen),'admin-stores','users','lambda-policy','layout-capacity-policy'] as ActiveNavScreen[];
   for(const screen of menus){
     const html=renderToStaticMarkup(createElement(AppLayout,{currentScreen:screen,currentUser:user,onNavigate:()=>{},children:null}));
-    for(const group of ['OVERVIEW','ANALYTICS MANAGEMENT','SYSTEM MANAGEMENT'])assert.ok(html.includes(group));
-    for(const label of ['Mining Overview','Mining Settings','Priority Strength Policy','Mining History','Users &amp; Roles'])assert.ok(html.includes(label));
-    const order=['OVERVIEW','Mining Overview','ANALYTICS MANAGEMENT','Mining Settings','Priority Strength Policy','Mining History','SYSTEM MANAGEMENT','Users &amp; Roles'];
+    const order=['OVERVIEW','Mining Overview','SYSTEM MANAGEMENT','Store Management','Users &amp; Roles','ANALYTICS MANAGEMENT','Priority Strength Policy','Mining Settings','Mining History','LAYOUT MANAGEMENT','Layout Capacity'];
+    for(const label of order)assert.ok(html.includes(label),label);
     for(let i=1;i<order.length;i++)assert.ok(html.indexOf(order[i-1])<html.indexOf(order[i]),order[i]);
     assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
     assert.equal(html.includes('Run Analysis'),false);assert.equal(html.includes('Run Mining'),false);

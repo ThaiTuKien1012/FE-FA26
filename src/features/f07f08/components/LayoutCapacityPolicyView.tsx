@@ -1,3 +1,4 @@
+import { ArrowLeftRight, CalendarClock, Info, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CAPACITY_SECTIONS, buildCapacityUpdate, capacityDraft, getLayoutCapacityPolicy,
@@ -5,10 +6,17 @@ import {
   type CapacityDraft, type LayoutCapacityPolicy,
 } from '../f07.capacity';
 
-const card = 'rounded-2xl border border-[var(--hupm-border,#e7e2d8)] bg-white p-5 sm:p-6';
-const field = 'mt-1 block w-full rounded-lg border border-[var(--hupm-border,#e7e2d8)] p-2 text-base';
-const button = 'rounded-lg border border-[var(--hupm-border,#e7e2d8)] px-4 py-2 text-sm font-medium disabled:opacity-50';
-const primary = `${button} bg-[var(--hupm-primary,#1e3a2f)] text-white`;
+
+const card = 'min-w-0 rounded-2xl border border-[#E7E2D8]';
+const field = 'h-11 w-full min-w-0 rounded-lg border border-[#E7E2D8] bg-white px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-[#356B54]';
+const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E7E2D8] px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:opacity-50';
+const secondary = button + ' bg-white text-[#1E3A2F] hover:bg-[#EDF5F0]';
+const primary = button + ' bg-[#1E3A2F] text-white hover:bg-[#2D604A]';
+const iconBox = 'inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF5F0] text-[#356B54]';
+const icons = {
+  EXPIRY: CalendarClock, SEASONAL: Sun, BANNER: Megaphone, BUNDLE: Package,
+  CROSS_SELL: ArrowLeftRight, FBT: ShoppingBasket, PROMOTION: Tag,
+};
 
 export function LayoutCapacityPolicyView() {
   const [policy, setPolicy] = useState<LayoutCapacityPolicy | null>(null);
@@ -40,9 +48,23 @@ export function LayoutCapacityPolicyView() {
     return () => request.current?.abort();
   }, [reload]);
 
+  const baseline = policy ? capacityDraft(policy) : null;
+  const dirty = draft !== null && JSON.stringify(draft) !== JSON.stringify(baseline);
+  let validationError = '';
+  if (policy && draft && dirty) {
+    try { buildCapacityUpdate(policy.version, draft); }
+    catch (cause) { validationError = message(cause); }
+  }
+  function refresh() {
+    if (busy || request.current || (dirty && !window.confirm('Discard unsaved changes and refresh the policy?'))) return;
+    setError('');
+    setNotice('');
+    setReload(value => value + 1);
+  }
+
   async function save(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!policy || !draft || busy || request.current) return;
+    if (!policy || !draft || !dirty || validationError || busy || request.current) return;
     setError('');
     setNotice('');
     const controller = new AbortController();
@@ -72,54 +94,83 @@ export function LayoutCapacityPolicyView() {
     }
   }
 
-  return <div className="mx-auto max-w-4xl space-y-5 p-4 sm:p-6">
-    <header>
-      <h1 className="text-2xl font-semibold text-[#1E3A2F]">Layout Capacity Policy</h1>
-      <p className="mt-2 text-sm text-[#6D7974]">Layout A and Layout B each use the same limits and have independent capacity.</p>
-    </header>
-    <section className={card} aria-labelledby="layout-capacity-heading" aria-busy={busy}>
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <h2 id="layout-capacity-heading" className="text-lg font-semibold">Placement and block limits</h2>
-        <button type="button" className={button} disabled={busy} onClick={() => {
-          setError('');
-          setNotice('');
-          setReload(value => value + 1);
-        }}>Refresh policy</button>
+  return <div className="min-w-0 space-y-5" aria-busy={busy}>
+    <header className="flex flex-wrap items-start justify-between gap-3">
+      <div>
+        <h1 className="text-2xl font-semibold tracking-tight text-[#191C1B] sm:text-3xl">Layout Capacity</h1>
+        <p className="mt-2 text-base text-[#6D7974]">Configure placement and block limits for store layouts.</p>
       </div>
-      {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-      {notice && <p role="status" className="mt-4 rounded-xl bg-green-50 p-3 text-sm text-green-900">{notice}</p>}
-      {policy && draft ? <form onSubmit={save} noValidate className="mt-5 space-y-4">
-        <fieldset disabled={busy} className="space-y-4">
-          <label className="block text-sm font-medium sm:max-w-xs">
-            Total placements per layout
-            <input className={field} inputMode="numeric" value={draft.totalPlacements}
-              onChange={event => setDraft({ ...draft, totalPlacements: event.target.value })} />
-          </label>
-          <p className="text-sm text-[#6D7974]">Every placement counts toward the total, including repeated products placed in different sections or blocks.</p>
-          {CAPACITY_SECTIONS.map(([zone, label]) => <fieldset key={zone} className="grid gap-3 rounded-xl border border-[#E7E2D8] px-3 pb-3 sm:grid-cols-2">
-            <legend className="px-1 text-sm font-medium">{label}</legend>
-            <label className="block text-sm">Maximum blocks
-              <input className={field} inputMode="numeric" value={draft.sections[zone].maxBlocks}
-                aria-label={`${label} maximum blocks`} onChange={event => setDraft({
-                  ...draft,
-                  sections: { ...draft.sections, [zone]: { ...draft.sections[zone], maxBlocks: event.target.value } },
-                })} />
-            </label>
-            <label className="block text-sm">Maximum placements
-              <input className={field} inputMode="numeric" value={draft.sections[zone].maxPlacements}
-                aria-label={`${label} maximum placements`} onChange={event => setDraft({
-                  ...draft,
-                  sections: { ...draft.sections, [zone]: { ...draft.sections[zone], maxPlacements: event.target.value } },
-                })} />
-            </label>
-          </fieldset>)}
-        </fieldset>
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="submit" className={primary} disabled={busy}>{busy ? 'Working…' : 'Save policy'}</button>
-          <p className="text-sm text-[#6D7974]">Policy version {policy.version}</p>
+      <button type="button" className={secondary} disabled={busy} onClick={refresh}><RefreshCw size={16} aria-hidden="true" />Refresh</button>
+    </header>
+    {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
+    {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-900">{notice}</p>}
+    {busy && <p role="status" className="text-sm text-[#6D7974]">{policy ? 'Updating policy?' : 'Loading policy?'}</p>}
+    {policy && draft && <form onSubmit={save} noValidate className="space-y-5">
+      <fieldset disabled={busy} className="min-w-0 space-y-5">
+        <section className={card + ' flex flex-wrap items-center justify-between gap-4 bg-[#F3F8F4] p-4 sm:p-5'} aria-labelledby="capacity-total">
+          <div className="flex items-start gap-3">
+            <span className={iconBox}><LayoutTemplate size={17} aria-hidden="true" /></span>
+            <div>
+              <h2 id="capacity-total" className="text-lg font-semibold">Total Layout Capacity</h2>
+              <p className="mt-1 text-sm text-[#6D7974]">Maximum placements allowed in each layout.</p>
+            </div>
+          </div>
+          <div className="w-full sm:w-auto">
+            <label htmlFor="total-placements" className="block text-sm font-medium">Total placements per layout</label>
+            <input id="total-placements" className={field + ' mt-1 max-w-40'} inputMode="numeric" aria-describedby="capacity-total-help"
+              value={draft.totalPlacements} onChange={event => { setDraft({ ...draft, totalPlacements: event.target.value }); setNotice(''); }} />
+            <p id="capacity-total-help" className="mt-1 text-sm text-[#6D7974]">Applies independently to Layout A and Layout B.</p>
+          </div>
+        </section>
+        <section className={card + ' bg-white'} aria-labelledby="capacity-sections">
+          <header className="p-4 sm:p-5">
+            <h2 id="capacity-sections" className="text-lg font-semibold">Section Limits</h2>
+            <p className="mt-1 text-sm text-[#6D7974]">Set the maximum number of blocks and product placements for each section.</p>
+          </header>
+          <table className="w-full table-fixed border-collapse text-sm" aria-labelledby="capacity-sections">
+            <colgroup><col className="w-[40%] sm:w-1/2" /><col /><col /></colgroup>
+            <thead className="bg-[#EDF3EF] text-[#394C42]">
+              <tr><th scope="col" className="px-2 py-3 text-left sm:px-5">Section</th>
+                <th scope="col" className="px-1 py-3 text-center">Max. Blocks</th>
+                <th scope="col" className="px-1 py-3 text-center">Max. Placements</th></tr>
+            </thead>
+            <tbody>
+              {CAPACITY_SECTIONS.map(([zone, label]) => {
+                const Icon = icons[zone];
+                return <tr key={zone} className="border-b border-[#E7E2D8]">
+                  <th scope="row" className="px-2 py-2 text-left font-medium sm:px-5">
+                    <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
+                      <span className={iconBox}><Icon size={16} aria-hidden="true" /></span><span className="min-w-0 break-words">{label}</span>
+                    </div>
+                  </th>
+                  {(['maxBlocks', 'maxPlacements'] as const).map(key => <td key={key} className="px-1.5 py-2 text-center sm:px-3">
+                    <input className={field + ' max-w-32'} inputMode="numeric"
+                      aria-label={label + (key === 'maxBlocks' ? ' maximum blocks' : ' maximum placements')}
+                      value={draft.sections[zone][key]}
+                      onChange={event => {
+                        setDraft({ ...draft, sections: { ...draft.sections, [zone]: { ...draft.sections[zone], [key]: event.target.value } } });
+                        setNotice('');
+                      }} />
+                  </td>)}
+                </tr>;
+              })}
+            </tbody>
+          </table>
+          <p className="flex items-start gap-2 p-4 text-sm text-[#6D7974] sm:px-5"><Info size={16} className="mt-0.5 shrink-0 text-[#356B54]" aria-hidden="true" />Every product placement counts toward the total, including products repeated across different blocks or sections.</p>
+        </section>
+      </fieldset>
+      {validationError && <p role="alert" className="text-sm text-red-800">{validationError}</p>}
+      <footer className={card + ' flex flex-wrap items-center justify-between gap-3 bg-white p-4 sm:px-5'}>
+        <div className="text-sm">
+          <p className="font-medium">Policy version {policy.version}</p>
+          <p role="status" className={dirty ? 'text-amber-800' : 'text-[#6D7974]'}>{dirty ? 'Unsaved changes' : 'No changes to save.'}</p>
         </div>
-      </form> : busy && <p role="status" className="mt-4 text-sm">Loading policy…</p>}
-    </section>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          <button type="button" className={secondary} disabled={busy || !dirty} onClick={() => { setDraft(baseline); setError(''); setNotice(''); }}>Discard Changes</button>
+          <button type="submit" className={primary} disabled={busy || !dirty || Boolean(validationError)}>Save Policy</button>
+        </div>
+      </footer>
+    </form>}
   </div>;
 }
 
