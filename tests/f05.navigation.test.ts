@@ -83,15 +83,15 @@ test('configuration exposes backend audit metadata and separates current setting
   const html=renderToStaticMarkup(createElement(MiningConfigurationView,{
     config:{...configuration,changedBy:27},loading:false,saving:false,locked:false,error:'',onRefresh:()=>{},onSave:async()=>{}
   }));
-  assert.ok(html.includes('Updated By'));assert.ok(html.includes('Administrator #27'));assert.ok(html.includes('Last Updated'));
-  assert.ok(html.includes('EFIM (Fixed)'));assert.equal(html.includes('Default Algorithm<select'),false);assert.ok(html.includes('Existing')||html.includes('existing'));
+  assert.ok(html.includes('Updated by:'));assert.ok(html.includes('Loading account...'));assert.doesNotMatch(html,/User #27|User ID 27|Administrator #27/);assert.ok(html.includes('Last updated:'));
+  assert.ok(html.includes('Fixed algorithm'));assert.equal(html.includes('Default Algorithm<select'),false);assert.ok(html.includes('Existing')||html.includes('existing'));
 });
 
 test('version zero keeps EFIM fixed visible while only minimum utility is unconfigured',()=>{
   const config={version:0,algorithm:'EFIM' as const,minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null};
   const html=renderToStaticMarkup(createElement(MiningConfigurationView,{config,loading:false,saving:false,locked:false,error:'',onRefresh:()=>{},onSave:async()=>{}}));
   assert.equal((html.match(/EFIM/g)||[]).length,1);
-  for(const text of ['EFIM (Fixed)','Merchandisers cannot start new analyses','Edit Mining Settings','Percentage of Total Utility','Fixed Utility Value','0.5 means 0.5%, not 50%.','Save Settings','Discard Changes'])assert.ok(html.includes(text));
+  for(const text of ['Fixed algorithm','Merchandisers cannot start new analyses','Edit Mining Settings','Percentage of Total Utility','Fixed Utility Value','0.5 means 0.5%.','Save Settings','Discard Changes'])assert.ok(html.includes(text));
   assert.equal(html.includes('value="0.5"'),false,'no fabricated default threshold');
   assert.equal(html.includes('value="HUI_MINER"'),false);
 });

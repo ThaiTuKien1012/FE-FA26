@@ -1,4 +1,5 @@
-import { ArrowLeftRight, CalendarClock, Info, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
+import { PolicyInformationPanel } from '../../../components/common/PolicyInformationPanel';
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import {
   CAPACITY_SECTIONS, buildCapacityUpdate, capacityDraft, getLayoutCapacityPolicy,
@@ -8,11 +9,11 @@ import {
 
 
 const card = 'min-w-0 rounded-2xl border border-[#E7E2D8]';
-const field = 'h-11 w-full min-w-0 rounded-lg border border-[#E7E2D8] bg-white px-2 text-sm tabular-nums focus-visible:outline-2 focus-visible:outline-[#356B54]';
+const field = 'w-full min-w-0 rounded-lg border border-[#E7E2D8] bg-white px-1 text-center text-sm font-medium tabular-nums outline-none focus:border-[#356B54] focus:ring-2 focus:ring-[#356B54]/20';
 const button = 'inline-flex min-h-11 items-center justify-center gap-2 rounded-xl border border-[#E7E2D8] px-4 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:opacity-50';
 const secondary = button + ' bg-white text-[#1E3A2F] hover:bg-[#EDF5F0]';
 const primary = button + ' bg-[#1E3A2F] text-white hover:bg-[#2D604A]';
-const iconBox = 'inline-flex size-8 shrink-0 items-center justify-center rounded-lg bg-[#EDF5F0] text-[#356B54]';
+const iconBox = 'inline-flex shrink-0 items-center justify-center rounded-lg bg-[#EDF5F0] text-[#356B54]';
 const icons = {
   EXPIRY: CalendarClock, SEASONAL: Sun, BANNER: Megaphone, BUNDLE: Package,
   CROSS_SELL: ArrowLeftRight, FBT: ShoppingBasket, PROMOTION: Tag,
@@ -56,7 +57,7 @@ export function LayoutCapacityPolicyView() {
     catch (cause) { validationError = message(cause); }
   }
   function refresh() {
-    if (busy || request.current || (dirty && !window.confirm('Discard unsaved changes and refresh the policy?'))) return;
+    if (busy || request.current || (dirty && !window.confirm('Discard unsaved changes and refresh the policy...'))) return;
     setError('');
     setNotice('');
     setReload(value => value + 1);
@@ -102,49 +103,52 @@ export function LayoutCapacityPolicyView() {
       </div>
       <button type="button" className={secondary} disabled={busy} onClick={refresh}><RefreshCw size={16} aria-hidden="true" />Refresh</button>
     </header>
+    <PolicyInformationPanel title="About Layout Capacity" description="Limits apply independently to Layout A and Layout B. Repeated products count as separate placements." />
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-900">{notice}</p>}
-    {busy && <p role="status" className="text-sm text-[#6D7974]">{policy ? 'Updating policy?' : 'Loading policy?'}</p>}
+    {busy && <p role="status" className="text-sm text-[#6D7974]">{policy ? 'Updating policy...' : 'Loading policy...'}</p>}
     {policy && draft && <form onSubmit={save} noValidate className="space-y-5">
       <fieldset disabled={busy} className="min-w-0 space-y-5">
-        <section className={card + ' flex flex-wrap items-center justify-between gap-4 bg-[#F3F8F4] p-4 sm:p-5'} aria-labelledby="capacity-total">
+        <section className={card + ' bg-white p-5 sm:p-6'} aria-labelledby="capacity-total">
           <div className="flex items-start gap-3">
-            <span className={iconBox}><LayoutTemplate size={17} aria-hidden="true" /></span>
+            <span className={iconBox + ' size-10'}><LayoutTemplate size={17} aria-hidden="true" /></span>
             <div>
               <h2 id="capacity-total" className="text-lg font-semibold">Total Layout Capacity</h2>
               <p className="mt-1 text-sm text-[#6D7974]">Maximum placements allowed in each layout.</p>
             </div>
           </div>
-          <div className="w-full sm:w-auto">
-            <label htmlFor="total-placements" className="block text-sm font-medium">Total placements per layout</label>
-            <input id="total-placements" className={field + ' mt-1 max-w-40'} inputMode="numeric" aria-describedby="capacity-total-help"
+          <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E7DE] bg-[#F5F7F4] p-3 sm:p-4">
+            <div className="min-w-0 flex-1 basis-36">
+              <label htmlFor="total-placements" className="block text-sm font-medium">Total placements per layout</label>
+              <p id="capacity-total-help" className="mt-1 text-sm text-[#6D7974]">Applies independently to Layout A and Layout B.</p>
+            </div>
+            <input id="total-placements" className={field + ' h-10 max-w-28'} inputMode="numeric" aria-describedby="capacity-total-help"
               value={draft.totalPlacements} onChange={event => { setDraft({ ...draft, totalPlacements: event.target.value }); setNotice(''); }} />
-            <p id="capacity-total-help" className="mt-1 text-sm text-[#6D7974]">Applies independently to Layout A and Layout B.</p>
           </div>
         </section>
         <section className={card + ' bg-white'} aria-labelledby="capacity-sections">
-          <header className="p-4 sm:p-5">
+          <header className="p-5 sm:p-6">
             <h2 id="capacity-sections" className="text-lg font-semibold">Section Limits</h2>
             <p className="mt-1 text-sm text-[#6D7974]">Set the maximum number of blocks and product placements for each section.</p>
           </header>
           <table className="w-full table-fixed border-collapse text-sm" aria-labelledby="capacity-sections">
             <colgroup><col className="w-[40%] sm:w-1/2" /><col /><col /></colgroup>
-            <thead className="bg-[#EDF3EF] text-[#394C42]">
-              <tr><th scope="col" className="px-2 py-3 text-left sm:px-5">Section</th>
+            <thead className="border-b border-[#E2E7DE] bg-[#F5F7F2] text-xs font-semibold text-[#64745F]">
+              <tr><th scope="col" className="px-5 py-3 text-left sm:px-6">Section</th>
                 <th scope="col" className="px-1 py-3 text-center">Max. Blocks</th>
                 <th scope="col" className="px-1 py-3 text-center">Max. Placements</th></tr>
             </thead>
             <tbody>
               {CAPACITY_SECTIONS.map(([zone, label]) => {
                 const Icon = icons[zone];
-                return <tr key={zone} className="border-b border-[#E7E2D8]">
-                  <th scope="row" className="px-2 py-2 text-left font-medium sm:px-5">
+                return <tr key={zone} className="border-b border-[#EBEEE7] hover:bg-[#F5F9F4]">
+                  <th scope="row" className="px-5 py-2.5 text-left align-middle font-medium text-[#263C2E] sm:px-6">
                     <div className="flex flex-wrap items-center gap-2 sm:flex-nowrap sm:gap-3">
-                      <span className={iconBox}><Icon size={16} aria-hidden="true" /></span><span className="min-w-0 break-words">{label}</span>
+                      <span className={iconBox + ' size-8'}><Icon size={16} aria-hidden="true" /></span><span className="min-w-0 break-words">{label}</span>
                     </div>
                   </th>
-                  {(['maxBlocks', 'maxPlacements'] as const).map(key => <td key={key} className="px-1.5 py-2 text-center sm:px-3">
-                    <input className={field + ' max-w-32'} inputMode="numeric"
+                  {(['maxBlocks', 'maxPlacements'] as const).map(key => <td key={key} className="px-1 py-2.5 text-center align-middle sm:px-3">
+                    <input className={field + ' h-9 max-w-24'} inputMode="numeric"
                       aria-label={label + (key === 'maxBlocks' ? ' maximum blocks' : ' maximum placements')}
                       value={draft.sections[zone][key]}
                       onChange={event => {
@@ -156,20 +160,19 @@ export function LayoutCapacityPolicyView() {
               })}
             </tbody>
           </table>
-          <p className="flex items-start gap-2 p-4 text-sm text-[#6D7974] sm:px-5"><Info size={16} className="mt-0.5 shrink-0 text-[#356B54]" aria-hidden="true" />Every product placement counts toward the total, including products repeated across different blocks or sections.</p>
+          {validationError && <p role="alert" className="px-5 py-3 text-sm text-red-800 sm:px-6">{validationError}</p>}
+          <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#EBEEE7] px-5 py-4 sm:px-6">
+            <div className="text-xs">
+              <p className="font-medium">Policy version {policy.version}</p>
+              <p role="status" className={dirty ? 'text-amber-800' : 'text-[#6D7974]'}>{dirty ? 'Unsaved changes' : 'No changes to save.'}</p>
+            </div>
+            <div className="ml-auto flex flex-wrap justify-end gap-2">
+              <button type="button" className={secondary} disabled={busy || !dirty} onClick={() => { setDraft(baseline); setError(''); setNotice(''); }}>Discard Changes</button>
+              <button type="submit" className={primary} disabled={busy || !dirty || Boolean(validationError)}>Save Policy</button>
+            </div>
+          </footer>
         </section>
       </fieldset>
-      {validationError && <p role="alert" className="text-sm text-red-800">{validationError}</p>}
-      <footer className={card + ' flex flex-wrap items-center justify-between gap-3 bg-white p-4 sm:px-5'}>
-        <div className="text-sm">
-          <p className="font-medium">Policy version {policy.version}</p>
-          <p role="status" className={dirty ? 'text-amber-800' : 'text-[#6D7974]'}>{dirty ? 'Unsaved changes' : 'No changes to save.'}</p>
-        </div>
-        <div className="ml-auto flex flex-wrap justify-end gap-2">
-          <button type="button" className={secondary} disabled={busy || !dirty} onClick={() => { setDraft(baseline); setError(''); setNotice(''); }}>Discard Changes</button>
-          <button type="submit" className={primary} disabled={busy || !dirty || Boolean(validationError)}>Save Policy</button>
-        </div>
-      </footer>
     </form>}
   </div>;
 }

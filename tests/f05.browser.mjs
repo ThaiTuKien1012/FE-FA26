@@ -59,8 +59,20 @@ async function submitMining(){await openConfirmation();await evaluate("(()=>{con
 async function noSystemDetailsDebug(){await until('document.querySelectorAll("dialog [data-result-card]").length===2','System result cards loaded');assert.equal(await evaluate('(()=>{const d=document.querySelector("dialog[open]");return d.querySelectorAll("details,summary,[data-execution-run]").length===0&&!/Execution Details|Technical Details|Request key|Snapshot hash|Input hash|SPMF|Java Heap|library version|conversion metadata|STORED_LEGACY_V0/i.test(d.textContent);})()'),true,'System summary never exposes diagnostic information');}
 
 async function noStoreDebug(){assert.equal(await evaluate("/Technical Details|Additional details|Request key|Snapshot hash|Input hash|SPMF|WHOLE_UNIT_HALF_UP|LOSSLESS|NOT_REQUESTED|outputBytes|Java Heap|STORED_LEGACY_V0|009f3ef1-d4ba-4291-9854-b74c6878d26b/i.test(document.querySelector('main').textContent)"),false,'Store views contain no technical dumps, even collapsed');}
+async function chooseOverviewStore(name) {
+  await until('!!document.querySelector("[data-history-store-trigger]")','Overview picker');
+  if(await evaluate('document.querySelector("[data-history-store-trigger]").closest(' + JSON.stringify('section') + ').querySelector(' + JSON.stringify('h2') + ').textContent===' + JSON.stringify(name)))return;
+  await evaluate('document.querySelector("[data-history-store-trigger]").click()');
+  const row = 'dialog[open] button[aria-label="Select Store '+name+'"]';
+  const selectedRow = '[...document.querySelectorAll("dialog[open] li[aria-current=true] p")].some(p=>p.textContent===' + JSON.stringify(name) + ')';
+  await until('!!document.querySelector('+JSON.stringify(row)+')||'+selectedRow,'Store picker row '+name);
+  if(await evaluate(selectedRow)){await click('Close');return;}
+  await evaluate('document.querySelector('+JSON.stringify(row)+').click()');
+  await until('!document.querySelector("dialog[open]")','Store picker closes on selection');
+}
 async function input(label,value){
-  assert.equal(await evaluate("(()=>{const e=document.querySelector('input[aria-label="+JSON.stringify(label)+"]');if(!e||e.disabled)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"),true,'Input '+label);
+  const selector = label === "Minimum Utility" ? "#mining-threshold-value" : "input[aria-label="+JSON.stringify(label)+"]";
+  assert.equal(await evaluate("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");if(!e||e.disabled)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"),true,'Input '+label);
 }
 let sessionRevision=0;
 async function session(role,url='/mining',legacy=false){
@@ -97,7 +109,7 @@ async function paused({requestId,request}){
       if(method!=='GET')while(state.holdAccountWrites)await sleep(20);
       if(method!=='GET'&&(state.userSaveError||(state.userRoleError&&path.endsWith('/role')))){code=500;body={error:'Test account update failed'};}
       else if(method==='PATCH'&&path.endsWith('/status')&&state.activationBlocked&&JSON.parse(request.postData).status==='ACTIVE'){code=400;body={error:'Account must complete OTP activation first'};}
-      else {body=state.users.find(x=>x.userId===Number(path.split('/')[3]));if(method!=='GET')Object.assign(body,JSON.parse(request.postData));}
+      else {body=state.users.find(x=>x.userId===Number(path.split('/')[3]));if(!body){code=404;body={error:'Fixture account unavailable'};}else if(method!=='GET')Object.assign(body,JSON.parse(request.postData));}
 
     }
     else if(path==='/api/roles')body=[{code:'SYSTEM_ADMIN',display_name:'System Admin'},{code:'STORE_ADMIN',display_name:'Store Admin'},{code:'MERCHANDISER',display_name:'Merchandiser'},{code:'END_CUSTOMER',display_name:'End-Customer'}];
@@ -167,6 +179,14 @@ async function paused({requestId,request}){
   }
 }
 const artifactDirectory=process.env.PASPM_TEST_NO_ARTIFACTS === '1' ? null : mkdtempSync(join(base,'paspm-f05-redesign-preview-'));
+
+async function captureSettingsPage(name) {
+  if(!artifactDirectory)return;
+  await evaluate('window.scrollTo(0,0)');
+  const {cssContentSize}=await cdp.call('Page.getLayoutMetrics');
+  const {data}=await cdp.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:Math.ceil(cssContentSize.width),height:Math.ceil(cssContentSize.height),scale:1}});
+  writeFileSync(join(artifactDirectory,name+'.png'),Buffer.from(data,'base64'));
+}
 async function capture(name){assert.equal(await evaluate("/remaining runs|next available run|runs per week|runs per month/i.test(document.querySelector('main')?.innerText||'')"),false,'No invented quota UI');if (!artifactDirectory) return;await sleep(100);const shot=await cdp.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:!(/^(add-account|edit-)/.test(name))});writeFileSync(join(artifactDirectory,name+'.png'),Buffer.from(shot.data,'base64'));}
 async function select(label,value){assert.equal(await evaluate("(()=>{const e=document.querySelector('select[aria-label="+JSON.stringify(label)+"]');if(!e||e.disabled)return false;e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()"),true,'Select '+label);}
 const checks=[];
@@ -184,28 +204,64 @@ try{
 
   if(process.env.F05_CONVERSION_ONLY !== 'true') {
   await session(null,'/admin/lambda-policy');await textIncludes('Sign in to your account');await session(null);await textIncludes('Sign in to your account');checks.push('guest direct routes return Login');
-  state.holdConfig=true;await session('System Admin');await textIncludes('Loading...');
+  state.holdConfig=true;await session('System Admin');await textIncludes('Loading?');
   state.holdConfig=false;await expectRoute('/admin/overview','Mining Overview');await textIncludes("Mining settings haven't been configured yet.");
   assert.equal(await evaluate("[...document.querySelectorAll('main form,main input')].filter(e=>e.getClientRects().length).length"),0);
   assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
-  assert.equal(await evaluate("(()=>{const a=document.getElementById('dashboard-global-config'),b=document.getElementById('mining-stores-title');return Boolean(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING);})()"),true);
-  await click('Mining Settings');await textIncludes('Configuration Version 0');
+  assert.equal(await evaluate("(()=>{const a=document.getElementById('dashboard-global-config'),b=document.querySelector('[data-history-store-trigger]');return Boolean(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING);})()"),true);
+  await textIncludes('No store selected');
+  assert.equal(await evaluate('[...document.querySelectorAll("main button")].find(e=>e.textContent.trim()==="View All History").disabled'),true);
+  await click('Manage Settings');await expectRoute('/admin/setup','Mining Settings');await textIncludes('Version 0');
+  await textIncludes('Updated by: Not recorded');
+  assert.equal(state.calls.some(c=>c.method==='GET'&&/^\/api\/users\/\d+$/.test(c.path)),false);
   for(const invalid of ['0','101','0.1234567','9007199254740993']){
-    await input('Minimum Utility Value',invalid);await click('Save Settings');
+    await input('Minimum Utility',invalid);assert.equal(await evaluate('document.querySelector("main button[type=submit]").disabled'),true);
     await until("document.querySelector('main [role=alert]')!==null",'invalid minimum utility');
   }
   assert.equal(state.calls.filter(x=>x.method==='PUT').length,0);
-  await input('Minimum Utility Value','0.5');await click('Save Settings');await textIncludes('Settings saved');
+  await input('Minimum Utility','0.5');await click('Save Settings');await textIncludes('Settings saved');
+  await textIncludes('Updated by: Administrator Fixture');
+  const updaterReads=()=>state.calls.filter(c=>c.method==='GET'&&/^\/api\/users\/\d+$/.test(c.path)).length;
+  const readsAfterSave=updaterReads();
   const savedWrites=state.calls.filter(x=>x.method==='PUT').length;
   assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"),true);
-  await input('Minimum Utility Value','1');await sleep(150);
+  await input('Minimum Utility','1');await sleep(150);
   assert.equal(state.calls.filter(x=>x.method==='PUT').length,savedWrites);
-  await click('Discard Changes');assert.equal(await evaluate("document.querySelector('input[aria-label=\"Minimum Utility Value\"]').value"),'0.5');
-  state.conflict=true;await input('Minimum Utility Value','1');await click('Save Settings');await textIncludes('HTTP 409');
+  assert.equal(updaterReads(),readsAfterSave,'Editing the draft does not reload the updater');
+  await click('Discard Changes');assert.equal(await evaluate("document.querySelector('input#mining-threshold-value').value"),'0.5');
+  state.conflict=true;await input('Minimum Utility','1');await click('Save Settings');await textIncludes('HTTP 409');
   const configReads=state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method==='GET').length;
   await sleep(250);assert.equal(state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method==='GET').length,configReads);
   assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"),true);
-  await click('Refresh Configuration');await textIncludes('Configuration Version 1');
+  const refreshDialog = new Promise(resolve=>cdp.on('Page.javascriptDialogOpening',resolve));
+  const confirmRefresh = click('Refresh');
+  await refreshDialog;await cdp.call('Page.handleJavaScriptDialog',{accept:true});await confirmRefresh;
+  await textIncludes('Updated by: Administrator Fixture');
+  const otherAccount=state.users.find(u=>u.userId===5);
+  const previousName=otherAccount.name;
+  otherAccount.name=null;
+  state.config.changedBy=5;await click('Refresh');await textIncludes('Updated by: '+otherAccount.email);
+  state.config.changedBy=99;await click('Refresh');await textIncludes('Updated by: User unavailable');
+  assert.equal(await evaluate('document.querySelector("#mining-threshold-value").disabled'),false,'Name lookup failure leaves settings editable');
+  state.config.changedBy=1;otherAccount.name=previousName;await click('Refresh');await textIncludes('Updated by: Administrator Fixture');
+  await textIncludes('Version 1');
+  await textIncludes('About Minimum Utility');await textIncludes('Higher threshold');
+  assert.equal(await evaluate('document.querySelector("[data-threshold-unit]").textContent'),'%');
+  await input('Minimum Utility','0.500000');await textIncludes('No changes to save.');
+  assert.equal(await evaluate('document.querySelector("main button[type=submit]").disabled'),true);
+  const setMethod = mode => evaluate('(()=>{const select=document.querySelector("#mining-threshold-method");select.value='+JSON.stringify(mode)+';select.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  await setMethod('ABSOLUTE');await textIncludes('Unsaved changes');
+  assert.equal(await evaluate('document.querySelector("[data-threshold-unit]")===null && document.querySelector("#mining-threshold-value").value==="0.500000"'),true,'Mode switch neither converts the draft nor adds a percent suffix');
+  await input('Minimum Utility','12345678901.123456');
+  assert.equal(await evaluate('document.querySelector("#mining-threshold-value").value'),'12345678901.123456');
+  await click('Discard Changes');await textIncludes('No changes to save.');
+  for(const width of [320,390,768,1440,1920]){
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Mining Settings fits '+width);
+    assert.equal(await evaluate('(()=>{const field=document.querySelector("#mining-threshold-method"),label=document.querySelector("form h3");return field.getBoundingClientRect().left>label.getBoundingClientRect().left+8})()'),width>=1024,'Settings columns at '+width);
+    if(width===390||width>=1440)await captureSettingsPage('mining-settings-'+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   checks.push('global configuration loading/version zero, string validation, no-op Save, draft Reset and 409 manual recovery');
 
   // Monitoring UI: no Store means no Store request read, and empty history has no pager.
@@ -218,8 +274,12 @@ try{
   await evaluate(`document.querySelector('button[aria-label="View details for analysis #17"]').click()`);await textIncludes('Analysis #17');await textIncludes('Analysis Results');
   await click('Close');await textIncludes('Page 3 of 3');
   state.singleStore=true;await session('System Admin','/admin/overview?storeId=1');await textIncludes('Selected store');
-  assert.equal(await evaluate(`document.querySelector('[aria-label="Store selection"]').querySelectorAll("button").length`),0);
-  await click('Refresh Overview');await textIncludes('Recent Analyses');assert.equal(await evaluate('new URLSearchParams(location.search).get("storeId")'),'1');
+  await click('Change Store');
+  await until('!!document.querySelector("dialog [aria-current=true]")','Single Store remains selected');
+  assert.equal(await evaluate('document.querySelectorAll("dialog [aria-current=true] button").length'),0);
+  await capture('overview-choose-store');
+  await click('Close');
+  await click('Refresh');await textIncludes('Recent Analyses');assert.equal(await evaluate('new URLSearchParams(location.search).get("storeId")'),'1');
   state.singleStore=false;state.systemHistoryCount=1;state.hasRequest=false;
   checks.push('System History without Store performs no Store read; empty pager hidden; 45 analyses paginate and retain page/Store through details; single selected Store has no redundant selection action; Overview refresh retains Store');
 
@@ -237,7 +297,21 @@ try{
   await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;await cdp.call('Page.reload');await textIncludes('Mining Overview');
   assert.equal(await evaluate('sessionStorage.getItem('+JSON.stringify(legacyKey)+')'),'legacy-pending');
   assert.equal(postBodies.length,systemPosts);
-  await click('Store A #1');await textIncludes('Recent Analyses');await capture('system-dashboard');
+  await evaluate("history.pushState({},'', '/admin/overview'); dispatchEvent(new PopStateEvent('popstate'))");
+  await textIncludes('No store selected');
+  await chooseOverviewStore('Store A');await until("!!document.querySelector('main button[aria-label^=\"View details for analysis\"]')",'Recent analyses loaded');const recentTable = 'document.querySelector("#recent-mining-title").closest("section").querySelector("table")';
+  assert.deepEqual(await evaluate('[...'+recentTable+'.tHead.rows[0].cells].map(cell=>cell.textContent)'),['Analysis','Sales Period','Status','Created On','Actions']);
+  assert.equal(await evaluate('(()=>{const table='+recentTable+',row=table.tBodies[0].rows[0],button=row.querySelector("button");return table.getAttribute("aria-label")==="Recent Analyses"&&table.tBodies[0].rows.length<=5&&row.cells[0].textContent.startsWith("Analysis #")&&row.cells[1].querySelectorAll("p").length===2&&row.cells[1].lastElementChild.textContent.startsWith("Snapshot #")&&row.cells[3].querySelector("time").dateTime&&button.textContent==="View Details"&&!button.querySelector("svg")&&getComputedStyle(row.lastElementChild).textAlign==="right"})()'),true,'Recent Analyses show history-style data and text-only actions');
+  await capture('system-dashboard');
+  for(const width of [320,390,768,1440]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Overview fits '+width);
+    if(width===390)await capture('system-dashboard-mobile');
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await click('View All History');await expectRoute('/admin/mining/history','Mining History');
+  assert.equal(await evaluate('new URLSearchParams(location.search).get("storeId")'),'1');
+  await evaluate('history.back()');await expectRoute('/admin/overview','Mining Overview');
   await click('View Details');await textIncludes('Analysis Results');await until("document.querySelector('dialog [role=status]')?.textContent==='Analyzing'",'System running progress');await capture('progress-running');await until("document.querySelector('dialog [role=status]')?.textContent==='Completed'",'System completed progress');await capture('progress-completed');
   await noSystemDetailsDebug();assert.equal(await evaluate(visibleText+".includes('Open algorithm benchmark')"),false);
   const benchmarkCalls=()=>state.calls.filter(x=>x.path.endsWith('/benchmark')).length;assert.equal(benchmarkCalls(),0);
@@ -246,10 +320,10 @@ try{
   checks.push('System Admin has no Run action or submit form; all legacy run URLs redirect without POST, old pending drafts remain untouched; Dashboard/History/progress/run metrics remain available');
   await click('Mining Settings');await textIncludes('Current Mining Settings');await capture('system-mining-configuration');
   assert.equal(await evaluate("!!document.querySelector('select[aria-label=\"Default Algorithm\"]')"),false);
-  await input('Minimum Utility Value','1');await click('Save Settings');await textIncludes('Settings saved');
-  await click('Mining Overview');await click('Store A #1');await textIncludes('Recent Analyses');const globalBefore=JSON.stringify(state.config);
-  await click('Store B #2');await textIncludes('No analyses have been recorded for this store yet.');assert.equal(JSON.stringify(state.config),globalBefore);
-  state.mismatchStore2=true;await click('Refresh Overview');await textIncludes('invalid or mismatched page');state.mismatchStore2=false;
+  await input('Minimum Utility','1');await click('Save Settings');await textIncludes('Settings saved');
+  await click('Mining Overview');await chooseOverviewStore('Store A');await textIncludes('Recent Analyses');const globalBefore=JSON.stringify(state.config);
+  await chooseOverviewStore('Store B');await textIncludes('No analyses have been recorded for this store yet.');assert.equal(JSON.stringify(state.config),globalBefore);
+  state.mismatchStore2=true;await click('Refresh');await textIncludes('invalid or mismatched page');state.mismatchStore2=false;
   checks.push('Store switching preserves global settings and rejects foreign request data');
 
   await session('Merchandiser','/mining?view=setup');await textIncludes('Select Snapshot');await textIncludes('Snapshot #2');
@@ -283,7 +357,7 @@ try{
   state.progressOverride=null;state.requestReads=5;
   checks.push('Merchandiser owns-Store two-field POST, no policy GET, no-policy/numeric errors, uncertain reload retains UUID without POST replay, real DTO percentage including recovery decrease and failure below 100%, results with nullable support');
 
-  await session('System Admin','/admin/lambda-policy');await textIncludes('Current Priority Strength Policy');await click('Priority Strength Policy');await textIncludes('Current Priority Strength Policy');await textIncludes('Lowering this limit');
+  await session('System Admin','/admin/lambda-policy');await textIncludes('Global Priority Strength');await click('Priority Strength Policy');await textIncludes('Global Priority Strength');await textIncludes('Lowering the limit may affect existing store settings.');
   assert.ok(state.calls.some(x=>x.path==='/api/system/utility/lambda-policy'));
   await input('Maximum Priority Strength (λ)','0.7');await click('Save Policy');await textIncludes('Priority Strength Policy updated');
   assert.deepEqual(state.policy,{scoringVersion:'W2_EXPIRY_SEASON_V1',lambdaMax:0.7,version:2});
@@ -465,7 +539,7 @@ try{
     ['/admin/mining/history?storeId=1&requestId=17','Analysis Results','history'],
     ['/admin/benchmark?storeId=1&requestId=17&runId=42','Analysis Results','legacy-history'],
     ['/admin/users','User Management','users'],
-    ['/admin/lambda-policy','Current Priority Strength Policy','lambda']
+    ['/admin/lambda-policy','Global Priority Strength','lambda']
   ];
   for(const width of [1440,1024,820,390]){
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
