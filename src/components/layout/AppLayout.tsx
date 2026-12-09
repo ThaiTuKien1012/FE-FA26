@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Package, BarChart3, Bell, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
+  Package, BarChart3, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
   Layers, Store, LayoutGrid, LayoutDashboard, LayoutTemplate, Settings, Upload, History, ReceiptText, Menu, X,
   type LucideIcon
 } from 'lucide-react';
@@ -242,17 +242,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </span>
           </div>
 
-          {/* Top Right Controls */}
-          <div className="flex items-center space-x-3 shrink-0">
-            {/* Notification bell */}
-            <button 
-              className="p-2 rounded-lg hover:bg-[#F5ECE8] text-[#707973] relative cursor-pointer"
-              title="Notifications"
-            >
-              <Bell className="w-4 h-4" />
-              <span className="absolute top-1.5 right-1.5 w-2 h-2 bg-[#BA1A1A] rounded-full"></span>
-            </button>
-
+          <div className="flex shrink-0 items-center">
             <AvatarDropdown user={currentUser} onProfile={() => onNavigate('profile')} onLogout={onLogout} />
           </div>
         </header>
