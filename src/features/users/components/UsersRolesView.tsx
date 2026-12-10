@@ -1,3 +1,4 @@
+import {SummaryStatContent,summaryStatCardClass} from '../../../components/common/SummaryStatContent';
 import React, { useEffect, useRef, useState } from 'react';
 import { Search, ChevronDown, ChevronLeft, ChevronRight, Clock, UsersRound, UserCheck, UserMinus, RefreshCw } from 'lucide-react';
 import { UserAccount, SystemRole } from '../../../types/users';
@@ -15,24 +16,18 @@ const readUsersViewState = () => { try { return JSON.parse(sessionStorage.getIte
 
 export function AccountOverview({users,loading,error}:{users:UserAccount[];loading:boolean;error:string|null}){
   const metrics=[
-    {label:'Total Users',value:users.length,description:'All registered users.',icon:UsersRound,accent:'#748F80',iconStyle:'bg-[#EDF2EF] text-[#456653]'},
-    {label:'Active Users',value:users.filter(user=>user.status==='Active').length,description:'Currently enabled.',icon:UserCheck,accent:'#6D9B7A',iconStyle:'bg-[#EAF5ED] text-[#3D7750]'},
-    {label:'Inactive Users',value:users.filter(user=>user.status==='Inactive').length,description:'Currently disabled.',icon:UserMinus,accent:'#A0A99A',iconStyle:'bg-[#F1F3EE] text-[#727D66]'},
-    {label:'Pending Activation',value:users.filter(user=>user.status==='Pending Activation').length,description:'Awaiting activation.',icon:Clock,accent:'#D6BD79',iconStyle:'bg-[#FFF8E4] text-[#89651C]'}
-  ];
+    {label:'Total Users',value:users.length,description:'All registered users.',icon:UsersRound,tone:'total'},
+    {label:'Active Users',value:users.filter(user=>user.status==='Active').length,description:'Currently enabled.',icon:UserCheck,tone:'active'},
+    {label:'Inactive Users',value:users.filter(user=>user.status==='Inactive').length,description:'Currently disabled.',icon:UserMinus,tone:'inactive'},
+    {label:'Pending Activation',value:users.filter(user=>user.status==='Pending Activation').length,description:'Awaiting activation.',icon:Clock,tone:'pending'}
+  ] as const;
   return <section aria-label="User statistics" data-account-statistics>
     <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {metrics.map(metric=>{
-        const Icon=metric.icon;
-        return <article key={metric.label} aria-label={metric.label} className="flex h-full flex-col rounded-2xl border border-t-2 border-[#E7E2D8] bg-white p-5 shadow-[0_1px_2px_rgba(30,58,47,0.03)]" style={{borderTopColor:metric.accent}}>
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="pt-1 text-sm font-medium leading-5 text-[#59685F]">{metric.label}</h3>
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${metric.iconStyle}`}><Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.7}/></span>
-          </div>
-          <p data-account-value className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-[#1E3A2F]">{loading?'…':error?'—':metric.value.toLocaleString('en-GB')}</p>
-          <p className="mt-2 text-xs leading-5 text-[#6D7974] sm:min-h-10">{loading?'Loading users...':error?'User data unavailable':metric.description}</p>
-        </article>;
-      })}
+      {metrics.map(metric=><article key={metric.label} aria-label={metric.label} className={summaryStatCardClass}>
+        <SummaryStatContent tone={metric.tone} icon={metric.icon} description={loading?'Loading users...':error?'User data unavailable':metric.description}
+          title={metric.label} titleAs="h3"
+          value={<span data-account-value>{loading?'…':error?'—':metric.value.toLocaleString('en-GB')}</span>} />
+      </article>)}
     </div>
   </section>;
 }

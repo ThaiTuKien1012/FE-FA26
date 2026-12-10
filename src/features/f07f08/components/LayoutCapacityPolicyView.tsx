@@ -1,6 +1,6 @@
-import { ArrowLeftRight, CalendarClock, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
+import { ArrowLeftRight, CalendarClock, Info, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
 import { PolicyInformationPanel } from '../../../components/common/PolicyInformationPanel';
-import { useEffect, useRef, useState, type FormEvent } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
   CAPACITY_SECTIONS, buildCapacityUpdate, capacityDraft, getLayoutCapacityPolicy,
   isCapacityVersionConflict, updateLayoutCapacityPolicy,
@@ -18,6 +18,45 @@ const icons = {
   EXPIRY: CalendarClock, SEASONAL: Sun, BANNER: Megaphone, BUNDLE: Package,
   CROSS_SELL: ArrowLeftRight, FBT: ShoppingBasket, PROMOTION: Tag,
 };
+
+function CapacityColumnHelp({ label, description }: { label: string; description: string }) {
+  const id = useId();
+  const button = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const popup = panel.current;
+    const anchor = button.current;
+    if (!popup || !anchor) return;
+    const position = () => {
+      if (!popup.matches(':popover-open')) return;
+      const { left, right, top, bottom } = anchor.getBoundingClientRect();
+      const { offsetWidth: width, offsetHeight: height } = popup;
+      popup.style.left = `${Math.max(12, Math.min((left + right - width) / 2, document.documentElement.clientWidth - width - 12))}px`;
+      const preferredTop = bottom + height + 18 <= window.innerHeight ? bottom + 6 : top - height - 6;
+      popup.style.top = `${Math.max(12, preferredTop)}px`;
+    };
+    popup.addEventListener('toggle', position);
+    window.addEventListener('resize', position);
+    window.addEventListener('scroll', position, true);
+    return () => {
+      popup.removeEventListener('toggle', position);
+      window.removeEventListener('resize', position);
+      window.removeEventListener('scroll', position, true);
+    };
+  }, []);
+  return <div className="inline-flex items-center gap-1.5 text-left">
+    <span>{label}</span>
+    <button ref={button} type="button" popoverTarget={id} aria-label={`About ${label}`}
+      className="inline-flex size-4 shrink-0 items-center justify-center rounded-full hover:text-[#263C2E] focus-visible:outline-2 focus-visible:outline-offset-2">
+      <Info size={15} aria-hidden="true" />
+    </button>
+    <div ref={panel} id={id} popover="auto" role="note" aria-labelledby={`${id}-title`}
+      className="fixed inset-auto m-0 max-h-[calc(100dvh-24px)] w-[min(280px,calc(100vw-24px))] overflow-y-auto rounded-xl border border-[#E2E7DE] bg-white p-3.5 text-left text-sm font-normal leading-5 text-[#53665B] shadow-md">
+      <p id={`${id}-title`} className="font-semibold text-[#263C2E]">{label}</p>
+      <p className="mt-1">{description}</p>
+    </div>
+  </div>;
+}
 
 export function LayoutCapacityPolicyView() {
   const [policy, setPolicy] = useState<LayoutCapacityPolicy | null>(null);
@@ -103,7 +142,7 @@ export function LayoutCapacityPolicyView() {
       </div>
       <button type="button" className={secondary} disabled={busy} onClick={refresh}><RefreshCw size={16} aria-hidden="true" />Refresh</button>
     </header>
-    <PolicyInformationPanel title="About Layout Capacity" description="Limits apply independently to Layout A and Layout B. Repeated products count as separate placements." />
+    <PolicyInformationPanel title="About Layout Capacity" description="Limits apply independently to Layout A and Layout B." />
     {error && <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
     {notice && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-900">{notice}</p>}
     {busy && <p role="status" className="text-sm text-[#6D7974]">{policy ? 'Updating policy...' : 'Loading policy...'}</p>}
@@ -128,14 +167,13 @@ export function LayoutCapacityPolicyView() {
         <section className={card + ' bg-white'} aria-labelledby="capacity-sections">
           <header className="p-5 sm:p-6">
             <h2 id="capacity-sections" className="text-lg font-semibold">Section Limits</h2>
-            <p className="mt-1 text-sm text-[#6D7974]">Set the maximum number of blocks and product placements for each section.</p>
           </header>
           <table className="w-full table-fixed border-collapse text-sm" aria-labelledby="capacity-sections">
             <colgroup><col className="w-[40%] sm:w-1/2" /><col /><col /></colgroup>
             <thead className="border-b border-[#E2E7DE] bg-[#F5F7F2] text-xs font-semibold text-[#64745F]">
-              <tr><th scope="col" className="px-5 py-3 text-left sm:px-6">Section</th>
-                <th scope="col" className="px-1 py-3 text-center">Max. Blocks</th>
-                <th scope="col" className="px-1 py-3 text-center">Max. Placements</th></tr>
+              <tr><th scope="col" className="px-5 py-3 text-left sm:px-6"><CapacityColumnHelp label="Section" description="An area of the store layout where products are organized and displayed." /></th>
+                <th scope="col" className="px-1 py-3 text-center"><CapacityColumnHelp label="Max. Blocks" description="The maximum number of product groups allowed in this section." /></th>
+                <th scope="col" className="px-1 py-3 text-center"><CapacityColumnHelp label="Max. Placements" description="The maximum number of product placements in this section. Repeated products count separately." /></th></tr>
             </thead>
             <tbody>
               {CAPACITY_SECTIONS.map(([zone, label]) => {

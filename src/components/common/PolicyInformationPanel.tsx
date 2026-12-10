@@ -7,7 +7,7 @@ interface Props {
 }
 
 export function PolicyInformationPanel({ title, description, items = [] }: Props) {
-  return <aside aria-label={title} className="min-w-0 rounded-xl border-l-4 border-[#356B54] bg-[#EDF5F0] p-4 text-sm leading-5 text-[#40594C] sm:p-5">
+  return <aside aria-label={title} className="min-w-0 rounded-xl bg-[#EDF5F0] p-4 text-sm leading-5 text-[#40594C] sm:p-5">
     <div className="flex items-start gap-3">
       <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-lg bg-[#DCEBE1] text-[#356B54]"><Info size={18} aria-hidden="true" /></span>
       <div className="min-w-0 flex-1">

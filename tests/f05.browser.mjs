@@ -119,8 +119,14 @@ async function paused({requestId,request}){
 
     }
     else if(path==='/api/roles')body=[{code:'SYSTEM_ADMIN',display_name:'System Admin'},{code:'STORE_ADMIN',display_name:'Store Admin'},{code:'MERCHANDISER',display_name:'Merchandiser'},{code:'END_CUSTOMER',display_name:'End-Customer'}];
-    else if(path==='/api/system/layouts/capacity-policy'&&method==='GET'){
-      body={version:1,totalPlacements:30,updatedBy:null,updatedAt:'2026-11-25T00:00:00Z',sections:Object.fromEntries(['EXPIRY','SEASONAL','BANNER','BUNDLE','CROSS_SELL','FBT','PROMOTION'].map(zone=>[zone,{maxBlocks:2,maxPlacements:6}]))};
+    else if(path==='/api/system/layouts/capacity-policy'){
+      state.capacity??={version:1,totalPlacements:30,updatedBy:null,updatedAt:'2026-11-25T00:00:00Z',sections:Object.fromEntries(['EXPIRY','SEASONAL','BANNER','BUNDLE','CROSS_SELL','FBT','PROMOTION'].map(zone=>[zone,{maxBlocks:2,maxPlacements:6}]))};
+      if(method==='PUT'){
+        const {expectedVersion,...limits}=JSON.parse(request.postData);
+        assert.deepEqual({expectedVersion,...limits},{expectedVersion:1,totalPlacements:30,sections:{...state.capacity.sections,EXPIRY:{maxBlocks:3,maxPlacements:6}}});
+        state.capacity={...state.capacity,...limits,version:2};
+      }
+      body=state.capacity;
     }
     else if(path==='/api/system/utility/lambda-policy'){
       if(method==='PUT'){const sent=JSON.parse(request.postData);assert.deepEqual(Object.keys(sent).sort(),['lambdaMax']);state.policy={...state.policy,...sent,version:state.policy.version+1};}body=state.policy;
@@ -616,9 +622,49 @@ try{
       assert.equal(await evaluate("document.querySelectorAll('main h1').length"),1,'One page heading '+name);
       assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
       if(name==='capacity'){
-        await textIncludes('Limits apply independently to Layout A and Layout B. Repeated products count as separate placements.');
+        await textIncludes('Limits apply independently to Layout A and Layout B.');
         assert.equal(await evaluate("document.querySelector('#total-placements').hasAttribute('aria-describedby')"),false);
         assert.equal(await evaluate("!!document.querySelector('#capacity-total-help')"),false);
+        const triggers='document.querySelectorAll("thead button[popovertarget]")';
+        const open='document.querySelector("[popover]:popover-open")';
+        await evaluate(`${triggers}[0].closest('table').scrollIntoView({block:'center'})`);
+        const height=await evaluate("document.querySelector('table').offsetHeight");
+        assert.equal(await evaluate(`${triggers}.length`),3);
+        const help=[
+          'An area of the store layout where products are organized and displayed.',
+          'The maximum number of product groups allowed in this section.',
+          'The maximum number of product placements in this section. Repeated products count separately.'
+        ];
+        for(const [index,description] of help.entries()){
+          await evaluate(`${triggers}[${index}].click()`);
+          await until(`${open}?.innerText.includes(${JSON.stringify(description)})`,'Capacity column help');
+          assert.equal(await evaluate("document.querySelectorAll('[popover]:popover-open').length"),1);
+          await until(`(()=>{const bounds=${open}.getBoundingClientRect();return bounds.left>=0&&bounds.right<=innerWidth&&bounds.top>=0&&bounds.bottom<=innerHeight})()`,'Popover fits viewport');
+        }
+        assert.equal(await evaluate("document.querySelector('table').offsetHeight"),height);
+        if(process.env.PASPM_CAPACITY_PREVIEW==='1'&&(width===1440||width===390)){
+          const shot=await cdp.call('Page.captureScreenshot',{format:'png'});
+          writeFileSync(join(base,`paspm-layout-capacity-${width}.png`),Buffer.from(shot.data,'base64'));
+        }
+        await evaluate(`${triggers}[2].click()`);
+        await until(`!${open}`,'Second click closes help');
+        await evaluate(`${triggers}[0].focus()`);
+        await cdp.call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await cdp.call('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await until(`!!${open}`,'Keyboard opens help');
+        await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+        await until(`!${open}`,'Escape closes help');
+        await evaluate(`${triggers}[1].click()`);
+        await until(`!!${open}`,'Reopens help');
+        await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:1,y:1,button:'left',clickCount:1});
+        await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:1,y:1,button:'left',clickCount:1});
+        await until(`!${open}`,'Outside click closes help');
+        if(width===1440){
+          await input('Expiry Priority maximum blocks','3');
+          await click('Discard Changes');
+          assert.equal(await evaluate("document.querySelector('[aria-label=\"Expiry Priority maximum blocks\"]').value"),'2');
+          await input('Expiry Priority maximum blocks','3');await click('Save Policy');await textIncludes('Updated to policy version 2.');
+        }
       }
       if(name==='users')assert.equal(await evaluate("(()=>{const heights=[...document.querySelectorAll('[data-account-statistics] article')].map(e=>e.getBoundingClientRect().height);return heights.length===4&&Math.max(...heights)-Math.min(...heights)<1;})()"),true,'Four equally tall KPI cards');
       if(name==='users'){
@@ -722,7 +768,7 @@ try{
   assert.equal(state.calls.some(x=>x.method==='POST'&&x.path==='/api/system/mining/requests'),false);
   assert.equal(state.calls.some(x=>/quota|usage-limit|remaining-runs/i.test(x.path)),false);
   assert.deepEqual(unexpected,[]);assert.deepEqual(browserErrors,[]);
-  assert.ok(state.calls.filter(x=>x.method!=='GET').every(x=>x.path==='/api/auth/refresh'||x.path==='/api/auth/logout'||x.path==='/api/system/mining/config'||x.path==='/api/mining/requests'||x.path==='/api/system/utility/lambda-policy'||/^\/api\/users(?:\/\d+(?:\/role|\/status)?)?$/.test(x.path)));
+  assert.ok(state.calls.filter(x=>x.method!=='GET').every(x=>x.path==='/api/auth/refresh'||x.path==='/api/auth/logout'||x.path==='/api/system/mining/config'||x.path==='/api/mining/requests'||x.path==='/api/system/utility/lambda-policy'||x.path==='/api/system/layouts/capacity-policy'||/^\/api\/users(?:\/\d+(?:\/role|\/status)?)?$/.test(x.path)));
   console.log(JSON.stringify({result:'PASS (test-only HTTP fixtures)',checks,interceptedApiCalls:state.calls.length,manualPosts:postBodies.length,realBackendWrites:0,artifactDirectory},null,2));
 }catch(e){
   try{await capture('failure');}catch{}

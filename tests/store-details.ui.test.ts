@@ -44,12 +44,12 @@ test('assigned users reuse exact account badges, preserve authoritative count an
   }
 });
 
-test('Store Details has contact-only cards and a high contrast profile placeholder without changing My Store default',()=>{
+test('Store Details has contact-only cards and a light profile header without changing My Store default',()=>{
   const html=render(h(StoreContactInformation,{store}));
   for(const text of ['Address','Phone Number','Not set','+84 123'])assert.ok(html.includes(text));
   assert.equal(html.includes(store.name),false);assert.equal(html.includes('Store URL'),false);
-  const header=render(h(StoreDetailsHeader,{store,image,action:h('button',null,'Deactivate Store')}));
-  assert.ok(header.includes('Fresh Market'));assert.ok(header.includes('/customer-home?store=fresh-market'));assert.ok(header.includes('>Active</span>'));assert.ok(header.includes('Deactivate Store'));
-  assert.ok(header.includes('text-[#EDF5EF]'));
+  const header=render(h(StoreDetailsHeader,{store,image,action:h('button',null,'Deactivate store')}));
+  assert.ok(header.includes('Fresh Market'));assert.ok(header.includes('/customer-home?store=fresh-market'));assert.ok(header.includes('>Active</span>'));assert.ok(header.includes('Deactivate store'));
+  assert.ok(header.includes('bg-white'));assert.ok(header.includes('text-[#6D7974]'));assert.ok(header.includes('>Storefront ID: fresh-market</a>'));
   const own=render(h(StoreImagePreview,{image,kind:'icon',identity:true}));assert.ok(own.includes('text-[#6D7974]'));assert.equal(own.includes('text-[#EDF5EF]'),false);
 });

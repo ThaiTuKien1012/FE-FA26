@@ -1,4 +1,4 @@
-import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Info, Lock, RefreshCw, Settings } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, CircleCheck, Info, Lock, RefreshCw, Settings, X } from 'lucide-react';
 import { PolicyInformationPanel } from '../../../components/common/PolicyInformationPanel';
 import { authService } from '../../../services/authService';
 import { accountRequest, mapAccount } from '../../users/account-management';
@@ -15,7 +15,7 @@ export interface MiningSettingsSaveIssue {
 
 interface Props {
   config: MiningConfiguration | null; loading: boolean; saving: boolean; saveIssue?: MiningSettingsSaveIssue | null;
-  error: string; notice?: string; onRefresh: ()=>void; onSave:(payload:MiningConfigurationUpdate)=>Promise<void>;
+  error: string; savedVersion?: number | null; onRefresh: ()=>void; onSave:(payload:MiningConfigurationUpdate)=>Promise<void>;
 }
 
 function UpdatedBy({config}: {config: MiningConfiguration}) {
@@ -47,16 +47,16 @@ function UpdatedBy({config}: {config: MiningConfiguration}) {
   </dd>;
 }
 
-export function MiningConfigurationView({config,loading,saving,saveIssue,error,notice='',onRefresh,onSave}:Props) {
+export function MiningConfigurationView({config,loading,saving,saveIssue,error,savedVersion=null,onRefresh,onSave}:Props) {
   const [mode,setMode]=useState<MinUtilMode>('PERCENTAGE');
   const [value,setValue]=useState('');
-  const [toast,setToast]=useState('');
+  const [toastVersion,setToastVersion]=useState<number | null>(null);
   useEffect(()=>{
-    setToast(notice);
-    if(!notice)return;
-    const timer=setTimeout(()=>setToast(''),6000);
+    setToastVersion(savedVersion);
+    if(savedVersion===null)return;
+    const timer=setTimeout(()=>setToastVersion(null),6000);
     return()=>clearTimeout(timer);
-  },[notice]);
+  },[savedVersion]);
   const reset=()=>{
     if(!config)return;
     setMode(config.minUtilMode??'PERCENTAGE');
@@ -95,7 +95,16 @@ export function MiningConfigurationView({config,loading,saving,saveIssue,error,n
       { icon: ArrowUp, title: 'Higher threshold', description: 'Generally fewer combinations.' },
       { icon: ArrowDown, title: 'Lower threshold', description: 'May return more combinations.' },
     ]} />
-    {toast && notice && !saveIssue && <div role="status" className="fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md items-start gap-3 rounded-xl border border-[#CADACF] bg-[#EDF5F0] p-4 text-sm text-[#1E3A2F] shadow-sm"><p className="min-w-0 flex-1 break-words">{toast}</p><button type="button" aria-label="Dismiss mining notification" className="shrink-0 rounded-md px-2 py-1 underline focus-visible:outline-2" onClick={() => setToast('')}>Dismiss</button></div>}
+    {toastVersion !== null && toastVersion === savedVersion && !saveIssue && <div className="fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md items-start gap-3 rounded-xl border border-[#CADACF] bg-[#EDF5F0] p-4 text-sm text-[#1E3A2F] shadow-sm">
+      <CircleCheck size={20} aria-hidden="true" className="mt-0.5 shrink-0 text-[#356B54]" />
+      <div role="status" className="min-w-0 flex-1">
+        <p className="font-semibold">Settings saved successfully</p>
+        <p className="mt-1">New analyses will use configuration version {toastVersion}.</p>
+      </div>
+      <button type="button" aria-label="Dismiss mining notification" className="inline-flex size-8 shrink-0 items-center justify-center rounded-md hover:bg-[#DCEBE1] focus-visible:outline-2 focus-visible:outline-[#356B54]" onClick={() => setToastVersion(null)}>
+        <X size={16} aria-hidden="true" />
+      </button>
+    </div>}
     <section aria-labelledby="mining-current-config" className="min-w-0 overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white">
       <div className="p-4 sm:p-5">
         <header className="flex items-start gap-3">
