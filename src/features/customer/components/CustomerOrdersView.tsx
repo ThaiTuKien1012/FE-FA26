@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Package, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Package, ShoppingBag, Store } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder } from '../customerCheckout';
@@ -9,7 +9,9 @@ import type { OrderDetail, OrderSummary } from '../customer.types';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
 import { CustomerHeader } from './CustomerHeader';
+import { StoreImage } from './CustomerMedia';
 import { StoreMessage, type CustomerNavigation } from './CustomerStorefrontView';
+import '../customer-orders.css';
 
 const pageSize = 20;
 const panel = 'rounded-2xl border border-[#e2ebe5] bg-white p-5 sm:p-6';
@@ -50,37 +52,40 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const availableStores = stores.data ?? [];
   const hasCurrentStore = availableStores.some(item => item.storeSlug === store);
 
-  return <div className="customer-shopping bg-[#f7f9f7]" lang="en">
+  const selectedStore = availableStores.find(item => item.storeSlug === store);
+
+  return <div className="customer-shopping customer-orders" lang="en">
     <div className="bg-white"><CustomerHeader {...navigation} query="" savedCount={0} savedOnly={false}
       cartCount={null} openCart={navigation.onCart} showSignInLabel /></div>
-    <main className={`${containerClass} py-8 pb-16`}>
-      <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          {rawId !== null && <a className="mb-3 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#086c64]"
-            href={customerOrdersPath(store, null, page)}><ArrowLeft size={16} aria-hidden="true" />Back to my orders</a>}
-          <h1 className="text-3xl font-semibold tracking-tight">{rawId !== null ? 'Order details' : 'My Orders'}</h1>
-        </div>
-        {customer && <label className="grid min-w-0 gap-1 text-sm font-semibold text-[#294539]">Store
-          <select className="min-h-11 max-w-[min(20rem,80vw)] rounded-xl border border-[#d3e9df] bg-white px-3"
-            value={store ?? ''} onChange={event => window.location.assign(customerOrdersPath(event.target.value))}>
-            <option value="">Choose a store</option>
-            {store && !hasCurrentStore && <option value={store}>{store}</option>}
-            {availableStores.map(item => <option key={item.storeSlug} value={item.storeSlug}>{item.name}</option>)}
-          </select>
-        </label>}
-      </div>
+    <main className={`${containerClass} customer-orders-main`}>
+      <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>
+      <header className="customer-orders-hero">
+        <div><span className="customer-orders-eyebrow">YOUR ACCOUNT</span><h1>{rawId !== null ? 'Order details' : 'My orders'}</h1>
+          <p>{rawId !== null ? 'Check your order and the items you chose.' : store ? `Orders from ${selectedStore?.name ?? store}` : 'Find your orders by store.'}</p></div>
+        <span className="customer-orders-hero-icon" aria-hidden="true"><Package size={64} strokeWidth={1.3} /></span>
+      </header>
+      {store && <div className="customer-orders-context">
+        {rawId !== null && <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>}
+        {customer && <label>Store<select value={store} onChange={event => window.location.assign(customerOrdersPath(event.target.value))}>
+          {!hasCurrentStore && <option value={store}>{store}</option>}
+          {availableStores.map(item => <option key={item.storeSlug} value={item.storeSlug}>{item.name}</option>)}
+        </select></label>}
+      </div>}
       {!customer ? <section className={`${panel} grid justify-items-center gap-4 py-12 text-center`}>
         <Package size={36} className="text-[#088178]" aria-hidden="true" />
         <h2 className="text-xl font-semibold">Sign in to view your orders</h2>
         <button type="button" className={link} onClick={navigation.onLogin}>Sign in</button>
-      </section> : !store ? <section className={panel}>
-        <h2 className="mb-4 text-lg font-semibold">Choose a store to view your orders</h2>
+      </section> : !store ? <section className="customer-orders-stores">
+        <div className="customer-orders-section-title"><span className="customer-orders-eyebrow">YOUR STORES</span><h2>Where did you shop?</h2><p>Choose a store to see your orders.</p></div>
         {stores.loading && <p role="status">Loading stores…</p>}
         {stores.error && <StoreMessage text="Could not load stores." retry={stores.reload} />}
         {!stores.loading && stores.data?.length === 0 && <p role="status">No stores are open right now.</p>}
-        <div className="grid gap-3 sm:grid-cols-2">
-          {availableStores.map(item => <a key={item.storeSlug} className={link} href={customerOrdersPath(item.storeSlug)}>
-            <Store size={19} aria-hidden="true" /><span className="min-w-0 break-words">{item.name}</span><ArrowRight size={16} className="ml-auto shrink-0" aria-hidden="true" />
+        <div className="customer-orders-store-grid">
+          {availableStores.map(item => <a key={item.storeSlug} className="customer-orders-store" href={customerOrdersPath(item.storeSlug)}>
+            <span className="customer-orders-store-icon"><StoreImage src={item.iconUrl} alt="" className="customer-orders-store-image"
+              fallback={<Store size={23} strokeWidth={1.6} aria-hidden="true" />} /></span>
+            <span className="customer-orders-store-copy"><strong>{item.name}</strong><small>View orders</small></span>
+            <ArrowRight size={19} aria-hidden="true" />
           </a>)}
         </div>
       </section> : rawId !== null ? (
@@ -91,19 +96,19 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
       ) : (
         history.loading ? <StoreMessage text="Loading orders…" />
         : history.error ? <StoreMessage text={history.error.status === 404 ? 'Orders are unavailable for this store.' : 'Could not load your orders.'} retry={history.reload} />
-        : history.data && <section aria-label="Order history">
-          {history.data.rows.length ? <ul className="grid gap-3">
-            {history.data.rows.map(row => <li className={`${panel} grid min-w-0 gap-3 lg:grid-cols-[minmax(12rem,1fr)_2fr_auto] lg:items-center`} key={row.orderId}>
-              <div><h2 className="break-all text-lg font-semibold">Order #{row.orderId}</h2>
-                <time className={muted} dateTime={row.createdAt}>{formatDateTime(row.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time></div>
-              <dl className="grid grid-cols-2 gap-3 sm:grid-cols-3">
-                <OrderStatuses order={row} />
-                <div><dt className={muted}>Order total</dt><dd className="font-semibold">{money(row.totalAmount)}</dd></div>
-              </dl>
-              <div><a className={link} href={customerOrdersPath(store, row.orderId, page)} aria-label={`View details for order #${row.orderId}`}>View details <ArrowRight size={15} aria-hidden="true" /></a></div>
+        : history.data && <section className="customer-orders-history" aria-label="Order history">
+          <div className="customer-orders-section-title"><span className="customer-orders-eyebrow">ORDER HISTORY</span><h2>Your orders</h2></div>
+          {history.data.rows.length ? <ul className="customer-orders-list">
+            {history.data.rows.map(row => <li className="customer-orders-row" key={row.orderId}>
+              <div className="customer-orders-row-top"><div><h3>Order #{row.orderId}</h3>
+                <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time></div>
+                <strong>{money(row.totalAmount)}</strong></div>
+              <div className="customer-orders-row-bottom"><dl><OrderStatuses order={row} /></dl>
+                <a href={customerOrdersPath(store, row.orderId, page)} aria-label={`View details for order #${row.orderId}`}>View order <ArrowRight size={17} aria-hidden="true" /></a></div>
             </li>)}
-          </ul> : <section className={panel}><h2 className="font-semibold">{page > 0 ? 'No orders on this page' : 'No orders yet'}</h2>
-            <p className={muted}>{page > 0 ? 'Use Previous to return to your earlier orders.' : 'Orders placed at this store will appear here.'}</p></section>}
+          </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={35} strokeWidth={1.5} aria-hidden="true" /></span><h3>{page > 0 ? 'No orders on this page' : 'No orders yet'}</h3>
+            <p>{page > 0 ? 'Go back to see your earlier orders.' : `When you order from ${selectedStore?.name ?? 'this store'}, you’ll find it here.`}</p>
+            {page === 0 && <a href={store ? `/customer-home?store=${encodeURIComponent(store)}` : '/customer-home'}>Explore this store <ArrowRight size={17} /></a>}</section>}
           {(page > 0 || history.data.hasNext) && <nav aria-label="Order history pagination" className="mt-5 flex flex-wrap items-center gap-3">
             {page > 0 && <a className={link} href={customerOrdersPath(store, null, page - 1)}>Previous</a>}
             <span className={muted}>Page {page + 1}</span>
@@ -161,11 +166,12 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
     }
   }
 
-  return <div className="grid gap-4">
-    <section className={panel} aria-label="Order summary">
+  return <div className="customer-orders-details">
+    <section className={`${panel} customer-orders-detail-summary`} aria-label="Order summary">
+      <span className="customer-orders-eyebrow">ORDER SUMMARY</span>
       <h2 className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
-      <dl className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
+      <dl className="customer-orders-detail-stats">
         <OrderStatuses order={visibleOrder} />
         <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
       </dl>
@@ -190,8 +196,8 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
         </div>
       </dialog>
     </section>
-    <section className={panel} aria-label="Order items">
-      <h2 className="mb-4 text-lg font-semibold">Items</h2>
+    <section className={`${panel} customer-orders-detail-items`} aria-label="Order items">
+      <span className="customer-orders-eyebrow">YOUR PICKS</span><h2 className="mb-4 text-lg font-semibold">Items</h2>
       <ul className="divide-y divide-[#e2ebe5]">
         {order.items.map((item, index) => <li key={`${item.productId}:${item.unitPrice}:${index}`} className="grid min-w-0 gap-2 py-4 md:grid-cols-[minmax(11rem,1fr)_2fr]">
           <h3 className="min-w-0 break-words font-semibold">{item.name}</h3>
