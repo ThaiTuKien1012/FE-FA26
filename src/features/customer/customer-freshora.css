@@ -311,8 +311,88 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
-.freshora-product-filters{padding:14px 0;border-top:1px solid #e4ece7;gap:18px}
-.freshora-product-filters .freshora-product-sort{margin-left:auto}
-.freshora-stock-filter{cursor:pointer;color:#06494d;min-height:40px}
-.freshora-stock-filter input{width:17px;height:17px;accent-color:#087f74}
-@media(max-width:600px){.freshora-product-filters{gap:10px}.freshora-product-filters .freshora-product-sort{margin-left:0}.freshora-product-filters select{min-width:0}}
+.catalog-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-bottom: 22px;
+  padding: 10px 12px 10px 18px;
+  border: 1px solid #e7ede6;
+  border-radius: 16px;
+  background: #f6f8f3;
+  color: #526d61;
+  font-size: 14px;
+}
+.catalog-result-count { white-space: nowrap; font-weight: 600; }
+.catalog-toolbar-controls { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.catalog-select, .catalog-filter-trigger {
+  display: inline-flex;
+  position: relative;
+  align-items: center;
+  height: 44px;
+  min-width: 0;
+  border: 1px solid #dce7e2;
+  border-radius: 10px;
+  background: #fff;
+  color: #075158;
+}
+.catalog-select > svg { position: absolute; left: 12px; pointer-events: none; }
+.catalog-select > .catalog-select-arrow { left: auto; right: 11px; }
+.catalog-select select {
+  appearance: none;
+  cursor: pointer;
+  width: 100%;
+  height: 100%;
+  min-width: 0;
+  padding: 0 33px 0 37px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  border: 0;
+  border-radius: inherit;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+}
+.catalog-store-select { width: 236px; }
+.catalog-sort-select { width: 186px; }
+.catalog-filter-trigger {
+  justify-content: center;
+  gap: 7px;
+  padding: 0 14px;
+  cursor: pointer;
+  font: inherit;
+  font-weight: 650;
+  background: #075158;
+  border-color: #075158;
+  color: white;
+}
+.catalog-filter-trigger:hover { background: #064349; }
+.catalog-filter-trigger:focus-visible, .catalog-select select:focus-visible {
+  outline: 2px solid #087f74;
+  outline-offset: 3px;
+}
+.catalog-filter-trigger>span{display:grid;place-items:center;min-width:20px;height:20px;border-radius:50%;background:#d9efcd;color:#174e36;font-size:11px}
+.catalog-active-filters{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:-8px 0 20px;font-size:12px;color:#40635a}
+.catalog-active-filters>span{padding:6px 10px;background:#eff6ec;border-radius:20px}
+.catalog-active-filters>button{display:flex;align-items:center;gap:5px;border:0;background:none;color:#667f77;text-decoration:underline;cursor:pointer}
+.catalog-filter-dialog{margin:auto;width:min(440px,calc(100vw - 32px));max-height:calc(100dvh - 32px);padding:0;border:1px solid #e2ebe4;border-radius:22px;background:#fff;color:#075158;overflow:auto;box-shadow:0 20px 80px #143c3033}
+.catalog-filter-dialog::backdrop{background:#142e2759}
+.catalog-filter-dialog header,.catalog-filter-dialog footer{display:flex;align-items:center;justify-content:space-between;padding:20px 24px;gap:16px}
+.catalog-filter-dialog header{border-bottom:1px solid #edf1eb}
+.catalog-filter-dialog header h2{font-size:22px;font-weight:650;margin:0}
+.catalog-filter-dialog header button{display:grid;place-items:center;background:none;border:0;color:#52716a;cursor:pointer;padding:5px}
+.catalog-filter-fields{padding:22px 24px;display:grid;gap:20px}
+.catalog-filter-fields label{display:grid;gap:8px;font-size:14px;font-weight:550}
+.catalog-filter-fields select{min-width:0;width:100%;padding:12px;border:1px solid #dce7e2;border-radius:10px;background:#fff;color:#075158;font:inherit}
+.catalog-filter-fields .catalog-filter-check{display:flex;align-items:center;justify-content:space-between;min-height:32px}
+.catalog-filter-check input{width:18px;height:18px;accent-color:#087f74}
+.catalog-filter-dialog footer{border-top:1px solid #edf1eb}
+.catalog-filter-dialog footer button{cursor:pointer;font:inherit;font-size:14px;border:0;background:none;color:#52716a;padding:12px 0}
+.catalog-filter-dialog footer button[type=submit]{background:#075158;color:#fff;border-radius:11px;padding:12px 22px;font-weight:650}
+@media (max-width: 680px) {
+  .catalog-toolbar { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px; }
+  .catalog-toolbar-controls { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+  .catalog-store-select { grid-column: 1 / -1; }
+  .catalog-store-select, .catalog-sort-select { width: 100%; }
+}

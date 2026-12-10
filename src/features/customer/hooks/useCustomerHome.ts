@@ -37,6 +37,7 @@ export function useCustomerHome(initialStoreSlug: string | null = null) {
     setStore: (storeSlug: string | null) => change({ storeSlug, category: null }),
     setCategory: (category: string | null) => change({ category }),
     toggleSavedOnly: () => change({ savedOnly: !filter.savedOnly }),
+    setFilters: (filters: Partial<HomeFilter>) => change(filters),
     setPriceRange: (priceRange: HomeFilter['priceRange']) => change({ priceRange }),
     toggleInStockOnly: () => change({ inStockOnly: !filter.inStockOnly }),
     setSort: (sort: HomeFilter['sort']) => change({ sort }),

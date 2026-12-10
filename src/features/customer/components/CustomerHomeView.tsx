@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, Heart, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
@@ -9,6 +9,7 @@ import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { CustomerHeader } from './CustomerHeader';
+import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { homeBundlePlacements } from './CustomerHomeBundles';
@@ -176,19 +177,35 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         </div></section>}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
-          <div className="freshora-product-toolbar"><strong>{filter.savedOnly ? 'Saved products' : 'Shop all products'}</strong><span>{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
-            <label>Store <select aria-label="Choose store" value={selectedStoreSlug ?? ''} onChange={event => selectStore(event.target.value)}>{stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}</select></label>
-            <label>Category <select aria-label="Filter by category" value={filter.category ?? ''} onChange={event => home.setCategory(event.target.value || null)}><option value="">All categories</option>{home.categories.map(category => <option key={category.name} value={category.name}>{category.name}</option>)}</select></label>
-            <button type="button" className={`freshora-saved-filter${filter.savedOnly ? ' is-active' : ''}`} aria-pressed={filter.savedOnly} onClick={home.toggleSavedOnly}><Heart size={18} fill={filter.savedOnly ? 'currentColor' : 'none'} aria-hidden="true" /> Saved only</button>
-            {home.hasFilters && <button className="freshora-clear" onClick={home.reset}>Clear filters</button>}
+          <div className="catalog-toolbar">
+            <span className="catalog-result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
+            <div className="catalog-toolbar-controls">
+              <label className="catalog-select catalog-store-select">
+                <StoreIcon size={17} aria-hidden="true" />
+                <select aria-label="Choose store" value={selectedStoreSlug ?? ''} onChange={event => selectStore(event.target.value)}>
+                  {stores.map(store => <option key={store.storeSlug} value={store.storeSlug}>{store.name}</option>)}
+                </select>
+                <ChevronDown className="catalog-select-arrow" size={15} aria-hidden="true" />
+              </label>
+              <label className="catalog-select catalog-sort-select">
+                <ArrowDownUp size={16} aria-hidden="true" />
+                <select aria-label="Sort products" value={filter.sort ?? 'default'} onChange={event => home.setSort(event.target.value as NonNullable<typeof filter.sort>)}>
+                  <option value="default">Sort by</option>
+                  <option value="priceAsc">Price: low to high</option>
+                  <option value="priceDesc">Price: high to low</option>
+                  <option value="name">Name: A–Z</option>
+                </select>
+                <ChevronDown className="catalog-select-arrow" size={15} aria-hidden="true" />
+              </label>
+              <CustomerProductFilters filter={filter} categories={home.categories} onApply={home.setFilters} />
+            </div>
           </div>
-          <div className="freshora-product-toolbar freshora-product-filters" aria-label="Product filters">
-            <label>Price <select aria-label="Filter by price" value={filter.priceRange ?? 'all'} onChange={event => home.setPriceRange(event.target.value as NonNullable<typeof filter.priceRange>)}>
-              <option value="all">Any price</option><option value="under50">Under 50,000 ₫</option><option value="50to100">50,000 – 100,000 ₫</option><option value="100to200">100,000 – 200,000 ₫</option><option value="over200">200,000 ₫ and above</option>
-            </select></label>
-            <label className="freshora-stock-filter"><input type="checkbox" checked={filter.inStockOnly ?? false} onChange={home.toggleInStockOnly} /> In stock only</label>
-            <label className="freshora-product-sort">Sort by <select aria-label="Sort products" value={filter.sort ?? 'default'} onChange={event => home.setSort(event.target.value as NonNullable<typeof filter.sort>)}><option value="default">Recommended</option><option value="priceAsc">Price: low to high</option><option value="priceDesc">Price: high to low</option><option value="name">Name: A–Z</option></select></label>
-          </div>
+          {home.hasFilters && <div className="catalog-active-filters">
+            {filter.category && <span>{filter.category}</span>}
+            {filter.priceRange && filter.priceRange !== 'all' && <span>{{ under50: 'Under 50,000 ₫', '50to100': '50,000 – 100,000 ₫', '100to200': '100,000 – 200,000 ₫', over200: '200,000 ₫ and above' }[filter.priceRange]}</span>}
+            {filter.inStockOnly && <span>In stock</span>}{filter.savedOnly && <span>Saved</span>}
+            <button type="button" onClick={home.reset}>Clear filters <X size={13} aria-hidden="true" /></button>
+          </div>}
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
           {!filtered.length && <div className="customer-empty-state"><h3>{home.products.length === 0 ? 'No products yet' : filter.savedOnly ? 'No saved products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
           {home.totalPages > 1 && <nav className="customer-home-pagination" aria-label="Product pages">

@@ -244,7 +244,6 @@ export default function App() {
   };
 
   const handleCustomerLogin = () => {
-    setCustomerInteractionSource(undefined);
     const slug = customerStoreSlug;
     const id = currentScreen === 'customer-product' ? customerProductId : null;
     const url = currentScreen === 'customer-orders'
@@ -252,7 +251,6 @@ export default function App() {
       : customerLoginPath(slug, id, currentScreen === 'customer-cart', currentScreen === 'customer-home');
     window.history.pushState({ screen: 'login' }, '', url);
     setCurrentScreen('login');
-    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   const openCustomerCart = (slug: string | null) => {
@@ -324,15 +322,48 @@ export default function App() {
 
   const authScreen = ['login', 'register', 'forgot-password', 'activate'].includes(currentScreen)
     ? currentScreen : !currentUser && !publicScreens.includes(currentScreen) ? 'login' : null;
-  if (authScreen) {
-    const closeAuth = () => openCustomerStore(customerStoreSlug);
-    const signIn = () => { syncBrowserUrl('login'); setCurrentScreen('login'); };
+  const loginSearch = authScreen && currentScreen === 'login'
+    ? window.location.search : authScreen ? window.history.state?.customerLoginSearch ?? '' : '';
+  const authReturn = customerLoginTarget('/login', loginSearch);
+
+  const customerNavigation = {
+    user: currentUser, onHome: () => openCustomerStore(null), onLogin: handleCustomerLogin,
+    // `null` means "all Stores", which is the customer home.
+    onStore: (slug: string | null) => openCustomerStore(slug),
+    onRegister: () => { syncBrowserUrl('register'); setCurrentScreen('register'); },
+    onCart: () => openCustomerCart(currentScreen === 'customer-home' ? null : customerStoreSlug),
+    onCartForStore: openCustomerCart,
+    onProfile: () => handleNavigate('profile'), onLogout: handleLogout,
+  };
+
+  const renderProduct = (slug: string | null, id: string | null) => <CustomerProductDetailView
+    key={`${slug}/${id}`} {...customerNavigation} storeSlug={slug} productId={id} interactionSource={customerInteractionSource}
+    onProduct={(nextId, source) => openCustomerStore(slug, String(nextId), source)}
+    onBundle={(blockNo, source) => slug && openCustomerBundle(slug, blockNo, source)}
+    onBack={() => openCustomerStore(slug)} />;
+
+  if (authScreen || (currentScreen === 'customer-home' || currentScreen === 'customer-product') && (!currentUser || currentUser.role === 'End-Customer')) {
+    const slug = authReturn?.slug ?? customerStoreSlug;
+    const productId = authScreen ? authReturn?.productId : currentScreen === 'customer-product' ? customerProductId : null;
+    const closeAuth = () => {
+      const screen = productId ? 'customer-product' : 'customer-home';
+      window.history.replaceState({ screen }, '', customerPath(slug, productId));
+      setCustomerStoreSlug(slug);
+      setCustomerProductId(productId ?? null);
+      setCurrentScreen(screen);
+    };
+    const navigateAuth = (screen: 'login' | 'register' | 'forgot-password' | 'activate') => {
+      const path = getPathForScreen(screen);
+      window.history.pushState({ screen, customerLoginSearch: loginSearch }, '', screen === 'login' ? path + loginSearch : path);
+      setCurrentScreen(screen);
+    };
+    const signIn = () => navigateAuth('login');
     return <>
-      <CustomerHomeView user={null} onLogin={() => {}} onHome={() => openCustomerStore(null)} onLogout={handleLogout} onProfile={() => {}} initialStoreSlug={customerStoreSlug} onSelectStore={selectCustomerHomeStore} onStore={slug => openCustomerStore(slug)} onProduct={(slug, id, source) => openCustomerStore(slug, String(id), source)} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />
+      {productId ? renderProduct(slug, productId) : <CustomerHomeView {...customerNavigation} initialStoreSlug={slug} onSelectStore={selectCustomerHomeStore}
+        onProduct={(store, id, source) => openCustomerStore(store, String(id), source)} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />}
       {authScreen === 'login' && <LoginView registeredEmail={registeredEmail} onLoginSuccess={handleLoginSuccess} onNavigateHome={closeAuth}
-        onNavigateRegister={() => { syncBrowserUrl('register'); setCurrentScreen('register'); }}
-        onNavigateForgotPassword={() => { syncBrowserUrl('forgot-password'); setCurrentScreen('forgot-password'); }}
-        onNavigateActivate={() => { syncBrowserUrl('activate'); setCurrentScreen('activate'); }} />}
+        onNavigateRegister={() => navigateAuth('register')} onNavigateForgotPassword={() => navigateAuth('forgot-password')}
+        onNavigateActivate={() => navigateAuth('activate')} />}
       {authScreen === 'register' && <RegisterView onNavigateHome={closeAuth} onNavigateLogin={signIn}
         onRegistrationComplete={email => { setRegisteredEmail(email); signIn(); }} />}
       {authScreen === 'forgot-password' && <ForgotPasswordView onNavigateHome={closeAuth} onNavigateLogin={signIn} />}
@@ -341,15 +372,6 @@ export default function App() {
   }
 
   if (publicScreens.includes(currentScreen) && (!currentUser || currentUser.role === 'End-Customer')) {
-    const customerNavigation = {
-      user: currentUser, onHome: () => openCustomerStore(null), onLogin: handleCustomerLogin,
-      // `null` means "all Stores", which is the customer home.
-      onStore: (slug: string | null) => openCustomerStore(slug),
-      onRegister: () => { syncBrowserUrl('register'); setCurrentScreen('register'); },
-      onCart: () => openCustomerCart(currentScreen === 'customer-home' ? null : customerStoreSlug),
-      onCartForStore: openCustomerCart,
-      onProfile: () => handleNavigate('profile'), onLogout: handleLogout,
-    };
     if (currentScreen === 'customer-orders') {
       return <CustomerOrdersView {...customerNavigation} storeSlug={customerStoreSlug}
         resumedOrderId={window.location.pathname === '/login' ? customerResume?.orderId : null} />;
@@ -357,16 +379,6 @@ export default function App() {
     if (currentScreen === 'customer-cart') {
       return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
         onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
-    }
-    if (currentScreen === 'customer-product') {
-      return <CustomerProductDetailView key={`${customerStoreSlug}/${customerProductId}`}
-        {...customerNavigation} storeSlug={customerStoreSlug} productId={customerProductId} interactionSource={customerInteractionSource}
-        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)}
-        onBundle={(blockNo, source) => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo, source)}
-        onBack={() => openCustomerStore(customerStoreSlug)} />;
-    }
-    if (currentScreen === 'customer-home') {
-      return <CustomerHomeView {...customerNavigation} initialStoreSlug={customerStoreSlug} onSelectStore={selectCustomerHomeStore} onProduct={(slug, id, source) => openCustomerStore(slug, String(id), source)} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />;
     }
     if (currentScreen === 'customer-storefront') {
       return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo} interactionSource={customerInteractionSource}
