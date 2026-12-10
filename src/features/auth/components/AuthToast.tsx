@@ -11,7 +11,7 @@ interface AuthToastProps {
   dismissLabel?: string;
   /** Security notices can remain visible until explicitly dismissed. */
   duration?: number | null;
-  source?: 'login' | 'session-success' | 'session-notice';
+  source?: 'login' | 'session-success' | 'session-warning';
 }
 
 export function AuthToast({ id, kind, title, message, onDismiss, dismissLabel = 'Dismiss login notification', duration = 6000, source = 'login' }: AuthToastProps) {
@@ -37,8 +37,8 @@ export function AuthToast({ id, kind, title, message, onDismiss, dismissLabel = 
 
   const Icon = kind === 'success' ? CheckCircle2 : AlertCircle;
   return <div id={id} className={`auth-toast auth-toast-${kind} login-error-toast login-error-toast-${kind}`}
-    role={kind === 'success' || source === 'session-notice' ? 'status' : 'alert'} aria-atomic="true"
-    data-login-toast={source === 'login' || undefined} data-session-toast={source === 'session-success' || undefined} data-session-notice={source === 'session-notice' || undefined}
+    role={kind === 'success' ? 'status' : 'alert'} aria-atomic="true"
+    data-login-toast={source === 'login' || undefined} data-session-toast={source === 'session-success' || undefined} data-session-warning={source === 'session-warning' || undefined}
     onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}
     onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Icon aria-hidden="true" className="login-toast-icon" />

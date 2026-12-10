@@ -70,8 +70,6 @@
 .login-card .login-otp .login-input { padding-left: 14px; background: #fff; }
 .login-card .login-otp .login-button { margin-top: 12px; }
 .login-card .login-otp .login-feedback { margin-top: 12px; }
-/* Login presents session notices once, using the shared toast. */
-body:has(.login-card[data-session-notice-inline=true]) [data-session-notice] { display: none; }
 @media (max-width: 580px) {
   .login-card { padding: 18px 24px; border-radius: 24px; }
   .login-card h1 { font-size: 24px; }
@@ -143,7 +141,6 @@ body:has(.login-card[data-session-notice-inline=true]) [data-session-notice] { d
 .login-page:not(.auth-flow-page) .login-invitation { flex-direction: column; row-gap: 2px; padding-block: 4px; }
 .login-page:not(.auth-flow-page) .login-invitation .login-text-action { min-height: 24px; }
 .login-modal{position:fixed;inset:0;margin:auto;width:min(480px,calc(100vw - 32px));height:fit-content;max-height:calc(100dvh - 40px);min-height:0;padding:0;border:0;border-radius:24px;background:#fff;color:#24382d;overflow:auto;box-shadow:0 24px 80px #0003}
-.login-modal::backdrop{background:rgb(12 24 20 / 45%)}
 .login-modal .login-card{padding:32px;border:0;border-radius:24px;box-shadow:none}
 .login-modal-close{position:absolute;right:16px;top:16px;display:grid;place-items:center;width:36px;height:36px;border:0;border-radius:50%;background:transparent;color:#294d3d;cursor:pointer}
 .login-modal-close:hover{background:#f0f4f0}
@@ -153,3 +150,46 @@ body:has(.login-card[data-session-notice-inline=true]) [data-session-notice] { d
 .login-modal .login-subtitle{text-align:center;margin:8px 0 24px}
 .login-modal .login-invitation{margin-bottom:0}
 @media(max-width:520px){.login-modal{width:calc(100vw - 24px);max-height:calc(100dvh - 24px);border-radius:20px}.login-modal .login-card{padding:28px 22px}.login-modal-brand{margin:12px 0 20px}.login-modal .login-card h1{font-size:23px}}
+
+.login-modal::backdrop {
+  background: rgb(12 24 20 / 40%);
+}
+
+@supports (backdrop-filter: blur(6px)) or (-webkit-backdrop-filter: blur(6px)) {
+  .login-modal::backdrop {
+    background: rgb(12 24 20 / 35%);
+    -webkit-backdrop-filter: blur(6px);
+    backdrop-filter: blur(6px);
+  }
+}
+
+.login-modal-header {
+  display: flex;
+  flex-direction: row-reverse;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 20px;
+}
+
+.login-modal-header .login-modal-close {
+  position: static;
+  flex-shrink: 0;
+}
+
+.login-modal-header .login-modal-brand {
+  margin: 0;
+  transform: scale(0.88);
+  transform-origin: left center;
+}
+
+.login-modal .login-card > h1 {
+  font-size: clamp(24px, 5vw, 28px);
+  font-weight: 650;
+  text-align: left;
+}
+
+.login-modal .login-card > .login-subtitle {
+  margin: 6px 0 20px;
+  text-align: left;
+}

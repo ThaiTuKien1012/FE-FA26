@@ -59,6 +59,7 @@ async function until(page, expression, label) {
 }
 const has = (page, text) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, text);
 async function noLegacyNotice(page) {
+  assert.equal(await page.evaluate("!!document.querySelector('[data-session-notice]') || document.body?.innerText.includes('Session recovery cancelled. Please sign in.')"), false);
   assert.equal(await page.evaluate("[...document.querySelectorAll('[role=status],[role=alert]')].some(e=>['Signed out.','Signing out...','Signing out…'].includes(e.textContent.trim()))"), false);
   assert.equal(['Signed out.', 'Signing out...', 'Signing out…'].includes(await page.evaluate(`(async()=>${session}.getSnapshot().notice)()`)), false);
 }
@@ -115,7 +116,14 @@ async function fixture(page, { requestId, request }) {
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
     } else if (path === '/api/auth/password-reset/confirm' && method === 'POST') {
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456', password: 'FixturePassword12' });
-      code = 400; body = { error: 'Controlled raw OTP error' };
+      if (state.allowReset) body = { message: 'Password reset' };
+      else { code = 400; body = { error: 'Controlled raw OTP error' }; }
+    } else if (path === '/api/auth/otp/resend' && method === 'POST' && process.argv.includes('--login-modal')) {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', purpose: 'ADMIN_INVITE' });
+      body = { message: 'Verification code sent' };
+    } else if (path === '/api/auth/activate' && method === 'POST' && process.argv.includes('--login-modal')) {
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456', password: 'FixturePassword12' });
+      body = { message: 'Account activated' };
     } else if ((path === '/api/auth/login' && (state.rejectLogin || state.loginStatus !== 200)) || (path === '/api/auth/google' && state.googleStatus !== 200)) {
       code = path === '/api/auth/google' ? state.googleStatus : state.rejectLogin ? 401 : state.loginStatus;
       body = { error: 'Controlled account-specific backend text', ...(state.inactiveLogin ? { code: 'STORE_INACTIVE' } : {}) };
@@ -197,12 +205,275 @@ async function idle(page) {
   await page.evaluate(`(async()=>{window.fixtureOffset+=3541000;${session}.checkActivity();})()`);
   await has(page, 'Are you still there?');
 }
+
+async function checkLoginModal(page) {
+  const openLogin = async () => {
+    await navigate(page, '/login');
+    await until(page, "document.querySelector('dialog.login-modal[open] h1')?.textContent==='Sign in to your account'", 'Login dialog is open');
+  };
+  const inspect = async (name, title, steps) => {
+    await until(page,`document.querySelector('dialog.login-modal[open] h1')?.textContent===${JSON.stringify(title)}`,'Open '+title);
+    for (const width of [1440, 820, 390]) {
+    await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 500 });
+    const layout = await page.evaluate(`(()=>{
+      const dialog=document.querySelector('dialog.login-modal[open]');
+      const rect=selector=>dialog.querySelector(selector)?.getBoundingClientRect();
+      const heading=dialog.querySelector('h1');
+      const brand=rect('.login-modal-brand [data-brand-variant]');
+      const close=rect('.login-modal-close');
+      const bounds=dialog.getBoundingClientRect();
+      return {
+        blur:getComputedStyle(dialog,'::backdrop').backdropFilter,
+        background:getComputedStyle(dialog,'::backdrop').backgroundColor,
+        dialogBlur:getComputedStyle(dialog).filter,
+        aligned:[brand.left,rect('.login-subtitle').left,rect('form')?.left??rect('h1').left].every(left=>Math.abs(left-rect('h1').left)<1),
+        headerAligned:Math.abs((brand.top+brand.bottom-close.top-close.bottom)/2)<1&&close.left>brand.right,
+        logoWidth:rect('.login-modal-brand img').width,
+        headingSize:getComputedStyle(heading).fontSize,
+        headingWeight:getComputedStyle(heading).fontWeight,
+        fits:bounds.left>=0&&bounds.right<=innerWidth&&bounds.top>=0&&bounds.bottom<=innerHeight,
+        backgroundVisible:!!document.querySelector('#fm-main'),
+        locked:document.body.style.overflow==='hidden',
+        steps:dialog.querySelectorAll('.auth-flow-steps li').length,
+        hasBack:!!dialog.querySelector('.login-back')
+      };
+    })()`);
+    assert.deepEqual([layout.blur,layout.background,layout.dialogBlur],['blur(6px)','rgba(12, 24, 20, 0.35)','none']);
+    assert.equal(layout.headingSize,width===390?'24px':'28px');
+    assert.equal(layout.headingWeight,'650');
+    assert.ok(layout.logoWidth>35&&layout.logoWidth<37);
+    assert.equal(layout.steps,steps);
+    assert.equal(layout.hasBack,steps>0);
+    assert.ok(layout.aligned&&layout.headerAligned&&layout.fits&&layout.backgroundVisible&&layout.locked,JSON.stringify(layout));
+    await capture(page,name+'-'+width);
+    }
+  };
+  await openLogin();
+  await inspect('login-modal','Sign in to your account',0);
+  await page.evaluate("document.querySelector('[aria-label=\"Show password\"]').click()");
+  assert.equal(await page.evaluate("document.getElementById('passcode').type"),'text');
+  await page.evaluate("document.querySelector('[aria-label=\"Hide password\"]').click()");
+  assert.equal(await page.evaluate("document.getElementById('passcode').type"),'password');
+  await page.evaluate("document.querySelector('[aria-label=\"Close sign in\"]').click()");
+  await until(page,"location.pathname==='/customer-home'&&!document.querySelector('dialog[open]')&&document.body.style.overflow!=='hidden'",'Close sign in restores home scroll');
+  await openLogin();
+  await click(page,'Forgot password?');
+  await inspect('forgot-password','Reset your password',2);
+  await page.evaluate("document.querySelector('.login-back').click()");
+  await has(page,'Sign in to your account');
+  await click(page,'Forgot password?');
+  await input(page,'#reset-email','fixture@example.invalid');
+  await click(page,'Send verification code');
+  await inspect('forgot-password-code','Create a new password',2);
+  await input(page,'#reset-code','123456');
+  await input(page,'#reset-password','FixturePassword12');
+  await input(page,'#reset-confirm','FixturePassword12');
+  await click(page,'Reset password');
+  await has(page,'Unable to verify this code. Try again or request a new code.');
+  state.allowReset=true;
+  await click(page,'Reset password');
+  await inspect('forgot-password-success','Password updated',2);
+  await click(page,'Sign in');
+  await has(page,'Sign in to your account');
+
+  await click(page,'Create an account');
+  await inspect('create-account','Create your account',3);
+  await input(page,'#reg-email','fixture@example.invalid');
+  await click(page,'Send verification code');
+  await inspect('register-code','Verify your email',3);
+  await input(page,'#reg-otp','123456');
+  await click(page,'Verify code');
+  await inspect('register-password','Complete your account',3);
+  await input(page,'#reg-name','Registration Fixture');
+  await input(page,'#reg-password','FixturePassword12');
+  await input(page,'#reg-confirm','FixturePassword12');
+  await page.evaluate("document.querySelector('#reg-terms').click()");
+  await page.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
+  await inspect('register-success','Account created',3);
+  await click(page,'Back to sign in');
+  await has(page,'Sign in to your account');
+
+  await click(page,'Activate your account');
+  await inspect('activate-account','Activate your account',2);
+  await page.evaluate("document.querySelector('[aria-label=\"Close account dialog\"]').click()");
+  await until(page,"!document.querySelector('dialog[open]')",'Close account dialog');
+  await openLogin();
+  await click(page,'Activate your account');
+  await input(page,'#act-email','fixture@example.invalid');
+  await click(page,'Resend code');
+  await until(page,"[...document.querySelectorAll('dialog button')].some(b=>b.disabled&&b.textContent.includes('Resend in'))",'Activation resend starts cooldown');
+  await input(page,'#act-otp','123456');
+  await click(page,'Continue');
+  await inspect('activate-password','Set your password',2);
+  await input(page,'#act-password','FixturePassword12');
+  await input(page,'#act-confirm','FixturePassword12');
+  await click(page,'Activate account');
+  await inspect('activate-success','Account activated',2);
+  await has(page,'Sign in to your account');
+
+  await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await until(page,"!document.querySelector('dialog[open]')",'Escape closes Login');
+  await openLogin();
+  state.holdLogin=true;
+  await input(page,'#identifier','fixture@example.invalid');
+  await input(page,'#passcode','FixturePassword12');
+  await page.evaluate("document.querySelector('#passcode').form.requestSubmit()");
+  await until(page,"document.querySelector('dialog .login-modal-close')?.disabled&&document.querySelector('[data-login-email-form]').getAttribute('aria-busy')==='true'",'Pending sign-in keeps dialog open');
+  state.holdLogin=false;
+  await authenticated(page);
+  await has(page,'Weight Settings');
+  checks.push('Shared presentation at 1440, 820 and 390px in all Auth Flow steps, including password reset validation and success, registration OTP/completion, activation resend/cooldown and success, native close/back/Escape and fixture sign-in');
+}
+
+async function checkSessionNotices(page) {
+  const openLogin = async () => {
+    await navigate(page, '/login');
+    await until(page,"!!document.querySelector('dialog[open] #identifier')",'Login dialog is open');
+  };
+  const noWarning = async current => {
+    await noLegacyNotice(current);
+    assert.equal(await current.evaluate("!!document.querySelector('[data-session-warning]')"),false);
+  };
+  const oneWarning = async (current, text) => {
+    try { await has(current,text); }
+    catch (error) {
+      const result=await current.evaluate(`(async()=>({path:location.pathname,status:${session}.getSnapshot().status,notice:${session}.getSnapshot().notice,attention:${session}.getSnapshot().attention,toasts:[...document.querySelectorAll('.auth-toast')].map(el=>el.textContent)}))()`);
+      throw new Error(error.message+' '+JSON.stringify(result));
+    }
+    await noLegacyNotice(current);
+    assert.equal(await current.evaluate("document.querySelectorAll('[data-session-warning]').length"),1);
+  };
+  const dismissWarning = async current => {
+    await current.evaluate("document.querySelector('[data-session-warning] button').click()");
+    await noWarning(current);
+  };
+  await page.call('Network.setCookie',{name:'PASPM-CSRF',value:'fixture-recovery-csrf',url:origin});
+  state.network=true;
+  await navigate(page,'/customer-home');
+  await until(page,"document.body?.innerText.includes('Unable to verify your session')",'Offline session recovery');
+  await until(page,"document.querySelector('main [role=status]')?.textContent.includes('Could not reach the server.')",'Recovery keeps its existing inline status');
+  await noWarning(page);
+  state.network=false;
+  await click(page,'Go to sign in');
+  await until(page,"!!document.querySelector('#fm-main')",'Recovery cancellation returns to Customer Home');
+  await noWarning(page);
+  await logoutMessage(page,{type:'signed-out',notice:'Session recovery cancelled. Please sign in.'});
+  await reload(page);
+  await until(page,"!!document.querySelector('#fm-main')",'Customer Home reload after cancellation');
+  await noWarning(page);
+  await openLogin();
+  await noWarning(page);
+  await page.evaluate("document.querySelector('[aria-label=\"Close sign in\"]').click()");
+  await until(page,"!document.querySelector('dialog[open]')",'Close Login after silent cancellation');
+  await noWarning(page);
+
+  await openLogin();
+  state.loginStatus=401;
+  await input(page,'#identifier','fixture@example.invalid');
+  await input(page,'#passcode','FixturePassword12');
+  await page.evaluate("document.querySelector('[data-login-email-form]').requestSubmit()");
+  await has(page,'Incorrect email or password. Please try again.');
+  assert.equal(await page.evaluate("document.querySelectorAll('[data-login-toast]').length"),1);
+  await noWarning(page);
+  state.loginStatus=200;
+  state.googleStatus=403;
+  state.inactiveLogin=true;
+  await click(page,'Continue with Google');
+  await oneWarning(page,'Your store is inactive. Please contact your system administrator.');
+  assert.equal(await page.evaluate("document.querySelectorAll('dialog[open] #login-google-feedback').length===1 && !document.querySelector('[data-login-toast]')"),true);
+  await dismissWarning(page);
+  await click(page,'Continue with Google');
+  await oneWarning(page,'Your store is inactive. Please contact your system administrator.');
+  await page.evaluate("document.querySelector('[aria-label=\"Close sign in\"]').click()");
+  await until(page,"!document.querySelector('dialog[open]')",'Close Login with a warning');
+  await oneWarning(page,'Your store is inactive. Please contact your system administrator.');
+  assert.equal(await page.evaluate("!document.querySelector('[data-session-warning]').closest('dialog')"),true);
+  await dismissWarning(page);
+  await openLogin();
+  await noWarning(page);
+  state.googleStatus=200;
+  state.inactiveLogin=false;
+
+  await emailLogin(page);
+  const target=await browser.call('Target.createTarget',{url:'about:blank'});
+  const peer=await newPage(target.targetId);
+  const refreshCount=calls.filter(call=>call.path==='/api/auth/refresh').length;
+  await navigate(peer,'/f03/configuration');
+  await authenticated(peer);
+  assert.ok(calls.filter(call=>call.path==='/api/auth/refresh').length<=refreshCount+1,'The peer signs in with at most one coordinated rotation');
+  const peerToken=await peer.evaluate(`(async()=>${session}.getToken())()`);
+  await until(page,`(async()=>${session}.getToken()===${JSON.stringify(peerToken)})()`,'Both tabs use the same access token');
+  await page.call('Page.bringToFront');
+  await idle(page);
+  state.refreshStatus=503;
+  await click(page,'Stay signed in');
+  await until(page,"document.querySelector('dialog[open] [role=alert]')?.textContent.includes('The session service is unavailable.')",'Refresh keeps its existing inline dialog warning');
+  await noWarning(page);
+  state.refreshStatus=200;
+  await page.evaluate('window.fixtureOffset+=31000');
+  await click(page,'Stay signed in');
+  await until(page,"!document.querySelector('dialog[open]')",'Stay signed in succeeds');
+  await authenticated(page);
+  await idle(page);
+  state.refreshStatus=401;
+  await click(page,'Stay signed in');
+  await oneWarning(page,'Your session has ended');
+  await peer.call('Page.bringToFront');
+  await until(peer,`(async()=>${session}.getSnapshot().status==='anonymous')()`,'Peer ends its session');
+  await noLegacyNotice(peer);
+  const ended=await page.evaluate(`(async()=>({epoch:${session}.getSessionId(),notice:${session}.getSnapshot().notice}))()`);
+  await dismissWarning(page);
+  await logoutMessage(page,{type:'signed-out',...ended});
+  await noWarning(page);
+  await reload(page);
+  await until(page,"location.pathname==='/login' && !!document.querySelector('#identifier')",'Login reload after expiry');
+  await noWarning(page);
+  state.refreshStatus=200;
+
+  await emailLogin(page);
+  await page.evaluate(`(async()=>${session}.logout())()`);
+  await has(page,'Signed out successfully.');
+  assert.equal(await page.evaluate("document.querySelectorAll('[data-session-toast]').length"),1);
+  await noWarning(page);
+  await page.evaluate("document.querySelector('[aria-label=\"Dismiss sign-out notification\"]').click()");
+  await emailLogin(page);
+  state.network=true;
+  await page.evaluate(`(async()=>${session}.logout())()`);
+  state.network=false;
+  await oneWarning(page,'Server-side revocation was not confirmed');
+  await dismissWarning(page);
+  checks.push('Silent recovery cancellation across navigation/reload, single dismissible warning across Login and Customer Home, email/Google feedback, peer sign-in, Stay signed in, expiry, sign-out success and unconfirmed revocation');
+
+  for (const [role, route] of [
+    ['SYSTEM_ADMIN','/admin/overview'],['STORE_ADMIN','/store/inventory'],
+    ['MERCHANDISER','/f03/configuration'],['END_CUSTOMER','/customer-home']
+  ]) {
+    state.role=role;
+    await openLogin();
+    await emailLogin(page);
+    await until(page,`location.pathname===${JSON.stringify(route)}&&!document.querySelector('dialog[open]')`,role+' enters its workspace');
+    await noWarning(page);
+    state.refreshStatus=401;
+    await page.evaluate(`(async()=>{await ${session}.refresh(true).catch(()=>{})})()`);
+    await oneWarning(page,'Your session has ended');
+    await dismissWarning(page);
+    state.refreshStatus=200;
+    await openLogin();
+    await noWarning(page);
+  }
+  checks.push('No legacy notice and exactly one dismissible expiry AuthToast for System Admin, Store Admin, Merchandiser and End-Customer; guest stays clean');
+}
 try {
   const end = Date.now() + 15000;
   while (!existsSync(join(profile, 'DevToolsActivePort')) && Date.now() < end) await sleep(100);
   assert.ok(existsSync(join(profile, 'DevToolsActivePort')), 'Chrome started');
   const [portText, browserPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/); port = Number(portText);
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
+  if (process.argv.includes('--login-modal')) {
+    await checkLoginModal(first);
+  } else if (process.argv.includes('--session-notices')) {
+    await checkSessionNotices(first);
+  } else {
   if (!process.argv.includes('--production')) {
     await navigate(first, '/');
     await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'fresh guest opens the existing home');
@@ -646,6 +917,7 @@ try {
   checks.push('network-failed logout clears local session and blocks reload resurrection; invalid refresh redirects to sign-in');
   }
 
+  }
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));
 } catch (error) {

@@ -186,7 +186,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
         <p>Your account has been created successfully.</p>
         <p className="mt-1 break-all font-semibold">{email}</p>
       </div>
-      <button type="button" onClick={() => onRegistrationComplete(email)} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white">Back to sign in</button>
+      <button type="button" onClick={() => onRegistrationComplete(email)} className="login-button login-primary">Back to sign in</button>
     </div>
   </AuthFlowLayout>;
   return <AuthFlowLayout busy={isLoading} title={step===1?'Create your account':step===2?'Verify your email':'Complete your account'} subtitle={step===1?'Enter your email to get started.':step===2?'Enter your verification code.':'Enter your name and choose a password.'} steps={['Email address','Verification','Account setup']} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>

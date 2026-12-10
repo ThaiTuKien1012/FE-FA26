@@ -1,11 +1,12 @@
 import { authCopy, authRequestMessage, authResponseMessage } from '../authMessages';
 import { useAuthFields } from './AuthFormFeedback';
-import React, { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { loginCopy, loginErrorFeedback, type LoginFeedback } from '../loginFeedback';
 import { APP_BRAND } from '../../../app/branding';
-import { AppWordmark } from '../../../components/common/AppLogo';
+import { AuthModalHeader } from './AuthModalHeader';
 import './LoginCard.css';
 import { AuthToast } from './AuthToast';
+import { useSessionToastHost } from './SessionBoundary';
 import {
   CheckCircle2,
   AlertCircle,
@@ -13,8 +14,7 @@ import {
   Lock,
   Eye,
   EyeOff,
-  LoaderCircle,
-  X
+  LoaderCircle
 } from 'lucide-react';
 import { authService, AuthUser } from '../../../services/authService';
 import { ActiveNavScreen } from '../../../types/mining';
@@ -41,6 +41,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onNavigateActivate
 }) => {
   const dialog = useRef<HTMLDialogElement>(null);
+  useSessionToastHost(dialog);
   useEffect(() => {
     const previous = document.body.style.overflow;
     document.body.style.overflow = 'hidden';
@@ -48,10 +49,6 @@ export const LoginView: React.FC<LoginViewProps> = ({
     return () => { dialog.current?.close(); document.body.style.overflow = previous; };
   }, []);
   const fields = useAuthFields({ identifier: { required: loginCopy.emailRequired }, passcode: { required: loginCopy.passwordRequired } });
-  const sessionState = useSyncExternalStore(authService.subscribe, authService.getSnapshot);
-  const ownsSessionNotice = sessionState.status === 'anonymous' && sessionState.noticeKind !== 'success' && Boolean(sessionState.notice);
-  const ownsStoreNotice = ownsSessionNotice && sessionState.notice === authCopy.storeInactive;
-  const [inheritedNoticeDismissed, setInheritedNoticeDismissed] = useState(false);
   const [identifier, setIdentifier] = useState(registeredEmail ?? '');
   const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -106,7 +103,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     busyRef.current = action;
     setBusy(action);
     setSuccessNotice(null);
-    setInheritedNoticeDismissed(true);
+    authService.dismissWarningNotice();
     // Keep only the feedback channel across the session boundary's remount.
     window.history.replaceState({ ...window.history.state, loginFeedbackProvider: action === 'email' ? 'email' : 'google' }, '');
     return true;
@@ -225,19 +222,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
     } finally { finish(); }
   };
 
-  const inheritedFeedback: LoginFeedback | null = ownsSessionNotice && !inheritedNoticeDismissed
-    ? ownsStoreNotice ? loginErrorFeedback(authCopy.storeInactive) : sessionState.notice === 'Your account session is no longer available. Please sign in again.'
-      ? { kind: 'warning', title: 'Session expired', message: 'Please sign in again.' }
-      : { kind: 'warning', title: 'Session notice', message: sessionState.notice }
-    : null;
-  const inheritedFromGoogle = window.history.state?.loginFeedbackProvider === 'google';
-  const shownEmailFeedback = emailFeedback ?? (!inheritedFromGoogle ? inheritedFeedback : null);
-  const shownGoogleFeedback = googleFeedback ?? (inheritedFromGoogle ? inheritedFeedback : null);
-  const toastFeedback = shownGoogleFeedback ?? shownEmailFeedback;
+  const toastFeedback = googleFeedback ?? emailFeedback;
   const dismissLoginToast = useCallback(() => {
     setEmailFeedback(null);
     setGoogleFeedback(null);
-    setInheritedNoticeDismissed(true);
   }, []);
 
   const requestPasswordReset = async (event: React.FormEvent) => {
@@ -260,12 +248,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
   return (
     <dialog ref={dialog} className="login-modal login-page" aria-labelledby="login-modal-title" onCancel={event => { event.preventDefault(); if (!busyRef.current) onNavigateHome?.(); }}>
       {toastFeedback && <AuthToast key={toastFeedback.kind + toastFeedback.title + toastFeedback.message}
-        {...toastFeedback} duration={inheritedFeedback && !ownsStoreNotice && !emailFeedback && !googleFeedback ? null : 6000}
-        id={shownGoogleFeedback ? 'login-google-feedback' : 'login-email-feedback'} onDismiss={dismissLoginToast} />}
+        {...toastFeedback} id={googleFeedback ? 'login-google-feedback' : 'login-email-feedback'} onDismiss={dismissLoginToast} />}
       {forgotOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3A2F]/35 p-4"><div className="w-full max-w-lg rounded-3xl border border-[#E7E2D8] bg-[#FFFDFB] p-7 shadow-2xl"><div className="mb-6 flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#707973]">Account recovery</p><h2 className="mt-1 text-2xl font-bold text-[#191C1B]">Reset your password</h2><p className="mt-1 text-sm text-[#707973]">Recover access securely in three simple steps.</p></div><button type="button" onClick={() => setForgotOpen(false)} className="text-xl text-[#707973]">✕</button></div><div className="mb-7 grid grid-cols-3 gap-2">{['Email', 'Verification code', 'New password'].map((label, index) => { const active = (forgotStep === 'email' && index === 0) || (forgotStep === 'confirm' && index > 0); return <div key={label} className="text-center"><div className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${active ? 'bg-[#1E3A2F] text-white' : 'bg-[#E6EDF6] text-[#68809F]'}`}>{index + 1}</div><p className={`mt-2 text-[11px] font-semibold ${active ? 'text-[#1E3A2F]' : 'text-[#89938F]'}`}>{label}</p></div>; })}</div>{forgotError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{forgotError}</div>}{forgotMessage && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{forgotMessage}</div>}{forgotStep === 'email' ? <form onSubmit={requestPasswordReset} className="space-y-5"><p className="text-sm leading-6 text-[#707973]">Enter the email address linked to your account. If eligible, we will send a 6-digit verification code.</p><label className="block text-sm font-semibold">Email address<input required type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} placeholder="yourname@example.com" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><button disabled={forgotLoading} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white disabled:opacity-60">{forgotLoading ? 'Sending…' : 'Send verification code →'}</button></form> : <form onSubmit={confirmPasswordReset} className="space-y-4"><p className="text-sm leading-6 text-[#707973]">Enter the code sent to <strong>{forgotEmail}</strong>, then create a new secure password.</p><label className="block text-sm font-semibold">Verification code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={forgotOtp} onChange={e => setForgotOtp(e.target.value)} placeholder="000000" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 tracking-[0.3em] outline-none focus:border-[#1E3A2F]" /></label><label className="block text-sm font-semibold">New password<input required minLength={12} type="password" value={forgotPassword} onChange={e => setForgotPassword(e.target.value)} placeholder="At least 12 characters" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><label className="block text-sm font-semibold">Confirm new password<input required minLength={12} type="password" value={forgotConfirm} onChange={e => setForgotConfirm(e.target.value)} placeholder="Re-enter your password" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><button disabled={forgotLoading} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white disabled:opacity-60">{forgotLoading ? 'Resetting…' : 'Reset password →'}</button><button type="button" onClick={() => setForgotStep('email')} className="w-full text-center text-sm font-semibold text-[#1E3A2F] hover:underline">Use a different email</button></form>}</div></div>}
-            <div className="login-card" data-purpose="login-card" data-session-notice-inline={ownsSessionNotice || undefined}>
-              <button type="button" className="login-modal-close" aria-label="Close sign in" disabled={Boolean(busy)} onClick={onNavigateHome}><X size={21} /></button>
-              <div className="login-modal-brand"><AppWordmark /></div>
+            <div className="login-card" data-purpose="login-card">
+              <AuthModalHeader closeLabel="Close sign in" disabled={Boolean(busy)} onClose={onNavigateHome} />
               <h1 id="login-modal-title">Sign in to your account</h1>
               <p className="login-subtitle">Enter your email and password to continue.</p>
               <form {...fields.form} onSubmit={handleSubmit} aria-busy={busy === 'email'} data-login-email-form>

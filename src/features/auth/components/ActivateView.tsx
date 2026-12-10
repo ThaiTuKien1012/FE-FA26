@@ -341,7 +341,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                     <button
                       type="button"
                       onClick={onNavigateLogin}
-                      className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer"
+                      className="login-button login-primary"
                     >
                       <span>Sign in</span>
 

@@ -1,17 +1,14 @@
-.auth-flow-card label { font-size: 12px; }
+.auth-flow-card label { color: var(--login-body); font-size: 12px; font-weight: 600; line-height: 1.5; }
 .auth-flow-card form > div > p { line-height: 1.5; }
 .auth-flow-card .login-input { background: #f8faf8; border-color: #dce3dd; }
 .auth-flow-card .login-input:focus { background: white; border-color: var(--login-primary-secondary); }
-.auth-flow-card input:not([type=checkbox]):not([id$=password]):not([id$=confirm]) { font-size: 14px; }
-.auth-flow-card .login-button { background: linear-gradient(110deg, var(--login-primary), var(--login-primary-secondary)); }
+.auth-flow-card .login-input:not([inputmode=numeric]) { font-family: inherit; font-size: 14px; font-weight: 400; }
 .auth-flow-otp-error { margin: 0 0 10px; color: #9d3025; font-size: 12px; line-height: 1.5; }
 
 .auth-flow-page .login-auth-container { max-width: 520px; }
 .auth-flow-page .auth-flow-card { padding: 24px 28px; border-radius: 24px; }
-.auth-flow-page .auth-flow-card h1 { font-size: clamp(28px, 2.3vw, 30px); }
 .auth-flow-page .auth-flow-card .login-input { height: 46px; }
 .auth-flow-page .auth-flow-card .login-button { min-height: 46px; }
-.auth-flow-page .auth-flow-card .login-subtitle { margin: 6px 0 10px; }
 .auth-flow-steps { display: flex; margin: 0 0 14px; padding: 0; list-style: none; }
 .auth-flow-steps li { position: relative; display: flex; flex: 1; flex-direction: column; align-items: center; gap: 5px; text-align: center; font-size: 12px; color: #77827b; }
 .auth-flow-steps li:not(:last-child)::after { content: ''; position: absolute; top: 16px; left: calc(50% + 24px); width: calc(100% - 48px); height: 1px; background: #dce3dd; }
@@ -44,8 +41,6 @@
 .auth-flow-page .auth-flow-card .login-button { padding-block: 9px; }
 .login-modal.auth-flow-page{width:min(520px,calc(100vw - 32px));min-height:0}
 .login-modal.auth-flow-page .auth-flow-card{padding:28px 32px}
-.login-modal.auth-flow-page .auth-flow-card h1{font-size:25px;text-align:left}
-.login-modal.auth-flow-page .login-subtitle{text-align:left;margin:7px 0 20px}
-.login-modal.auth-flow-page .login-modal-brand{margin:4px 0 20px}
-.login-modal.auth-flow-page .login-back{margin-bottom:20px}
-@media(max-width:520px){.login-modal.auth-flow-page{width:calc(100vw - 24px)}.login-modal.auth-flow-page .auth-flow-card{padding:26px 20px}.login-modal.auth-flow-page .auth-flow-card h1{font-size:23px}}
+.auth-flow-card .login-modal-header { margin-bottom: 10px; }
+.login-modal.auth-flow-page .login-back{margin-bottom:12px}
+@media(max-width:520px){.login-modal.auth-flow-page{width:calc(100vw - 24px)}.login-modal.auth-flow-page .auth-flow-card{padding:26px 22px}}
