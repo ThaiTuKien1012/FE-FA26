@@ -59,13 +59,39 @@ test('an older tab still signs out the frontend without displaying its obsolete 
   await f.session.restore(); assert.equal(f.session.getSnapshot().notice, '');
 });
 
-for (const notice of ['Signing out...', 'Signing out…']) test(`legacy pending notice ${JSON.stringify(notice)} is cleared, never treated as an error or success`, async t => {
+for (const notice of ['Signing out...', 'Signing out…', 'Session recovery cancelled. Please sign in.']) test(`legacy notice ${JSON.stringify(notice)} is cleared, never treated as an error or success`, async t => {
   const f = setup(t); const channel = channelFixture(t); await f.login();
   f.storage.set('paspm_session_coordination', JSON.stringify({ epoch: 'legacy-pending', signedOut: true }));
   channel.receive({ type: 'signed-out', notice });
   assert.equal(f.session.getSnapshot().status, 'anonymous'); assert.equal(f.session.getToken(), null);
   assert.equal(f.session.getSnapshot().notice, '');
   f.session.endLocal(notice); assert.equal(channel.sent.at(-1).notice, '');
+});
+
+test('cancelling offline recovery clears the local session silently across subsequent restore calls', async t => {
+  const f = setup(t); const channel = channelFixture(t);
+  f.handle(async () => { throw new TypeError('offline'); });
+  await f.session.restore();
+  assert.equal(f.session.getSnapshot().status, 'offline');
+  f.session.endLocal();
+  assert.equal(f.session.getSnapshot().status, 'anonymous');
+  assert.equal(f.session.getToken(), null);
+  assert.equal(channel.sent.at(-1).notice, '');
+  await f.session.restore();
+  assert.equal(f.session.getSnapshot().notice, '');
+});
+
+test('dismissed warnings stay cleared after duplicate broadcasts and restore', async t => {
+  const f = setup(t); const channel = channelFixture(t);
+  await f.login();
+  f.storage.set('paspm_session_coordination', JSON.stringify({ epoch: 'warning-result', signedOut: true }));
+  const message = { type: 'signed-out', epoch: 'warning-result', notice: 'Server-side revocation was not confirmed.', noticeKind: 'message' };
+  channel.receive(message);
+  assert.equal(f.session.getSnapshot().notice, message.notice);
+  f.session.dismissWarningNotice();
+  channel.receive(message);
+  await f.session.restore();
+  assert.equal(f.session.getSnapshot().notice, '');
 });
 
 for (const all of [false, true]) test(`slow ${all ? 'logout-all' : 'logout'} clears local state silently and only reports success after confirmation`, async t => {

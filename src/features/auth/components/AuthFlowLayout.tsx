@@ -1,12 +1,14 @@
 import React, { useCallback, useEffect, useId, useRef } from 'react';
-import { ArrowLeft, Check, X } from 'lucide-react';
-import { AppWordmark } from '../../../components/common/AppLogo';
+import { ArrowLeft, Check } from 'lucide-react';
+import { AuthModalHeader } from './AuthModalHeader';
+import { useSessionToastHost } from './SessionBoundary';
 import { AuthToast } from './AuthToast';
 import { authCopy, authRequestMessage } from '../authMessages';
 import './LoginCard.css';
 import './AuthFlowLayout.css';
 export function AuthFlowLayout({children,title,subtitle,steps,step,onNavigateLogin,onNavigateHome,completedThrough = step - 1,busy = false}: {children:React.ReactNode;title:string;subtitle:string;steps:string[];step:number;onNavigateLogin:()=>void;onNavigateHome:()=>void;completedThrough?:number;busy?:boolean}) {
   const dialog = useRef<HTMLDialogElement>(null);
+  useSessionToastHost(dialog);
   const titleId = useId();
   useEffect(() => {
     const previous = document.body.style.overflow;
@@ -16,8 +18,7 @@ export function AuthFlowLayout({children,title,subtitle,steps,step,onNavigateLog
   }, []);
   return <dialog ref={dialog} className="login-modal login-page auth-flow-page" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onNavigateHome(); }}>
     <div className="login-card auth-flow-card">
-      <button type="button" className="login-modal-close" aria-label="Close account dialog" disabled={busy} onClick={onNavigateHome}><X size={21} /></button>
-      <div className="login-modal-brand"><AppWordmark /></div>
+      <AuthModalHeader closeLabel="Close account dialog" disabled={busy} onClose={onNavigateHome} />
       <a href="/login" className="login-back" aria-disabled={busy} onClick={event => {
         if (busy) { event.preventDefault(); return; }
         if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;

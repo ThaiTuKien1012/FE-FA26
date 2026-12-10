@@ -161,7 +161,7 @@ export const ForgotPasswordView: React.FC<Props> = ({ onNavigateLogin, onNavigat
               <ShieldCheck className="mx-auto h-12 w-12 text-emerald-600" />
               <button
                 onClick={onNavigateLogin}
-                className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white"
+                className="login-button login-primary"
               >
                 Sign in
               </button>
