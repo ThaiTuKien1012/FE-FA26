@@ -120,9 +120,8 @@ export function LayoutCapacityPolicyView() {
           <div className="mt-4 flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#E2E7DE] bg-[#F5F7F4] p-3 sm:p-4">
             <div className="min-w-0 flex-1 basis-36">
               <label htmlFor="total-placements" className="block text-sm font-medium">Total placements per layout</label>
-              <p id="capacity-total-help" className="mt-1 text-sm text-[#6D7974]">Applies independently to Layout A and Layout B.</p>
             </div>
-            <input id="total-placements" className={field + ' h-10 max-w-28'} inputMode="numeric" aria-describedby="capacity-total-help"
+            <input id="total-placements" className={field + ' h-10 max-w-28'} inputMode="numeric"
               value={draft.totalPlacements} onChange={event => { setDraft({ ...draft, totalPlacements: event.target.value }); setNotice(''); }} />
           </div>
         </section>

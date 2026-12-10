@@ -1,20 +1,25 @@
-import { ArrowDown, ArrowUp, ChevronDown, Info, Lock, RefreshCw, Settings } from 'lucide-react';
+import { AlertTriangle, ArrowDown, ArrowUp, ChevronDown, Info, Lock, RefreshCw, Settings } from 'lucide-react';
 import { PolicyInformationPanel } from '../../../components/common/PolicyInformationPanel';
 import { authService } from '../../../services/authService';
 import { accountRequest, mapAccount } from '../../users/account-management';
 import { compareMining, type MiningNumber } from '../f05.precision';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { algorithmName, formatMiningNumber, formatThreshold, miningButton, miningDate, miningInput, miningPrimaryButton } from '../f05.display';
 import { parseMinUtilInput } from '../f05.numbers';
 import type { MiningConfiguration, MiningConfigurationUpdate, MinUtilMode } from '../f05.types';
 
+export interface MiningSettingsSaveIssue {
+  message: string; requiresRefresh: boolean; conflict?: boolean;
+}
+
 interface Props {
-  config: MiningConfiguration | null; loading: boolean; saving: boolean; locked: boolean;
+  config: MiningConfiguration | null; loading: boolean; saving: boolean; saveIssue?: MiningSettingsSaveIssue | null;
   error: string; notice?: string; onRefresh: ()=>void; onSave:(payload:MiningConfigurationUpdate)=>Promise<void>;
 }
 
-function UpdatedBy({ userId, version }: { userId: number | null; version: number }) {
+function UpdatedBy({config}: {config: MiningConfiguration}) {
+  const {changedBy: userId, version} = config;
   const session = authService.getSessionId() || authService.getToken();
   const key = JSON.stringify([session, userId, version]);
   const [lookup, setLookup] = useState<{ key: string; label: string } | null>(null);
@@ -35,28 +40,25 @@ function UpdatedBy({ userId, version }: { userId: number | null; version: number
       })
       .catch(() => publish('User unavailable'));
     return () => controller.abort();
-  }, [key, session, userId]);
+  }, [config, key, session, userId]);
 
   return <dd className="min-w-0 break-words [overflow-wrap:anywhere]">
     {userId === null ? 'Not recorded' : lookup?.key === key ? lookup.label : 'Loading account...'}
   </dd>;
 }
 
-export function MiningConfigurationView({config,loading,saving,locked,error,notice='',onRefresh,onSave}:Props) {
+export function MiningConfigurationView({config,loading,saving,saveIssue,error,notice='',onRefresh,onSave}:Props) {
   const [mode,setMode]=useState<MinUtilMode>('PERCENTAGE');
   const [value,setValue]=useState('');
-  const lastLoaded = useRef(config);
-  const [toast,setToast]=useState<{message:string;error:boolean}|null>(null);
+  const [toast,setToast]=useState('');
   useEffect(()=>{
-    const message=notice;
-    setToast(message&&!error?{message,error:false}:null);
-    if(!message||error)return;
-    const timer=setTimeout(()=>setToast(null),6000);
+    setToast(notice);
+    if(!notice)return;
+    const timer=setTimeout(()=>setToast(''),6000);
     return()=>clearTimeout(timer);
-  },[notice,error]);
+  },[notice]);
   const reset=()=>{
     if(!config)return;
-    lastLoaded.current = config;
     setMode(config.minUtilMode??'PERCENTAGE');
     setValue(config.minUtilValue===null?'':String(config.minUtilValue));
   };
@@ -65,14 +67,14 @@ export function MiningConfigurationView({config,loading,saving,locked,error,noti
   let validation = '';
   try { parsed = parseMinUtilInput(value, mode); }
   catch (cause) { validation = cause instanceof Error ? cause.message : 'Invalid minimum utility.'; }
-  const baseline = config ?? lastLoaded.current;
-  const changed = Boolean(baseline && (baseline.minUtilValue === null ? value.trim() !== '' || mode !== 'PERCENTAGE'
-    : mode !== baseline.minUtilMode || parsed === null || compareMining(parsed, baseline.minUtilValue) !== 0));
-  const disabled = !config || loading || saving || locked;
+  const changed = Boolean(config && (config.minUtilValue === null ? value.trim() !== '' || mode !== 'PERCENTAGE'
+    : mode !== config.minUtilMode || parsed === null || compareMining(parsed, config.minUtilValue) !== 0));
+  const disabled = !config || loading || saving;
+  const saveDisabled = disabled || Boolean(error) || Boolean(saveIssue?.requiresRefresh) || !changed || parsed === null;
   const percentage = mode === 'PERCENTAGE';
   const save = (event: FormEvent) => {
     event.preventDefault();
-    if (disabled || !changed || parsed === null || !config) return;
+    if (saveDisabled || parsed === null || !config) return;
     void onSave({ minUtilMode: mode, minUtilValue: parsed, expectedVersion: config.version });
   };
   const refresh = () => {
@@ -93,14 +95,15 @@ export function MiningConfigurationView({config,loading,saving,locked,error,noti
       { icon: ArrowUp, title: 'Higher threshold', description: 'Generally fewer combinations.' },
       { icon: ArrowDown, title: 'Lower threshold', description: 'May return more combinations.' },
     ]} />
-    {toast && <div role="status" className="fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md items-start gap-3 rounded-xl border border-[#CADACF] bg-[#EDF5F0] p-4 text-sm text-[#1E3A2F] shadow-sm"><p className="min-w-0 flex-1 break-words">{toast.message}</p><button type="button" aria-label="Dismiss mining notification" className="shrink-0 rounded-md px-2 py-1 underline focus-visible:outline-2" onClick={() => setToast(null)}>Dismiss</button></div>}
+    {toast && notice && !saveIssue && <div role="status" className="fixed bottom-4 right-4 z-50 flex w-[calc(100vw-2rem)] max-w-md items-start gap-3 rounded-xl border border-[#CADACF] bg-[#EDF5F0] p-4 text-sm text-[#1E3A2F] shadow-sm"><p className="min-w-0 flex-1 break-words">{toast}</p><button type="button" aria-label="Dismiss mining notification" className="shrink-0 rounded-md px-2 py-1 underline focus-visible:outline-2" onClick={() => setToast('')}>Dismiss</button></div>}
     <section aria-labelledby="mining-current-config" className="min-w-0 overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white">
       <div className="p-4 sm:p-5">
         <header className="flex items-start gap-3">
           <span className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl bg-[#EDF5F0] text-[#356B54]"><Settings size={18} aria-hidden="true" /></span>
           <div><h2 id="mining-current-config" className="text-lg font-semibold">Current Mining Settings</h2><p className="mt-1 text-sm text-[#6D7974]">Applies to future analyses across all stores.</p></div>
         </header>
-        {loading ? <p role="status" className="mt-4 text-sm text-[#6D7974]">Loading configuration...</p> : config && <>
+        {loading && <p role="status" className="mt-4 text-sm text-[#6D7974]">Loading configuration...</p>}
+        {config && <>
           <dl className="mt-4 grid gap-4 rounded-xl border border-[#E2E7DE] bg-[#F5F7F4] p-4 sm:grid-cols-3">
             <div><dt className="text-sm text-[#6D7974]">Algorithm</dt><dd className="mt-1 flex items-center gap-2 font-semibold text-[#1E3A2F]">{algorithmName(config.algorithm)}<Lock size={14} className="shrink-0 text-[#6D7974]" aria-hidden="true" /><span className="sr-only">Fixed algorithm</span></dd></div>
             <div><dt className="text-sm text-[#6D7974]">Threshold Method</dt><dd className="mt-1 font-semibold text-[#1E3A2F]">{config.minUtilMode === null ? 'Not configured' : config.minUtilMode === 'PERCENTAGE' ? 'Percentage' : 'Fixed Utility Value'}</dd></div>
@@ -110,7 +113,7 @@ export function MiningConfigurationView({config,loading,saving,locked,error,noti
           <dl className="mt-4 flex flex-wrap items-center gap-y-2 text-[13px] text-[#6D7974]">
             <div className="inline-flex gap-1 pr-3"><dt>Version</dt><dd>{formatMiningNumber(config.version)}</dd></div>
             <div className="inline-flex gap-1 border-l border-[#E2E7DE] px-3"><dt>Last updated:</dt><dd>{miningDate(config.changedAt, false)}</dd></div>
-            <div className="inline-flex min-w-0 gap-1 border-l border-[#E2E7DE] pl-3"><dt className="shrink-0">Updated by:</dt><UpdatedBy userId={config.changedBy} version={config.version} /></div>
+            <div className="inline-flex min-w-0 gap-1 border-l border-[#E2E7DE] pl-3"><dt className="shrink-0">Updated by:</dt><UpdatedBy config={config} /></div>
           </dl>
         </>}
         {error && <p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{error}</p>}
@@ -146,13 +149,18 @@ export function MiningConfigurationView({config,loading,saving,locked,error,noti
             <Info size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
             <div><h4 className="font-semibold">Configuration impact</h4><p className="mt-1">Changes apply to new analyses only. Existing analyses and results remain unchanged.</p></div>
           </div>
-          {locked && <p className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Resolve the saved mining submission before changing configuration here.</p>}
+          {saveIssue && (saveIssue.conflict
+            ? <div role="alert" className="flex items-start gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">
+                <AlertTriangle size={16} className="mt-0.5 shrink-0" aria-hidden="true" />
+                <div><p className="font-semibold">Settings changed</p><p className="mt-1">{saveIssue.message}</p></div>
+              </div>
+            : <p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{saveIssue.message}</p>)}
         </div>
         <footer className="flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E2D8] bg-[#FCFDFB] p-4 sm:px-5">
           {config && <p role="status" className={'text-xs ' + (changed ? 'text-amber-800' : 'text-[#6D7974]')}>{changed ? 'Unsaved changes' : 'No changes to save.'}</p>}
           <div className="ml-auto flex flex-wrap justify-end gap-2">
             <button type="button" disabled={disabled || !changed} className={action} onClick={reset}>Discard Changes</button>
-            <button type="submit" disabled={disabled || !changed || parsed === null} className={miningPrimaryButton + ' min-h-11'}>{saving ? 'Saving...' : 'Save Settings'}</button>
+            <button type="submit" disabled={saveDisabled} className={miningPrimaryButton + ' min-h-11'}>{saving ? 'Saving...' : 'Save Settings'}</button>
           </div>
         </footer>
       </form>

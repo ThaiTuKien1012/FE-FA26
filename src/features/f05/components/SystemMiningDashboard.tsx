@@ -26,11 +26,11 @@ export function SystemMiningDashboard({config,loading,error,reader,storeSelector
     }).catch(e=>{if(!c.signal.aborted)setResult({scope,revision,token,error:miningErrorMessage(e)});});
     return()=>c.abort();
   },[reader,scope,revision,token]);
-  const status = loading ? 'Loading?' : !config ? 'Unavailable' : config.version === 0 ? 'Not Configured' : 'Configured';
+  const status = loading ? 'Loading...' : !config ? 'Unavailable' : config.version === 0 ? 'Not Configured' : 'Configured';
   const StatusIcon = loading ? Clock : config && config.version > 0 ? CircleCheck : AlertCircle;
   const metrics = [
-    { label: 'Algorithm', icon: Cpu, value: loading ? 'Loading?' : config ? algorithmName(config.algorithm) : 'Unavailable' },
-    { label: 'Minimum Utility', icon: ChartNoAxesCombined, value: loading ? 'Loading?' : !config ? 'Unavailable' : config.minUtilValue === null ? 'Not configured' : formatThreshold(config.minUtilValue, config.minUtilMode!) },
+    { label: 'Algorithm', icon: Cpu, value: loading ? 'Loading...' : config ? algorithmName(config.algorithm) : 'Unavailable' },
+    { label: 'Minimum Utility', icon: ChartNoAxesCombined, value: loading ? 'Loading...' : !config ? 'Unavailable' : config.minUtilValue === null ? 'Not configured' : formatThreshold(config.minUtilValue, config.minUtilMode!) },
     { label: 'Configuration Status', icon: StatusIcon, value: status, tone: config?.version === 0 && !loading ? 'text-amber-800' : status === 'Configured' ? 'text-[#356B54]' : 'text-[#6D7974]' },
   ];
   const recentCount = current?.data?.items.length ?? 0;
@@ -60,8 +60,8 @@ export function SystemMiningDashboard({config,loading,error,reader,storeSelector
       {!loading && config?.version === 0 && <p className="mt-4 rounded-xl bg-amber-50 p-3 text-sm text-amber-900">Mining settings haven't been configured yet. Configure the minimum utility to allow stores to start new analyses.</p>}
       <div className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E2D8] pt-4">
         <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-[#6D7974]">
-          <div><dt className="text-xs">Configuration Version</dt><dd>{loading ? 'Loading?' : config ? formatMiningNumber(config.version) : 'Unavailable'}</dd></div>
-          <div><dt className="text-xs">Last Updated</dt><dd>{loading ? 'Loading?' : config?.changedAt ? miningDate(config.changedAt, false) : 'Unavailable'}</dd></div>
+          <div><dt className="text-xs">Configuration Version</dt><dd>{loading ? 'Loading...' : config ? formatMiningNumber(config.version) : 'Unavailable'}</dd></div>
+          <div><dt className="text-xs">Last Updated</dt><dd>{loading ? 'Loading...' : config?.changedAt ? miningDate(config.changedAt, false) : 'Unavailable'}</dd></div>
         </dl>
         <button type="button" className={action} onClick={onConfigure}>Manage Settings<ArrowRight size={16} aria-hidden="true" /></button>
       </div>

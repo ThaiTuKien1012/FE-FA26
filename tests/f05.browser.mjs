@@ -22,7 +22,7 @@ const sampleUsers=[
  {userId:7,name:'Customer Fixture',email:'customer@example.invalid',roleCode:'END_CUSTOMER',status:'PENDING_VERIFICATION',emailVerified:false,storeId:null,avatarUrl:null}
 ];
 let precisionFixture=false, accountKeyboardFixture=false;
-const state={noTransactions:false,systemHistoryCount:1,singleStore:false,conversion:'legacy',emptyPatterns:false,failedRun:false,storeHistory:'normal',users:sampleUsers.map(x=>({...x})),usersError:false,userSaveError:false,userRoleError:false,activationBlocked:false,holdAccountWrites:false,missingRuntime:false,snapshotCount:1,snapshotWarnings:[],submitError:null,progressOverride:null,progressError:null,legacySingle:false,policy:{scoringVersion:'W2_EXPIRY_SEASON_V1',lambdaMax:0.5,version:1},config:{version:0,algorithm:'EFIM',minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null},conflict:false,hasRequest:false,failPost:true,compare:true,requestReads:0,mismatchStore2:false,slowHistory:false,holdConfig:false,calls:[]};
+const state={noTransactions:false,systemHistoryCount:1,singleStore:false,conversion:'legacy',emptyPatterns:false,failedRun:false,storeHistory:'normal',users:sampleUsers.map(x=>({...x})),usersError:false,userSaveError:false,userRoleError:false,activationBlocked:false,holdAccountWrites:false,missingRuntime:false,snapshotCount:1,snapshotWarnings:[],submitError:null,progressOverride:null,progressError:null,legacySingle:false,policy:{scoringVersion:'W2_EXPIRY_SEASON_V1',lambdaMax:0.5,version:1},config:{version:0,algorithm:'EFIM',minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null},hasRequest:false,failPost:true,compare:true,requestReads:0,mismatchStore2:false,slowHistory:false,holdConfig:false,calls:[]};
 class CDP {
   pending=new Map();id=0;listeners=new Map();
   constructor(ws){this.ws=ws;ws.addEventListener('message',event=>{
@@ -103,7 +103,13 @@ async function paused({requestId,request}){
       body = { userId: fixtureRole === 'System Admin' ? 1 : 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: ({ 'System Admin': 'SYSTEM_ADMIN', 'Store Admin': 'STORE_ADMIN', Merchandiser: 'MERCHANDISER', 'End-Customer': 'END_CUSTOMER' })[fixtureRole], storeId: fixtureRole === 'System Admin' ? null : 1, status: 'ACTIVE', emailVerified: true };
     } else if(path==='/api/users'){
       if(method==='POST'){while(state.holdAccountWrites)await sleep(20);const sent=JSON.parse(request.postData);assert.deepEqual(Object.keys(sent).sort(),['email','name','roleCode','storeId']);const created={...sent,userId:8,status:'PENDING_VERIFICATION',emailVerified:false};state.users.push(created);body=created;code=201;}
-      else if(state.usersError){code=503;body={error:'Accounts unavailable'};}else body=state.users;
+      else {
+        const page = Number(url.searchParams.get('page'));
+        const size = Number(url.searchParams.get('size'));
+        assert.equal(size,100);
+        if(state.usersError || page===state.usersErrorPage){code=503;body={error:'Users unavailable'};}
+        else body=state.users.slice(page*size,(page+1)*size);
+      }
     }
     else if(/^\/api\/users\/\d+(\/role|\/status)?$/.test(path)){
       if(method!=='GET')while(state.holdAccountWrites)await sleep(20);
@@ -113,6 +119,9 @@ async function paused({requestId,request}){
 
     }
     else if(path==='/api/roles')body=[{code:'SYSTEM_ADMIN',display_name:'System Admin'},{code:'STORE_ADMIN',display_name:'Store Admin'},{code:'MERCHANDISER',display_name:'Merchandiser'},{code:'END_CUSTOMER',display_name:'End-Customer'}];
+    else if(path==='/api/system/layouts/capacity-policy'&&method==='GET'){
+      body={version:1,totalPlacements:30,updatedBy:null,updatedAt:'2026-11-25T00:00:00Z',sections:Object.fromEntries(['EXPIRY','SEASONAL','BANNER','BUNDLE','CROSS_SELL','FBT','PROMOTION'].map(zone=>[zone,{maxBlocks:2,maxPlacements:6}]))};
+    }
     else if(path==='/api/system/utility/lambda-policy'){
       if(method==='PUT'){const sent=JSON.parse(request.postData);assert.deepEqual(Object.keys(sent).sort(),['lambdaMax']);state.policy={...state.policy,...sent,version:state.policy.version+1};}body=state.policy;
     }
@@ -121,10 +130,22 @@ async function paused({requestId,request}){
     else if(path==='/api/system/mining/config'){
       if(method==='PUT'){
         const sent=JSON.parse(request.postData);
-        if(state.conflict){state.conflict=false;code=409;body={error:'Mining configuration version conflict'};}
-        else {assert.equal(sent.expectedVersion,state.config.version);state.config={...configuration,...sent,version:state.config.version+1};delete state.config.expectedVersion;body=state.config;}
+        if(state.configSaveError){
+          code=state.configSaveError;
+          body={error:'Fixture-only technical details (HTTP '+code+')'};
+        }else{
+          assert.equal(sent.expectedVersion,state.config.version);
+          state.config={...configuration,...sent,version:state.config.version+1};
+          delete state.config.expectedVersion;
+          if(state.loseConfigResponse){await cdp.call('Fetch.failRequest',{requestId,errorReason:'ConnectionReset'});return;}
+          body=state.invalidConfigResponse?{...state.config,version:sent.expectedVersion}:state.config;
+        }
         await sleep(120);
-      }else {while(state.holdConfig)await sleep(20);body=state.config;}
+      }else {
+        while(state.holdConfig)await sleep(20);
+        if(state.configReadError){code=503;body={error:'Fixture-only technical details (HTTP 503)'};}
+        else body=state.config;
+      }
     }else if((path==='/api/system/mining/requests'||path==='/api/mining/requests')&&method==='POST'){
       const sent=JSON.parse(request.postData);postBodies.push(request.postData);
       assert.deepEqual(Object.keys(sent).sort(),path.startsWith('/api/system/')?['requestKey','snapshotId','storeId']:['requestKey','snapshotId']);if(path==='/api/mining/requests')assert.equal(fixtureRole,'Merchandiser');
@@ -204,7 +225,7 @@ try{
 
   if(process.env.F05_CONVERSION_ONLY !== 'true') {
   await session(null,'/admin/lambda-policy');await textIncludes('Sign in to your account');await session(null);await textIncludes('Sign in to your account');checks.push('guest direct routes return Login');
-  state.holdConfig=true;await session('System Admin');await textIncludes('Loading?');
+  state.holdConfig=true;await session('System Admin');await textIncludes('Loading...');
   state.holdConfig=false;await expectRoute('/admin/overview','Mining Overview');await textIncludes("Mining settings haven't been configured yet.");
   assert.equal(await evaluate("[...document.querySelectorAll('main form,main input')].filter(e=>e.getClientRects().length).length"),0);
   assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
@@ -229,13 +250,42 @@ try{
   assert.equal(state.calls.filter(x=>x.method==='PUT').length,savedWrites);
   assert.equal(updaterReads(),readsAfterSave,'Editing the draft does not reload the updater');
   await click('Discard Changes');assert.equal(await evaluate("document.querySelector('input#mining-threshold-value').value"),'0.5');
-  state.conflict=true;await input('Minimum Utility','1');await click('Save Settings');await textIncludes('HTTP 409');
-  const configReads=state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method==='GET').length;
-  await sleep(250);assert.equal(state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method==='GET').length,configReads);
-  assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"),true);
-  const refreshDialog = new Promise(resolve=>cdp.on('Page.javascriptDialogOpening',resolve));
-  const confirmRefresh = click('Refresh');
-  await refreshDialog;await cdp.call('Page.handleJavaScriptDialog',{accept:true});await confirmRefresh;
+  const configCalls=method=>state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method===method).length;
+  const draftValue=()=>evaluate("document.querySelector('#mining-threshold-value').value");
+  const saveDisabled=()=>evaluate("document.querySelector('main button[type=submit]').disabled");
+  const expectCurrent=async(version,threshold)=>await until(
+    "(()=>{const settings=document.querySelector('[aria-labelledby=mining-current-config]');return settings.innerText.replace(/\\s+/g,' ').includes("+JSON.stringify('Version '+version)+")&&settings.querySelector('dl > div:last-child dd')?.textContent==="+JSON.stringify(threshold)+"})()",
+    'Current Mining Settings version '+version+' at '+threshold);
+  const refreshDraft=async(accept=true)=>{
+    const dialog=new Promise(resolve=>cdp.on('Page.javascriptDialogOpening',resolve));
+    const action=click('Refresh');
+    await dialog;await cdp.call('Page.handleJavaScriptDialog',{accept});await action;
+  };
+  const expectNoTechnicalSaveMessage=async()=>assert.equal(await evaluate(
+    "Array.from(document.querySelectorAll('main [role=alert],main [role=status]')).some(e=>/HTTP|Fixture-only|Settings saved/.test(e.innerText))"),false);
+  for(const [status,message] of [[400,'The minimum utility settings were rejected'],[403,'You do not have permission to save mining settings.']]){
+    state.configSaveError=status;await input('Minimum Utility','1');await click('Save Settings');await textIncludes(message);
+    await expectCurrent(1,'0.5%');assert.equal(await draftValue(),'1');assert.equal(await saveDisabled(),false);await expectNoTechnicalSaveMessage();
+  }
+  state.configSaveError=409;
+  state.config={...state.config,version:2,minUtilValue:0.75};
+  const readsBeforeConflict=configCalls('GET'),writesBeforeConflict=configCalls('PUT');
+  await click('Save Settings');await textIncludes('Settings changed');await textIncludes('Refresh to review the latest settings before saving again.');
+  assert.equal(await evaluate("document.querySelector('[role=alert].bg-amber-50')?.querySelector('svg').getAttribute('aria-hidden')"),'true');
+  await expectCurrent(1,'0.5%');assert.equal(await draftValue(),'1');assert.equal(await saveDisabled(),true);
+  await refreshDraft(false);assert.equal(await draftValue(),'1');assert.equal(await saveDisabled(),true);await expectNoTechnicalSaveMessage();
+  assert.equal(configCalls('GET'),readsBeforeConflict);assert.equal(configCalls('PUT'),writesBeforeConflict+1);
+  state.configSaveError=undefined;await refreshDraft();await expectCurrent(2,'0.75%');
+  await until("document.querySelector('#mining-threshold-value').value==='0.75'",'Reviewed conflict settings');
+  state.loseConfigResponse=true;await input('Minimum Utility','0.625');const writesBeforeLoss=configCalls('PUT');
+  await click('Save Settings');await textIncludes('The connection was interrupted and the save could not be confirmed.');
+  await expectCurrent(2,'0.75%');assert.equal(await draftValue(),'0.625');assert.equal(await saveDisabled(),true);await expectNoTechnicalSaveMessage();
+  state.loseConfigResponse=false;state.configReadError=true;await refreshDraft();await textIncludes('Mining settings could not be loaded. Refresh to try again.');
+  await expectCurrent(2,'0.75%');assert.equal(await draftValue(),'0.625');assert.equal(await saveDisabled(),true);assert.equal(configCalls('PUT'),writesBeforeLoss+1);
+  state.configReadError=false;await refreshDraft();await expectCurrent(3,'0.625%');await textIncludes('No changes to save.');
+  state.invalidConfigResponse=true;await input('Minimum Utility','0.5');await click('Save Settings');await textIncludes('The save could not be confirmed.');
+  await expectCurrent(3,'0.625%');assert.equal(await draftValue(),'0.5');assert.equal(await saveDisabled(),true);await expectNoTechnicalSaveMessage();
+  state.invalidConfigResponse=false;await refreshDraft();await expectCurrent(4,'0.5%');await textIncludes('No changes to save.');
   await textIncludes('Updated by: Administrator Fixture');
   const otherAccount=state.users.find(u=>u.userId===5);
   const previousName=otherAccount.name;
@@ -244,7 +294,7 @@ try{
   state.config.changedBy=99;await click('Refresh');await textIncludes('Updated by: User unavailable');
   assert.equal(await evaluate('document.querySelector("#mining-threshold-value").disabled'),false,'Name lookup failure leaves settings editable');
   state.config.changedBy=1;otherAccount.name=previousName;await click('Refresh');await textIncludes('Updated by: Administrator Fixture');
-  await textIncludes('Version 1');
+  await textIncludes('Version 4');
   await textIncludes('About Minimum Utility');await textIncludes('Higher threshold');
   assert.equal(await evaluate('document.querySelector("[data-threshold-unit]").textContent'),'%');
   await input('Minimum Utility','0.500000');await textIncludes('No changes to save.');
@@ -262,7 +312,7 @@ try{
     if(width===390||width>=1440)await captureSettingsPage('mining-settings-'+width);
   }
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
-  checks.push('global configuration loading/version zero, string validation, no-op Save, draft Reset and 409 manual recovery');
+  checks.push('global configuration loading/version zero, string validation, no-op Save, draft preservation and explicit recovery after conflict, connection loss or an unconfirmed save');
 
   // Monitoring UI: no Store means no Store request read, and empty history has no pager.
   const noStoreStart=state.calls.length;await session('System Admin','/admin/mining/history');await textIncludes('Select a store to view its mining history.');
@@ -365,23 +415,39 @@ try{
   await capture('lambda-desktop');
   checks.push('W2 Lambda global range, helper text, warning and lambdaMax-only GET/PUT contract');
 
-  state.usersError=true;await click('Users & Roles');await textIncludes('Accounts could not be loaded');
-  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('Account data unavailable')"),true);
-  state.usersError=false;state.users=[];await click('Retry accounts');await textIncludes('No accounts were returned');
-  state.users=sampleUsers.filter(x=>x.status!=='PENDING_VERIFICATION').map(x=>({...x}));await click('Refresh accounts');
+  state.usersError=true;await click('Users & Roles');await textIncludes('Users could not be loaded');
+  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('User data unavailable')"),true);
+  state.usersError=false;state.users=[];await click('Retry users');await textIncludes('No users were returned');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-account-value]')].map(e=>e.innerText)"),['0','0','0','0']);
+  for(const count of [20,21,100,121]){
+    state.users=Array.from({length:count},(_,i)=>({...sampleUsers[0],userId:i+1,name:'Paged User '+(i+1),email:'paged-'+(i+1)+'@example.invalid'}));
+    const before=state.calls.length;
+    await click('Refresh users');
+    await until('document.querySelector("[data-account-value]").innerText==='+JSON.stringify(String(count)),'Complete totals for '+count);
+    assert.equal(await evaluate('document.querySelectorAll("tbody tr button").length'),10);
+    assert.deepEqual(state.calls.slice(before).filter(c=>c.path==='/api/users').map(c=>new URLSearchParams(c.search).get('page')),count>=100?['0','1']:['0']);
+  }
+  await click('Next');await textIncludes('Paged User 11');
+  await until("document.querySelector('tbody th, tbody td')?.innerText.includes('Paged User 11')",'Second page starts with user 11');
+  await input('Search users','paged-121@example.invalid');await textIncludes('Paged User 121');
+  assert.equal(await evaluate('document.querySelectorAll("tbody tr button").length'),1);
+  await select('Filter by status','inactive');await textIncludes('No users match');await select('Filter by status','all');await input('Search users','');
+  state.usersErrorPage=1;await click('Refresh users');await textIncludes('User data unavailable');
+  assert.equal(await evaluate('document.querySelectorAll("tbody tr button").length'),0);
+  state.usersErrorPage=undefined;
+  state.users=sampleUsers.filter(x=>x.status!=='PENDING_VERIFICATION').map(x=>({...x}));await click('Refresh users');
   await until("document.querySelector('[data-account-value]')?.innerText==='3'",'Accounts without pending loaded');
-  assert.equal(await evaluate("Boolean(document.querySelector('[data-account-pending]'))"),false,'No pending badge when count is zero');
-  state.users=sampleUsers.map(x=>({...x}));await click('Refresh accounts');
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-account-value]')].at(-1).innerText"),'0');
+  state.users=sampleUsers.map(x=>({...x}));await click('Refresh users');
   await until("document.querySelector('[data-account-value]')?.innerText==='4'",'Mixed account states loaded');
-  await textIncludes('Store Staff Accounts');
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-account-statistics] [data-account-value]')].map(e=>e.innerText)"),['4','2','1','2']);
+  await textIncludes('Awaiting activation.');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-account-statistics] [data-account-value]')].map(e=>e.innerText)"),['4','2','1','1']);
   await textIncludes('Pending Activation');
-  assert.equal(await evaluate("!document.querySelector('[data-account-statistics]').innerText.toLowerCase().includes('pending')"),true);
-  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('awaiting activation')||document.querySelector('[data-account-statistics]').innerText.includes('Account Overview')"),false);
+  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('Store Staff Accounts')||document.querySelector('[data-account-statistics]').innerText.includes('Account Overview')"),false);
   assert.equal(await evaluate("document.querySelectorAll('tbody img').length"),0,'Owner-only avatars keep initials in account management');
   assert.equal(state.calls.some(x=>/\/users\/\d+\/avatar/.test(x.path)),false,'Never request another account avatar');
   assert.equal(await evaluate("[...document.querySelectorAll('tbody tr')].every(row=>!row.querySelector('button svg')&&row.querySelectorAll('button').length===1&&row.querySelector('button').innerText==='Edit')"),true);
-  await input('Search accounts','missing-account');await textIncludes('No accounts match');await input('Search accounts','');
+  await input('Search users','missing-account');await textIncludes('No users match');await input('Search users','');
   await select('Filter by role','store');assert.equal(await evaluate("document.querySelectorAll('tbody tr button').length"),1);
   await select('Filter by role','all');await select('Filter by status','inactive');assert.equal(await evaluate("document.querySelectorAll('tbody tr button').length"),1);
   await select('Filter by status','pending_verification');assert.equal(await evaluate("document.querySelectorAll('tbody tr button').length"),1);await select('Filter by status','all');
@@ -398,8 +464,8 @@ try{
   };
   const currentStatus="document.querySelector('[role=dialog] section dd')?.innerText.trim()";
   await openAccount('Store Staff');assert.equal(await evaluate(currentStatus),'Active');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').disabled"),false);
-  const activeStart=userWrites().length;await select('Account Status','Inactive');await textIncludes('signs this account out');
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').disabled"),false);
+  const activeStart=userWrites().length;await select('User Status','Inactive');await textIncludes('signs this account out');
   state.holdAccountWrites=true;
   await evaluate("(()=>{const b=document.querySelector('[role=dialog] button[type=submit]');b.click();b.click();})()");
   await until("document.querySelector('[role=dialog] button[type=submit]').disabled",'Save in flight');
@@ -408,40 +474,40 @@ try{
   assert.equal(await evaluate("document.activeElement===document.querySelector('[role=dialog]')"),true);
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog]'))"),true);
-  state.holdAccountWrites=false;await textIncludes('Account changes saved');
+  state.holdAccountWrites=false;await textIncludes('User changes saved');
   assert.equal(state.users.find(x=>x.userId===6).status,'INACTIVE');
   assert.deepEqual(userWrites().slice(activeStart).map(x=>[x.method,x.path,JSON.parse(x.body)]),[['PATCH','/api/users/6/status',{status:'INACTIVE'}]]);
   checks.push('ACTIVE disable waits for backend; duplicate Save and Escape while writing are blocked');
 
   await openAccount('Merchandiser Fixture');assert.equal(await evaluate(currentStatus),'Inactive');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').disabled"),false);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').disabled"),false);
   await capture('edit-inactive-verified-desktop');
-  const reactivateStart=userWrites().length;await select('Account Status','Active');await click('Save Changes');await textIncludes('Account changes saved');
+  const reactivateStart=userWrites().length;await select('User Status','Active');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(reactivateStart).map(x=>[x.method,x.path,JSON.parse(x.body)]),[['PATCH','/api/users/5/status',{status:'ACTIVE'}]]);
   assert.equal(state.users.find(x=>x.userId===5).status,'ACTIVE');
 
   state.users.find(x=>x.userId===5).status='INACTIVE';state.activationBlocked=true;
-  await openAccount('Merchandiser Fixture');await select('Account Status','Active');await click('Save Changes');await textIncludes('Account must complete OTP activation first');
+  await openAccount('Merchandiser Fixture');await select('User Status','Active');await click('Save Changes');await textIncludes('Account must complete OTP activation first');
   assert.equal(await evaluate(currentStatus),'Inactive');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').value"),'Active');
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').value"),'Active');
   assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog]'))"),true);
   state.activationBlocked=false;await click('Cancel');
   checks.push('verified INACTIVE reactivates with PATCH ACTIVE; backend password eligibility refusal keeps draft and actual status');
 
   await openAccount('Customer Fixture');assert.equal(await evaluate(currentStatus),'Pending Activation');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').disabled"),true);
   await textIncludes('Activate account');await capture('edit-pending-desktop');
-  const pendingStart=userWrites().length;await input('Full Name','Pending Customer');await click('Save Changes');await textIncludes('Account changes saved');
+  const pendingStart=userWrites().length;await input('Full Name','Pending Customer');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(pendingStart).map(x=>[x.method,x.path]),[['PUT','/api/users/7']]);
   assert.equal(state.users.find(x=>x.userId===7).status,'PENDING_VERIFICATION');
   await openAccount('Merchandiser Fixture');
-  const nameStart=userWrites().length;await input('Full Name','Merchandiser Updated');await click('Save Changes');await textIncludes('Account changes saved');
+  const nameStart=userWrites().length;await input('Full Name','Merchandiser Updated');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(nameStart).map(x=>[x.method,x.path]),[['PUT','/api/users/5']]);
   assert.equal(state.users.find(x=>x.userId===5).status,'INACTIVE');
   checks.push('pending status and verification stay distinct; name-only edits never PATCH status or PUT role');
 
-  await openAccount('Store Staff');await select('Account Role','Merchandiser');await chooseStore('2');
-  const accessStart=userWrites().length;await click('Save Changes');await textIncludes('Account changes saved');
+  await openAccount('Store Staff');await select('User Role','Merchandiser');await chooseStore('2');
+  const accessStart=userWrites().length;await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(accessStart).map(x=>[x.method,x.path,JSON.parse(x.body)]),[['PUT','/api/users/6/role',{roleCode:'MERCHANDISER',storeId:2}]]);
   assert.equal(state.users.find(x=>x.userId===6).status,'INACTIVE');
   await openAccount('Store Staff');await input('Full Name','Edited Store Staff');await chooseStore('1');state.userRoleError=true;
@@ -449,32 +515,32 @@ try{
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Full Name\"]').value"),'Edited Store Staff');
   assert.equal(await evaluate("document.querySelector('select[aria-label=\"Assigned Store\"]').value"),'1');
   assert.equal(state.users.find(x=>x.userId===6).storeId,2);
-  const retryStart=userWrites().length;state.userRoleError=false;await click('Save Changes');await textIncludes('Account changes saved');
+  const retryStart=userWrites().length;state.userRoleError=false;await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(partialStart,retryStart).map(x=>x.path),['/api/users/6','/api/users/6/role']);
   assert.deepEqual(userWrites().slice(retryStart).map(x=>x.path),['/api/users/6/role']);
   checks.push('Role/Store updates leave status unchanged; partial failure preserves draft and retries only unconfirmed changes');
 
   await openAccount('Administrator Fixture');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Role\"]').disabled"),true);
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"] option[value=Inactive]').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Role\"]').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"] option[value=Inactive]').disabled"),true);
   assert.equal(await evaluate("document.querySelector('[role=dialog] button[type=submit]').disabled"),true);
-  await evaluate("document.querySelector('button[aria-label=\"Close account dialog\"]').focus()");
+  await evaluate("document.querySelector('button[aria-label=\"Close user dialog\"]').focus()");
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8});
   assert.equal(await evaluate("document.activeElement.innerText"),'Cancel');
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
-  assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"),'Close account dialog');
+  assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"),'Close user dialog');
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await until("!document.querySelector('[role=dialog]')",'Escape closes idle modal');
   await until("document.activeElement.getAttribute('aria-label')==='Edit Administrator Fixture'",'Focus restored');
   await openAccount('Administrator Fixture');const selfStart=userWrites().length;
-  await input('Full Name','Administrator Updated');await click('Save Changes');await textIncludes('Account changes saved');
+  await input('Full Name','Administrator Updated');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(selfStart).map(x=>[x.method,x.path]),[['PUT','/api/users/1']]);
   assert.equal(state.users.find(x=>x.userId===1).roleCode,'SYSTEM_ADMIN');
   checks.push('current System Admin keeps active access; focus trap, Escape and focus restoration work');
 
   const usesTypeAhead = process.platform === 'darwin';
   accountKeyboardFixture = usesTypeAhead;
-  await click('Add Account');await chooseStore('1');
+  await click('Add User');await chooseStore('1');
   const invalidStart=userWrites().length;
   await click('Create & Send Invitation');
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Full Name\"]').validity.valueMissing"),true);
@@ -484,14 +550,14 @@ try{
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Email Address\"]').validity.typeMismatch"),true);
   assert.equal(userWrites().length,invalidStart,'Invalid email must not POST');
   await input('Email Address','invited@example.invalid');await chooseStore('1');
-  await select('Account Role','System Admin');await textIncludes('does not require a Store assignment');
+  await select('User Role','System Admin');await textIncludes('does not require a Store assignment');
   assert.equal(await evaluate("Boolean(document.querySelector('select[aria-label=\"Assigned Store\"]'))"),false);
-  await select('Account Role','Merchandiser');await chooseStore('1');
+  await select('User Role','Merchandiser');await chooseStore('1');
   assert.equal(await evaluate("document.querySelector('[role=dialog]').getBoundingClientRect().width>=540&&document.querySelector('[role=dialog]').getBoundingClientRect().width<=600"),true);
   assert.equal(await evaluate("[...document.querySelectorAll('[role=dialog] select')].every(s=>getComputedStyle(s).appearance==='none'&&s.parentElement.querySelectorAll('svg.lucide-chevron-down').length===1&&s.getBoundingClientRect().height>=44)"),true,'One custom chevron per native select');
   await textIncludes('Invitation email');
   assert.equal(await evaluate("document.querySelector('[role=dialog]').innerText.includes('Email activation required')"),false);
-  await evaluate("document.querySelector('select[aria-label=\"Account Role\"]').focus()");
+  await evaluate("document.querySelector('select[aria-label=\"User Role\"]').focus()");
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await cdp.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"),'Assigned Store','Native role to Store keyboard traversal');
@@ -515,12 +581,12 @@ try{
   await evaluate("(()=>{const b=document.querySelector('[role=dialog] button[type=submit]');b.click();b.click();})()");
   await until("document.querySelector('[role=dialog] button[type=submit]').disabled",'Invitation in flight');
   assert.equal(userWrites().length,inviteStart+1);state.holdAccountWrites=false;
-  await textIncludes('Account created. An activation invitation was sent');
+  await textIncludes('User created. An activation invitation was sent');
   assert.equal(state.users.at(-1).status,'PENDING_VERIFICATION');assert.equal(state.users.at(-1).emailVerified,false);
   assert.deepEqual(JSON.parse(userWrites().at(-1).body),{name:'Invited Fixture',email:'invited@example.invalid',roleCode:'MERCHANDISER',storeId:1});
   for(const width of [1024,820,390]){
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
-    await click('Add Account');await input('Full Name','Mobile Draft');await input('Email Address','mobile@example.invalid');await chooseStore('1');
+    await click('Add User');await input('Full Name','Mobile Draft');await input('Email Address','mobile@example.invalid');await chooseStore('1');
     assert.equal(await evaluate("(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return r.width<=innerWidth-23&&r.height<=innerHeight-23&&r.top>=0;})()"),true);
     assert.equal(await evaluate("[...document.querySelectorAll('[role=dialog] select')].every(s=>{const r=s.getBoundingClientRect(),i=s.parentElement.querySelector('svg').getBoundingClientRect();return getComputedStyle(s).appearance==='none'&&i.right<r.right&&i.right>r.right-40&&Math.abs(i.top+i.height/2-r.top-r.height/2)<1;})"),true,'Mobile/tablet chevrons stay inside and centered');
     await capture('add-account-'+width);await click('Cancel');
@@ -539,7 +605,8 @@ try{
     ['/admin/mining/history?storeId=1&requestId=17','Analysis Results','history'],
     ['/admin/benchmark?storeId=1&requestId=17&runId=42','Analysis Results','legacy-history'],
     ['/admin/users','User Management','users'],
-    ['/admin/lambda-policy','Global Priority Strength','lambda']
+    ['/admin/lambda-policy','Global Priority Strength','lambda'],
+    ['/admin/layout-capacity-policy','Total placements per layout','capacity']
   ];
   for(const width of [1440,1024,820,390]){
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
@@ -548,12 +615,17 @@ try{
       assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true,'No page overflow '+name+' '+width);
       assert.equal(await evaluate("document.querySelectorAll('main h1').length"),1,'One page heading '+name);
       assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
+      if(name==='capacity'){
+        await textIncludes('Limits apply independently to Layout A and Layout B. Repeated products count as separate placements.');
+        assert.equal(await evaluate("document.querySelector('#total-placements').hasAttribute('aria-describedby')"),false);
+        assert.equal(await evaluate("!!document.querySelector('#capacity-total-help')"),false);
+      }
       if(name==='users')assert.equal(await evaluate("(()=>{const heights=[...document.querySelectorAll('[data-account-statistics] article')].map(e=>e.getBoundingClientRect().height);return heights.length===4&&Math.max(...heights)-Math.min(...heights)<1;})()"),true,'Four equally tall KPI cards');
       if(name==='users'){
-        assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.toLowerCase().includes('pending')"),false,'KPI cards never show pending information');
+        assert.ok(await evaluate("!!document.querySelector('[data-account-statistics] [aria-label=\"Pending Activation\"] .lucide-clock')"));
         assert.equal(await evaluate("[...document.querySelectorAll('[data-account-statistics] article')].every(e=>!e.innerText.includes('Loaded list only'))"),true);
         assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('Statistics reflect the loaded account list, not system-wide totals.')"),false,'Loaded-list scope sentence is hidden');
-        assert.equal(await evaluate("[...document.querySelectorAll('[data-account-statistics] article')].every(e=>e.title.includes('not a system-wide total')&&e.getAttribute('aria-label').includes('loaded account list only'))"),true,'Loaded-list scope remains in accessible labels and tooltips');
+        assert.equal(await evaluate("[...document.querySelectorAll('[data-account-statistics] article')].every(e=>e.getAttribute('aria-label')===e.querySelector('h3').textContent)"),true,'KPI accessible labels match their visible titles');
       }
       if(width===390||width===1440)await capture(name+'-'+width);
       if(width<768)assert.equal(await evaluate("document.querySelector('aside').getBoundingClientRect().height<innerHeight/2"),true,'Mobile navigation must leave content accessible');

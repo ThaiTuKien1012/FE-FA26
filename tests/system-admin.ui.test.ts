@@ -56,13 +56,13 @@ test('account selects keep native controls with a single decorative chevron and 
     assert.ok(html.includes(status));assert.ok(html.includes('whitespace-nowrap'));
   }
 });
-test('account overview counts only loaded API accounts and distinguishes Store staff from System Admin',()=>{
+test('account overview counts all loaded users by status',()=>{
   const html=renderToStaticMarkup(createElement(AccountOverview,{users:accounts,loading:false,error:null}));
   const numbers=[...html.matchAll(/tabular-nums[^>]*>(\d+)<\/p>/g)].map(match=>Number(match[1]));
-  assert.deepEqual(numbers,[5,3,2,3]);
+  assert.deepEqual(numbers,[5,3,2,0]);
   for(const old of ['Active Directory','Role Profiles','Admin Privileges','Verified','RBAC matrix tiers'])assert.equal(html.includes(old),false);
-  assert.ok(html.includes('loaded account list only'));
-  assert.equal(html.includes('Statistics reflect the loaded account list, not system-wide totals.'),false);assert.ok(html.includes('Based on the loaded account list, not a system-wide total.'));
+  assert.ok(html.includes('All registered users.'));
+  assert.equal(html.includes('Statistics reflect the loaded account list, not system-wide totals.'),false);assert.ok(html.includes('aria-label="User statistics"'));
   assert.equal(html.includes('>Loaded list only<'),false);
   assert.equal(html.includes('Account Overview'),false);
   assert.equal(html.includes('Counts cover the accounts returned'),false);
@@ -71,7 +71,7 @@ test('account failures and loading never masquerade as successful zero counts',(
   for(const [loading,error] of [[true,null],[false,'offline']] as const){
     const html=renderToStaticMarkup(createElement(AccountOverview,{users:[],loading,error}));
     assert.equal(/tabular-nums[^>]*>0<\/p>/.test(html),false);
-    assert.ok(html.includes(loading?'Loading accounts':'Account data unavailable'));
+    assert.ok(html.includes(loading?'Loading users':'User data unavailable'));
   }
   const empty=renderToStaticMarkup(createElement(AccountOverview,{users:[],loading:false,error:null}));
   assert.equal([...empty.matchAll(/tabular-nums[^>]*>0<\/p>/g)].length,4);
@@ -80,13 +80,13 @@ test('account failures and loading never masquerade as successful zero counts',(
 test('pending accounts remain separate from inactive KPI counts',()=>{
   const pending:UserAccount={id:'6',name:'Pending',email:'pending@example.invalid',role:'Merchandiser',storeId:1,status:'Pending Activation',emailVerified:false};
   const html=renderToStaticMarkup(createElement(AccountOverview,{users:[...accounts,pending],loading:false,error:null}));
-  assert.deepEqual([...html.matchAll(/tabular-nums[^>]*>(\d+)<\/p>/g)].map(match=>Number(match[1])),[6,3,2,4]);
+  assert.deepEqual([...html.matchAll(/tabular-nums[^>]*>(\d+)<\/p>/g)].map(match=>Number(match[1])),[6,3,2,1]);
   const cards=html.match(/<article\b[\s\S]*?<\/article>/g)??[];
   assert.equal(cards.length,4);
-  assert.equal(html.toLowerCase().includes('pending'),false);
-  assert.equal(html.includes('awaiting activation'),false);
+  assert.ok(html.includes('Pending Activation'));
+  assert.ok(html.includes('Awaiting activation.'));
   const noPending=renderToStaticMarkup(createElement(AccountOverview,{users:accounts,loading:false,error:null}));
-  assert.equal(noPending.includes('pending activation'),false);
+  assert.ok(noPending.includes('Pending Activation'));
 });
 test('Dashboard separates global settings from the Store selector and activity, with no configuration form',()=>{
   const html=renderToStaticMarkup(createElement(SystemMiningDashboard,{config:configuration,loading:false,error:'',reader:null,storeSelector:createElement('div',{'data-test-store':'true'},'Store selector'),onRefresh:()=>{},onConfigure:()=>{},onRequest:()=>{}}));
