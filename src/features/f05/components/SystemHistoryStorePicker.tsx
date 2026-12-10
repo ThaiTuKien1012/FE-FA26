@@ -19,7 +19,7 @@ export function SystemHistoryStoreRows({items,storeId,onSelect}:{items:StoreView
  })}</ul>;
 }
 
-export function SystemHistoryStorePicker({storeId,onSelect,onResolved}:{storeId:number|null;onSelect:(store:StoreView)=>void;onResolved:(store:StoreView)=>void}){
+export function SystemHistoryStorePicker({storeId,onSelect,onResolved,context='history'}:{context?:'overview'|'history';storeId:number|null;onSelect:(store:StoreView)=>void;onResolved?:(store:StoreView)=>void}){
  const [open,setOpen]=useState(false),[query,setQuery]=useState(''),[page,setPage]=useState(0),[revision,setRevision]=useState(0);
  const token=authService.getSessionId()||authService.getToken(),q=query.trim(),key=JSON.stringify([page,q,revision]);
  const previousQuery=useRef('');
@@ -49,18 +49,18 @@ export function SystemHistoryStorePicker({storeId,onSelect,onResolved}:{storeId:
   }).catch(error=>{if(!c.signal.aborted)setSelected({id:storeId,revision,token,error:miningErrorMessage(error)});});return()=>c.abort();
  },[storeId,Boolean(current),current?.error,listed,selected,revision,token]);
  const resolved=listed??(selected?.id===storeId&&selected.token===token?selected.store:undefined);
- useEffect(()=>{if(resolved)onResolved(resolved);},[resolved,onResolved]);
+ useEffect(()=>{if(resolved)onResolved?.(resolved);},[resolved,onResolved]);
  const selectedError=selected?.id===storeId&&selected.token===token&&selected.revision===revision?selected.error:undefined;
  const reload=()=>setRevision(n=>n+1);
  const openPicker=()=>{reload();setOpen(true);};
- const choose=(store:StoreView)=>{onResolved(store);onSelect(store);setOpen(false);};
+ const choose=(store:StoreView)=>{onResolved?.(store);onSelect(store);setOpen(false);};
  return <>
   <section aria-label="Selected Store" className="rounded-2xl border border-[#E7E2D8] bg-white p-5 shadow-[0_1px_3px_rgba(30,58,47,0.04)] sm:px-6">
    <div className="flex flex-wrap items-center justify-between gap-4"><div className="flex min-w-0 items-center gap-3"><span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#EDF4E9] text-[#456A3E]"><Store aria-hidden="true" className="h-5 w-5"/></span><div className="min-w-0"><p className="text-xs font-medium text-[#6D7974]">Selected Store</p><h2 className="mt-1 break-words text-base font-semibold text-[#263C2E]">{storeId===null?'No store selected':resolved?.name??(selectedError||current?.error?'Store name unavailable':'Store selected')}</h2></div></div>
-    <button type="button" data-history-store-trigger aria-haspopup="dialog" aria-expanded={open} className={historyButton} onClick={openPicker}>Change Store<ChevronDown aria-hidden="true" className="h-4 w-4"/></button>
+    <button type="button" data-history-store-trigger aria-haspopup="dialog" aria-expanded={open} className={historyButton} onClick={openPicker}>{context==='overview'&&storeId===null?'Select Store':'Change Store'}{(context==='history'||storeId!==null)&&<ChevronDown aria-hidden="true" className="h-4 w-4"/>}</button>
    </div>
   </section>
-  {open&&<SystemHistoryDialog compact title="Choose a Store" subtitle="Select a store to view its analysis history." headerIcon={<Store aria-hidden="true" className="h-5 w-5"/>} onClose={()=>setOpen(false)} footer={<button type="button" className={pickerCloseButton} onClick={()=>setOpen(false)}>Close</button>}>
+  {open&&<SystemHistoryDialog compact title="Choose a Store" subtitle={context==='overview'?'Select a store to view its recent analyses.':'Select a store to view its analysis history.'} headerIcon={<Store aria-hidden="true" className="h-5 w-5"/>} onClose={()=>setOpen(false)} footer={<button type="button" className={pickerCloseButton} onClick={()=>setOpen(false)}>Close</button>}>
    <label htmlFor="system-history-store-search" className="text-sm font-medium text-[#405447]">Search stores</label><div className="relative mt-2"><Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87958B]"/><input id="system-history-store-search" type="search" value={query} placeholder="Search by store name" onChange={event=>{setQuery(event.target.value);setPage(0);}} className="h-11 w-full rounded-xl border border-[#DDE4DC] bg-white pl-10 pr-3.5 text-sm text-[#243C2D] outline-none transition focus:border-[#689477] focus:ring-2 focus:ring-[#356B54]/10"/></div>
    <section aria-labelledby="system-history-available-stores" className="mt-4"><h3 id="system-history-available-stores" className="text-sm font-semibold text-[#2E4733]">Available Stores</h3>
    {!current?<p role="status" className="mt-4 text-sm text-[#6D7974]">Loading stores...</p>:<>

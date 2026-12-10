@@ -9,15 +9,15 @@ import {StoreStatusBadge,panel} from './StoreManagementShared';
 import type {StoreDetail,StoreView} from './storeManagement.api';
 
 export function StoreDetailsHeader({store,image,action}:{store:StoreView;image:SavedStoreImage;action:ReactNode}){
-  return <div data-store-profile-header className="flex flex-wrap items-center gap-4 bg-[#1D3C30] p-5 text-white">
+  return <div data-store-profile-header className="flex flex-wrap items-center gap-4 bg-white p-5 text-[#263C2E]">
     <div className="flex min-w-0 flex-1 basis-[240px] items-center gap-4">
-      <StoreImagePreview image={image} kind="icon" identity dark/>
+      <StoreImagePreview image={image} kind="icon" identity/>
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-3"><h2 className="break-words text-xl font-semibold">{store.name}</h2><StoreStatusBadge status={store.status}/></div>
-        <a href={customerPath(store.slug)} className="mt-2 block break-words text-sm text-[#D6E4DB] underline-offset-4 hover:underline focus-visible:outline-2">{customerPath(store.slug)}</a>
+        <a href={customerPath(store.slug)} className="mt-2 block break-words text-sm text-[#6D7974] underline-offset-4 hover:underline focus-visible:outline-2">Storefront ID: {store.slug}</a>
       </div>
     </div>
-    {action&&<div className="ml-auto shrink-0">{action}</div>}
+    {action&&<div className="ml-auto flex max-w-full flex-wrap justify-end gap-2">{action}</div>}
   </div>;
 }
 

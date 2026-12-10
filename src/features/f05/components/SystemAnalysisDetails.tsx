@@ -20,16 +20,23 @@ export function systemAnalysisFailure(run?:Pick<RunView,'status'|'failureCode'|'
  if(/OUTPUT_LIMIT/i.test(reason))return 'The analysis found more results than could be saved. Review the analysis settings before trying again.';
  if(/INT32|TWU|OVERFLOW|CAPACITY|INPUT_LIMIT|SNAPSHOT/i.test(reason))return 'The selected data could not be processed. Review the sales period and saved snapshot with a Merchandiser at the store.';
  if(/SPMF|JAVA|PROCESS|RUNTIME|ENVIRONMENT/i.test(reason))return 'The analysis service could not finish processing. Check the service before asking a Merchandiser at the store to try again.';
- return 'The analysis could not be completed. Refresh Details to check for updates, or ask support to review the analysis.';
+ return 'Ask support to review the analysis before trying again.';
+}
+function canRetryAnalysisRead(error:unknown):boolean{
+ if(!(error instanceof F05ApiError))return error instanceof TypeError;
+ const status=error.status;
+ return status===null||status===408||status===429||status>=500;
 }
 export function systemAnalysisReadError(error:unknown):string{
  if(error instanceof F05ApiError){
   if(error.status===401)return 'Your session has ended. Sign in again to view this analysis.';
   if(error.status===403)return 'You do not have access to this analysis.';
   if(error.status===404)return 'This analysis or selected result is unavailable. Close this dialog and refresh history.';
-  if(error.status===200)return 'The response could not be read safely. No values were used. Refresh Details or ask support to review the analysis.';
+  if(error.status!==null&&error.status>=200&&error.status<300)return 'The response could not be read safely. No values were used. Ask support to review the analysis.';
  }
- return 'The analysis could not be loaded. Check your connection and the analysis service, then use Refresh Details to try again.';
+ return canRetryAnalysisRead(error)
+  ? 'The analysis could not be loaded. Check your connection or try again later.'
+  : 'The analysis could not be loaded. Ask support to review the analysis.';
 }
 export function SystemAnalysisContent({data}:{data:MiningProgress}){
  const {request,runs,progress}=data,failed=runs.filter(run=>run.status==='FAILED'||run.status==='TIMED_OUT');
@@ -55,9 +62,15 @@ export function SystemAnalysisContent({data}:{data:MiningProgress}){
 }
 export function SystemAnalysisDetails({reader,requestId,selectedRunId,storeName,onClose,onUpdated,onReadError}:{reader:MiningReader;requestId:number;selectedRunId:number|null;storeName:string|null;onClose:()=>void;onUpdated:(data:MiningProgress['request'])=>void;onReadError:(error:unknown)=>void}){
  const [revision,setRevision]=useState(0),token=authService.getSessionId()||authService.getToken(),key=JSON.stringify([reader.scopeKey,requestId,selectedRunId,revision,token]);
- const [result,setResult]=useState<{key:string;data?:MiningProgress;error?:string}|null>(null),current=result?.key===key?result:null;
- useEffect(()=>watchMiningRequest(requestId,data=>{setResult({key,data});onUpdated(data.request);},error=>{setResult({key,error:systemAnalysisReadError(error)});onReadError(error);},selectedRunId,reader),[reader,requestId,selectedRunId,key,onUpdated,onReadError]);
- return <SystemHistoryDialog title={'Analysis #'+requestId} subtitle={storeName??'Store name unavailable'} summary={current?.data&&<MiningStatusBadge friendly kind="request" status={current.data.request.status}/>} onClose={onClose} footer={<><button type="button" className={historyButton} disabled={!current} onClick={()=>setRevision(n=>n+1)}><RefreshCw aria-hidden="true" className="h-4 w-4"/>Refresh Details</button><button type="button" className={historyButton} onClick={onClose}>Close</button></>}>
-  {!current?<p role="status" className="text-sm text-[#6D7974]">Loading analysis...</p>:current.error?<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-800">{current.error}</p>:current.data&&<><p className="mb-4 text-xs text-[#6D7974]">{isRequestActive(current.data.request)?'Progress updates automatically while this analysis is running.':'This analysis has finished. Automatic updates have stopped.'}</p><SystemAnalysisContent data={current.data}/></>}
+ const [result,setResult]=useState<{key:string;data?:MiningProgress;error?:string;retryable?:boolean}|null>(null),current=result?.key===key?result:null;
+ useEffect(()=>watchMiningRequest(requestId,data=>{setResult({key,data});onUpdated(data.request);},error=>{setResult({key,error:systemAnalysisReadError(error),retryable:canRetryAnalysisRead(error)});onReadError(error);},selectedRunId,reader),[reader,requestId,selectedRunId,key,onUpdated,onReadError]);
+ const request=current?.data?.request;
+ const statusMessage=request&&(isRequestActive(request)?'Progress updates automatically.':request.status==='FAILED'?'This analysis could not be completed.':'This analysis has been completed.');
+ return <SystemHistoryDialog title={'Analysis #'+requestId} subtitle={storeName??'Store name unavailable'} summary={request&&<MiningStatusBadge friendly kind="request" status={request.status}/>} onClose={onClose} footer={<button type="button" className={historyButton} onClick={onClose}>Close</button>}>
+  {!current?<p role="status" className="text-sm text-[#6D7974]">Loading analysis...</p>:current.error?
+   <div role="alert" className="space-y-3 rounded-xl bg-red-50 p-3 text-sm text-red-800">
+    <p>{current.error}</p>
+    {current.retryable&&<button type="button" className={historyButton} onClick={()=>setRevision(n=>n+1)}><RefreshCw aria-hidden="true" className="h-4 w-4"/>Retry</button>}
+   </div>:current.data&&<><p className="mb-4 text-xs text-[#6D7974]">{statusMessage}</p><SystemAnalysisContent data={current.data}/></>}
  </SystemHistoryDialog>;
 }

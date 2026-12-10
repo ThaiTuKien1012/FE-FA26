@@ -258,7 +258,7 @@ async function snapshotAnalysisHandoffChecks() {
   await has('Snapshot #1003 selected.');await sleep(750);
   assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').innerText.includes('Snapshot #1002 selected.')"),false,'Late handoff data never replaces another snapshot');
   const beforeReadOnly=calls.filter(c=>c.path.startsWith('/api/utility/snapshots/')).length;
-  await session('Store Admin','/mining?view=setup&snapshotId=1002');await has('Analysis History');
+  await session('Store Admin','/mining?view=setup&snapshotId=1002');await has('Saved Analyses');
   assert.equal(await enabled('Run Analysis'),false);
   assert.equal(calls.filter(c=>c.path.startsWith('/api/utility/snapshots/')).length,beforeReadOnly,'Store Admin never calls Merchandiser-only snapshot detail APIs');
   assert.equal(count('/api/mining/requests','POST'),posts);
@@ -401,6 +401,7 @@ async function savedSnapshotUiChecks() {
   await sleep(550);state.configDelay=0;
   await tab('Snapshots'); await until(buttons + ".some(b=>b.innerText.trim()==='Create Snapshot'&&!b.disabled)", 'Saved settings enable direct creation');
   const beforeDateEdit=count('/api/utility/snapshots','POST');
+  await input('Start Date','2026-11-01');
   await input('End Date','2026-11-06');
   assert.equal(await enabled('Create Snapshot'),true);
   assert.equal(count('/api/utility/snapshots','POST'),beforeDateEdit,'Editing dates never writes');
@@ -587,6 +588,7 @@ async function paused({ requestId, request }) {
       const handoffDelay=state.handoffDelay||0;await sleep(handoffDelay);
     } else if (/^\/api\/utility\/snapshots\/\d+\/matrix$/.test(path)) { body = state.matrixMode === 'W2' ? matrix(page) : legacyMatrix(state.matrixMode);if(state.matrixMany){const templates=body.items;body={...body,page,pageSize:size,totalElements:21,items:Array.from({length:Math.max(0,Math.min(size,21-page*size))},(_,i)=>({...templates[i%templates.length],transactionId:page*size+i+1}))};}body={...body,warnings:state.matrixWarnings||body.warnings};if(state.matrixLateTest&&path.includes('/snapshots/31/'))body={...body,items:body.items.map(row=>({...row,weightedUtility:'999999.123456'}))};const delayed=state.matrixDelay||0;await sleep(delayed); if(state.emptyMatrix)body={...body,items:[],totalElements:0,totalWeightedUtility:0}; if (state.forbiddenMatrix) { code = 403; body = { error: 'Forbidden matrix fixture' }; } }
     else if (path === '/api/mining/requests') body = { items: [], page, pageSize: size, totalElements: 0 };
+    else if (path === '/api/system/utility/lambda-policy' && state.policyReadError && method === 'GET') { code = 503; body = { error: 'Fixture policy unavailable' }; }
     else if (path === '/api/system/utility/lambda-policy') { if (method === 'PUT') { state.config.lambdaPolicy = { ...state.config.lambdaPolicy, ...payload, version: state.config.lambdaPolicy.version + 1 }; } body = state.config.lambdaPolicy; }
     else if (path === '/api/transactions') body = { content: state.noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: state.noTransactions ? 0 : 5 };
     else { unexpected.push({ path, method }); code = 500; body = { error: 'Unexpected API blocked by fixtures' }; }
@@ -891,6 +893,51 @@ try {
   }
   await cdp.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await session('System Admin', '/admin/lambda-policy'); await has('Priority Strength Policy'); assert.equal(await evaluate("!!document.querySelector('input[aria-label=\"Minimum Lambda\"]')"), false);
+  await has('No changes to save.');
+  await has('About Priority Strength');
+  assert.deepEqual(await evaluate(`[...document.querySelectorAll('aside[aria-label="About Priority Strength"] h3')].map(el=>el.textContent)`),['System Admin','Stores']);
+  assert.equal(await evaluate(`!!(document.querySelector('aside[aria-label="About Priority Strength"]').compareDocumentPosition(document.querySelector("#global-priority-strength")) & Node.DOCUMENT_POSITION_FOLLOWING)`),true);
+  const savedMaximum = await evaluate('document.getElementById("lambda-policy-maximum").value');
+  const policyLabel = 'Maximum Priority Strength (λ)';
+  assert.equal(await evaluate('document.querySelector("#global-priority-strength").closest("section").querySelectorAll("dd")[1].innerText.startsWith("0 – ")'),true);
+  assert.equal(await enabled('Save Policy'),false);
+  const equivalent = savedMaximum.includes('.') ? savedMaximum.padEnd(savedMaximum.indexOf('.')+5,'0') : savedMaximum+'.000';
+  await input(policyLabel,equivalent);await has('No changes to save.');
+  assert.equal(await enabled('Save Policy'),false);
+  for(const width of [320,390,768,1440,1920]){
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Policy fits '+width);
+    const panel = await evaluate(`(() => {
+      const [left,right] = [...document.querySelectorAll('aside[aria-label="About Priority Strength"] h3')].map(h => h.parentElement.parentElement.getBoundingClientRect());
+      return { sameRow: Math.abs(left.top-right.top)<1, equalWidths: Math.abs(left.width-right.width)<1 };
+    })()`);
+    assert.deepEqual(panel,{sameRow:width>=640,equalWidths:true},'Priority information layout at '+width);
+    assert.equal(await evaluate('document.querySelector("#lambda-policy-maximum").getBoundingClientRect().left>document.querySelector("form h3").getBoundingClientRect().left+8'),width>=1024,'Policy form columns at '+width);
+    if(artifacts&&(width===390||width>=1440)){
+      await evaluate('window.scrollTo(0,0)');
+      const {cssContentSize}=await cdp.call('Page.getLayoutMetrics');
+      const {data}=await cdp.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:Math.ceil(cssContentSize.width),height:Math.ceil(cssContentSize.height),scale:1}});
+      writeFileSync(join(artifacts,'priority-policy-'+width+'.png'),Buffer.from(data,'base64'));
+    }
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await input(policyLabel,'0');await has('Unsaved changes');
+  assert.equal(await enabled('Save Policy'),true);
+  assert.equal(await evaluate('document.querySelector("[data-priority-warning]").dataset.priorityWarning'),'lowering');
+  await capture('priority-policy-lowering');
+  const policyReads=count('/api/system/utility/lambda-policy','GET');
+  const refreshDialog=new Promise(resolve=>cdp.on('Page.javascriptDialogOpening',resolve));
+  const cancelRefresh=aria('Refresh Priority Strength Policy');
+  await refreshDialog;await cdp.call('Page.handleJavaScriptDialog',{accept:false});await cancelRefresh;
+  assert.equal(count('/api/system/utility/lambda-policy','GET'),policyReads);
+  await click('Discard Changes');await has('No changes to save.');
+  assert.equal(await evaluate('document.getElementById("lambda-policy-maximum").value'),savedMaximum);
+  state.policyReadError=true;await aria('Refresh Priority Strength Policy');await has('The service is temporarily unavailable');
+  state.policyReadError=false;await aria('Refresh Priority Strength Policy');await has('No changes to save.');
+  for(const bad of ['', '1000000000000000000000000']){
+    await input(policyLabel,bad);assert.equal(await enabled('Save Policy'),false);
+  }
+  await click('Discard Changes');
   await input('Maximum Priority Strength (λ)','0.2');await nativeSpin('Maximum Priority Strength (λ)',1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.3');
   await input('Maximum Priority Strength (λ)','0.333333');await nativeSpin('Maximum Priority Strength (λ)',1);assert.equal(await evaluate("document.querySelector('input[type=number]').value"),'0.433333');
   assert.equal(await evaluate("document.querySelector('input[type=number]').validity.stepMismatch"),false);

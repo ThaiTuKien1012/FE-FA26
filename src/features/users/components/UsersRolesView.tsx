@@ -1,9 +1,10 @@
+import {SummaryStatContent,summaryStatCardClass} from '../../../components/common/SummaryStatContent';
 import React, { useEffect, useRef, useState } from 'react';
-import { Search, ChevronDown, ChevronLeft, ChevronRight, Store, UsersRound, UserCheck, UserMinus, RefreshCw } from 'lucide-react';
+import { Search, ChevronDown, ChevronLeft, ChevronRight, Clock, UsersRound, UserCheck, UserMinus, RefreshCw } from 'lucide-react';
 import { UserAccount, SystemRole } from '../../../types/users';
 
 import { authService } from '../../../services/authService';
-import { accountChanges, accountDraft, accountRequest, accountRoleCodes, createAccountPayload, mapAccount, planAccountUpdate, saveAccountUpdate } from '../account-management';
+import { accountChanges, accountDraft, accountRequest, accountRoleCodes, createAccountPayload, listAllAccounts, mapAccount, planAccountUpdate, saveAccountUpdate } from '../account-management';
 import type { AccountDraft } from '../account-management';
 import { AccountFormModal } from './AccountFormModal';
 import type { AccountRoleOption } from './AccountFormModal';
@@ -15,24 +16,18 @@ const readUsersViewState = () => { try { return JSON.parse(sessionStorage.getIte
 
 export function AccountOverview({users,loading,error}:{users:UserAccount[];loading:boolean;error:string|null}){
   const metrics=[
-    {label:'Total Accounts',value:users.length,description:'All registered user accounts',icon:UsersRound,accent:'#748F80',iconStyle:'bg-[#EDF2EF] text-[#456653]'},
-    {label:'Active Accounts',value:users.filter(user=>user.status==='Active').length,description:'Accounts currently enabled',icon:UserCheck,accent:'#6D9B7A',iconStyle:'bg-[#EAF5ED] text-[#3D7750]'},
-    {label:'Inactive Accounts',value:users.filter(user=>user.status==='Inactive').length,description:'Accounts currently disabled',icon:UserMinus,accent:'#A0A99A',iconStyle:'bg-[#F1F3EE] text-[#727D66]'},
-    {label:'Store Staff Accounts',value:users.filter(user=>user.role==='Store Admin'||user.role==='Merchandiser').length,description:'Store Admin and Merchandiser accounts',icon:Store,accent:'#879775',iconStyle:'bg-[#F0F3EA] text-[#677A52]'}
-  ];
-  return <section aria-label="Account statistics" data-account-statistics>
+    {label:'Total Users',value:users.length,description:'All registered users.',icon:UsersRound,tone:'total'},
+    {label:'Active Users',value:users.filter(user=>user.status==='Active').length,description:'Currently enabled.',icon:UserCheck,tone:'active'},
+    {label:'Inactive Users',value:users.filter(user=>user.status==='Inactive').length,description:'Currently disabled.',icon:UserMinus,tone:'inactive'},
+    {label:'Pending Activation',value:users.filter(user=>user.status==='Pending Activation').length,description:'Awaiting activation.',icon:Clock,tone:'pending'}
+  ] as const;
+  return <section aria-label="User statistics" data-account-statistics>
     <div className="grid auto-rows-fr gap-4 sm:grid-cols-2 lg:grid-cols-4">
-      {metrics.map(metric=>{
-        const Icon=metric.icon;
-        return <article key={metric.label} aria-label={`${metric.label}: loaded account list only`} title="Based on the loaded account list, not a system-wide total." className="flex h-full flex-col rounded-2xl border border-t-2 border-[#E7E2D8] bg-white p-5 shadow-[0_1px_2px_rgba(30,58,47,0.03)]" style={{borderTopColor:metric.accent}}>
-          <div className="flex items-start justify-between gap-3">
-            <h3 className="pt-1 text-sm font-medium leading-5 text-[#59685F]">{metric.label}</h3>
-            <span className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-xl ${metric.iconStyle}`}><Icon aria-hidden="true" className="h-5 w-5" strokeWidth={1.7}/></span>
-          </div>
-          <p data-account-value className="mt-2 text-3xl font-semibold tracking-tight tabular-nums text-[#1E3A2F]">{loading?'…':error?'—':metric.value.toLocaleString('en-GB')}</p>
-          <p className="mt-2 text-xs leading-5 text-[#6D7974] sm:min-h-10">{loading?'Loading accounts...':error?'Account data unavailable':metric.description}</p>
-        </article>;
-      })}
+      {metrics.map(metric=><article key={metric.label} aria-label={metric.label} className={summaryStatCardClass}>
+        <SummaryStatContent tone={metric.tone} icon={metric.icon} description={loading?'Loading users...':error?'User data unavailable':metric.description}
+          title={metric.label} titleAs="h3"
+          value={<span data-account-value>{loading?'…':error?'—':metric.value.toLocaleString('en-GB')}</span>} />
+      </article>)}
     </div>
   </section>;
 }
@@ -61,20 +56,41 @@ export const UsersRolesView: React.FC = () => {
   const [draft,setDraft]=useState<AccountDraft>(()=>accountDraft());
   const [loadingAccount,setLoadingAccount]=useState(false);
   const mutationBusy=useRef(false);
+  const listController=useRef<AbortController|null>(null);
+  const session=authService.getSessionId() || authService.getToken();
   const detailController=useRef<AbortController|null>(null);
   const detailTarget=useRef<UserAccount|null>(null);
-  useEffect(()=>()=>detailController.current?.abort(),[]);
+  useEffect(()=>{
+    const abortReads=()=>{detailController.current?.abort();listController.current?.abort();};
+    const unsubscribe=authService.subscribe(()=>{
+      if((authService.getSessionId() || authService.getToken())===session)return;
+      abortReads();
+      setUsers([]);
+      setIsLoading(true);
+    });
+    return ()=>{unsubscribe();abortReads();};
+  },[session]);
   useEffect(() => { sessionStorage.setItem(usersViewStateKey, JSON.stringify({ searchQuery, roleFilter, statusFilter, page })); }, [searchQuery, roleFilter, statusFilter, page]);
   useEffect(() => { if (tableScrollY.current > 0) requestAnimationFrame(() => window.scrollTo({ top: tableScrollY.current, behavior: 'auto' })); }, [page]);
 
   const fetchBackendUsers=async()=>{
+    if((authService.getSessionId() || authService.getToken())!==session)return;
+    listController.current?.abort();
+    const controller=new AbortController();
+    listController.current=controller;
+    const current=()=>!controller.signal.aborted && (authService.getSessionId() || authService.getToken())===session;
     setIsLoading(true);setAccountsError(null);
     try {
-      const data=await accountRequest('/api/users');
-      if(!Array.isArray(data))throw new Error('The server returned an invalid account list.');
-      setUsers(data.map(mapAccount));
-    } catch(e){setAccountsError(e instanceof Error?e.message:'Could not load accounts.');}
-    finally{setIsLoading(false);}
+      const data=await listAllAccounts(controller.signal);
+      if(current())setUsers(data);
+    } catch(error){
+      if(current()) {
+        setUsers([]);
+        setAccountsError(error instanceof Error ? error.message : 'Could not load users.');
+      }
+    } finally {
+      if(current())setIsLoading(false);
+    }
   };
   const fetchBackendRoles=async()=>{
     setRolesLoading(true);setRolesError('');
@@ -96,7 +112,7 @@ export const UsersRolesView: React.FC = () => {
   React.useEffect(() => {
     fetchBackendUsers();
     fetchBackendRoles();
-  }, []);
+  }, [session]);
 
   const filteredUsers = users.filter((u) => {
     if (roleFilter !== 'all') {
@@ -123,7 +139,7 @@ export const UsersRolesView: React.FC = () => {
   const totalPages = Math.max(Math.ceil(filteredUsers.length / pageSize), 1);
   const visibleUsers = filteredUsers.slice(page * pageSize, (page + 1) * pageSize);
   useEffect(() => { if (restoredFilters.current) { restoredFilters.current = false; return; } setPage(0); }, [searchQuery, roleFilter, statusFilter]);
-  useEffect(() => { if (page >= totalPages) setPage(Math.max(totalPages - 1, 0)); }, [page, totalPages]);
+  useEffect(() => { if (!isLoading && !accountsError && page >= totalPages) setPage(Math.max(totalPages - 1, 0)); }, [page, totalPages, isLoading, accountsError]);
 
   const closeModal=()=>{
     if(mutationBusy.current)return;
@@ -158,9 +174,9 @@ export const UsersRolesView: React.FC = () => {
     try {
       const created=mapAccount(await accountRequest('/api/users',{method:'POST',body:JSON.stringify(payload)}));
       if(created.status!=='Pending Activation'||created.emailVerified!==false||created.email.toLowerCase()!==payload.email.toLowerCase()||
-         accountRoleCodes[created.role]!==payload.roleCode||(created.storeId??null)!==payload.storeId)throw new Error('The invitation response could not be verified. Refresh accounts before creating another invitation.');
+         accountRoleCodes[created.role]!==payload.roleCode||(created.storeId??null)!==payload.storeId)throw new Error('The invitation response could not be verified. Refresh users before creating another invitation.');
       await fetchBackendUsers();setModalMode(null);
-      setSuccessMessage('Account created. An activation invitation was sent to '+payload.email+'.');
+      setSuccessMessage('User created. An activation invitation was sent to '+payload.email+'.');
     } catch(e){setApiError(e instanceof Error?e.message:'Unable to create the account. Please try again.');}
     finally{mutationBusy.current=false;setIsCreatingUser(false);}
   };
@@ -185,7 +201,7 @@ export const UsersRolesView: React.FC = () => {
           ...(!changes.access?{role:confirmed.role,storeId:confirmed.storeId==null?'':String(confirmed.storeId)}:{})}));
       });
       await fetchBackendUsers();setModalMode(null);setEditingUser(null);
-      setSuccessMessage('Account changes saved.'+(changes.access||changes.status?' Existing sessions for this account have been revoked.':''));
+      setSuccessMessage('User changes saved.'+(changes.access||changes.status?' Existing sessions for this account have been revoked.':''));
     } catch(e){setApiError((confirmedCount?'Some changes have been saved. Review the remaining draft before retrying. ':'')+(e instanceof Error?e.message:'Unable to save account changes. Your draft has been kept.'));}
     finally{mutationBusy.current=false;setIsUpdatingUser(false);}
   };
@@ -196,10 +212,10 @@ export const UsersRolesView: React.FC = () => {
       <section className="flex flex-wrap items-start justify-between gap-3" data-purpose="page-title-banner">
         <div>
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#191C1B]">
-            Accounts &amp; Roles
+            Users &amp; Roles
           </h1>
           <p className="mt-1 text-sm sm:text-base leading-6 text-[#6D7974]">
-            Manage accounts, store assignments and access roles.
+            Manage users, store assignments and access roles.
           </p>
           {apiError && !modalMode && (
             <div role="alert" className="mt-2 p-2.5 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs">
@@ -219,27 +235,27 @@ export const UsersRolesView: React.FC = () => {
             className="inline-flex h-11 min-w-[144px] shrink-0 items-center justify-center rounded-xl bg-[#1E3A2F] px-5 text-sm font-semibold text-white shadow-xs transition-colors hover:bg-[#2D604A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54]"
             type="button"
           >
-            Add Account
+            Add User
           </button>
         </div>
       </section>
 
       <AccountOverview users={users} loading={isLoading} error={accountsError}/>
-      {accountsError&&<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800"><p>{accountsError}</p><button type="button" disabled={isLoading} className="font-semibold underline" onClick={()=>void fetchBackendUsers()}>Retry accounts</button></div>}
+      {accountsError&&<div role="alert" className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-red-50 p-4 text-sm text-red-800"><p>{accountsError}</p><button type="button" disabled={isLoading} className="font-semibold underline" onClick={()=>void fetchBackendUsers()}>Retry users</button></div>}
       <section aria-labelledby="user-management-title" className="overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white shadow-[0_1px_3px_rgba(30,58,47,0.04)]">
         <div className="space-y-5 border-b border-[#E7E2D8] p-5 sm:p-6">
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <div><h2 id="user-management-title" className="text-lg font-semibold text-[#191C1B]">User Management</h2><p className="mt-1 text-sm text-[#6D7974]">Find accounts and manage their access.</p></div>
+            <div><h2 id="user-management-title" className="text-lg font-semibold text-[#191C1B]">User Management</h2><p className="mt-1 text-sm text-[#6D7974]">Find users and manage their access.</p></div>
             <button type="button" disabled={isLoading} onClick={()=>{setApiError(null);void fetchBackendUsers();void fetchBackendRoles();}} className="inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#DDE4DC] bg-white px-3 text-sm font-medium text-[#365543] transition-colors hover:border-[#BDCEC1] hover:bg-[#F3F7F3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:opacity-50">
-              <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isLoading?'animate-spin motion-reduce:animate-none':''}`}/>Refresh accounts
+              <RefreshCw aria-hidden="true" className={`h-3.5 w-3.5 ${isLoading?'animate-spin motion-reduce:animate-none':''}`}/>Refresh users
             </button>
           </div>
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-12">
             <div className="sm:col-span-2 lg:col-span-6">
-              <label htmlFor="accounts-search" className="text-xs font-semibold text-[#59685F]">Search accounts</label>
+              <label htmlFor="accounts-search" className="text-xs font-semibold text-[#59685F]">Search users</label>
               <div className="relative mt-2">
                 <Search aria-hidden="true" className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#87958B]"/>
-                <input id="accounts-search" aria-label="Search accounts" placeholder="Search by name or email" type="search" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="h-11 w-full rounded-xl border border-[#DDE4DC] bg-[#FCFDFB] pl-10 pr-3.5 text-sm text-[#191C1B] outline-none transition placeholder:text-[#8A968E] focus:border-[#689477] focus:bg-white focus:ring-2 focus:ring-[#356B54]/10"/>
+                <input id="accounts-search" aria-label="Search users" placeholder="Search by name or email" type="search" value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} className="h-11 w-full rounded-xl border border-[#DDE4DC] bg-[#FCFDFB] pl-10 pr-3.5 text-sm text-[#191C1B] outline-none transition placeholder:text-[#8A968E] focus:border-[#689477] focus:bg-white focus:ring-2 focus:ring-[#356B54]/10"/>
               </div>
             </div>
             <div className="lg:col-span-3">
@@ -265,7 +281,7 @@ export const UsersRolesView: React.FC = () => {
 
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
-            <caption className="sr-only">User accounts with roles, status and editing actions</caption>
+            <caption className="sr-only">Users with roles, status and editing actions</caption>
             <thead className="border-b border-[#E2E7DE] bg-[#F5F7F2] text-xs text-[#64745F]">
               <tr>
                 <th className="whitespace-nowrap px-5 py-3.5 font-semibold sm:px-6" scope="col">Name</th>
@@ -296,7 +312,7 @@ export const UsersRolesView: React.FC = () => {
               ))}
               {(isLoading||accountsError||visibleUsers.length===0)&&<tr><td colSpan={5} className="px-6 py-10 text-center text-sm text-[#6D7974]">
                 <div className="flex flex-col items-center gap-3">{isLoading?<RefreshCw aria-hidden="true" className="h-5 w-5 animate-spin text-[#6C8B70] motion-reduce:animate-none"/>:<UsersRound aria-hidden="true" className="h-6 w-6 text-[#9BA997]"/>}
-                  <p role={isLoading?'status':undefined}>{isLoading?'Loading accounts...':accountsError?'Accounts could not be loaded. Use Retry accounts to try again.':users.length===0?'No accounts were returned.':'No accounts match your search and filters.'}</p>
+                  <p role={isLoading?'status':undefined}>{isLoading?'Loading users...':accountsError?'Users could not be loaded. Use Retry users to try again.':users.length===0?'No users were returned.':'No users match your search and filters.'}</p>
                 </div>
               </td></tr>}
             </tbody>
@@ -305,10 +321,10 @@ export const UsersRolesView: React.FC = () => {
 
         <footer className="flex flex-col gap-4 border-t border-[#E7E2D8] bg-[#FDFEFB] px-5 py-4 text-xs text-[#6D7974] sm:flex-row sm:items-center sm:justify-between sm:px-6">
           <div className="space-y-1">
-            <p>{isLoading?'Loading accounts...':accountsError?'Account list unavailable':<>Showing <span className="font-medium tabular-nums text-[#3D5640]">{visibleUsers.length===0?0:page*pageSize+1}–{Math.min((page+1)*pageSize,filteredUsers.length)}</span> of <span className="font-medium tabular-nums text-[#3D5640]">{filteredUsers.length}</span> accounts</>}</p>
-            <p className="text-[#8A9689]">Page {page+1} of {totalPages} · {pageSize} accounts per page</p>
+            <p>{isLoading?'Loading users...':accountsError?'User list unavailable':<>Showing <span className="font-medium tabular-nums text-[#3D5640]">{visibleUsers.length===0?0:page*pageSize+1}–{Math.min((page+1)*pageSize,filteredUsers.length)}</span> of <span className="font-medium tabular-nums text-[#3D5640]">{filteredUsers.length}</span> users</>}</p>
+            <p className="text-[#8A9689]">Page {page+1} of {totalPages} · {pageSize} users per page</p>
           </div>
-          <nav aria-label="Account pages" className="flex flex-wrap items-center gap-1.5">
+          <nav aria-label="User pages" className="flex flex-wrap items-center gap-1.5">
             <button type="button" disabled={isLoading||Boolean(accountsError)||page===0} onClick={()=>{tableScrollY.current=window.scrollY;setPage(current=>current-1);}} className="inline-flex h-9 items-center justify-center gap-1 rounded-lg border border-[#DFE5D9] bg-white pl-2.5 pr-3 font-medium text-[#536A4C] transition-colors hover:bg-[#F0F5EB] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:text-[#B3BCAE]">
               <ChevronLeft aria-hidden="true" className="h-3.5 w-3.5"/>Previous
             </button>

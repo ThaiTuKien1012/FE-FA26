@@ -56,7 +56,7 @@ export const AvatarDropdown: React.FC<AvatarDropdownProps> = ({ user, onProfile,
         aria-expanded={isOpen}
         aria-controls={dropdownId}
         onClick={() => setIsOpen(previous => !previous)}
-        className="w-8 h-8 rounded-full bg-[#1E3A2F] text-white flex items-center justify-center font-bold text-xs tracking-wider shadow-[0_1px_3px_rgba(41,37,36,0.08)] cursor-pointer hover:bg-[#25473A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A2F]"
+        className="w-10 h-10 rounded-full bg-[#1E3A2F] text-white flex items-center justify-center font-bold text-xs tracking-wider shadow-[0_1px_3px_rgba(41,37,36,0.08)] cursor-pointer hover:bg-[#25473A] transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#1E3A2F]"
         title="Account menu"
       >
         <AccountAvatar initials={initials} className="h-full w-full rounded-full object-cover" />

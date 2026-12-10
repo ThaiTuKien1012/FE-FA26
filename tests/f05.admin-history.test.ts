@@ -37,15 +37,15 @@ test('System Analysis keeps zero, missing results and historical progress distin
  for(const text of ['Fixture timeout evidence','TIMEOUT','0 ms','Java Heap','Execution Details'])assert.equal(html.includes(text),false);
  assert.equal(run.failureMessage,'Fixture timeout evidence');
  const zero=render(h(SystemAnalysisContent,{data:{...data,runs:[{...run,patternCount:0}]}}));assert.match(zero,/>0<\/p>/);
- const empty=render(h(SystemAnalysisContent,{data:{...data,runs:[],runDetail:null}}));assert.ok(empty.includes('Not recorded'));assert.ok(empty.includes('ask support'));
+ const empty=render(h(SystemAnalysisContent,{data:{...data,runs:[],runDetail:null}}));assert.ok(empty.includes('Not recorded'));assert.match(empty,/ask support/i);
 });
 
 test('System Analysis failure and read errors provide guidance without leaking arbitrary service diagnostics',()=>{
  const raw='java.lang.Exception inputHash=deadbeef requestKey=private-reference';
  for(const [code,expected] of [['TIMED_OUT','took too long'],['OUT_OF_MEMORY','available memory'],['OUTPUT_LIMIT','more results'],['INT32_CAPACITY','selected data'],['SPMF_FAILURE','service could not finish'],['UNKNOWN_FAILURE','ask support']]){
-  const reason=systemAnalysisFailure({status:'FAILED',failureCode:code,failureMessage:code==='UNKNOWN_FAILURE'?'private-reference':null});assert.ok(reason.includes(expected),code);assert.equal(reason.includes(code),false);assert.equal(reason.includes('private-reference'),false);
+  const reason=systemAnalysisFailure({status:'FAILED',failureCode:code,failureMessage:code==='UNKNOWN_FAILURE'?'private-reference':null});assert.ok(reason.toLowerCase().includes(expected),code);assert.doesNotMatch(reason,/Refresh Details/i);assert.equal(reason.includes(code),false);assert.equal(reason.includes('private-reference'),false);
  }
- for(const status of [null,200,401,403,404,500,503]){const message=systemAnalysisReadError(new F05ApiError(status,raw));assert.equal(message.includes(raw),false);assert.equal(/inputHash|requestKey|java\.lang/.test(message),false);}
+ for(const status of [null,200,401,403,404,500,503]){const message=systemAnalysisReadError(new F05ApiError(status,raw));assert.equal(message.includes(raw),false);assert.doesNotMatch(message,/Refresh Details/i);assert.equal(/inputHash|requestKey|java\.lang/.test(message),false);}
 });
 
 test('an earlier failed run does not relabel a completed analysis or replace its successful result',()=>{
