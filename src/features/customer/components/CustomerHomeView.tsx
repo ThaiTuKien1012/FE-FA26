@@ -182,6 +182,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <button type="button" className={`freshora-saved-filter${filter.savedOnly ? ' is-active' : ''}`} aria-pressed={filter.savedOnly} onClick={home.toggleSavedOnly}><Heart size={18} fill={filter.savedOnly ? 'currentColor' : 'none'} aria-hidden="true" /> Saved only</button>
             {home.hasFilters && <button className="freshora-clear" onClick={home.reset}>Clear filters</button>}
           </div>
+          <div className="freshora-product-toolbar freshora-product-filters" aria-label="Product filters">
+            <label>Price <select aria-label="Filter by price" value={filter.priceRange ?? 'all'} onChange={event => home.setPriceRange(event.target.value as NonNullable<typeof filter.priceRange>)}>
+              <option value="all">Any price</option><option value="under50">Under 50,000 ₫</option><option value="50to100">50,000 – 100,000 ₫</option><option value="100to200">100,000 – 200,000 ₫</option><option value="over200">200,000 ₫ and above</option>
+            </select></label>
+            <label className="freshora-stock-filter"><input type="checkbox" checked={filter.inStockOnly ?? false} onChange={home.toggleInStockOnly} /> In stock only</label>
+            <label className="freshora-product-sort">Sort by <select aria-label="Sort products" value={filter.sort ?? 'default'} onChange={event => home.setSort(event.target.value as NonNullable<typeof filter.sort>)}><option value="default">Recommended</option><option value="priceAsc">Price: low to high</option><option value="priceDesc">Price: high to low</option><option value="name">Name: A–Z</option></select></label>
+          </div>
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
           {!filtered.length && <div className="customer-empty-state"><h3>{home.products.length === 0 ? 'No products yet' : filter.savedOnly ? 'No saved products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
           {home.totalPages > 1 && <nav className="customer-home-pagination" aria-label="Product pages">

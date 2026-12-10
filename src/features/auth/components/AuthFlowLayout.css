@@ -42,3 +42,10 @@
 .auth-flow-email-row button { min-height: 32px; flex-shrink: 0; color: var(--login-primary); font-weight: 600; }
 .auth-flow-card form.space-y-3 > :not([hidden]) ~ :not([hidden]) { margin-top: 8px; }
 .auth-flow-page .auth-flow-card .login-button { padding-block: 9px; }
+.login-modal.auth-flow-page{width:min(520px,calc(100vw - 32px));min-height:0}
+.login-modal.auth-flow-page .auth-flow-card{padding:28px 32px}
+.login-modal.auth-flow-page .auth-flow-card h1{font-size:25px;text-align:left}
+.login-modal.auth-flow-page .login-subtitle{text-align:left;margin:7px 0 20px}
+.login-modal.auth-flow-page .login-modal-brand{margin:4px 0 20px}
+.login-modal.auth-flow-page .login-back{margin-bottom:20px}
+@media(max-width:520px){.login-modal.auth-flow-page{width:calc(100vw - 24px)}.login-modal.auth-flow-page .auth-flow-card{padding:26px 20px}.login-modal.auth-flow-page .auth-flow-card h1{font-size:23px}}

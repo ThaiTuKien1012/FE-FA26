@@ -311,3 +311,8 @@
     grid-template-columns: minmax(0, 1fr);
   }
 }
+.freshora-product-filters{padding:14px 0;border-top:1px solid #e4ece7;gap:18px}
+.freshora-product-filters .freshora-product-sort{margin-left:auto}
+.freshora-stock-filter{cursor:pointer;color:#06494d;min-height:40px}
+.freshora-stock-filter input{width:17px;height:17px;accent-color:#087f74}
+@media(max-width:600px){.freshora-product-filters{gap:10px}.freshora-product-filters .freshora-product-sort{margin-left:0}.freshora-product-filters select{min-width:0}}

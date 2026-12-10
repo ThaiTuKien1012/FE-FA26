@@ -322,59 +322,22 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  // 1. If currently on Login screen, render LoginView standalone full-screen
-  if (currentScreen === 'login' || (!currentUser && !publicScreens.includes(currentScreen))) {
-    return (
-      <LoginView
-        registeredEmail={registeredEmail}
-        onLoginSuccess={handleLoginSuccess}
-        onNavigateHome={() => handleNavigate('customer-home')}
-        onNavigateRegister={() => {
-          syncBrowserUrl('register');
-          setCurrentScreen('register');
-        }}
+  const authScreen = ['login', 'register', 'forgot-password', 'activate'].includes(currentScreen)
+    ? currentScreen : !currentUser && !publicScreens.includes(currentScreen) ? 'login' : null;
+  if (authScreen) {
+    const closeAuth = () => openCustomerStore(customerStoreSlug);
+    const signIn = () => { syncBrowserUrl('login'); setCurrentScreen('login'); };
+    return <>
+      <CustomerHomeView user={null} onLogin={() => {}} onHome={() => openCustomerStore(null)} onLogout={handleLogout} onProfile={() => {}} initialStoreSlug={customerStoreSlug} onSelectStore={selectCustomerHomeStore} onStore={slug => openCustomerStore(slug)} onProduct={(slug, id, source) => openCustomerStore(slug, String(id), source)} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />
+      {authScreen === 'login' && <LoginView registeredEmail={registeredEmail} onLoginSuccess={handleLoginSuccess} onNavigateHome={closeAuth}
+        onNavigateRegister={() => { syncBrowserUrl('register'); setCurrentScreen('register'); }}
         onNavigateForgotPassword={() => { syncBrowserUrl('forgot-password'); setCurrentScreen('forgot-password'); }}
-        onNavigateActivate={() => {
-          syncBrowserUrl('activate');
-          setCurrentScreen('activate');
-        }}
-      />
-    );
-  }
-
-  if (currentScreen === 'forgot-password') {
-    return <ForgotPasswordView onNavigateHome={() => handleNavigate('customer-home')} onNavigateLogin={() => { syncBrowserUrl('login'); setCurrentScreen('login'); }} />;
-  }
-
-  // 1b. If currently on Register screen, render RegisterView standalone full-screen
-  if (currentScreen === 'register') {
-    return (
-      <RegisterView
-        onNavigateHome={() => handleNavigate('customer-home')}
-        onRegistrationComplete={email => {
-          setRegisteredEmail(email);
-          syncBrowserUrl('login');
-          setCurrentScreen('login');
-        }}
-        onNavigateLogin={() => {
-          syncBrowserUrl('login');
-          setCurrentScreen('login');
-        }}
-      />
-    );
-  }
-
-  // 1c. If currently on Activate screen, render ActivateView standalone full-screen
-  if (currentScreen === 'activate') {
-    return (
-      <ActivateView
-        onNavigateHome={() => handleNavigate('customer-home')}
-        onNavigateLogin={() => {
-          syncBrowserUrl('login');
-          setCurrentScreen('login');
-        }}
-      />
-    );
+        onNavigateActivate={() => { syncBrowserUrl('activate'); setCurrentScreen('activate'); }} />}
+      {authScreen === 'register' && <RegisterView onNavigateHome={closeAuth} onNavigateLogin={signIn}
+        onRegistrationComplete={email => { setRegisteredEmail(email); signIn(); }} />}
+      {authScreen === 'forgot-password' && <ForgotPasswordView onNavigateHome={closeAuth} onNavigateLogin={signIn} />}
+      {authScreen === 'activate' && <ActivateView onNavigateHome={closeAuth} onNavigateLogin={signIn} />}
+    </>;
   }
 
   if (publicScreens.includes(currentScreen) && (!currentUser || currentUser.role === 'End-Customer')) {

@@ -211,3 +211,20 @@ describe('customer home banner slides', () => {
     expect(slide).toMatchObject({ label: 'Tên từ API', storeName: 'Tên từ API' });
   });
 });
+
+describe('catalog price and stock filters', () => {
+  const rows: HomeProduct[] = [49999, 50000, 99999, 100000, 199999, 200000].map((price, i) => ({
+    ...product(i + 1, { sellingPrice: price, availability: i === 2 ? 'OUT_OF_STOCK' : 'AVAILABLE' }), storeSlug: 'a', storeName: 'Store a',
+  }));
+  const base = { query: '', category: null, storeSlug: 'a', savedOnly: false };
+  it('assigns price boundaries to exactly one range', () => {
+    expect(['under50', '50to100', '100to200', 'over200'].map(priceRange =>
+      filterHomeProducts(rows, { ...base, priceRange: priceRange as 'under50' | '50to100' | '100to200' | 'over200' }, []).map(p => p.sellingPrice)
+    )).toEqual([[49999], [50000, 99999], [100000, 199999], [200000]]);
+  });
+  it('combines stock, price and saved filters before sorting without changing the catalogue', () => {
+    expect(filterHomeProducts(rows, { ...base, inStockOnly: true, savedOnly: true, priceRange: '50to100' }, ['a/2', 'a/3']).map(p => p.productId)).toEqual([2]);
+    expect(filterHomeProducts(rows, { ...base, sort: 'priceDesc' }, []).map(p => p.sellingPrice)).toEqual([200000, 199999, 100000, 99999, 50000, 49999]);
+    expect(rows[0].sellingPrice).toBe(49999);
+  });
+});

@@ -14,7 +14,7 @@ import {
   Eye,
   EyeOff,
   LoaderCircle,
-  ArrowLeft
+  X
 } from 'lucide-react';
 import { authService, AuthUser } from '../../../services/authService';
 import { ActiveNavScreen } from '../../../types/mining';
@@ -40,6 +40,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onNavigateForgotPassword,
   onNavigateActivate
 }) => {
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialog.current?.showModal();
+    return () => { dialog.current?.close(); document.body.style.overflow = previous; };
+  }, []);
   const fields = useAuthFields({ identifier: { required: loginCopy.emailRequired }, passcode: { required: loginCopy.passwordRequired } });
   const sessionState = useSyncExternalStore(authService.subscribe, authService.getSnapshot);
   const ownsSessionNotice = sessionState.status === 'anonymous' && sessionState.noticeKind !== 'success' && Boolean(sessionState.notice);
@@ -251,77 +258,15 @@ export const LoginView: React.FC<LoginViewProps> = ({
   };
 
   return (
-    <div className="login-page relative bg-[#102019] text-[#191C1B] selection:bg-[#1E3A2F] selection:text-white antialiased font-sans">
+    <dialog ref={dialog} className="login-modal login-page" aria-labelledby="login-modal-title" onCancel={event => { event.preventDefault(); if (!busyRef.current) onNavigateHome?.(); }}>
       {toastFeedback && <AuthToast key={toastFeedback.kind + toastFeedback.title + toastFeedback.message}
         {...toastFeedback} duration={inheritedFeedback && !ownsStoreNotice && !emailFeedback && !googleFeedback ? null : 6000}
         id={shownGoogleFeedback ? 'login-google-feedback' : 'login-email-feedback'} onDismiss={dismissLoginToast} />}
       {forgotOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3A2F]/35 p-4"><div className="w-full max-w-lg rounded-3xl border border-[#E7E2D8] bg-[#FFFDFB] p-7 shadow-2xl"><div className="mb-6 flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#707973]">Account recovery</p><h2 className="mt-1 text-2xl font-bold text-[#191C1B]">Reset your password</h2><p className="mt-1 text-sm text-[#707973]">Recover access securely in three simple steps.</p></div><button type="button" onClick={() => setForgotOpen(false)} className="text-xl text-[#707973]">✕</button></div><div className="mb-7 grid grid-cols-3 gap-2">{['Email', 'Verification code', 'New password'].map((label, index) => { const active = (forgotStep === 'email' && index === 0) || (forgotStep === 'confirm' && index > 0); return <div key={label} className="text-center"><div className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${active ? 'bg-[#1E3A2F] text-white' : 'bg-[#E6EDF6] text-[#68809F]'}`}>{index + 1}</div><p className={`mt-2 text-[11px] font-semibold ${active ? 'text-[#1E3A2F]' : 'text-[#89938F]'}`}>{label}</p></div>; })}</div>{forgotError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{forgotError}</div>}{forgotMessage && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{forgotMessage}</div>}{forgotStep === 'email' ? <form onSubmit={requestPasswordReset} className="space-y-5"><p className="text-sm leading-6 text-[#707973]">Enter the email address linked to your account. If eligible, we will send a 6-digit verification code.</p><label className="block text-sm font-semibold">Email address<input required type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} placeholder="yourname@example.com" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><button disabled={forgotLoading} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white disabled:opacity-60">{forgotLoading ? 'Sending…' : 'Send verification code →'}</button></form> : <form onSubmit={confirmPasswordReset} className="space-y-4"><p className="text-sm leading-6 text-[#707973]">Enter the code sent to <strong>{forgotEmail}</strong>, then create a new secure password.</p><label className="block text-sm font-semibold">Verification code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={forgotOtp} onChange={e => setForgotOtp(e.target.value)} placeholder="000000" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 tracking-[0.3em] outline-none focus:border-[#1E3A2F]" /></label><label className="block text-sm font-semibold">New password<input required minLength={12} type="password" value={forgotPassword} onChange={e => setForgotPassword(e.target.value)} placeholder="At least 12 characters" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><label className="block text-sm font-semibold">Confirm new password<input required minLength={12} type="password" value={forgotConfirm} onChange={e => setForgotConfirm(e.target.value)} placeholder="Re-enter your password" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><button disabled={forgotLoading} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white disabled:opacity-60">{forgotLoading ? 'Resetting…' : 'Reset password →'}</button><button type="button" onClick={() => setForgotStep('email')} className="w-full text-center text-sm font-semibold text-[#1E3A2F] hover:underline">Use a different email</button></form>}</div></div>}
-      {/* BEGIN: FullScreenVideoBackground */}
-      <video
-        className="fixed inset-0 w-full h-full object-cover z-0"
-        src="/videos/login-hero.mp4"
-        autoPlay
-        muted
-        loop
-        playsInline
-        preload="auto"
-      />
-      {/* Light cinematic overlays */}
-      <div className="fixed inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#0B1812]/80 via-[#0B1812]/25 to-transparent" />
-      <div className="fixed inset-x-0 bottom-0 h-1/3 z-0 pointer-events-none bg-gradient-to-t from-[#0B1812]/75 to-transparent" />
-      <div className="fixed inset-0 z-0 pointer-events-none bg-[#1E3A2F]/10" />
-      {/* END: FullScreenVideoBackground */}
-
-      <div className="login-screen relative z-10">
-        {/* BEGIN: MainHeader */}
-        <header className="login-header flex items-center justify-between" data-purpose="brand-header">
-          <a href="/customer-home" className="login-brand flex items-center gap-3 text-white"
-            onClick={event => { if (onNavigateHome && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigateHome(); } }}>
-            <AppWordmark variant="overlay" />
-          </a>
-          <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-            Online system
-          </span>
-        </header>
-        {/* END: MainHeader */}
-
-        <div className="login-content grid grid-cols-1">
-          {/* BEGIN: HeroText */}
-          <section className="hidden lg:block text-white" data-purpose="hero-text">
-            <h2 className="text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05] drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
-              Retail operations{' '}
-              <span className="bg-gradient-to-r from-emerald-200 via-[#CAEADA] to-white bg-clip-text text-transparent">
-                precise &amp; optimized.
-              </span>
-            </h2>
-            <p className="mt-6 text-base text-white/75 max-w-xl leading-relaxed">
-              Access catalog administration, optimize retail floor layouts, and monitor inventory performance in real time.
-            </p>
-
-            <div className="mt-10 grid grid-cols-3 gap-4 max-w-xl">
-              {[
-                { v: '100%', l: 'Role-based access' },
-                { v: 'Instant', l: 'Data synchronization' },
-                { v: 'Secure', l: 'Multi-layer protection' }
-              ].map((it) => (
-                <div key={it.l} className="rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 px-4 py-4 shadow-[0_8px_30px_rgba(0,0,0,0.25)] hover:bg-white/15 hover:-translate-y-0.5 transition-all duration-300">
-                  <div className="text-2xl font-bold leading-none">{it.v}</div>
-                  <div className="mt-2 text-[10px] uppercase tracking-wider text-white/65">{it.l}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-          {/* END: HeroText */}
-
-          {/* BEGIN: MainContentSection / LoginCard */}
-          <main className="login-auth-container w-full mx-auto lg:mr-0 flex flex-col items-center" data-purpose="auth-container">
             <div className="login-card" data-purpose="login-card" data-session-notice-inline={ownsSessionNotice || undefined}>
-              <a href="/customer-home" className="login-back" aria-disabled={Boolean(busy)} tabIndex={busy ? -1 : undefined}
-                onClick={event => { if (busy) { event.preventDefault(); return; } if (onNavigateHome && !event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) { event.preventDefault(); onNavigateHome(); } }}>
-                <span className="login-back-icon"><ArrowLeft aria-hidden="true" /></span>Back to home
-              </a>
-              <h1>Sign in to your account</h1>
+              <button type="button" className="login-modal-close" aria-label="Close sign in" disabled={Boolean(busy)} onClick={onNavigateHome}><X size={21} /></button>
+              <div className="login-modal-brand"><AppWordmark /></div>
+              <h1 id="login-modal-title">Sign in to your account</h1>
               <p className="login-subtitle">Enter your email and password to continue.</p>
               <form {...fields.form} onSubmit={handleSubmit} aria-busy={busy === 'email'} data-login-email-form>
                 <div className="login-field">
@@ -380,21 +325,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
               <p className="login-register">Don't have an account?{' '}<button type="button" className="login-text-action" disabled={Boolean(busy)} onClick={onNavigateRegister}>Create an account</button></p>
               <div className="login-invitation"><p>Invited by an administrator?</p><button type="button" className="login-text-action" disabled={Boolean(busy)} onClick={onNavigateActivate}>Activate your account</button></div>
             </div>
-            {/* END: LoginCard */}
-          </main>
-          {/* END: MainContentSection */}
-        </div>
-
-        {/* BEGIN: MainFooter */}
-        <footer className="login-footer w-full text-xs text-white/60 z-20 border-t border-white/10">
-          <p>
-            {APP_BRAND.name} © 2026 · {APP_BRAND.tagline}
-          </p>
-        </footer>
-        {/* END: MainFooter */}
-      </div>
-
-    </div>
+    </dialog>
   );
 };
 

@@ -147,7 +147,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
   };
 
   const dismissFeedback = useCallback(() => { setErrorMessage(null); setSuccessNotice(null); }, []);
-  return <AuthFlowLayout title={step===1?'Activate your account':step===2?'Set your password':'Account activated'} subtitle={step===1?'Enter your invitation email and verification code.':step===2?'Choose a password to activate your account.':'Sign in to continue.'} steps={['Invitation details','Set password']} completedThrough={step === 3 ? 2 : 0} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
+  return <AuthFlowLayout busy={isLoading} title={step===1?'Activate your account':step===2?'Set your password':'Account activated'} subtitle={step===1?'Enter your invitation email and verification code.':step===2?'Choose a password to activate your account.':'Sign in to continue.'} steps={['Invitation details','Set password']} completedThrough={step === 3 ? 2 : 0} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
 <AuthFlowFeedback errorTitle="Activation unavailable" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
               {/* STEP 1: Verify Email & OTP */}
               {step === 1 && (

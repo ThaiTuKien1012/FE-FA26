@@ -60,7 +60,7 @@ export const ForgotPasswordView: React.FC<Props> = ({ onNavigateLogin, onNavigat
   };
 
   const dismissFeedback = useCallback(() => { setError(""); setMessage(""); }, []);
-  return <AuthFlowLayout title={step===1?'Reset your password':step===2?'Create a new password':'Password updated'} subtitle={step===1?'Enter the email address associated with your account to request a verification code.':step===2?'Enter your code and choose a new password.':'Sign in with your new password.'} steps={['Email address','Reset password']} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
+  return <AuthFlowLayout busy={loading} title={step===1?'Reset your password':step===2?'Create a new password':'Password updated'} subtitle={step===1?'Enter the email address associated with your account to request a verification code.':step===2?'Enter your code and choose a new password.':'Sign in with your new password.'} steps={['Email address','Reset password']} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
 <AuthFlowFeedback errorTitle="Password reset unavailable" error={error} success={step === 3 ? null : message} onDismiss={dismissFeedback}/>
           {step === 1 && (
             <form {...fields.form} onSubmit={requestCode} className="space-y-3">

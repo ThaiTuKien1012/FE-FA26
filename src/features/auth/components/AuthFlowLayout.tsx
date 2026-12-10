@@ -1,66 +1,32 @@
-import React, { useCallback } from 'react';
-import { ArrowLeft, Check } from 'lucide-react';
-import { APP_BRAND } from '../../../app/branding';
+import React, { useCallback, useEffect, useId, useRef } from 'react';
+import { ArrowLeft, Check, X } from 'lucide-react';
 import { AppWordmark } from '../../../components/common/AppLogo';
 import { AuthToast } from './AuthToast';
 import { authCopy, authRequestMessage } from '../authMessages';
 import './LoginCard.css';
 import './AuthFlowLayout.css';
-export function AuthFlowLayout({children,title,subtitle,steps,step,onNavigateLogin,onNavigateHome,completedThrough = step - 1}: {children:React.ReactNode;title:string;subtitle:string;steps:string[];step:number;onNavigateLogin:()=>void;onNavigateHome:()=>void;completedThrough?:number}) {
-return <div className="login-page auth-flow-page relative bg-[#102019] text-[#191C1B] antialiased font-sans">
-<video className="fixed inset-0 w-full h-full object-cover z-0" src="/videos/login-hero.mp4" autoPlay muted loop playsInline preload="auto" />
-<div className="fixed inset-0 z-0 pointer-events-none bg-gradient-to-r from-[#0B1812]/80 via-[#0B1812]/25 to-transparent" />
-<div className="fixed inset-x-0 bottom-0 h-1/3 z-0 pointer-events-none bg-gradient-to-t from-[#0B1812]/75 to-transparent" />
-<div className="login-screen relative z-10">
-        <header className="login-header flex items-center justify-between" data-purpose="brand-header">
-          <a href="/customer-home" className="login-brand flex items-center gap-3 text-white" onClick={event => {
-            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-            event.preventDefault();
-            onNavigateHome();
-          }}>
-            <AppWordmark variant="overlay" />
-          </a>
-          <span className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/20 text-[10px] font-semibold tracking-wider uppercase text-white">
-            <span className="w-1.5 h-1.5 rounded-full bg-emerald-300" />
-            Online system
-          </span>
-        </header>
-
-<div className="login-content grid grid-cols-1">
-          <section className="hidden lg:block text-white" data-purpose="hero-text">
-            <h2 className="text-5xl xl:text-6xl font-bold tracking-tight leading-[1.05] drop-shadow-[0_4px_24px_rgba(0,0,0,0.35)]">
-              Retail operations{' '}
-              <span className="bg-gradient-to-r from-emerald-200 via-[#CAEADA] to-white bg-clip-text text-transparent">
-                precise &amp; optimized.
-              </span>
-            </h2>
-            <p className="mt-6 text-base text-white/75 max-w-xl leading-relaxed">
-              Access catalog administration, optimize retail floor layouts, and monitor inventory performance in real time.
-            </p>
-
-            <div className="mt-10 grid grid-cols-3 gap-4 max-w-xl">
-              {[
-                { v: '100%', l: 'Role-based access' },
-                { v: 'Instant', l: 'Data synchronization' },
-                { v: 'Secure', l: 'Multi-layer protection' }
-              ].map((it) => (
-                <div key={it.l} className="rounded-2xl bg-white/10 backdrop-blur-xl border border-white/20 px-4 py-4 shadow-[0_8px_30px_rgba(0,0,0,0.25)] hover:bg-white/15 hover:-translate-y-0.5 transition-all duration-300">
-                  <div className="text-2xl font-bold leading-none">{it.v}</div>
-                  <div className="mt-2 text-[10px] uppercase tracking-wider text-white/65">{it.l}</div>
-                </div>
-              ))}
-            </div>
-          </section>
-
-<main className="login-auth-container w-full mx-auto lg:mr-0"><div className="login-card auth-flow-card">
-<a href="/login" className="login-back" onClick={event => {
-  if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-  event.preventDefault();
-  onNavigateLogin();
-}}><span className="login-back-icon"><ArrowLeft aria-hidden="true" /></span>Back to sign in</a>
-<ol className="auth-flow-steps" aria-label="Progress">{steps.map((label,index)=><li key={label} data-completed={index < completedThrough || undefined} aria-current={step===index+1?'step':undefined}><span className="auth-step-circle">{index < completedThrough ? <Check aria-hidden="true"/> : index+1}</span><span className="auth-step-label">{label}</span></li>)}</ol>
-<h1>{title}</h1><p className="login-subtitle">{subtitle}</p>{children}
-</div></main></div><footer className="login-footer text-xs text-white/60 border-t border-white/10"><p>{APP_BRAND.name} &copy; 2026 · {APP_BRAND.tagline}</p></footer></div></div>;
+export function AuthFlowLayout({children,title,subtitle,steps,step,onNavigateLogin,onNavigateHome,completedThrough = step - 1,busy = false}: {children:React.ReactNode;title:string;subtitle:string;steps:string[];step:number;onNavigateLogin:()=>void;onNavigateHome:()=>void;completedThrough?:number;busy?:boolean}) {
+  const dialog = useRef<HTMLDialogElement>(null);
+  const titleId = useId();
+  useEffect(() => {
+    const previous = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    dialog.current?.showModal();
+    return () => { dialog.current?.close(); document.body.style.overflow = previous; };
+  }, []);
+  return <dialog ref={dialog} className="login-modal login-page auth-flow-page" aria-labelledby={titleId} onCancel={event => { event.preventDefault(); if (!busy) onNavigateHome(); }}>
+    <div className="login-card auth-flow-card">
+      <button type="button" className="login-modal-close" aria-label="Close account dialog" disabled={busy} onClick={onNavigateHome}><X size={21} /></button>
+      <div className="login-modal-brand"><AppWordmark /></div>
+      <a href="/login" className="login-back" aria-disabled={busy} onClick={event => {
+        if (busy) { event.preventDefault(); return; }
+        if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+        event.preventDefault(); onNavigateLogin();
+      }}><span className="login-back-icon"><ArrowLeft aria-hidden="true" /></span>Back to sign in</a>
+      <ol className="auth-flow-steps" aria-label="Progress">{steps.map((label,index)=><li key={label} data-completed={index < completedThrough || undefined} aria-current={step===index+1?'step':undefined}><span className="auth-step-circle">{index < completedThrough ? <Check aria-hidden="true"/> : index+1}</span><span className="auth-step-label">{label}</span></li>)}</ol>
+      <h1 id={titleId}>{title}</h1><p className="login-subtitle">{subtitle}</p>{children}
+    </div>
+  </dialog>;
 }
 export function AuthFlowFeedback({error,success,onDismiss,errorTitle}: {error:string|null;success:string|null;onDismiss:()=>void;errorTitle:string}) {
  const dismiss=useCallback(onDismiss,[onDismiss]);

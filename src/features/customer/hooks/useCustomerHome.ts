@@ -22,8 +22,7 @@ export function useCustomerHome(initialStoreSlug: string | null = null) {
   const model = resource.data;
   const products = useMemo(() => model?.products ?? [], [model]);
   const selectedStoreSlug = filter.storeSlug ?? model?.stores[0]?.storeSlug ?? null;
-  const filtered = useMemo(() => filterHomeProducts(products, { ...filter, storeSlug: selectedStoreSlug }, saved)
-    .sort((a, b) => Number(a.availability !== 'AVAILABLE') - Number(b.availability !== 'AVAILABLE')),
+  const filtered = useMemo(() => filterHomeProducts(products, { ...filter, storeSlug: selectedStoreSlug }, saved),
   [products, filter, selectedStoreSlug, saved]);
   const categories = useMemo(() => homeCategories(products.filter(product => product.storeSlug === selectedStoreSlug)), [products, selectedStoreSlug]);
   const totalPages = Math.max(1, Math.ceil(filtered.length / HOME_PAGE_SIZE));
@@ -33,11 +32,14 @@ export function useCustomerHome(initialStoreSlug: string | null = null) {
     ...resource, model, products, filtered, categories, filter, selectedStoreSlug, saved, toggleSaved: toggle,
     visible: filtered.slice((page - 1) * HOME_PAGE_SIZE, page * HOME_PAGE_SIZE), page, totalPages,
     setPage: (nextPage: number) => setRequestedPage(Math.max(1, Math.min(nextPage, totalPages))),
-    hasFilters: filter.query.trim() !== '' || filter.category !== null || filter.savedOnly,
+    hasFilters: filter.query.trim() !== '' || filter.category !== null || filter.savedOnly || Boolean(filter.inStockOnly) || (filter.priceRange ?? 'all') !== 'all' || (filter.sort ?? 'default') !== 'default',
     setQuery: (query: string) => change({ query }),
     setStore: (storeSlug: string | null) => change({ storeSlug, category: null }),
     setCategory: (category: string | null) => change({ category }),
-    toggleSavedOnly: () => change({ category: null, savedOnly: !filter.savedOnly }),
-    reset: () => change({ ...NO_FILTER, storeSlug: selectedStoreSlug }),
+    toggleSavedOnly: () => change({ savedOnly: !filter.savedOnly }),
+    setPriceRange: (priceRange: HomeFilter['priceRange']) => change({ priceRange }),
+    toggleInStockOnly: () => change({ inStockOnly: !filter.inStockOnly }),
+    setSort: (sort: HomeFilter['sort']) => change({ sort }),
+    reset: () => change({ ...NO_FILTER, priceRange: 'all', inStockOnly: false, sort: 'default', storeSlug: selectedStoreSlug }),
   };
 }
