@@ -17,8 +17,8 @@ export default defineConfig(({ command, isPreview }) => {
       port: 3000,
       proxy: {
         '/api': {
-          target: 'http://localhost:8080',
-          changeOrigin: false,
+          target: process.env.PASPM_DEV_API_TARGET || 'http://localhost:8080',
+          changeOrigin: Boolean(process.env.PASPM_DEV_API_TARGET),
         },
       },
       // HMR is disabled in AI Studio via DISABLE_HMR env var.
