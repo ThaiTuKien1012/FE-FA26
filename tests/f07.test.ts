@@ -190,6 +190,14 @@ test('campaign creation sends the selected Analysis and its F06 sources to Backe
   });
 });
 
+test('priority suggestions use the campaign mode saved by Backend', async t => {
+  const f = transport(t);
+  const suggestions = { expiry: [], seasonal: [] };
+  f.respond(() => Response.json(suggestions));
+  assert.deepEqual(await f07f08Api.prioritySuggestions(42), suggestions);
+  assert.equal(f.calls[0].path, '/api/layouts/42/priority-suggestions');
+});
+
 test('F07 preserves 409 errors and refuses writes by Store Admin', async t => {
   const f = transport(t);
   f.respond(() => Response.json({ error: 'Layout version is stale' }, { status: 409 }));

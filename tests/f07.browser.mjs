@@ -187,7 +187,7 @@ try {
   assert.deepEqual(pickerRows.map(row => [row.value, row.disabled]), [['44', false], ['43', true], ['42', false]], 'an Analysis without approved recommendations is disabled');
   assert.match(pickerRows[2].text, /^Analysis #42 · Snapshot 01\/11\/2026 – 10\/11\/2026 · minUtil 0\.5% · completed .+ · 6 approved recommendations$/);
   assert.match(pickerRows[1].text, /no approved recommendations$/);
-  await until("document.querySelector('dialog').innerText.includes('fit the current layout and will be added automatically')", 'recommendations of the Analysis loaded');
+  await until("document.querySelector('dialog').innerText.includes('recommended product groups will be added to Layout B')", 'recommendations of the Analysis loaded');
   assert.equal(await evaluate("document.querySelector('dialog .f07-create-source')?.getAttribute('role')"), 'status');
   assert.ok(calls.some(c => c.path === '/api/layouts/recommendations' && c.query === 'miningRunId=44&page=0&pageSize=100'), 'create options are loaded by miningRunId');
   await click('Cancel');
