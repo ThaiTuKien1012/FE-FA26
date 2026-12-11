@@ -22,6 +22,8 @@ function CrossSellAnchor({ anchor, name }: { anchor: number | null; name?: strin
 }
 
 const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`;
+const GROUPS_PER_PAGE = 8;
+const BLOCKS_PER_PAGE = 8;
 
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
@@ -88,6 +90,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   }, [rankIds]);
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<RecommendationType | 'ALL'>('ALL');
+  const [groupPage, setGroupPage] = useState(0);
+  const [blockPages, setBlockPages] = useState<Record<string, number>>({});
+  const [openBlock, setOpenBlock] = useState<string | null>(null);
   const [productQuery, setProductQuery] = useState('');
   const [page, setPage] = useState(0);
   const [results, setResults] = useState<Page<SnapshotProductOption> | null>(null);
@@ -135,6 +140,16 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const shown = recommendations.filter(item => (filter === 'ALL' || item.type === filter)
     && [String(item.recommendationId), ...item.productIds.map(id => `${products.get(id)?.productName ?? details.names[id] ?? ''} ${products.get(id)?.sku ?? ''} ${id}`)]
       .join(' ').toLowerCase().includes(query.toLowerCase()));
+  const activeGroupPage = Math.min(groupPage, Math.max(0, Math.ceil(shown.length / GROUPS_PER_PAGE) - 1));
+  const visibleGroups = shown.slice(activeGroupPage * GROUPS_PER_PAGE, (activeGroupPage + 1) * GROUPS_PER_PAGE);
+
+  function revealBlock(zone: string, blockNo: number) {
+    const index = canvasBlocks(current, placements, zone, dirty).findIndex(group => group.blockNo === blockNo);
+    if (index < 0) return;
+    setBlockPages(previous => ({ ...previous, [zone]: Math.floor(index / BLOCKS_PER_PAGE) }));
+    setOpenBlock(blockId(zone, blockNo));
+    window.requestAnimationFrame(() => window.requestAnimationFrame(() => document.getElementById(blockId(zone, blockNo))?.scrollIntoView({ block: 'center' })));
+  }
 
   useEffect(() => {
     if (!canEdit || role !== 'B') return;
@@ -214,8 +229,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
       <h2 id="f07-layout-validation-title">Check Layout {role}</h2>
       <ul>
         {duplicates.map(conflict => <li key={conflict.message}>{conflict.message}{' '}
-          <a href={`#${blockId(conflict.zone, conflict.firstBlockNo)}`}>Go to block {conflict.firstBlockNo}</a>
-          {' · '}<a href={`#${blockId(conflict.zone, conflict.blockNo)}`}>Go to block {conflict.blockNo}</a>
+          <a href={`#${blockId(conflict.zone, conflict.firstBlockNo)}`} onClick={event => { event.preventDefault(); revealBlock(conflict.zone, conflict.firstBlockNo); }}>Go to block {conflict.firstBlockNo}</a>
+          {' · '}<a href={`#${blockId(conflict.zone, conflict.blockNo)}`} onClick={event => { event.preventDefault(); revealBlock(conflict.zone, conflict.blockNo); }}>Go to block {conflict.blockNo}</a>
         </li>)}
         {arrangementErrors.map(error => <li key={error}>{error}</li>)}
       </ul>
@@ -257,10 +272,10 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {role === 'B' && <section className="f07-source-section" aria-label="Approved recommendation sources">
         <div className="f07-source-heading"><div><span className="f07-eyebrow">FROM F06 · APPROVED</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
         <p className="f07-library-help">Add a whole group to keep its products together. You can adjust their position in the layout on the right.</p>
-        <label className="f07-search"><Search size={16} /><input aria-label="Search recommendations" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a product or recommendation…" /></label>
-        <label className="f07-field">Recommendation type<select aria-label="Filter recommendation type" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}><option value="ALL">All types ({recommendations.length})</option>{ZONES.map(type => <option key={type} value={type}>{ZONE_LABELS[type]}</option>)}</select></label>
+        <label className="f07-search"><Search size={16} /><input aria-label="Search recommendations" value={query} onChange={e => { setQuery(e.target.value); setGroupPage(0); }} placeholder="Find a product or recommendation…" /></label>
+        <label className="f07-field">Recommendation type<select aria-label="Filter recommendation type" value={filter} onChange={e => { setFilter(e.target.value as typeof filter); setGroupPage(0); }}><option value="ALL">All types ({recommendations.length})</option>{ZONES.map(type => <option key={type} value={type}>{ZONE_LABELS[type]}</option>)}</select></label>
         <div className="f07-library-list">
-          {shown.map(source => {
+          {visibleGroups.map(source => {
             const placedFromSource = source.productIds.filter(id => placements.some(row => row.productId === id && row.sourceRecommendationId === source.recommendationId)).length;
             const candidates = source.productIds.filter(id => products.get(id)?.eligible !== false);
             const next = addPlacements(placements, source.type, candidates, products, source);
@@ -289,6 +304,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
           })}
           {!shown.length && <p className="f07-muted">{recommendations.length ? 'No groups match your search.' : 'No approved F06 groups are available for this Analysis. Review recommendations in F06 first.'}</p>}
         </div>
+        {shown.length > GROUPS_PER_PAGE && <div className="f07-list-pager" aria-label="Recommendation pages"><button className="f07-button" disabled={activeGroupPage === 0} onClick={() => setGroupPage(activeGroupPage - 1)}>Previous</button><span>{activeGroupPage + 1} / {Math.ceil(shown.length / GROUPS_PER_PAGE)}</span><button className="f07-button" disabled={(activeGroupPage + 1) * GROUPS_PER_PAGE >= shown.length} onClick={() => setGroupPage(activeGroupPage + 1)}>Next</button></div>}
         </section>}
         {editableLayout && role === 'B' && <section className="f07-source-section" aria-label="Manual snapshot product source">
           <div className="f07-source-heading"><div><span className="f07-eyebrow">MORE PRODUCTS</span><h3>Add individually</h3></div></div>
@@ -325,6 +341,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         <div className="f07-canvas">
           {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : editableZones).map(zone => {
             const groups = canvasBlocks(current, placements, zone.zone, dirty);
+            const compactBlocks = groups.length > BLOCKS_PER_PAGE;
+            const activeBlockPage = Math.min(blockPages[zone.zone] ?? 0, Math.max(0, Math.ceil(groups.length / BLOCKS_PER_PAGE) - 1));
             const count = historicBaseline ? baselineProducts.length : groups.reduce((sum, group) => sum + group.products.length, 0);
             return <section key={zone.zone} className={`f07-zone f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${dropTarget === zone.zone ? 'is-drop-target' : ''}`} aria-label={`${zone.zone} zone`}
               onDragOver={event => { if (edit && dragged) { event.preventDefault(); setDropTarget(zone.zone); } }} onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }} onDrop={event => { event.preventDefault(); drop(zone.zone); }}>
@@ -332,7 +350,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
 
               {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
               {historicBaseline ? <div className="f07-baseline-products">{baselineProducts.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
-                : <div className="f07-zone-blocks">{groups.map(group => {
+                : <div className="f07-zone-blocks">{groups.slice(activeBlockPage * BLOCKS_PER_PAGE, (activeBlockPage + 1) * BLOCKS_PER_PAGE).map(group => {
                   const conflict = duplicates.find(item => item.zone === zone.zone
                     && (item.blockNo === group.blockNo || item.firstBlockNo === group.blockNo));
                   const anchor = zone.zone === 'CROSS_SELL' ? effectiveCrossSellAnchor(group.products) : null;
@@ -340,8 +358,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                   onDragOver={event => { if (edit && dragged) { event.preventDefault(); event.stopPropagation(); setDropTarget(`${zone.zone}:${group.blockNo}`); } }}
                   onDragLeave={event => { if (!event.currentTarget.contains(event.relatedTarget as Node)) setDropTarget(null); }}
                   onDrop={event => { event.preventDefault(); event.stopPropagation(); drop(zone.zone, group.blockNo); }}>
-                  <div className="f07-block-heading"><strong>Block {group.blockNo}</strong>{group.products.every(row => row.sourceRecommendationId !== null && row.sourceRecommendationId === group.products[0]?.sourceRecommendationId) && <span>Recommended</span>}</div>
+                  <div className="f07-block-heading">{compactBlocks ? <button type="button" className="f07-block-toggle" aria-expanded={openBlock === blockId(zone.zone, group.blockNo)} onClick={() => setOpenBlock(openBlock === blockId(zone.zone, group.blockNo) ? null : blockId(zone.zone, group.blockNo))}>Block {group.blockNo} · {group.products.length} products {openBlock === blockId(zone.zone, group.blockNo) ? '▴' : '▾'}</button> : <strong>Block {group.blockNo}</strong>}{group.products.every(row => row.sourceRecommendationId !== null && row.sourceRecommendationId === group.products[0]?.sourceRecommendationId) && <span>Recommended</span>}</div>
                   {conflict && <p className="f07-error-text">{conflict.message}</p>}
+                  {(!compactBlocks || openBlock === blockId(zone.zone, group.blockNo)) && <>
                   {zone.zone === 'CROSS_SELL' && <CrossSellAnchor anchor={anchor}
                     name={anchor == null ? undefined : details.names[anchor] ?? group.products.find(row => row.productId === anchor)?.productName} />}
                   <div className="f07-block-products">{group.products.map((row, index) => ({ row, index }))
@@ -368,8 +387,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                       <button className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), 1))}><ArrowDown size={14} /></button>
                       <button className="f07-icon-button" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => placementIdentity(item) !== placementIdentity(row))); }}><Trash2 size={14} /></button>
                     </div>}
-                  </div></Fragment>)}</div>
-                </article>; })}{!groups.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a product to this zone' : 'No blocks in this zone'}</span></div>}</div>}
+                  </div></Fragment>)}</div></>}
+                </article>; })}{!groups.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a product to this zone' : 'No blocks in this zone'}</span></div>}{groups.length > BLOCKS_PER_PAGE && <div className="f07-list-pager" aria-label={`${zone.zone} block pages`}><button className="f07-button" disabled={activeBlockPage === 0} onClick={() => setBlockPages(previous => ({ ...previous, [zone.zone]: activeBlockPage - 1 }))}>Previous blocks</button><span>{activeBlockPage + 1} / {Math.ceil(groups.length / BLOCKS_PER_PAGE)}</span><button className="f07-button" disabled={(activeBlockPage + 1) * BLOCKS_PER_PAGE >= groups.length} onClick={() => setBlockPages(previous => ({ ...previous, [zone.zone]: activeBlockPage + 1 }))}>Next blocks</button></div>}</div>}
             </section>;
           })}
         </div>

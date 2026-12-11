@@ -175,6 +175,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <CustomerHomeBundleCards bundles={bundles} user={user} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}
+        <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
           <div className="catalog-toolbar">
@@ -214,7 +215,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <button disabled={home.page === home.totalPages} onClick={() => home.setPage(home.page + 1)} aria-label="Next page">Next <ArrowRight size={17} /></button>
           </nav>}
         </section>
-        <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
         <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">
           <div><StoreIcon size={22} /><strong>Local stores</strong><p>Browse products from the stores around you.</p></div>
           <div><Tag size={22} /><strong>Current prices</strong><p>See product prices from each store.</p></div>
