@@ -303,7 +303,7 @@ export const f07f08Api = {
     miningRunId?: number; recommendationIds?: number[] }) =>
     request<CampaignView>('/api/campaigns/priority', json('POST', body)),
   prioritySuggestions: (layoutId: number, signal?: AbortSignal) =>
-    request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions?mode=COMBINED`, { signal }),
+    request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions`, { signal }),
   createCampaign: (name: string, miningRunId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, recommendationIds })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),
