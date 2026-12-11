@@ -523,6 +523,15 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('.f07-library').length"), 0, 'Read-only Layout B has no unused editor sidebar');
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
   await capture('store-admin-layout-b-review');
+  campaign.decision = 'KEEP_A'; campaign.selectedLayoutId = a.layoutId;
+  await go('/layouts-campaigns');
+  await until("document.querySelector('.f07-segment button[aria-pressed=true]')?.textContent.includes('Layout A')", 'Store Admin starts on the selected Layout A');
+  assert.match(await evaluate("document.querySelector('.f07-review-hint')?.textContent"), /Layout A is the layout sent to Store Admin for review/);
+  await evaluate("[...document.querySelectorAll('.f07-segment button')].find(button => button.textContent.includes('Layout B')).click()");
+  await until("document.querySelector('.f07-segment button[aria-pressed=true]')?.textContent.includes('Layout B')", 'Store Admin can compare Layout B');
+  assert.match(await evaluate("document.querySelector('.f07-review-hint')?.textContent"), /Layout B is available for comparison.*Layout A is the layout sent for review/);
+  await click('Review selected Layout A');
+  await until("document.querySelector('.f07-segment button[aria-pressed=true]')?.textContent.includes('Layout A')", 'Review action returns to the selected layout');
   campaign.source = 'OPERATIONAL'; campaign.layoutBId = null; campaign.selectedLayoutId = a.layoutId;
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Ready for Store Admin') && document.body.innerText.includes('Products in this layout')", 'Store Admin operational review');

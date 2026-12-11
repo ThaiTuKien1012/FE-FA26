@@ -26,7 +26,7 @@ const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
   placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
-  priority?: { role: 'A' | 'B'; mode: PriorityMode; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
+  priority?: { role: 'A' | 'B'; mode: PriorityMode; reviewRole?: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
   onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onSaveAndContinue: () => void; onReviewPublish?: () => void; operationalActions?: ReactNode; operationalStage?: string; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
@@ -320,7 +320,10 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
       <div className="f07-board f07-panel">
         <div className="f07-board-heading"><div><h2>{priority ? editableLayout ? 'Arrange products' : 'Products in this layout' : 'Layout Canvas'}</h2>{!historicBaseline && <p className="f07-muted">{distinctCount} products</p>}</div></div>
         {role === 'B' && editableLayout && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
-        <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B</button>}</div><LayoutStatus value={current.status} /></div>
+        <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A{priority?.reviewRole === 'A' ? ' · Selected' : priority?.reviewRole === 'B' ? ' · Comparison' : ''}</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B{priority?.reviewRole === 'B' ? ' · Selected' : priority?.reviewRole === 'A' ? ' · Comparison' : ''}</button>}</div><LayoutStatus value={current.status} /></div>
+        {priority?.reviewRole && <p className={`f07-review-hint ${role === priority.reviewRole ? 'is-selected' : ''}`} role="status">{role === priority.reviewRole
+          ? `Layout ${role} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent to Store Admin for review'}. Store actions apply to this layout.`
+          : `Layout ${role} is available for comparison. Layout ${priority.reviewRole} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent for review'}.`}</p>}
         {historicBaseline && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
         {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'A Merchandiser is preparing this layout.' : campaignStatus === 'ACTIVE' ? 'These products are showing in your store.' : campaignStatus === 'PUBLISHED' ? 'Review these products before they go live.' : 'This layout is no longer active.'}</div>}
         {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
