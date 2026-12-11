@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Heart, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
@@ -8,7 +8,6 @@ import { customerPath } from '../customerRoutes';
 import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
-import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerRelatedCombos } from './CustomerRelatedCombos';
@@ -46,9 +45,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const combos = productCombos(home.data, id);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'this store';
-  const { saved, toggle } = useSavedCustomerProducts();
-  const savedKey = `${storeSlug}/${id}`;
-  const isSaved = saved.includes(savedKey);
   const [quantity, setQuantity] = useState(1);
   const [feedbackSection, setFeedbackSection] = useState<string>();
   const [notice, setNotice] = useState<{ item: StoreProduct; quantity: number; error: boolean; sequence: number } | null>(null);
@@ -78,7 +74,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   return <div className="customer-shopping customer-product-page" lang="en">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
-    <CustomerHeader query="" savedCount={saved.length} savedOnly={false} cartCount={cart.count} openCart={product ? openCart : onCart}
+    <CustomerHeader query="" cartCount={cart.count} openCart={product ? openCart : onCart}
       onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} showSignInLabel english />
     <main id="product-main" className={`${containerClass} customer-product-main`}>
       <div className="customer-product-topline"><button type="button" onClick={onBack}><ArrowLeft size={17} /> Back to {storeName}</button><CustomerRefreshButton loading={result.loading || home.loading || stores.loading} onRefresh={() => { result.reload(); home.reload(); stores.reload(); }} /></div>
@@ -89,7 +85,6 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
         <div className="customer-product-layout">
           <section className="customer-product-gallery" aria-label="Product image">
             <span className="customer-product-gallery-label">FROM {storeName}</span>
-            <button type="button" className="customer-product-save" aria-label={isSaved ? `Remove ${product.name} from saved products` : `Save ${product.name}`} aria-pressed={isSaved} onClick={() => toggle(savedKey)}><Heart size={24} fill={isSaved ? 'currentColor' : 'none'} /></button>
             <ProductImage src={product.imageUrl} name={product.name} className="customer-product-photo" english />
           </section>
           <section className="customer-product-purchase" aria-label="Product information">
@@ -113,10 +108,9 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             {feedbackSection === section.key && cart.message && <p role="status">{cart.message}</p>}
             <div className="customer-product-related-grid">{section.products.map(({ product: item, placement }) => {
               const source = placementInteractionSource(storeSlug, placement, item.productId);
-              const key = `${storeSlug}/${item.productId}`;
-              return <ProductCard key={key} product={item} showAvailability blocked={cart.blocked} english showQuantityBadge={false}
+              return <ProductCard key={`${storeSlug}/${item.productId}`} product={item} showAvailability blocked={cart.blocked} english showQuantityBadge={false}
                 productHref={customerPath(storeSlug, String(item.productId))} onOpen={() => openPlacedProduct(item.productId, source)}
-                saved={saved.includes(key)} onSave={() => toggle(key)} quantity={cart.cart?.items.find(line => line.productId === item.productId)?.quantity ?? 0}
+                quantity={cart.cart?.items.find(line => line.productId === item.productId)?.quantity ?? 0}
                 onAdd={() => addToCart(item, 1, source, section.key)} />;
             })}</div>
           </section>;

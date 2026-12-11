@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
-  homeCategories, homeSavedKey, loadCustomerHome, matchingProductNames, normalizeSearch, promoProducts, type HomeProduct,
+  homeCategories, loadCustomerHome, matchingProductNames, normalizeSearch, promoProducts, type HomeProduct,
 } from '../../src/features/customer/customerHomeModel';
 import { BANNER_ART } from '../../src/features/customer/data/customerBanners';
 import { formatCustomerMoney } from '../../src/features/customer/customerMoney';
@@ -142,23 +142,20 @@ describe('customer home filters and categories', () => {
     tagged(3, 'b', 'Sữa chua dâu', 'Sữa & trứng', '/y.png'),
     tagged(4, 'b', 'Gạo thơm', null, '/g.png', { description: 'Hạt dài, dẻo' }),
   ];
-  const none = { query: '', category: null, storeSlug: null, savedOnly: false };
+  const none = { query: '', category: null, storeSlug: null };
 
   it('ignores case and Vietnamese diacritics, including đ', () => {
     expect(normalizeSearch('  Đường TRẮNG ')).toBe('duong trang');
-    expect(filterHomeProducts(items, { ...none, query: 'sua' }, []).map(item => item.productId)).toEqual([1, 3]);
-    expect(filterHomeProducts(items, { ...none, query: 'duong' }, []).map(item => item.productId)).toEqual([2]);
-    expect(filterHomeProducts(items, { ...none, query: 'deo' }, []).map(item => item.productId)).toEqual([4]);
-    expect(filterHomeProducts(items, { ...none, query: 'store b' }, []).map(item => item.productId)).toEqual([3, 4]);
-    expect(filterHomeProducts(items, { ...none, query: 'khong co' }, [])).toEqual([]);
+    expect(filterHomeProducts(items, { ...none, query: 'sua' }).map(item => item.productId)).toEqual([1, 3]);
+    expect(filterHomeProducts(items, { ...none, query: 'duong' }).map(item => item.productId)).toEqual([2]);
+    expect(filterHomeProducts(items, { ...none, query: 'deo' }).map(item => item.productId)).toEqual([4]);
+    expect(filterHomeProducts(items, { ...none, query: 'store b' }).map(item => item.productId)).toEqual([3, 4]);
+    expect(filterHomeProducts(items, { ...none, query: 'khong co' })).toEqual([]);
   });
 
-  it('combines category, Store and saved filters; saved keys are Store-scoped', () => {
-    expect(filterHomeProducts(items, { ...none, category: 'Sữa & trứng' }, []).map(item => item.productId)).toEqual([1, 3]);
-    expect(filterHomeProducts(items, { ...none, category: 'Sữa & trứng', storeSlug: 'b' }, []).map(item => item.productId)).toEqual([3]);
-    expect(homeSavedKey(items[2])).toBe('b/3');
-    expect(filterHomeProducts(items, { ...none, savedOnly: true }, ['b/3', 'a/999']).map(item => item.productId)).toEqual([3]);
-    expect(filterHomeProducts(items, { ...none, savedOnly: true }, [])).toEqual([]);
+  it('combines category and Store filters', () => {
+    expect(filterHomeProducts(items, { ...none, category: 'Sữa & trứng' }).map(item => item.productId)).toEqual([1, 3]);
+    expect(filterHomeProducts(items, { ...none, category: 'Sữa & trứng', storeSlug: 'b' }).map(item => item.productId)).toEqual([3]);
   });
 
   it('lists each category name once, counts Stores and takes a real product image', () => {
@@ -216,15 +213,15 @@ describe('catalog price and stock filters', () => {
   const rows: HomeProduct[] = [49999, 50000, 99999, 100000, 199999, 200000].map((price, i) => ({
     ...product(i + 1, { sellingPrice: price, availability: i === 2 ? 'OUT_OF_STOCK' : 'AVAILABLE' }), storeSlug: 'a', storeName: 'Store a',
   }));
-  const base = { query: '', category: null, storeSlug: 'a', savedOnly: false };
+  const base = { query: '', category: null, storeSlug: 'a' };
   it('assigns price boundaries to exactly one range', () => {
     expect(['under50', '50to100', '100to200', 'over200'].map(priceRange =>
-      filterHomeProducts(rows, { ...base, priceRange: priceRange as 'under50' | '50to100' | '100to200' | 'over200' }, []).map(p => p.sellingPrice)
+      filterHomeProducts(rows, { ...base, priceRange: priceRange as 'under50' | '50to100' | '100to200' | 'over200' }).map(p => p.sellingPrice)
     )).toEqual([[49999], [50000, 99999], [100000, 199999], [200000]]);
   });
   it('combines stock, price and saved filters before sorting without changing the catalogue', () => {
-    expect(filterHomeProducts(rows, { ...base, inStockOnly: true, savedOnly: true, priceRange: '50to100' }, ['a/2', 'a/3']).map(p => p.productId)).toEqual([2]);
-    expect(filterHomeProducts(rows, { ...base, sort: 'priceDesc' }, []).map(p => p.sellingPrice)).toEqual([200000, 199999, 100000, 99999, 50000, 49999]);
+    expect(filterHomeProducts(rows, { ...base, inStockOnly: true, priceRange: '50to100' }).map(p => p.productId)).toEqual([2]);
+    expect(filterHomeProducts(rows, { ...base, sort: 'priceDesc' }).map(p => p.sellingPrice)).toEqual([200000, 199999, 100000, 99999, 50000, 49999]);
     expect(rows[0].sellingPrice).toBe(49999);
   });
 });

@@ -5,7 +5,6 @@ import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { Placement, StoreProduct, StoreSummary } from '../customer.types';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
-import { useSavedCustomerProducts } from '../hooks/useSavedCustomerProducts';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { containerClass, ProductCard, SectionHeading } from './CustomerCommerce';
@@ -49,7 +48,7 @@ export function CustomerStorefrontView(props: Props) {
   return <div className="customer-shopping customer-storefront" lang="en">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
-      <CustomerHeader query="" savedCount={0} savedOnly={false} cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
+      <CustomerHeader query="" cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
       <main id="shop-main" className={`${containerClass} py-9`}>
         <SectionHeading id="shop-stores-title" title="Explore stores" />
         {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
@@ -83,8 +82,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const [categoryId, setCategoryId] = useState<number>();
   const [sort, setSort] = useState<'name' | 'price-asc' | 'price-desc'>('name');
   const [page, setPage] = useState(0);
-  const [savedOnly, setSavedOnly] = useState(false);
-  const { saved, toggle } = useSavedCustomerProducts();
   const dialog = useRef<HTMLDialogElement>(null);
   const storeReady = Boolean(home.data);
   const requestProducts = useCallback((signal: AbortSignal) => storeReady
@@ -115,13 +112,10 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
     if (!navigation.user) navigation.onLogin();
     else void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 });
   };
-  const savedKey = (id: number) => `${storeSlug}/${id}`;
   const card = (product: StoreProduct) => <ProductCard key={product.productId} product={product}
-    saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
     onOpen={() => onProduct(product.productId)} onAdd={() => add(product)} blocked={cart.blocked || home.loading || products.loading} english />;
   const hotCard = (product: StoreProduct, placement?: Placement) => <ProductCard product={product} productHref={customerPath(storeSlug, String(product.productId))}
-    saved={saved.includes(savedKey(product.productId))} onSave={() => toggle(savedKey(product.productId))}
     quantity={cart.cart?.items.find(line => line.productId === product.productId)?.quantity ?? 0}
     onOpen={() => {
       const source = placementInteractionSource(storeSlug, placement, product.productId);
@@ -135,7 +129,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
   const categoryOptions = new Map(home.data?.catalog.flatMap(group => group.categoryId === null ? [] : [[group.categoryId, group.name]]));
   catalogCategories.data?.forEach((name, id) => categoryOptions.set(id, name));
   for (const item of products.data?.items ?? []) if (item.category) categoryOptions.set(item.category.categoryId, item.category.name);
-  const visible = products.data?.items.filter(item => !savedOnly || saved.includes(savedKey(item.productId))) ?? [];
+  const visible = products.data?.items ?? [];
   const categories = [...categoryOptions];
   const selectCategory = (id?: number) => { setCategoryId(id); setPage(0); window.setTimeout(() => document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth' }), 0); };
   const highlights = highlightSections(home.data);
@@ -153,8 +147,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
     <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
       searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
-      savedCount={saved.filter(item => item.startsWith(`${storeSlug}/`)).length} savedOnly={savedOnly}
-      toggleSavedOnly={store ? () => { setSavedOnly(!savedOnly); document.getElementById('shop-products')?.scrollIntoView(); } : undefined}
       cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
     {store && <nav className="customer-store-primary-nav" aria-label="Store navigation"><div className={containerClass}>
       <button type="button" onClick={navigation.onHome}>Home</button>
@@ -231,9 +223,8 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
         </>}
         <section id="shop-products" className="storefront-catalog">
           <div className={containerClass}>
-            <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>{savedOnly ? 'Saved products' : 'All products'}</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
+            <div className="customer-store-section-heading"><div><span>EXPLORE THE SHELVES</span><h2>All products</h2><p>Browse everything from {store.name}.</p></div><strong>{products.data?.totalElements ?? 0} products</strong></div>
             <div className="customer-store-filters">
-              <button aria-pressed={savedOnly} onClick={() => { setSavedOnly(!savedOnly); setPage(0); }} className={savedOnly ? 'is-active' : ''}>{savedOnly ? 'Show all products' : 'Saved products'}</button>
               {catalogCategories.error && <StoreMessage text="Chưa tải được danh mục sản phẩm." retry={catalogCategories.reload} />}
               <select aria-label="Sort products" value={sort}
                 onChange={event => { setSort(event.target.value as typeof sort); setPage(0); }}
