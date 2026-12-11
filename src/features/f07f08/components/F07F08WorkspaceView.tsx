@@ -156,7 +156,9 @@ export function F07F08WorkspaceView() {
       signal.throwIfAborted();
       if (!alive.current) return;
       setBundle({ campaign, a, b, recommendations: recommendations.items, reports: reports.items });
-      const nextSide = operational ? 'A' : campaign.source ? keepSide ?? 'B' : 'B';
+      const reviewSide = authService.getCurrentUser()?.role === 'Store Admin' && campaign.status !== 'DRAFT'
+        && campaign.selectedLayoutId === a.layoutId ? 'A' : 'B';
+      const nextSide = operational ? 'A' : campaign.source ? keepSide ?? reviewSide : 'B';
       setSide(nextSide);
       setPlacements((nextSide === 'A' ? a : b).placements);
       setCampaigns(current => current.map(item => item.campaignId === id ? campaign : item));
@@ -577,7 +579,8 @@ export function F07F08WorkspaceView() {
           recommendations={bundle.recommendations} placements={placements} dirty={dirty}
           canEdit={merchant && bundle.campaign.status === 'DRAFT'} campaignStatus={bundle.campaign.status} busy={working}
           priority={bundle.campaign.source ? {
-            role: side, mode: bundle.campaign.priorityMode ?? 'COMBINED', promotionSearchRef, onFindPromotionProduct: () => findPromotionProduct(side), hasLayoutB: bundle.campaign.layoutBId !== null,
+            role: side, mode: bundle.campaign.priorityMode ?? 'COMBINED', reviewRole: storeAdmin && bundle.campaign.source === 'ANALYSIS' && bundle.campaign.status !== 'DRAFT' ? selectedLayout?.role : undefined,
+            promotionSearchRef, onFindPromotionProduct: () => findPromotionProduct(side), hasLayoutB: bundle.campaign.layoutBId !== null,
             onRole: next => requestDiscard(() => {
               setSide(next); setPlacements((next === 'A' ? bundle.a : bundle.b).placements);
             }),
@@ -593,7 +596,12 @@ export function F07F08WorkspaceView() {
           </> : undefined} onAutoFill={autoFill}
           onReset={() => requestDiscard(() => setPlacements((targetLayout ?? bundle.b).placements))} />
         {bundle.campaign.source === 'OPERATIONAL' && <F08CampaignRejectionHistory campaignId={bundle.campaign.campaignId} version={bundle.campaign.version} hideEmpty collapsed />}
-        {bundle.campaign.source === 'ANALYSIS' && <div id="f07-campaign-review"><F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice="" embedded onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => document.querySelector('.f07-designer')?.scrollIntoView({ behavior: 'smooth', block: 'start' })} /></div>}
+        {bundle.campaign.source === 'ANALYSIS' && <div id="f07-campaign-review"><F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice="" embedded onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => {
+          if (storeAdmin && selectedLayout && side !== selectedLayout.role) {
+            setSide(selectedLayout.role); setPlacements(selectedLayout.placements);
+          }
+          document.querySelector('.f07-designer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }} /></div>}
         </div> : <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice="" onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => setTab('layout')} />
       ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry or seasonal products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
