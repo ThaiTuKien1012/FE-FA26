@@ -27,8 +27,7 @@
 @media(max-width:760px){.customer-related-combo-grid{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:580px){.customer-product-main{padding-top:13px;padding-bottom:55px}.customer-product-breadcrumb{margin-bottom:16px}.customer-product-gallery{min-height:330px;border-radius:19px}.customer-product-photo{height:260px}.customer-product-gallery-label{top:18px;left:18px;font-size:10px}.customer-product-save{top:14px;right:14px;width:43px;height:43px}.customer-product-purchase h1{font-size:30px}.customer-product-price{margin-top:21px}.customer-product-description{padding:23px;margin-top:25px}.customer-product-related{margin-top:40px}.customer-product-related-grid{gap:10px}.customer-product-related-grid .fm-product-picture{height:155px}.customer-product-related-grid .fm-product h3{font-size:12px}}
 
-.customer-product-page .customer-product-related .fm-add-cart,
-.customer-product-page .customer-product-related .fm-favorite {
+.customer-product-page .customer-product-related .fm-add-cart {
   min-width: 44px;
   min-height: 44px;
 }

@@ -55,7 +55,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const selectedStore = availableStores.find(item => item.storeSlug === store);
 
   return <div className="customer-shopping customer-orders" lang="en">
-    <div className="bg-white"><CustomerHeader {...navigation} query="" savedCount={0} savedOnly={false}
+    <div className="bg-white"><CustomerHeader {...navigation} query=""
       cartCount={null} openCart={navigation.onCart} showSignInLabel /></div>
     <main className={`${containerClass} customer-orders-main`}>
       <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>
