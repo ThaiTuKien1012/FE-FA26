@@ -44,7 +44,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       <h2>{campaign.name}</h2>
       <p>Layout {selected?.role ?? (campaign.decision === 'CHOOSE_B' ? 'B' : 'A')} was selected for this campaign. Review its products before showing it in your store.{campaign.layoutBId !== null && storeAdmin ? ` Layout ${selected?.role === 'A' ? 'B' : 'A'} is available for comparison.` : ''}</p>
       <div className="f07-actions">
-        {storeAdmin && <><button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={15} />Show in store</button><button className="f07-button" disabled={disabled} onClick={onReject}>Request changes</button></>}
+        {storeAdmin && <><button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={15} />Show in store</button><button className="f07-button" disabled={disabled} onClick={onReject}>Reject campaign</button></>}
         {merchant && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}>Withdraw to edit</button>}
         <button className="f07-button" onClick={onDesign}>Review selected Layout {selected?.role ?? (campaign.decision === 'CHOOSE_B' ? 'B' : 'A')} <ArrowUpRight size={15} /></button>
       </div>

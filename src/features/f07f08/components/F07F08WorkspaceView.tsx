@@ -7,7 +7,7 @@ import { formatDateTime } from '../../../utils/dateTime';
 import { authService } from '../../../services/authService';
 import { f07f08Api, trimCampaignRejectionFeedback, type PriorityMode, type CampaignSource, type ActiveLayout, type AnalysisOption, type CampaignReport, type CampaignView, type LayoutPolicy, type LayoutSnapshot, type LayoutView, type RecommendationOption } from '../f07f08.api';
 import { analysisErrorMessage, analysisOptionLabel, campaignSourceLabel, isAnalysisSelectable, preselectedAnalysisId, recommendationScope, requestedAnalysisWarning, shouldReloadAnalyses } from '../f07.analysis';
-import { addPlacements, draftErrors, initialRecommendationIds, layoutEditorPolicy, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
+import { addPlacements, draftErrors, draftValidationPolicy, initialRecommendationIds, layoutEditorPolicy, matchingReport, placementRequest, samePlacements, type DraftPlacement } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
 import { campaignValidationMessage } from '../f08.validation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
@@ -296,7 +296,9 @@ export function F07F08WorkspaceView() {
       let layout = targetLayout;
       if (dirty) {
         if (targetLayout.role === 'B') {
-          const errors = draftErrors(placements, policy);
+          const priority = Boolean(bundle.campaign.source);
+          const editorPolicy = layoutEditorPolicy(policy, priority, 'B');
+          const errors = draftErrors(placements, draftValidationPolicy(editorPolicy, priority), !priority);
           if (errors.length) { setError(errors.join(' ')); return; }
         }
         const saved = await f07f08Api.savePlacements(layout.layoutId, layout.version, placements.map(placementRequest));
@@ -591,7 +593,7 @@ export function F07F08WorkspaceView() {
           operationalActions={bundle.campaign.source === 'OPERATIONAL' && (bundle.campaign.status !== 'DRAFT' || storeAdmin) ? <>
             {storeAdmin && bundle.campaign.status === 'DRAFT' && <span className="f07-muted">A Merchandiser is choosing the products.</span>}
             {merchant && bundle.campaign.status === 'PUBLISHED' && <button className="f07-button" disabled={working} onClick={() => campaignAction('withdraw')}>Withdraw to edit</button>}
-            {storeAdmin && bundle.campaign.status === 'PUBLISHED' && <><button className="f07-button" disabled={working} onClick={openRejection}>Request changes</button><button className="f07-button f07-primary" disabled={working} onClick={() => campaignAction('activate')}>Show in store <ArrowRight size={16} /></button></>}
+            {storeAdmin && bundle.campaign.status === 'PUBLISHED' && <><button className="f07-button" disabled={working} onClick={openRejection}>Reject campaign</button><button className="f07-button f07-primary" disabled={working} onClick={() => campaignAction('activate')}>Show in store <ArrowRight size={16} /></button></>}
             {storeAdmin && bundle.campaign.status === 'ACTIVE' && <><button className="f07-button" disabled={working} onClick={() => campaignAction('end')}>End campaign</button><button className="f07-button" disabled={working} onClick={() => campaignAction('rollback')}>Restore previous</button></>}
           </> : undefined} onAutoFill={autoFill}
           onReset={() => requestDiscard(() => setPlacements((targetLayout ?? bundle.b).placements))} />
@@ -640,7 +642,7 @@ export function F07F08WorkspaceView() {
       onCancel={event => { event.preventDefault(); if (!actionLock.current) setRejection(null); }}>
       <form onSubmit={reject}>
         <h2 id="f08-reject-title">Reject Campaign</h2>
-        <p id="f08-reject-description" className="f07-muted">Return this campaign to draft and provide feedback for the merchandiser.</p>
+        <p id="f08-reject-description" className="f07-muted">Rejecting returns this campaign to draft. Tell the merchandiser what needs to change.</p>
         <div className="f07-field f08-reject-field">
           <label htmlFor="f08-reject-feedback">Rejection Feedback</label>
           <textarea id="f08-reject-feedback" rows={4} aria-required="true" aria-describedby="f08-reject-feedback-help f08-reject-feedback-count"

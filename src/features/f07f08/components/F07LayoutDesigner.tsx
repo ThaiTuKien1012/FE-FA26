@@ -5,7 +5,7 @@ import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { storeApi, type F02Product } from '../../store/store.api';
 import { f07f08Api, type PriorityMode, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
-import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
+import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, draftValidationPolicy, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
 import { F07LayoutScores } from './F07LayoutScores';
 import './F07Workspace.css';
 
@@ -69,9 +69,11 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   }
 
   useEffect(() => {
-    if (!priority || role !== 'A' || !editableLayout) return;
+    if (!priority || !editableLayout) return;
     const abort = new AbortController();
-    void f07f08Api.prioritySuggestions(current.layoutId, abort.signal).then(value => {
+    setSuggestions(undefined);
+    setPriorityError('');
+    void f07f08Api.prioritySuggestions(current.layoutId, abort.signal, role === 'B' ? 'COMBINED' : undefined).then(value => {
       if (!abort.signal.aborted) { setSuggestions(value); setPriorityError(''); }
     }).catch(error => {
       if (!abort.signal.aborted) setPriorityError(error.message);
@@ -109,8 +111,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const [dropTarget, setDropTarget] = useState<string | null>(null);
   const editableZones = policy.zones.filter(zone => zone.zone !== 'PROMOTION' && (editableZone(zone.zone) || isOperationalZone(zone.zone)));
   const targetZone = editableZones.find(zone => zone.zone === manualZone)?.zone ?? editableZones.find(zone => editableZone(zone.zone))?.zone;
-  const draftPolicy = priority ? { ...policy, phase3Capacity: undefined,
-    zones: policy.zones.map(zone => ({ ...zone, maxBlocks: null, maxProducts: null })) } : policy;
+  const draftPolicy = draftValidationPolicy(policy, Boolean(priority));
   const saveErrors = draftErrors(placements, draftPolicy, !priority);
   const currentCapacity = priority && capacityFeedback(placements, policy);
   const bundleErrors = bundleValidationErrors(placements);
@@ -226,7 +227,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     <div className={`f07-editor-grid ${showLibrary ? '' : 'f07-editor-grid-readonly'}`}>
       {
       showLibrary && <aside className="f07-library f07-panel">
-        <div className="f07-panel-heading"><div><h2>{priority ? role === 'A' ? 'Choose products' : 'Choose product groups' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
+        <div className="f07-panel-heading"><div><h2>{priority ? role === 'A' ? 'Choose products' : 'Choose products and groups' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
         {historicBaseline ? <section className="f07-source-section" aria-label="Layout A baseline">
           <div className="f07-source-heading"><div><span className="f07-eyebrow">LAYOUT A</span><h3>Most purchased products</h3></div><span>{baselineProducts.length} products</span></div>
           <p className="f07-muted">Ranked by purchase frequency</p>
@@ -235,18 +236,19 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             <span className="f07-baseline-meta">Utility {formatUtility(row.snapshotWeightedUtility)}</span>
           </article>)}</div>
         </section> : <>
-        {priority && role === 'A' && (editableLayout ? <>
+        {priority && editableLayout && <>
+          {role === 'B' && <p className="f07-muted">Add eligible expiry or seasonal products alongside approved recommendation groups.</p>}
           <label className="f07-search"><Search size={16} /><input aria-label="Search priority products"
             value={priorityQuery} onChange={event => { setPriorityQuery(event.target.value); setVisibleRanks(20); }} placeholder="Find by product name" /></label>
           {priorityError && <p role="alert" className="f07-error-text">{priorityError}</p>}
           {!suggestions && !priorityError && <p role="status">Loading priority products…</p>}
-          {priority.mode !== 'SEASONAL_ONLY' && <section className="f07-source-section" aria-label="Expiry Priority">
+          {(role === 'B' || priority.mode !== 'SEASONAL_ONLY') && <section className="f07-source-section" aria-label="Expiry Priority">
             <div className="f07-source-heading"><div><span className="f07-eyebrow">PRIORITY</span><h3>Expiry Priority</h3></div><span>{suggestions?.expiry.length ?? 0} products</span></div>
             <div className="f07-library-list">{expiry.map(row => operationalCard('EXPIRY', row.productId, row.productName,
               `Rank #${row.position} · Expires ${row.earliestExpiry} · ${row.batches.length} eligible batches`, rankDetails[row.productId]))}</div>
             {suggestions && expiry.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
           </section>}
-          {priority.mode !== 'EXPIRY_ONLY' && <section className="f07-source-section" aria-label="Seasonal Priority">
+          {(role === 'B' || priority.mode !== 'EXPIRY_ONLY') && <section className="f07-source-section" aria-label="Seasonal Priority">
             <div className="f07-source-heading"><div><span className="f07-eyebrow">PRIORITY</span><h3>Seasonal Priority</h3></div><span>{suggestions?.seasonal.length ?? 0} products</span></div>
             <div className="f07-library-list">{seasonal.map(row => operationalCard('SEASONAL', row.productId, row.productName,
               `Rank #${row.position} · Seasonal weight ${formatUtility(row.maxWeight)}`, rankDetails[row.productId]))}</div>
@@ -256,7 +258,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
             <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
 
-        </> : role === 'A' && <p className="f07-muted">Review the saved sections on the canvas.</p>)}
+        </>}
         {role === 'B' && <section className="f07-source-section" aria-label="Approved recommendation sources">
         <div className="f07-source-heading"><div><span className="f07-eyebrow">FROM F06 · APPROVED</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
         <p className="f07-library-help">Add a whole group to keep its products together. You can adjust their position in the layout on the right.</p>

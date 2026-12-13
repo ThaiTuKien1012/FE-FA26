@@ -358,7 +358,7 @@ try {
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
   await click('Campaign & launch'); await checkReportUtility();
-  const rejectButton = "[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Request changes')";
+  const rejectButton = "[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Reject campaign')";
   const rejectionWrites = () => calls.filter(call => call.path === '/api/campaigns/1/reject').length;
   const dialog = "document.querySelector('dialog[open][aria-labelledby=f08-reject-title]')";
   const feedbackField = 'dialog[open] textarea';
@@ -369,7 +369,7 @@ try {
   })()`);
   const submitRejection = () => click('Reject Campaign');
   const history = "document.querySelector('section[aria-labelledby=f08-rejection-history-title]')";
-  await click('Request changes'); await until('!!' + dialog);
+  await click('Reject campaign'); await until('!!' + dialog);
   const { nodes } = await call('Accessibility.getFullAXTree');
   assert.ok(nodes.some(node => node.role?.value === 'dialog' && node.name?.value === 'Reject Campaign'));
   assert.ok(nodes.some(node => node.role?.value === 'textbox' && node.name?.value === 'Rejection Feedback'));
@@ -383,7 +383,7 @@ try {
   await click('Cancel');
   await until('!' + dialog);
   assert.equal(rejectionWrites(), 0);
-  await click('Request changes');
+  await click('Reject campaign');
   for (const invalidFeedback of ['   ', '1234', '🛒'.repeat(4), 'x'.repeat(1001)]) {
     await fillFeedback(invalidFeedback);
     assert.equal(await evaluate(`${dialog}.querySelector('button[type=submit]').disabled`), true);
@@ -401,7 +401,7 @@ try {
   assert.equal(await evaluate(`!!${banner}`), false);
   assert.equal(await evaluate(`${option}.textContent.includes('Changes requested')`), false);
   for (const rejection of ['Review bundle quantities.', 'Move the anchor product.']) {
-    await click('Request changes'); await fillFeedback('  ' + rejection + '  ');
+    await click('Reject campaign'); await fillFeedback('  ' + rejection + '  ');
     const before = rejectionWrites();
     await evaluate(`(() => {
       const form = ${dialog}.querySelector('form');
