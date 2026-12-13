@@ -1,8 +1,8 @@
 import assert from 'node:assert/strict';
 import test, { type TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
-import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption } from '../src/features/f07f08/f07f08.api';
-import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, layoutEditorPolicy, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
+import { f07f08Api, type LayoutPolicy, type LayoutView, type RecommendationOption, type SnapshotProductOption } from '../src/features/f07f08/f07f08.api';
+import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, draftValidationPolicy, duplicateGroupErrors, duplicateGroups, effectiveCrossSellAnchor, groupedPlacements, initialRecommendationIds, layoutEditorPolicy, matchingReport, movePlacement, placementRequest, samePlacements, shiftPlacement, type DraftPlacement } from '../src/features/f07f08/f07.designer';
 
 const option = (id: number, products: number[], type: RecommendationOption['type'] = 'BUNDLE'): RecommendationOption => ({ recommendationId: id, productIds: products, type, snapshotId: 1, utility: 25, version: 1 });
 const empty = { layoutId: 2, campaignId: 1, snapshotId: 1, role: 'B', status: 'DRAFT', version: 1, placements: [], valid: false, validationErrors: [], weightedUtilityScore: 0, equalSizeBaselineScore: 0, equalSizeProductCount: 0 } as unknown as LayoutView;
@@ -196,6 +196,8 @@ test('priority suggestions use the campaign mode saved by Backend', async t => {
   f.respond(() => Response.json(suggestions));
   assert.deepEqual(await f07f08Api.prioritySuggestions(42), suggestions);
   assert.equal(f.calls[0].path, '/api/layouts/42/priority-suggestions');
+  await f07f08Api.prioritySuggestions(43, undefined, 'COMBINED');
+  assert.equal(f.calls[1].path, '/api/layouts/43/priority-suggestions?mode=COMBINED');
 });
 
 test('F07 preserves 409 errors and refuses writes by Store Admin', async t => {
@@ -281,7 +283,16 @@ test('Phase 3 shares capacity across zones of one layout and retains separate A 
     sections: { EXPIRY: limit, SEASONAL: limit, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
   assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL']);
   const layoutB = layoutEditorPolicy(phase3, true, 'B');
-  assert.deepEqual(layoutB.zones.map(row => row.zone), ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT']);
+  assert.deepEqual(layoutB.zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT']);
+  assert.equal(layoutB.zones.find(row => row.zone === 'EXPIRY')?.maxProducts, 3);
+  assert.equal(layoutB.zones.find(row => row.zone === 'SEASONAL')?.maxBlocks, 2);
+  const priorityRows = addPlacements(addPlacements([], 'EXPIRY', [1], new Map([[1, { productId: 1, eligible: true } as SnapshotProductOption]]), null),
+    'SEASONAL', [2], new Map([[2, { productId: 2, eligible: true } as SnapshotProductOption]]), null);
+  assert.deepEqual(draftErrors(priorityRows, layoutB, false), []);
+  assert.deepEqual(draftErrors(priorityRows, draftValidationPolicy(layoutB, true), false), []);
+  assert.equal(draftValidationPolicy(layoutB, true).phase3Capacity, undefined);
+  assert.deepEqual(priorityRows.map(placementRequest).map(row => [row.zone, row.sourceRecommendationId]),
+    [['EXPIRY', null], ['SEASONAL', null]]);
   assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [3], 'BANNER')], layoutB), [1]);
   assert.deepEqual(layoutEditorPolicy(phase3, false, 'A').zones, policy.zones);
 });
