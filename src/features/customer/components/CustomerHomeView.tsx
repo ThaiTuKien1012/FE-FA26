@@ -138,20 +138,20 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     <main id="fm-main">
       <section className={`${containerClass} freshora-shell freshora-hero freshora-hero-store`} aria-labelledby="home-title">
         <div className="freshora-hero-copy">
-          <span className="freshora-hero-eyebrow">EXPLORE OUR STORES</span>
+          <span className="freshora-hero-eyebrow">YOUR STORE, YOUR PICKS</span>
           <h1 id="home-title" aria-live="polite">{activeHeroStore?.name ?? 'Fresh groceries'}</h1>
-          <p>Browse the products and categories from this store.</p>
+          <p>{activeHeroStore?.productCount ? `Discover ${activeHeroStore.productCount} ${activeHeroStore.productCount === 1 ? 'product' : 'products'} for your everyday shop.` : 'Find your everyday favorites in this store.'}</p>
           <div className="freshora-hero-actions">
-            <button className="freshora-primary-button" onClick={() => scrollTo('fm-products')}>Shop products <ArrowRight size={18} aria-hidden="true" /></button>
+            <button className="freshora-primary-button" onClick={() => scrollTo('fm-products')}>View products <ArrowRight size={18} aria-hidden="true" /></button>
             <button className="freshora-hero-secondary" onClick={() => { setCategoryMenuOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Browse categories <ArrowRight size={17} aria-hidden="true" /></button>
           </div>
-          {stores.length > 1 && <div className="freshora-banner-controls" aria-label="Choose store">
+        </div>
+        <div className="freshora-hero-art" aria-hidden="true"><StoreImage src={activeHeroStore?.bannerUrl ?? null} alt="" className="freshora-hero-store-image" fallback={<img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" />} /></div>
+        {stores.length > 1 && <div className="freshora-banner-controls" aria-label="Choose store">
             <button aria-label="Previous store" onClick={() => selectStore(stores[(stores.findIndex(store => store.storeSlug === selectedStoreSlug) - 1 + stores.length) % stores.length].storeSlug)}><ArrowLeft size={17} /></button>
             <span>{stores.findIndex(store => store.storeSlug === selectedStoreSlug) + 1} / {stores.length}</span>
             <button aria-label="Next store" onClick={() => selectStore(stores[(stores.findIndex(store => store.storeSlug === selectedStoreSlug) + 1) % stores.length].storeSlug)}><ArrowRight size={17} /></button>
           </div>}
-        </div>
-        <div className="freshora-hero-art" aria-hidden="true"><StoreImage src={activeHeroStore?.bannerUrl ?? null} alt="" className="freshora-hero-store-image" fallback={<img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" />} /></div>
       </section>
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
