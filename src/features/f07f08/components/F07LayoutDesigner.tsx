@@ -328,6 +328,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
           : `Layout ${role} is available for comparison. Layout ${priority.reviewRole} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent for review'}.`}</p>}
         {historicBaseline && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
         {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'A Merchandiser is preparing this layout.' : campaignStatus === 'ACTIVE' ? 'These products are showing in your store.' : campaignStatus === 'PUBLISHED' ? 'Review these products before they go live.' : 'This layout is no longer active.'}</div>}
+        {priority && campaignStatus === 'DRAFT' && placements.length === 0 && <div className="f07-readonly" role="status">{canEdit
+          ? 'This layout has no products yet. Choose eligible products from the list on the left. If none are available, you can leave this campaign in Draft and create a new campaign with a different priority source.'
+          : 'This layout has no products yet and cannot be sent for review or shown in the store. A Merchandiser must add eligible products. If none are available, they can leave this campaign in Draft and create a new one.'}</div>}
         {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">

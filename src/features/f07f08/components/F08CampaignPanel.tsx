@@ -54,7 +54,9 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   if (storeAdmin && campaign.status === 'DRAFT') return <section className="f08-live-view" aria-label="Draft campaign">
-    <div className="f07-panel f08-live-card f08-review-card"><div className="f08-live-heading">Being prepared</div><h2>{campaign.name}</h2><p>A Merchandiser is preparing the products. You can review the layout here.</p><button className="f07-button" onClick={onDesign}>View products <ArrowUpRight size={15} /></button></div>
+    <div className="f07-panel f08-live-card f08-review-card"><div className="f08-live-heading">Being prepared</div><h2>{campaign.name}</h2><p>{a.placements.length === 0 && (campaign.layoutBId === null || b.placements.length === 0)
+      ? 'No products have been added to this campaign. A Merchandiser must add eligible products before sending a layout for review. If none are available, they can leave this campaign in Draft and create a new one.'
+      : 'A Merchandiser is preparing the products. You can review the layout here.'}</p><button className="f07-button" onClick={onDesign}>View products <ArrowUpRight size={15} /></button></div>
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   if (campaign.status === 'ACTIVE') return <section className="f08-live-view" aria-label="Active campaign">
