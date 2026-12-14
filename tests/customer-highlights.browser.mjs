@@ -192,14 +192,14 @@ try {
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'SEASONAL')), ['Mật ong nguyên chất']);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
-  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights');
+  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before catalogue');
   assert.equal(/giảm giá|khuyến mãi|discount|sale|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');
   await shot('homepage-highlights');
   await page.evaluate('document.querySelector("#fm-highlights [data-highlight=SEASONAL] h3 button").click()');
   await until(`location.pathname + location.search === "/product/511?store=${STOREFRONT_SLUG}"`, 'a highlight card opens the product in its Store');
-  checks.push('Home: three highlight sections after the catalogue, first-section deduplication, no discount labels, a card opens its product');
+  checks.push('Home: three highlight sections before the catalogue, first-section deduplication, no discount labels, a card opens its product');
 
   // 1b. The Store page, opened from the Store hero action of the home.
   await openAsGuest('/customer-home');
