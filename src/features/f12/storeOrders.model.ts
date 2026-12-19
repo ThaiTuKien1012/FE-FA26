@@ -18,14 +18,34 @@ export function storeOrdersPath(page: number, orderId: string | null = null) {
   return params.size ? '/store/orders?' + params : '/store/orders';
 }
 
-type NextStatus = 'PREPARING' | 'READY' | 'COMPLETED';
+export type NextStatus = 'PREPARING' | 'READY' | 'COMPLETED' | 'CANCELLED';
+
+// Backend DEC-20261219-01: only Store Admin changes order status; Merchandiser is read-only.
+const unpaidActions: Record<string, NextStatus[]> = {
+  PENDING_PAYMENT: ['PREPARING', 'CANCELLED'],
+  PREPARING: ['READY', 'CANCELLED'],
+  READY: ['COMPLETED', 'CANCELLED'],
+};
+const paidActions: Record<string, NextStatus[]> = {
+  CONFIRMED: ['PREPARING'],
+  PREPARING: ['READY'],
+  READY: ['COMPLETED'],
+};
+
+/** The valid Store Admin actions for the order's current state, the forward step first. */
+export function orderActions(role: SystemRole, status: string, paymentStatus?: string): NextStatus[] {
+  if (role !== 'Store Admin') return [];
+  if (paymentStatus === 'UNPAID') return unpaidActions[status] ?? [];
+  if (paymentStatus === 'PAID') return paidActions[status] ?? [];
+  return [];
+}
 
 export function nextOrderStatus(role: SystemRole, status: string, paymentStatus?: string): NextStatus | null {
-  if (role !== 'Store Admin' && role !== 'Merchandiser') return null;
-  if (status === 'PENDING_PAYMENT') return role === 'Store Admin' && paymentStatus === 'UNPAID' ? 'COMPLETED' : null;
-  if (status === 'CONFIRMED') return 'PREPARING';
-  if (status === 'PREPARING') return 'READY';
-  return status === 'READY' && role === 'Store Admin' ? 'COMPLETED' : null;
+  return orderActions(role, status, paymentStatus).find(action => action !== 'CANCELLED') ?? null;
+}
+
+export function canCancelOrder(role: SystemRole, status: string, paymentStatus?: string): boolean {
+  return orderActions(role, status, paymentStatus).includes('CANCELLED');
 }
 
 export type StatusUpdate = { orderId: string; version: string; status: NextStatus; key: string };
