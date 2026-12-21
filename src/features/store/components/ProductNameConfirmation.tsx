@@ -1,12 +1,13 @@
 import React, { useEffect, useRef, useState } from 'react';
 import {authService} from '../../../services/authService';
-import { F02ApiError, f02ErrorMessage, needsProductNameConfirmation, storeApi, type F02Product, type F02ProductRequest } from '../store.api';
+import { F02ApiError, f02ErrorMessage, isCatalogConflict, needsProductNameConfirmation, storeApi, type F02Product, type F02ProductRequest } from '../store.api';
 import {validateProductImage} from '../productImage';
 import { F02Dialog } from './F02Dialog';
 
 type PendingProduct = { id?: number; body: F02ProductRequest; file?: File | null };
 
-export function useProductSave(onSaved: (product: F02Product, editing: boolean, file?: File | null) => Promise<void> | void) {
+export function useProductSave(onSaved: (product: F02Product, editing: boolean, file?: File | null) => Promise<void> | void,
+  onStoreLimit?: () => Promise<void>) {
   const [saving, setSaving] = useState(false), [error, setError] = useState('');
   const [confirmation, setConfirmation] = useState<PendingProduct | null>(null);
   const locked = useRef(false), waiting = useRef<PendingProduct | null>(null);
@@ -30,6 +31,7 @@ export function useProductSave(onSaved: (product: F02Product, editing: boolean, 
         if (!confirmed && needsProductNameConfirmation(e)) {
           waiting.current = snapshot; setConfirmation(snapshot); return;
         }
+        if (snapshot.id === undefined && isCatalogConflict(e, 'PRODUCT_STORE_LIMIT_EXCEEDED')) await onStoreLimit?.();
         if(snapshot.id===undefined&&(!(e instanceof F02ApiError)||e.status>=500)){
           uncertainWrite.current=true;setUncertain(true);
           throw new Error('Product creation could not be confirmed. Check the product list before trying again. The request has not been retried.');

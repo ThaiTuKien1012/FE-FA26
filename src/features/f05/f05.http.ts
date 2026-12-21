@@ -3,7 +3,7 @@ import { authService } from '../../services/authService';
 import { F05NumberError } from './f05.numbers';
 
 export class F05ApiError extends Error {
-  constructor(public readonly status: number | null, message: string) {
+  constructor(public readonly status: number | null, message: string, public readonly code?: string) {
     super(message);
     this.name = 'F05ApiError';
   }
@@ -48,7 +48,8 @@ export async function miningRequest<T>(path: string, init: RequestInit = {}): Pr
     };
     const envelope = data && typeof data === 'object' ? data as Record<string, unknown> : {};
     const detail = [envelope.error, envelope.message].find(v => typeof v === 'string' && v.trim());
-    throw new F05ApiError(response.status, typeof detail === 'string' ? detail : fallback[response.status] || `Request failed (HTTP ${response.status}).`);
+    throw new F05ApiError(response.status, typeof detail === 'string' ? detail : fallback[response.status] || `Request failed (HTTP ${response.status}).`,
+      typeof envelope.code === 'string' ? envelope.code : undefined);
   }
   return data as T;
 }

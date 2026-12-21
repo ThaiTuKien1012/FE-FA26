@@ -5,7 +5,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { ProductFields, productForm as productFormFromView } from '../src/features/store/components/ProductInventoryView';
 import { GeneratedCodeField } from '../src/features/store/components/GeneratedCodeField';
 import { authService, ROLE_PERMISSIONS, type AuthUser } from '../src/services/authService';
-import { canManageCatalog, F02ApiError, f02ErrorMessage, needsProductNameConfirmation, storeApi, type F02Batch, type F02BatchPatchRequest, type F02Product, type F02Status } from '../src/features/store/store.api';
+import { canManageCatalog, F02ApiError, f02ErrorMessage, isCatalogConflict, needsProductNameConfirmation, storeApi, type F02Batch, type F02BatchPatchRequest, type F02Product, type F02Status } from '../src/features/store/store.api';
 import { batchCreateRequest, batchPatchRequest, categoryRequest, emptyBatchForm, emptyProductForm, localDateTime, money, productRequest, storeDate, validatePushDay } from '../src/features/store/f02.forms';
 import { user } from './f05.fixtures';
 import { loadProductStats } from '../src/features/store/f02.product-stats';
@@ -178,6 +178,22 @@ for (const status of [400, 401, 403, 404, 409, 500]) test(`F02 HTTP ${status} re
   const f = setup(t); f.respond(async () => Response.json({ error: 'Controlled Backend rejection' }, { status }));
   await assert.rejects(storeApi.updateBatch(9, { pushDay: '2026-12-10' }), (e: F02ApiError) => e.status === status && f02ErrorMessage(e) === 'Controlled Backend rejection'); assert.equal(f.calls.length, 1);
 });
+test('Catalog conflicts provide actionable guidance only for their exact HTTP 409 codes', () => {
+  const cases = [
+    ['CATEGORY_ACTIVE_LIMIT_EXCEEDED', /Deactivate an active category.*save this category as Inactive/],
+    ['PRODUCT_STORE_LIMIT_EXCEEDED', /Delete a product.*Inactive products still count/],
+    ['INVENTORY_BATCH_RESERVED', /reserved for customer orders.*Check Store Orders/],
+  ] as const;
+  for (const [code, message] of cases) {
+    const error = new F02ApiError(409, 'Raw fixture detail', code);
+    assert.equal(isCatalogConflict(error, code), true);
+    assert.match(f02ErrorMessage(error), message);
+    assert.doesNotMatch(f02ErrorMessage(error), /Raw fixture detail|_EXCEEDED|_RESERVED/);
+    assert.equal(isCatalogConflict(new F02ApiError(400, 'Invalid', code), code), false);
+    assert.equal(isCatalogConflict(new F02ApiError(409, code), code), false);
+  }
+});
+
 test('Network failures are surfaced with no automatic mutation retry or duplicate-code invention', async t => {
   const f = setup(t); f.respond(async () => { throw new TypeError('Failed to fetch'); });
   await assert.rejects(storeApi.createBatch(4, batchCreateRequest(batchForm(), true)), /Failed to fetch/); assert.equal(f.calls.length, 1);

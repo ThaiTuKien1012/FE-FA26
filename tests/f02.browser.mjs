@@ -151,6 +151,9 @@ async function fixture({ requestId, request }) {
       } else { assert.equal(method, 'DELETE'); row.imageUrl = null; }
       body = row;
     } else if (state.writeError) { responseCode = 400; body = { error: state.writeError }; }
+    else if (method === 'POST' && path === '/api/products' && products.length >= 500) {
+      responseCode = 409; body = { code: 'PRODUCT_STORE_LIMIT_EXCEEDED', error: 'Fixture-only product constraint' };
+    }
     else if (method === 'DELETE' && /^\/api\/products\/\d+$/.test(path)) {
       assert.equal(payload, undefined);
       if (state.deleteResponse) ({ responseCode, body } = state.deleteResponse);
@@ -174,11 +177,16 @@ async function fixture({ requestId, request }) {
       }
     } else if (/^\/api\/products\/\d+\/status$/.test(path)) { const row = products.find(p => p.id === Number(path.split('/').at(-2))); Object.assign(row, payload); body = row; }
     else if (path === '/api/categories' || /^\/api\/categories\/\d+(\/status)?$/.test(path)) {
-      if (method === 'POST') { body = { ...payload, id: 2 }; categories.push(body); }
-      else { body = categories.find(c => c.id === Number(path.split('/')[3])); Object.assign(body, payload); }
+      const existing = categories.find(c => c.id === Number(path.split('/')[3]));
+      if (payload.status === 'ACTIVE' && existing?.status !== 'ACTIVE' && categories.filter(c => c.status === 'ACTIVE').length >= 30) {
+        responseCode = 409; body = { code: 'CATEGORY_ACTIVE_LIMIT_EXCEEDED', error: 'Fixture-only category constraint' };
+      } else if (method === 'POST') { body = { ...payload, id: Math.max(0, ...categories.map(c => c.id)) + 1 }; categories.push(body); }
+      else { body = existing; Object.assign(body, payload); }
     } else if (/^\/api\/products\/\d+\/batches$/.test(path)) {
       assert.equal(method, 'POST'); assert.deepEqual(Object.keys(payload).sort(), ['receivedAt','expiryDate','initialQuantity','pushDay'].sort());
       body = { ...batches[0], ...payload, batchCode: state.nextBatchCode || 'BATCH-20261118-' + String(batches.length + 1).padStart(3, '0'), id: Math.max(...batches.map(b => b.id)) + 1, productId: Number(path.split('/')[3]), remainingQuantity: payload.initialQuantity, status: 'ACTIVE' }; batches.push(body); state.nextBatchCode = undefined;
+    } else if (state.batchReserved && path === '/api/inventory-batches/9' && method === 'PATCH') {
+      responseCode = 409; body = { code: 'INVENTORY_BATCH_RESERVED', error: 'Fixture-only reservation constraint' };
     } else if (/^\/api\/inventory-batches\/\d+(\/(push-day|expiry-date))?$/.test(path)) {
       body = batches.find(b => b.id === Number(path.split('/')[3]));
       if (method === 'DELETE') { assert.equal(payload, undefined); if(path.endsWith('/expiry-date')) { assert.equal(products.find(p=>p.id===body.productId).requiresExpiry,false); body.expiryDate = null; } else { assert.ok(path.endsWith('/push-day')); body.pushDay = null; } }
@@ -194,6 +202,7 @@ async function fixture({ requestId, request }) {
     rows.sort((a,b)=> { const left=field==='category'?a.category?.name||'':a[field], right=field==='category'?b.category?.name||'':b[field]; return (typeof left==='string'?left.localeCompare(right):Number(left)-Number(right))*direction || a.id-b.id; });
     body = { content: rows.slice(index * size, (index + 1) * size), page: index, pageSize: size, totalElements: rows.length, totalPages: Math.ceil(rows.length / size) };
   } else if (/^\/api\/products\/\d+$/.test(path)) body = products.find(p => p.id === Number(path.split('/').at(-1)));
+  else if (path === '/api/categories' && state.categoriesError) { responseCode = 503; body = { error: 'Controlled category lookup failed' }; }
   else if (path === '/api/categories') body = state.categoriesEmpty ? [] : categories;
   else if (/^\/api\/categories\/\d+$/.test(path)) body = categories.find(c => c.id === Number(path.split('/').at(-1)));
   else if (/^\/api\/products\/\d+\/batches$/.test(path)) body = state.batchesEmpty ? [] : batches.filter(b => b.productId === Number(path.split('/')[3]));
@@ -220,6 +229,87 @@ async function fixture({ requestId, request }) {
   await page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders, body: responseCode === 204 ? '' : Buffer.from(JSON.stringify(body)).toString('base64') });
   fulfilled.push({ path, query: url.search, method });
 }
+async function checkReservedBatch() {
+  state.batchReserved = true;
+  await batchAction('BATCH-9', 'Block');
+  await has('Some stock in this batch is reserved for customer orders.');
+  assert.equal(batches.find(b => b.id === 9).status, 'ACTIVE');
+  await batchAction('BATCH-9', 'Edit');
+  const quantity = String(batches.find(b => b.id === 9).remainingQuantity - 1);
+  await input('Remaining quantity', quantity);
+  await input('Expiry date', '2099-12-16');
+  await click('Save changes');
+  await until("document.querySelector('dialog[open] [role=alert]')?.textContent.includes('Check Store Orders')", 'Reservation message in retained edit form');
+  assert.equal(await page.evaluate("document.querySelector('dialog[open] input[aria-label=\"Remaining quantity\"]').value"), quantity);
+  assert.equal(await page.evaluate("document.querySelector('dialog[open] input[aria-label=\"Expiry date\"]').value"), '16/12/2099');
+  await click('Cancel'); state.batchReserved = false;
+}
+async function checkCatalogLimits() {
+  const capacity = (label, value) => until(`document.querySelector('[role="progressbar"][aria-label="${label}"]')?.getAttribute('aria-valuetext')===${JSON.stringify(value)}`, value);
+  const addProductDisabled = "[...document.querySelectorAll('main button')].find(b=>b.textContent.trim()==='Add product')?.disabled";
+  const addLimitProduct = (id, name) => products.push({ ...products[0], id, name, sku: 'LIMIT-' + id, status: 'INACTIVE', imageUrl: null, description: null, stockQuantity: 0 });
+  addLimitProduct(30000, 'Limit fixture product');
+  while (products.length < 499) addLimitProduct(30000 + products.length, 'Capacity filler ' + products.length);
+  await ariaClick('Refresh products'); await capacity('Store product limit', '499 of 500');
+  await click('Add product'); await input('Product name', 'Concurrent product create');
+  addLimitProduct(31000, 'Concurrent saved product');
+  await click('Add product'); await has('The 500-product limit has been reached.');
+  await capacity('Store product limit', '500 of 500');
+  await click('Cancel'); assert.equal(await page.evaluate(addProductDisabled), true);
+  state.productError = true;
+  await ariaClick('Refresh products'); await has('Controlled product lookup failed');
+  assert.equal(await page.evaluate(addProductDisabled), true);
+  state.productError = false;
+  await ariaClick('Refresh products'); await capacity('Store product limit', '500 of 500');
+  for (const width of [390, 820, 1440]) {
+    await page.call('Emulation.setDeviceMetricsOverride', { width, height: 1080, deviceScaleFactor: 1, mobile: width < 768 });
+    assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth + 1'), true, 'Product limit card at ' + width);
+  }
+  await input('Search name or SKU', 'Limit fixture product');
+  await productColumnFilter('Status', 'INACTIVE');
+  await capacity('Store product limit', '500 of 500');
+  await ariaClick('Manage Limit fixture product'); await has('Product information');
+  await input('Product name', 'Limit fixture product edited');
+  await click('Save changes'); await has('Product updated successfully.');
+  await navigate('/store/inventory'); await capacity('Store product limit', '500 of 500');
+  await ariaClick('Change status for Limit fixture product edited');
+  await capacity('Store product limit', '500 of 500');
+  await productColumnFilter('Status', 'ACTIVE');
+  await ariaClick('Delete Limit fixture product edited'); await click('Delete product');
+  await capacity('Store product limit', '499 of 500');
+  await until(`${addProductDisabled}===false`, 'Deleting a product enables Add product');
+
+  let categoryId = 600;
+  categories.push({ id: categoryId++, name: 'Capacity category active', status: 'ACTIVE' });
+  while (categories.filter(c => c.status === 'ACTIVE').length < 29) categories.push({ id: categoryId, name: 'Capacity filler ' + categoryId++, status: 'ACTIVE' });
+  state.categoriesError = true;
+  await navigate('/store/categories'); await has('Controlled category lookup failed');
+  assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Active category capacity\"]').innerText.includes('Unavailable')"), true);
+  assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Active category limit\"]'))"), false);
+  state.categoriesError = false;
+  await click('Retry categories'); await capacity('Active category limit', '29 of 30');
+  await click('Add category'); await input('Category name', 'Capacity category inactive');
+  categories.push({ id: categoryId, name: 'Concurrent active category', status: 'ACTIVE' });
+  await click('Save category'); await has('The active category limit has been reached.');
+  await capacity('Active category limit', '30 of 30');
+  assert.equal(await page.evaluate("document.querySelector('dialog[open] input[aria-label=\"Category name\"]').value"), 'Capacity category inactive');
+  await input('Category status', 'INACTIVE', 'select'); await click('Save category');
+  await has('Category created successfully.');
+  await input('Filter category status', 'INACTIVE', 'select');
+  await input('Search category name', 'Capacity category inactive');
+  await until("document.querySelector('button[aria-label=\"Change status for Capacity category inactive\"]')?.disabled===true", 'Activation blocked at 30 active categories');
+  await capacity('Active category limit', '30 of 30');
+  await click('Add category');
+  assert.equal(await page.evaluate("document.querySelector('dialog select[aria-label=\"Category status\"]').value"), 'INACTIVE');
+  await click('Cancel');
+  await input('Filter category status', 'ACTIVE', 'select');
+  await input('Search category name', 'Capacity category active');
+  await click('Edit'); await input('Category name', 'Capacity category active edited'); await click('Save category');
+  await has('Category updated successfully.'); await capacity('Active category limit', '30 of 30');
+  await ariaClick('Change status for Capacity category active edited');
+  await capacity('Active category limit', '29 of 30');
+  checks.push('Authoritative category/product limits, concurrent 409 recovery, draft retention, allowed edit/deactivation/delete and friendly reservation failures');
+}
 try {
   const portFile = join(profile, 'DevToolsActivePort');
   for (let i = 0; i < 150 && !existsSync(portFile); i++) await sleep(100);
@@ -235,6 +325,13 @@ try {
   await page.call('Emulation.setTimezoneOverride', { timezoneId: 'Asia/Ho_Chi_Minh' });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' }); await has('Sign in to your account'); await login(); await navigate('/store/inventory'); await has('Product Management'); await has('Fixture product 1');
+  if (process.argv.includes('--limits-only')) {
+    await navigate('/store/batches');
+    await selectProduct(1);
+    await checkReservedBatch();
+    await navigate('/store/inventory');
+    await checkCatalogLimits();
+  } else {
   products[0].costPrice = 21000.5; products[0].sellingPrice = 32500;
   await ariaClick('Refresh products');
   await has('21.001 ₫'); await has('32.500 ₫');
@@ -451,6 +548,7 @@ try {
   await click('Cancel'); await has('Push Day not set'); await has('Not set');
   await click('Edit'); await input('Remaining quantity', '40'); await click('Save batch'); await has('Batch updated successfully.'); assert.deepEqual(writes().at(-1).body, { remainingQuantity: 40 });
   await batchAction('BATCH-9','Block'); await has('Batch blocked successfully.'); assert.deepEqual(writes().at(-1).body, { status: 'BLOCKED' }); await batchAction('BATCH-9','Unblock'); await has('Batch unblocked successfully.');
+  await checkReservedBatch();
   checks.push('Batch Push Day validation/equality, minimal PATCH, explicit DELETE, immutable fields, summary refresh, quantity, block/unblock');
   state.nextBatchCode = 'BATCH-20261118-947'; await click('Add batch'); await checkCodeField('Batch code', 'Generated after saving'); await has('Batch code is generated automatically when the batch is saved.'); await checkFormLabels({'Batch code':'Batch code','Received at':'Received at *','Initial quantity':'Initial quantity *','Expiry date':'Expiry date *','Push Day':'Push Day'}); await input('Initial quantity', '10'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Expiry date\"]').required"), true);
   await input('Received at', '2026-11-18T14:30'); await checkCodeField('Batch code','Generated after saving'); const receivedInstant = await page.evaluate("new Date('2026-11-18T14:30').toISOString()"); await input('Expiry date', '2099-12-15'); await input('Push Day', '2020-01-01'); await capture('batch-create-filled-desktop'); state.writeError = 'Controlled batch save rejection'; await click('Save batch'); await has('Controlled batch save rejection'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Initial quantity\"]').value"), '10');
@@ -618,8 +716,10 @@ try {
   await page.evaluate('document.querySelector("dialog form").dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}))');await sleep(100);assert.equal(createCalls().length,beforeLost+1);
   state.loseCreateResponse=false;await click('Check product list');await input('Search name or SKU','Unknown result fixture');await has('Unknown result fixture');
   checks.push('Add Product file/URL/empty sources, mobile pinned footer, Optional mapping, object URL cleanup, similar-name file retention, failed upload retry only existing ID, double-submit guard, and uncertain-create protection');
+  await checkCatalogLimits();
   for (const role of ['MERCHANDISER', 'SYSTEM_ADMIN', 'END_CUSTOMER']) { await login(role); for (const path of ['/store/inventory', '/store/categories', '/store/batches', '/store/edit-product']) { await navigate(path); await has('Access Restricted'); assert.equal(await page.evaluate("!!document.querySelector('dialog')"), false); } }
   checks.push('Store empty versus filtered empty, Product/Category responsive, unauthorized direct F02 routes denied');
+  }
   assert.deepEqual(errors, []); assert.deepEqual(unexpected, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures, not real Backend E2E)', checks, realBackendWrites: 0, artifacts }, null, 2));
 } catch (error) {

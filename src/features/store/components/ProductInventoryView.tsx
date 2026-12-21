@@ -3,7 +3,7 @@ import { ProductDeleteDialog } from './ProductDeleteDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Package, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { ProductTableHeader } from '../../../components/common/ProductTableHeader';
-import { canManageCatalog, f02ErrorMessage, storeApi, type F02Category, type F02Product, type F02Status } from '../store.api';
+import { STORE_PRODUCT_LIMIT, canManageCatalog, f02ErrorMessage, storeApi, type F02Category, type F02Product, type F02Status } from '../store.api';
 import { emptyProductForm, money, productRequest, type ProductForm } from '../f02.forms';
 import { F02Dialog } from './F02Dialog';
 import { ProductNameConfirmation, useProductSave } from './ProductNameConfirmation';
@@ -12,6 +12,7 @@ import { productUnitScope, rememberProductUnit } from './ProductUnitInput';
 import { nextTableSort, type SortDirection } from '../f02.tables';
 import { restoreProductViewState } from '../f02.product-view';
 import { useProductStats } from '../f02.product-stats';
+import { CatalogLimitMeter } from './CatalogLimitMeter';
 
 
 export const productForm = (p: F02Product): ProductForm => ({ name: p.name, categoryId: p.category ? String(p.category.id) : '', unit: p.unit, requiresExpiry: p.requiresExpiry, sellingPrice: String(p.sellingPrice), costPrice: String(p.costPrice), status: p.status, imageUrl: p.imageUrl?.startsWith('/api/public/products/') ? '' : p.imageUrl ?? '', currentImageUrl: p.imageUrl?.startsWith('/api/public/products/') ? p.imageUrl : null, description: p.description ?? '' });
@@ -24,6 +25,10 @@ const readProductViewState = () => { try { return restoreProductViewState(sessio
 export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => void }> = ({ onOpenProduct }) => {
   const canManage = canManageCatalog(), restoredState = readProductViewState(), unitScope = productUnitScope();
   const stats = useProductStats();
+  const [lastKnownAtLimit, setLastKnownAtLimit] = useState(false);
+  const totalProducts = stats.values?.total;
+  const atLimit = totalProducts === undefined ? lastKnownAtLimit : totalProducts >= STORE_PRODUCT_LIMIT;
+  useEffect(() => { if (totalProducts !== undefined) setLastKnownAtLimit(totalProducts >= STORE_PRODUCT_LIMIT); }, [totalProducts]);
   const [products, setProducts] = useState<F02Product[]>([]), [categories, setCategories] = useState<F02Category[]>([]);
   const [page, setPage] = useState(restoredState.page ?? 0), [totalPages, setTotalPages] = useState(1);
   const [sortBy, setSortBy] = useState<string>(restoredState.sortBy);
@@ -47,6 +52,9 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
       try{finishCreated(await storeApi.uploadImage(saved.id,file));}
       catch(error){setUploadError('Product created successfully (ID '+saved.id+'), but its image could not be uploaded. Retry only the image upload. '+f02ErrorMessage(error));}
     }else finishCreated(saved);
+    await Promise.all([load(),stats.refresh()]);
+  }, async () => {
+    setLastKnownAtLimit(true);
     await Promise.all([load(),stats.refresh()]);
   });
   const retryImage=async()=>{
@@ -72,7 +80,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
   useEffect(() => { void load(); return () => { ++requestVersion.current; }; }, [query, status, categoryId, page, sortBy, sortDirection]);
   const statCards: Array<[string, number | undefined, LucideIcon, string]> = [['TOTAL PRODUCTS', stats.values?.total, Package, 'text-[#1e3a2f]'], ['ACTIVE PRODUCTS', stats.values?.active, Check, 'text-[#059669]'], ['INACTIVE PRODUCTS', stats.values?.inactive, AlertTriangle, 'text-[#b45309]']];
   const submit = async (event: React.FormEvent) => {
-    event.preventDefault(); if (pending.current || busy || created || productSave.uncertain || productSave.confirmation || !canManage) return;
+    event.preventDefault(); if (pending.current || busy || stats.loading || atLimit || created || productSave.uncertain || productSave.confirmation || !canManage) return;
     setFormError(''); setNotice(null); productSave.clearError();
     try { await productSave.submit(undefined, productRequest(form, categories), imageFile); }
     catch (e) { setFormError(f02ErrorMessage(e)); }
@@ -96,11 +104,11 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
   };
   const emptyMessage = loading ? 'Loading products...' : loadError ? 'Product data is unavailable. Please retry.' : query || status || categoryId ? 'No matching products.' : 'This store has no products yet.';
   return <div className="f02-product-view f02-wide-table-view mx-auto max-w-[1680px] space-y-6 bg-[#F8F7F4] text-[#191c1b]">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold tracking-tight">Product Management</h1><p className="mt-1 text-[#6d7974]">Manage your store's products and pricing.</p></div><div className="flex gap-2"><button aria-label="Refresh products" disabled={busy || loading || stats.loading} onClick={() => void Promise.all([load(), stats.refresh()])} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading || Boolean(loadError)} onClick={() => { setCreated(null);setImageFile(null);setUploadError('');setForm(emptyProductForm); setFormError(''); productSave.reset(); setNotice(null); setShowForm(true); }} className="f02-add-button">Add product</button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold tracking-tight">Product Management</h1><p className="mt-1 text-[#6d7974]">Manage your store's products and pricing.</p></div><div className="flex gap-2"><button aria-label="Refresh products" disabled={busy || loading || stats.loading} onClick={() => void Promise.all([load(), stats.refresh()])} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading || stats.loading || atLimit || Boolean(loadError)} aria-describedby={atLimit ? 'product-limit-reason' : undefined} onClick={() => { setCreated(null);setImageFile(null);setUploadError('');setForm(emptyProductForm); setFormError(''); productSave.reset(); setNotice(null); setShowForm(true); }} className="f02-add-button">Add product</button>}</div></div>
     {notice && <div role={notice.type === 'error' ? 'alert' : 'status'} className={`flex items-center justify-between rounded-xl border px-4 py-3 ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss message" onClick={() => setNotice(null)}><X className="h-4 w-4" /></button></div>}
     {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{loadError} {products.length > 0 && <span>Showing the previous results. </span>}<button disabled={loading || busy} onClick={() => void load()} className="ml-2 underline">Retry products</button></p>}
     <section aria-label="Store product statistics" aria-busy={stats.loading}>
-      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{statCards.map(([label, value, Icon, iconColor]) => <div key={label} className="min-w-0 rounded-2xl border border-[#e7e2d8] bg-white p-5 shadow-sm"><Icon className={`mb-3 h-5 w-5 ${iconColor}`} /><div className="text-xs font-semibold uppercase tracking-wide text-[#89938f]">{label}</div><div className={'mt-1 flex min-h-9 items-center font-bold ' + (!stats.loading && value === undefined ? 'text-base' : 'text-3xl')} data-product-stat={label}>{stats.loading ? '—' : value === undefined ? 'Unavailable' : value.toLocaleString('en-GB')}</div></div>)}</div>
+      <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">{statCards.map(([label, value, Icon, iconColor], index) => <div key={label} className="min-w-0 rounded-2xl border border-[#e7e2d8] bg-white p-5 shadow-sm"><Icon className={`mb-3 h-5 w-5 ${iconColor}`} /><div className="text-xs font-semibold uppercase tracking-wide text-[#89938f]">{label}</div><div className={'mt-1 flex min-h-9 items-center font-bold ' + (!stats.loading && value === undefined ? 'text-base' : 'text-3xl')}><span data-product-stat={label}>{stats.loading ? '—' : value === undefined ? 'Unavailable' : value.toLocaleString('en-GB')}</span>{index === 0 && value !== undefined && <span className="ml-1.5 text-sm font-medium text-[#6D7974]"> / {STORE_PRODUCT_LIMIT}</span>}</div>{index === 0 && value !== undefined && <CatalogLimitMeter label="Store product limit" count={value} limit={STORE_PRODUCT_LIMIT} />}{index === 0 && atLimit && <p id="product-limit-reason" className="mt-2 text-xs text-[#6D7974]">Delete a product to free a slot. Inactive products still count.</p>}</div>)}</div>
       {stats.error && <p role="alert" className="mt-2 text-sm text-red-700">Product statistics are unavailable. {stats.error} <button disabled={busy || stats.loading} onClick={() => void stats.refresh()} className="underline">Retry statistics</button></p>}
     </section>
     <div className="f02-toolbar" role="search" aria-label="Product filters">
@@ -143,7 +151,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
         </div>
         <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[#E7E2D8] bg-[#F8F7F4] px-5 py-4 sm:px-6">
           <button type="button" disabled={busy} onClick={()=>setShowForm(false)} className="rounded-xl border border-[#E7E2D8] bg-white px-4 py-2.5 text-sm font-semibold text-[#1E3A2F] focus-visible:outline-2 focus-visible:outline-[#356B54] disabled:opacity-40">{created?'Done':'Cancel'}</button>
-          {productSave.uncertain?<button type="button" onClick={()=>{setShowForm(false);void Promise.all([load(),stats.refresh()]);}} className="rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white">Check product list</button>:created?<button type="button" disabled={busy} onClick={()=>void retryImage()} className="rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{busy?'Uploading…':'Retry image upload'}</button>:<button type="submit" disabled={busy||Boolean(productSave.confirmation)} className="rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#356B54] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:opacity-40">{busy?'Saving…':'Add product'}</button>}
+          {productSave.uncertain?<button type="button" onClick={()=>{setShowForm(false);void Promise.all([load(),stats.refresh()]);}} className="rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white">Check product list</button>:created?<button type="button" disabled={busy} onClick={()=>void retryImage()} className="rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-40">{busy?'Uploading…':'Retry image upload'}</button>:<button type="submit" disabled={busy||stats.loading||atLimit||Boolean(productSave.confirmation)} className="rounded-xl bg-[#1E3A2F] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[#356B54] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:opacity-40">{busy?'Saving…':'Add product'}</button>}
         </footer>
       </form>
     </F02Dialog>}

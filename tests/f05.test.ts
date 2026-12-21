@@ -11,7 +11,7 @@ import { f05Api, F05ApiError } from '../src/features/f05/f05.api';
 import { f05SystemApi, validateConfiguration, validateManualRequest } from '../src/features/f05/f05.system.api';
 import { F05NumberError, parseMiningId, parseMinUtilInput, parseSafeMiningJson } from '../src/features/f05/f05.numbers';
 import { readMiningLocation } from '../src/features/f05/f05.navigation';
-import { clearPendingSubmission, readPendingSubmission, sendSubmission } from '../src/features/f05/f05.submission';
+import { clearPendingSubmission, isDailyAnalysisLimit, readPendingSubmission, sendSubmission } from '../src/features/f05/f05.submission';
 import { systemMiningReader, storeMiningReader } from '../src/features/f05/f05.reader';
 import { watchMiningRequest } from '../src/features/f05/f05.progress';
 import type { MiningProgress } from '../src/features/f05/f05.progress';
@@ -174,6 +174,25 @@ test('network-uncertain submission restores and retries byte-for-byte with the o
   const restored=readPendingSubmission(user.id);assert.deepEqual(restored,storePayload);
   await sendSubmission(user.id,restored!);assert.equal(bodies[0],bodies[1]);
   assert.ok(readPendingSubmission(user.id));clearPendingSubmission(user.id);assert.equal(readPendingSubmission(user.id),null);
+});
+
+test('only the exact daily-limit rejection clears the matching pending request without replay', async t => {
+  actor(t, 'Merchandiser');
+  globals(t, 'sessionStorage', new MemoryStorage());
+  const attempts: string[] = [];
+  const quotaCode = 'MINING_DAILY_LIMIT_EXCEEDED';
+  t.mock.method(globalThis, 'fetch', async (_url: RequestInfo | URL, init?: RequestInit) => {
+    attempts.push(String(init?.body));
+    return Response.json({ code: attempts.length === 1 ? 'ANOTHER_RATE_LIMIT' : quotaCode }, { status: attempts.length === 2 ? 408 : 429 });
+  });
+  await assert.rejects(sendSubmission(user.id, storePayload), e => hasStatus(429)(e) && !isDailyAnalysisLimit(e));
+  assert.deepEqual(readPendingSubmission(user.id), storePayload);
+  assert.throws(() => clearPendingSubmission(user.id, undefined, { ...storePayload, snapshotId: 7 }), /A different submission is saved/);
+  await assert.rejects(sendSubmission(user.id, storePayload), e => hasStatus(408)(e) && !isDailyAnalysisLimit(e));
+  assert.deepEqual(readPendingSubmission(user.id), storePayload);
+  await assert.rejects(sendSubmission(user.id, storePayload), isDailyAnalysisLimit);
+  assert.equal(readPendingSubmission(user.id), null);
+  assert.deepEqual(attempts, Array(3).fill(attempts[0]));
 });
 
 test('one pending POST joins duplicate clicks and blocks a different payload/key or clear while active',async t=>{
