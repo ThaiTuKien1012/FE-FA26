@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { CircleCheck } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
 import { authService } from '../../../services/authService';
 import { SessionDialog } from '../../../components/common/SessionDialog';
@@ -80,17 +81,22 @@ function MerchandiserSubmissionPanel({ user, selected, storeId, confirmedStore, 
   };
   return <section aria-labelledby="mining-submit-title" className="rounded-2xl border border-[#E7E2D8] bg-white p-5 sm:p-6">
     <h2 id="mining-submit-title" className="text-lg font-semibold">Run Analysis</h2>
-    <p className="mt-2 text-sm text-[#6D7974]">{selected ? 'Snapshot #' + selected.snapshotId + ' selected.' : 'Select a READY snapshot above.'} Minimum Utility is managed by System Admin.</p>
-    <p className="mt-1 text-sm text-[#6D7974]">You can submit up to 3 analysis requests per store-local day.</p>
-    <form onSubmit={event => { event.preventDefault(); if (!limitReached && !busy.current && !pending && !receipt && !acknowledged.current && selected && confirmedStore) setConfirming(true); }} className="mt-4">
-      <button type="submit" disabled={limitReached || submitting || Boolean(pending || receipt || error === restored.error && restored.error) || !selected || selected.status !== 'READY' || !confirmedStore} className={miningPrimaryButton}>{submitting ? 'Submitting...' : 'Run Analysis'}</button>
+    {selected
+      ? <p className="mt-2 flex items-center gap-2 text-sm font-medium text-[#1E3A2F]"><CircleCheck size={16} aria-hidden="true" className="shrink-0 text-[#356B54]" />Snapshot #{selected.snapshotId} selected</p>
+      : <p className="mt-2 text-sm text-[#6D7974]">Select a snapshot above.</p>}
+    <p className="mt-1 text-sm text-[#6D7974]">Minimum Utility is managed by System Admin.</p>
+    {limitReached && <div role="alert" className="mt-4 rounded-xl border border-amber-200 bg-amber-50 px-3 py-2 text-sm text-amber-900">
+      <p className="font-semibold">Daily limit reached</p>
+      <p>You can run another analysis tomorrow.</p>
+    </div>}
+    <form onSubmit={event => { event.preventDefault(); if (!limitReached && !busy.current && !pending && !receipt && !acknowledged.current && selected && confirmedStore) setConfirming(true); }} className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E2D8] pt-4">
+      {limitReached
+        ? <button type="button" className={miningButton} onClick={onHistory}>View Analysis History</button>
+        : <p className="text-sm text-[#6D7974]">Daily limit: 3 analysis requests</p>}
+      <button type="submit" disabled={limitReached || submitting || Boolean(pending || receipt || error === restored.error && restored.error) || !selected || selected.status !== 'READY' || !confirmedStore} className={miningPrimaryButton + ' ml-auto'}>{submitting ? 'Submitting...' : 'Run Analysis'}</button>
     </form>
     {confirming && selected && <SessionDialog title="Confirm Analysis" onCancel={() => setConfirming(false)}><p>Start an analysis using Snapshot #{selected.snapshotId}?</p><p className="mt-2">READY snapshots are checked before analysis starts. Acceptance does not guarantee completion.</p><div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" className={miningButton} onClick={() => setConfirming(false)}>Cancel</button><button type="button" className={miningPrimaryButton} onClick={confirm}>Confirm Run</button></div></SessionDialog>}
     {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {limitReached && <div className="mt-4 rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
-      <div role="alert"><p className="font-semibold">Daily analysis limit reached.</p><p>You can run another analysis on the next store-local day.</p></div>
-      <button type="button" className={miningButton + ' mt-2'} onClick={onHistory}>View Analysis History</button>
-    </div>}
     {pending && !receipt && !priorRejection && <div className="mt-4 space-y-3 rounded-xl bg-[#FAF8F5] p-4 text-sm"><h3 className="font-semibold">Saved submission · Snapshot #{pending.snapshotId}</h3><p>No automatic retry is sent. Check Analysis History first; retrying reuses the same saved submission.</p><div className="flex flex-wrap gap-2"><button type="button" className={miningButton} onClick={onHistory}>Check Analysis History</button><button type="button" className={miningButton} disabled={submitting} onClick={() => void transmit(pending)}>Retry same submission</button></div></div>}
     {receipt && <p role="status" className="mt-4 rounded-xl bg-[#EDF5F0] p-3 text-sm">Analysis #{receipt.requestId} accepted. Acceptance does not mean analysis has completed.</p>}
     {(pending || receipt || Boolean(restored.error && error === restored.error)) && <><button type="button" disabled={submitting} className={miningButton + ' mt-4'} onClick={discard}>{receipt ? 'Start another analysis' : 'Discard saved attempt'}</button>{!receipt && <p className="mt-2 text-xs text-amber-900">Discarding does not cancel server work. A new submission may start another analysis.</p>}</>}
