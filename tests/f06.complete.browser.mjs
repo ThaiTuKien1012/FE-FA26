@@ -128,7 +128,8 @@ async function fixture({ requestId, request }) {
       state.review = path.endsWith('/approve') ? 'APPROVED' : 'REJECTED'; state.version++; body = item();
       if (state.mode === 'lost') return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' });
     }
-  } else if (path === '/api/recommendations/config') {
+  } else if (path === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
+  else if (path === '/api/recommendations/config') {
     if (request.method === 'PUT') {
       assert.equal(state.role, 'STORE_ADMIN'); const input = JSON.parse(request.postData);
       assert.deepEqual(Object.keys(input).sort(), ['expectedVersion','maxBundleSize','minConfidence','minSupportCount','minSupportRatio','minimumSellableQuantity']);
@@ -285,7 +286,7 @@ try {
   await click('Review Next');await until('document.querySelector("dialog")?.dataset.recommendationDetail==="67"','Fresh pending next candidate in same run/type');await has('Your Decision');
   await prepare('Reject');await click('Confirm Rejection');await has('Recommendation rejected');await click('Review Next');await has('No pending recommendations remain for this analysis and type.');
   assert.equal(state.groupRecords.get(63).reviewStatus,'PENDING_REVIEW','Review Next never crosses to Cross-sell');
-  assert.equal(calls.some(call=>/^\/api\/(layouts|campaigns)/.test(call.path)),false,'No fake Layout/Campaign creation or handoff');
+  assert.equal(calls.some(call=>(/^\/api\/(layouts|campaigns)/.test(call.path) && !(call.method==='GET' && call.path==='/api/layouts/recommendations'))),false,'No fake Layout/Campaign creation or handoff');
   await click('Back to Recommendations');await has('No recommendations match the selected review status.');
   assert.equal(writes().at(-2).payload.expectedVersion,21);assert.equal(writes().at(-1).payload.expectedVersion,25);
   checks.push('Review Next: exact versions, filtered page removal, fresh same-type pending GET, no pending state, no reason field, Backend readiness notice only, no Layout handoff action or campaign/layout calls');

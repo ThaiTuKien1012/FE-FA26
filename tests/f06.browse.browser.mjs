@@ -142,6 +142,7 @@ async function fixture({ requestId, request }) {
     responseCode = state.namesUnavailable ? 404 : 200;
     body = state.namesUnavailable ? { error: 'Product not found' } : { id: Number(path.split('/').at(-1)), name: (path.endsWith('/31') ? 'Fixture milk' : 'Fixture bread')+(state.longNames?' extra long product description '+('ExtraLongWordWithoutSpaces'.repeat(8)):''),...(state.visual&&!state.noImages?{imageUrl:'/api/products/'+path.split('/').at(-1)+'/image'}:{}) };
   }
+  else if (path === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
   else if (path === '/api/recommendations/config') body = policy;
   else if (path === '/api/mining/runs/42') body=runFixture('COMPLETED',storeId);
   else if (path === '/api/mining/requests/17') body=requestFixture('FAILED',storeId);

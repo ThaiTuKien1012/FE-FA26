@@ -12,6 +12,8 @@ import { RecommendationGeneration, generationErrorMessage } from '../src/feature
 import { readRecommendationLocation, recommendationPath, recommendationReturnPath } from '../src/features/f06/f06.navigation';
 import { F06DashboardContent } from '../src/features/f06/components/F06DashboardView';
 import { F06GenerationSummary } from '../src/features/f06/components/F06GenerationResult';
+import { F06AnalysisSummary } from '../src/features/f06/components/F06AnalysisSummary';
+import { f07f08Api } from '../src/features/f07f08/f07f08.api';
 import { StoreAnalysisDetails } from '../src/features/f05/components/StoreAnalysisDetails';
 import type { RunView } from '../src/features/f05/f05.types';
 import type { RecListParams, RecPage, RecView } from '../src/features/f06/f06.types';
@@ -39,6 +41,75 @@ function setup(t:TestContext,role:AuthUser['role']='Merchandiser') {
   const browser=new RecommendationBrowser();t.after(browser.stop);
   return{browser,run,request,history,runs,list,generate,change:(next:AuthUser|null)=>{actor=next;epoch+='-new';notify();}};
 }
+
+test('layout guidance uses one run-wide readiness probe, with a separate approved count only when needed',async t=>{
+  const f=setup(t);
+  let total=0,ready=0,approved=0,fail=false;
+  f.list.mock.mockImplementation(async (params?:RecListParams):Promise<RecPage>=>{
+    const count=params?.reviewStatus==='APPROVED'?approved:total;
+    return {items:count?[recommendation({reviewStatus:params?.reviewStatus??'PENDING_REVIEW'})]:[],
+      page:params?.page??0,pageSize:params?.pageSize??20,totalElements:count,ordering:'RANKED_WITHIN_SOURCE_RUN'};
+  });
+  const probe=t.mock.method(f07f08Api,'recommendationProbe',async (runId:number,snapshotId:number)=>{
+    assert.equal(runId,42);assert.equal(snapshotId,runFixture('COMPLETED').snapshotId);
+    if(fail)throw Error('Layout unavailable');
+    return {items:ready?[{recommendationId:62,snapshotId,type:'BUNDLE' as const,productIds:[31,32],utility:1,version:1}]:[],
+      page:0,pageSize:1,totalElements:ready};
+  });
+  f.browser.start(false);
+  const check=async(expected:string)=>{
+    await f.browser.refresh(true);await flush();
+    const state=f.browser.getSnapshot();
+    const html=renderToStaticMarkup(createElement(F06AnalysisSummary,{run:state.sourceRun!,request:state.request!,
+      layoutHref:'/layouts-campaigns?snapshotId=2&miningRunId=42',layoutReadiness:state.layoutReadiness}));
+    assert.ok(html.includes(expected));
+  };
+  await f.browser.selectSource(42);
+  await check('Generate recommendations first.');assert.equal(probe.mock.callCount(),0);
+  total=3;await check('Approve recommendations before designing your layout.');
+  approved=1;await check('Check product availability before designing your layout.');
+  ready=1;await check('Use your approved recommendations to design your layout.');
+  const reads=probe.mock.callCount();
+  await f.browser.applyFilters({type:'BANNER'});await f.browser.setPage(0);
+  assert.equal(probe.mock.callCount(),reads);
+  fail=true;await check('Open Layout Design for this analysis.');
+  assert.ok(f.list.mock.calls.some(({arguments:[query]})=>query?.reviewStatus==='APPROVED'&&query.miningRunId===42&&query.type===undefined&&query.pageSize===1));
+});
+
+test('fresh Details reconcile availability, version and ranking without changing review or active filters',async t=>{
+  const f=setup(t,'Store Admin');
+  const saved=recommendation({reviewStatus:'APPROVED',readyForConsumption:true,version:4,rank:22});
+  const unavailable=recommendation({...saved,version:5,readyForConsumption:false,rank:null,
+    currentEligibility:{...saved.currentEligibility,status:'INELIGIBLE'}});
+  let listed=saved;
+  const ranked=deferred<RecPage>();let pleaseWait=false;
+  f.list.mock.mockImplementation(async (params?:RecListParams):Promise<RecPage>=>{
+    if(pleaseWait&&params?.type)return ranked.promise;
+    return {items:[listed],page:params?.page??0,pageSize:params?.pageSize??10,totalElements:45,ordering:'RANKED_WITHIN_SOURCE_RUN'};
+  });
+  const get=t.mock.method(f06Api,'get',async()=>({...saved,rank:null}));
+  f.browser.start(false);await f.browser.selectSource(42);
+  await f.browser.applyFilters({type:'BUNDLE',reviewStatus:'APPROVED',pageSize:10});await f.browser.setPage(2);
+  const calls=f.list.mock.callCount();
+  await f.browser.openDetail(62);assert.equal(f.list.mock.callCount(),calls);
+  get.mock.mockImplementation(async()=>unavailable);pleaseWait=true;
+  await f.browser.openDetail(62,false,true);
+  const state=f.browser.getSnapshot();
+  assert.equal(state.detail?.reviewStatus,'APPROVED');
+  assert.equal(state.list?.items[0].reviewStatus,'APPROVED');
+  assert.equal(state.list?.items[0].currentEligibility.status,'INELIGIBLE');
+  assert.equal(state.list?.items[0].readyForConsumption,false);
+  assert.equal(state.list?.items[0].version,5);
+  assert.equal(state.list?.items[0].rank,22);
+  assert.equal(state.detailId,62);
+  assert.deepEqual(f.list.mock.calls.at(-1)?.arguments[0],{type:'BUNDLE',reviewStatus:'APPROVED',pageSize:10,page:2,miningRunId:42});
+  listed={...unavailable,rank:27};
+  ranked.resolve({items:[listed],page:2,pageSize:10,totalElements:45,ordering:'RANKED_WITHIN_SOURCE_RUN'});
+  await flush();assert.equal(f.browser.getSnapshot().list?.items[0].rank,27);
+  get.mock.mockImplementation(async()=>{throw new F06ApiError(503,'Fixture timeout');});
+  await f.browser.openDetail(62);
+  assert.equal(f.browser.getSnapshot().list?.items[0].version,5);
+});
 
 test('direct entry, refresh/reset and legacy history mode cannot issue an unscoped Library request',async t=>{
   const f=setup(t);f.browser.start();await flush();

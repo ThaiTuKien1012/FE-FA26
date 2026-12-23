@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { authService, type AuthUser } from '../src/services/authService';
 import { f05Api } from '../src/features/f05/f05.api';
 import { f06Api, F06ApiError } from '../src/features/f06/f06.api';
+import { f07f08Api } from '../src/features/f07f08/f07f08.api';
 import { RecommendationBrowser, readRecommendationProductNames } from '../src/features/f06/f06.browse';
 import type { RecListParams, RecPage, RecView } from '../src/features/f06/f06.types';
 import { F06RecommendationTable } from '../src/features/f06/components/F06RecommendationTable';
@@ -34,6 +35,7 @@ function setup(t: TestContext, role: AuthUser['role'] = 'Merchandiser') {
   t.mock.method(authService, 'getSessionId', () => sessionId);
   t.mock.method(authService, 'subscribe', (callback: () => void) => { notify = callback; return () => { notify = () => {}; }; });
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected live fetch'); });
+  t.mock.method(f07f08Api, 'recommendationProbe', async () => { throw new Error('Layout readiness is outside the product lookup fixture'); });
   const products = t.mock.method(authService, 'request', async (input: RequestInfo | URL) => {
     const id = Number(String(input).split('/').at(-1)); return Response.json({ id, name: 'Product ' + id });
   });

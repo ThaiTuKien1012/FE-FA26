@@ -96,6 +96,12 @@ async function capture(name,selector) { if (!artifacts) return;
   const screenshot = await page.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
   writeFileSync(join(artifacts, name + '.png'), Buffer.from(screenshot.data, 'base64'));
 }
+function fixtureRecommendation(overrides) {
+  const saved=recommendation();
+  return recommendation({storeId:state.storeId,reviewStatus:state.approved||state.mode==='reused'?'APPROVED':'PENDING_REVIEW',
+    version:state.ineligible?2:1,readyForConsumption:!!state.approved&&!state.ineligible,
+    currentEligibility:state.ineligible?{...saved.currentEligibility,status:'INELIGIBLE'}:saved.currentEligibility,...overrides});
+}
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
   // Background Login video is unrelated to these fixture-only UI checks.
@@ -123,19 +129,35 @@ async function fixture({ requestId, request }) {
   }
   else if (/^\/api\/products\/\d+$/.test(url.pathname)) body = { id: Number(url.pathname.split('/').at(-1)), name: url.pathname.endsWith('/31') ? 'Fixture milk' : 'Fixture bread' };
   else if (url.pathname === '/api/recommendations/config') body = policy;
+  else if (url.pathname === '/api/layouts/recommendations') {
+    assert.deepEqual(Object.fromEntries(url.searchParams),{miningRunId:'42',snapshotId:'2',page:'0',pageSize:'1'});
+    const ready=state.approved&&!state.ineligible;
+    body={items:ready?[{recommendationId:62,snapshotId:2,type:'BUNDLE',productIds:[31,32],utility:40.123456,version:1,anchorProductId:null}]:[],
+      page:0,pageSize:1,totalElements:ready?1:0};
+  }
   else if (url.pathname === '/api/recommendations/expiry-push') {
     const data=expiryPage();
     const items=url.searchParams.get('productId')==='32'?[]:data.items;
     body={...data,items,totalElements:items.length,page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20)};
   }
-  else if (url.pathname === '/api/recommendations/62' && request.method === 'GET') body=recommendation({rank:1,storeId:state.storeId});
+  else if (url.pathname === '/api/recommendations/62' && request.method === 'GET') {
+    if(state.changeEligibilityOnDetail){state.ineligible=true;state.changeEligibilityOnDetail=false;}
+    body=fixtureRecommendation({rank:null});
+  }
   else if (url.pathname === '/api/recommendations') {
     const runId=Number(url.searchParams.get('miningRunId'));assert.ok(Number.isSafeInteger(runId)&&runId>0,'No unscoped Library request');
     if(url.searchParams.has('type')&&url.searchParams.get('pageSize')==='1'){assert.equal(url.searchParams.has('reviewStatus'),false,'Saved counts include every review status');assert.equal(url.searchParams.get('page'),'0');while(state.holdCounts&&!closing)await sleep(20);}
     const requestedType=url.searchParams.get('type')||'BUNDLE';assert.ok(['BUNDLE','CROSS_SELL','FBT','BANNER'].includes(requestedType));
-    if(!url.searchParams.has('type'))assert.deepEqual([...url.searchParams.keys()].sort(),['miningRunId','page','pageSize']);
+    if(!url.searchParams.has('type')){
+      const keys=['miningRunId','page','pageSize'];
+      if(url.searchParams.has('reviewStatus')){
+        assert.equal(url.searchParams.get('reviewStatus'),'APPROVED');
+        keys.push('reviewStatus');
+      }
+      assert.deepEqual([...url.searchParams.keys()].sort(),keys);
+    }
     if(!url.searchParams.has('type'))assert.equal(url.searchParams.get('pageSize'),'1');
-    const record=recommendation({type:requestedType,anchorProductId:requestedType==='CROSS_SELL'?31:null,storeId:state.storeId,reviewStatus:state.mode==='reused'?'APPROVED':'PENDING_REVIEW',version:state.mode==='reused'?8:1,sources:recommendation().sources.map(source=>({...source,runId})),rank:1});
+    const record=fixtureRecommendation({type:requestedType,anchorProductId:requestedType==='CROSS_SELL'?31:null,sources:recommendation().sources.map(source=>({...source,runId})),rank:1});
     const empty=state.savedEmpty||url.searchParams.get('type')==='BANNER'||url.searchParams.has('reviewStatus')&&url.searchParams.get('reviewStatus')!==record.reviewStatus;
     body={items:empty?[]:[record],page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:empty?0:1,ordering:'RANKED_WITHIN_SOURCE_RUN'};
     if(!url.searchParams.has('type')){while(state.holdAvailability&&!closing)await sleep(20);responseCode=state.availabilityStatus;if(responseCode!==200)body={error:'Controlled availability failure'};}
@@ -178,7 +200,7 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' });
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module');
-  state.savedEmpty=true;await login('MERCHANDISER',1,42);await has('Generate Recommendations');await click('Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','modal ready');
+  state.savedEmpty=true;await login('MERCHANDISER',1,42);await has('Generate recommendations first.');await has('Generate Recommendations');await click('Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','modal ready');
   assert.equal(await page.evaluate('document.querySelectorAll("dialog input[type=checkbox]").length'),0);await has('All 4 types included');
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const d=document.querySelector("dialog");return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll("[data-generation-type]")].every(el=>el.scrollWidth<=el.clientWidth+1);})()'),true);}
   state.mode='tooMany';await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await has('Choose types individually');await click('Choose types individually');await until('document.querySelectorAll("dialog input[type=checkbox]").length===4','individual choices');state.mode='normal';
@@ -189,6 +211,7 @@ try {
   await has('1 suggestion skipped.');
   await has('This format needs at least two products.');
   await has('1 batch needs attention');
+  await has('Approve recommendations before designing your layout.');
   assert.equal(await page.evaluate('!!document.querySelector(\'section[aria-label="Generation summary"] details\')'),false);
   for(const width of [1440,390,320]){
     await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
@@ -218,6 +241,8 @@ try {
     return hit?.hasAttribute('data-candidate-id');
   })()`),true,'Clicking the card body targets the same native details button');
   await page.evaluate("[...document.querySelectorAll('button')].find(el=>el.getAttribute('aria-label')==='Dismiss generation summary').click()");await until("![...document.querySelectorAll('section')].some(el=>el.getAttribute('aria-label')==='Generation summary')",'dismissed');
+  const countLayout=()=>calls.filter(call=>call.path==='/api/layouts/recommendations').length;
+  const layoutReads=countLayout();
   for(const type of ['CROSS_SELL','FBT','BANNER','BUNDLE']){
     await page.evaluate(`document.getElementById('f06-type-${type}').click()`);
     await until(`document.getElementById('f06-type-${type}').getAttribute('aria-selected')==='true'
@@ -225,6 +250,7 @@ try {
     if(type==='BANNER')await has('No banner recommendations found');
     else await until(`!!document.querySelector('[data-recommendation-card][data-type="${type}"]')`,'Cards for '+type);
   }
+  assert.equal(countLayout(),layoutReads,'Type changes reuse the run-wide readiness result');
   for(const role of ['MERCHANDISER','STORE_ADMIN']){
     if(role==='STORE_ADMIN')await login(role,1,42);
     await until("!!document.querySelector('[data-candidate-id]:not(:disabled)')",'Details ready for '+role);
@@ -238,6 +264,15 @@ try {
     await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await until("!document.querySelector('dialog[open]')&&document.activeElement?.dataset.candidateId==='62'",'Close restores View Details focus');
   }
+  state.approved=true;
+  await click('Refresh');await has('Use your approved recommendations to design your layout.');
+  await until("!!document.querySelector('[data-recommendation-card] [data-layout-ready]')",'Approved card initially ready');
+  state.changeEligibilityOnDetail=true;
+  await page.evaluate("document.querySelector('[data-candidate-id]').click()");
+  await until("document.querySelector('dialog[open] [data-status=APPROVED]')!==null",'Fresh Details retains Approved');
+  await has('Check product availability before designing your layout.');
+  await until("!!document.querySelector('[data-recommendation-card] [data-status=INELIGIBLE]') && !document.querySelector('[data-recommendation-card] [data-layout-ready]')",'Unavailable card loses layout readiness');
+  assert.equal(await page.evaluate("!!document.querySelector('[data-recommendation-card] [data-status=APPROVED]')"),true);
   assert.equal(await page.evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent==='Generate More')"),false);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (fixtures)',limitRecovery:true,noticeInLibrary:true,dismissal:true,widths:[320,390,820,1440],artifacts}));
 } catch (error) {
   try { if (page) await capture('failure'); } catch {}
