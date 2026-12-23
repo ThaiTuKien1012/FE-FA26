@@ -11,7 +11,7 @@ import { RecommendationBrowser } from '../src/features/f06/f06.browse';
 import { RecommendationGeneration, generationErrorMessage } from '../src/features/f06/f06.generate';
 import { readRecommendationLocation, recommendationPath, recommendationReturnPath } from '../src/features/f06/f06.navigation';
 import { F06DashboardContent } from '../src/features/f06/components/F06DashboardView';
-import { F06GenerationSummary } from '../src/features/f06/components/F06GenerationResult';
+import { F06GenerationToast } from '../src/features/f06/components/F06GenerationResult';
 import { F06AnalysisSummary } from '../src/features/f06/components/F06AnalysisSummary';
 import { f07f08Api } from '../src/features/f07f08/f07f08.api';
 import { StoreAnalysisDetails } from '../src/features/f05/components/StoreAnalysisDetails';
@@ -195,23 +195,22 @@ test('reused approved candidates retain their identity, decision, source relatio
   const f=setup(t);const saved=recommendation({recommendationId:900,reviewStatus:'APPROVED',version:8,utility:(parseRecommendationJson('{"utility":12345678901.123456}') as RecView).utility,sources:[...recommendation().sources,{...recommendation().sources[0],runId:43}]});
   const frozen=JSON.stringify({...saved,utility:String(saved.utility)});f.list.mock.mockImplementation(async()=>({items:[saved],page:0,pageSize:20,totalElements:1,ordering:'RANKED_WITHIN_SOURCE_RUN' as const}));f.browser.start(false);await f.browser.selectSource(43);
   assert.equal(f.browser.getSnapshot().list?.items[0],saved);assert.equal(JSON.stringify({...saved,utility:String(saved.utility)}),frozen);assert.equal(f.generate.mock.callCount(),0);
-  const html=renderToStaticMarkup(createElement(F06GenerationSummary,{result:{...generation,createdCount:0,reusedCount:1}}));assert.ok(html.includes('1 existing recommendation retained.'));assert.ok(html.includes('Previous review decisions were kept.'));assert.equal(html.includes('recommendation references'),false);
+  const html=renderToStaticMarkup(createElement(F06GenerationToast,{result:{...generation,createdCount:0,reusedCount:1},onDismiss:()=>{}}));assert.ok(html.includes('0 created · 1 reused · 1 skipped'));assert.equal(html.includes('recommendation references'),false);
 });
-test('generation summary shows non-zero outcomes and groups skipped reasons without disclosure controls',()=>{
-  const summary=(result:typeof generation)=>renderToStaticMarkup(createElement(F06GenerationSummary,{result,onDismiss:()=>{}}));
+test('generation toast shows exactly two text lines and omits zero reuse and skipped reasons',()=>{
+  const summary=(result:typeof generation)=>renderToStaticMarkup(createElement(F06GenerationToast,{result,onDismiss:()=>{}}));
   const created=summary({...generation,createdCount:9,skipped:[]});
-  assert.match(created,/9 new recommendations added\./);
-  assert.match(created,/New suggestions need review\./);
-  assert.doesNotMatch(created,/retained|skipped|<details|<summary/);
+  assert.match(created,/Recommendations generated/);
+  assert.match(created,/9 created · 0 skipped/);
+  assert.doesNotMatch(created,/reused|need review|<details|<summary/);
   const mixed=summary({...generation,reusedCount:2,skipped:[...generation.skipped,...generation.skipped.map(item=>({...item,patternId:84}))]});
-  assert.match(mixed,/2 existing recommendations retained\. Previous review decisions were kept\./);
-  assert.match(mixed,/2 suggestions skipped\./);
-  assert.equal(mixed.match(/This format needs at least two products/g)?.length,1);
-  assert.doesNotMatch(mixed,/<details|<summary|PATTERN_REQUIRES/);
-  assert.match(mixed,/Dismiss generation summary/);
+  assert.match(mixed,/1 created · 2 reused · 2 skipped/);
+  assert.equal((mixed.match(/<p /g)??[]).length,2);
+  assert.doesNotMatch(mixed,/<details|<summary|PATTERN_REQUIRES|This format needs/);
+  assert.match(mixed,/Dismiss generation notification/);
   const empty=summary({...generation,createdCount:0,reusedCount:0,recommendationIds:[],skipped:[]});
-  assert.match(empty,/No recommendations created\./);
-  assert.doesNotMatch(empty,/retained|skipped|need review/);
+  assert.match(empty,/0 created · 0 skipped/);
+  assert.doesNotMatch(empty,/reused|need review/);
 });
 test('F05 completed displayed run exposes primary navigation only to its own Store roles',t=>{
   for(const role of ['Merchandiser','Store Admin','System Admin','End-Customer'] as const)for(const status of ['COMPLETED','RUNNING','FAILED','TIMED_OUT'] as const){

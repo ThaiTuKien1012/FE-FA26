@@ -7,6 +7,7 @@ import type { RecommendationSource } from '../f06.source';
 import type { RecGenerationResult } from '../f06.types';
 import { openRunRecommendations, useRecommendationLocation } from '../f06.navigation';
 import { F06GenerationPanel } from './F06GenerationModal';
+import { F06GenerationToast } from './F06GenerationResult';
 import { F06AnalysisPicker } from './F06AnalysisPicker';
 export { F06GenerationPanel } from './F06GenerationModal';
 import { F06ExpiryProvider, useF06Expiry } from './F06ExpiryContext';
@@ -26,6 +27,11 @@ function RecommendationsWorkspace({ merchant, location }: { merchant:boolean;loc
     if(location.runId!==null)void workflow.selectSource(location.runId);
     else void workflow.loadRequests(0);
   },[location.runId,location.error,workflow]);
+  useEffect(()=>{
+    if(!notice||noticeDismissed)return;
+    const timer=window.setTimeout(()=>setNoticeDismissed(true),5000);
+    return()=>window.clearTimeout(timer);
+  },[notice,noticeDismissed]);
   const source=state.sourceRun&&state.request?{run:state.sourceRun,request:state.request}:null;
   const stableSource=useRef(source);
   if(source?.run!==stableSource.current?.run||source?.request!==stableSource.current?.request)stableSource.current=source;
@@ -43,7 +49,8 @@ function RecommendationsWorkspace({ merchant, location }: { merchant:boolean;loc
     {location.runId!==null&&state.error&&!source&&!state.sourceLoading&&<button type="button" className={miningButton} onClick={()=>void workflow.selectSource(location.runId!)}>Retry Analysis</button>}
     {generationIssue&&<p role="status" className="rounded-lg bg-amber-50 p-3 text-sm text-amber-900">{generationIssue}</p>}
     {choosing&&<F06AnalysisPicker onCancel={()=>setChoosing(false)} onSelectRun={id=>{setChoosing(false);openRunRecommendations(id);}}/>}
-    <div id="f06-browse-panel" hidden={choosing}><F06DashboardContent state={state} workflow={workflow} generationAttempted={notice?.miningRunId===state.miningRunId} generationResult={!noticeDismissed&&!choosing&&notice?.miningRunId===location.runId?notice:null} onDismissGeneration={()=>setNoticeDismissed(true)} onSelectRun={openRunRecommendations} onChooseAnalysis={()=>{setChoosing(true);setNoticeDismissed(true);}} onGenerate={openGeneration}/></div>
+    <div id="f06-browse-panel" hidden={choosing}><F06DashboardContent state={state} workflow={workflow} generationAttempted={notice?.miningRunId===state.miningRunId} onSelectRun={openRunRecommendations} onChooseAnalysis={()=>{setChoosing(true);setNoticeDismissed(true);}} onGenerate={openGeneration}/></div>
+    {notice&&!noticeDismissed&&!choosing&&notice.miningRunId===location.runId&&<F06GenerationToast result={notice} onDismiss={()=>setNoticeDismissed(true)}/>}
     {merchant&&generateOpen&&stableSource.current&&<F06GenerationPanel key={state.miningRunId} source={stableSource.current} onGenerated={generated} onPendingChange={setBusy} onClose={()=>{setGenerateOpen(false);setBusy(false);}} onCheckSaved={checkSaved}/>}
     {rulesOpen&&<F06RulesPanel onClose={()=>setRulesOpen(false)}/>}
     {expiry?.alertsOpen&&<F06ExpiryPanel onClose={expiry.closeAlerts} analysisSelected={!!source}/>}

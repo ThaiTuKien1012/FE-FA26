@@ -141,6 +141,7 @@ async function fixture({ requestId, request }) {
     body={...data,items,totalElements:items.length,page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20)};
   }
   else if (url.pathname === '/api/recommendations/62' && request.method === 'GET') {
+    while(state.holdDetail&&!closing)await sleep(20);
     if(state.changeEligibilityOnDetail){state.ineligible=true;state.changeEligibilityOnDetail=false;}
     body=fixtureRecommendation({rank:null});
   }
@@ -205,14 +206,18 @@ try {
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const d=document.querySelector("dialog");return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll("[data-generation-type]")].every(el=>el.scrollWidth<=el.clientWidth+1);})()'),true);}
   state.mode='tooMany';await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await has('Choose types individually');await click('Choose types individually');await until('document.querySelectorAll("dialog input[type=checkbox]").length===4','individual choices');state.mode='normal';
   await page.evaluate('for(const e of document.querySelectorAll("dialog input[type=checkbox]"))if(e.value!=="BUNDLE")e.click()');await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await until('!document.querySelector("#f06-generate-form")','generated');await until('document.querySelectorAll("[data-recommendation-card]").length===1','saved card loaded');
-  await until("[...document.querySelectorAll('section')].some(el=>el.getAttribute('aria-label')==='Generation summary')",'notice');assert.equal(await page.evaluate("[...document.querySelectorAll('section[aria-labelledby=f06-dashboard-title] section')].some(el=>el.getAttribute('aria-label')==='Generation summary')"),true);
-  await has('1 new recommendation added.');
-  await has('New suggestions need review.');
-  await has('1 suggestion skipped.');
-  await has('This format needs at least two products.');
+  await has('Recommendations generated');
+  await has('1 created · 1 skipped');
   await has('1 batch needs attention');
   await has('Approve recommendations before designing your layout.');
-  assert.equal(await page.evaluate('!!document.querySelector(\'section[aria-label="Generation summary"] details\')'),false);
+  assert.equal(await page.evaluate(`(()=>{
+    const toast=document.querySelector('[data-f06-generation-toast]');
+    const library=document.querySelector('[aria-labelledby=f06-dashboard-title]');
+    const bounds=toast.getBoundingClientRect();
+    return !library.contains(toast)&&getComputedStyle(toast).position==='fixed'
+      &&Math.abs(bounds.top-16)<=1&&document.documentElement.clientWidth-bounds.right<=25
+      &&[...toast.querySelectorAll('[role=status] p')].map(p=>p.textContent).join('|')==='Recommendations generated|1 created · 1 skipped';
+  })()`),true,'Two-line toast is fixed at the top right outside the Library');
   for(const width of [1440,390,320]){
     await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await page.evaluate(`(()=>{
@@ -240,7 +245,11 @@ try {
     const hit=document.elementFromPoint(rect.left+2,rect.top+2);
     return hit?.hasAttribute('data-candidate-id');
   })()`),true,'Clicking the card body targets the same native details button');
-  await page.evaluate("[...document.querySelectorAll('button')].find(el=>el.getAttribute('aria-label')==='Dismiss generation summary').click()");await until("![...document.querySelectorAll('section')].some(el=>el.getAttribute('aria-label')==='Generation summary')",'dismissed');
+  const libraryPosition="document.querySelector('[aria-labelledby=f06-dashboard-title]').getBoundingClientRect().top-document.querySelector('main').getBoundingClientRect().top";
+  const libraryTop=await page.evaluate(libraryPosition);
+  await page.evaluate("document.querySelector('[aria-label=\"Dismiss generation notification\"]').click()");
+  await until("!document.querySelector('[data-f06-generation-toast]')",'Manually dismissed');
+  assert.equal(await page.evaluate(libraryPosition),libraryTop,'Dismiss does not shift the Library');
   const countLayout=()=>calls.filter(call=>call.path==='/api/layouts/recommendations').length;
   const layoutReads=countLayout();
   for(const type of ['CROSS_SELL','FBT','BANNER','BUNDLE']){
@@ -263,6 +272,12 @@ try {
     await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
     await until("!document.querySelector('dialog[open]')&&document.activeElement?.dataset.candidateId==='62'",'Close restores View Details focus');
+    state.holdDetail=true;
+    await page.evaluate("window.detailsOpener=document.querySelector('[data-candidate-id]');window.detailsOpener.click()");
+    await until("document.querySelector('dialog[open]')?.innerText.includes('Loading recommendation details')",'Details remains loading');
+    await page.evaluate("document.querySelector('dialog[open] [aria-label=\"Close recommendation details\"]').click()");
+    await until("!document.querySelector('dialog[open]')&&document.activeElement===window.detailsOpener",'Close button restores the exact opener even while Details is loading');
+    state.holdDetail=false;
   }
   state.approved=true;
   await click('Refresh');await has('Use your approved recommendations to design your layout.');
@@ -273,7 +288,17 @@ try {
   await has('Check product availability before designing your layout.');
   await until("!!document.querySelector('[data-recommendation-card] [data-status=INELIGIBLE]') && !document.querySelector('[data-recommendation-card] [data-layout-ready]')",'Unavailable card loses layout readiness');
   assert.equal(await page.evaluate("!!document.querySelector('[data-recommendation-card] [data-status=APPROVED]')"),true);
-  assert.equal(await page.evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent==='Generate More')"),false);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (fixtures)',limitRecovery:true,noticeInLibrary:true,dismissal:true,widths:[320,390,820,1440],artifacts}));
+  assert.equal(await page.evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent==='Generate More')"),false);
+  state.savedEmpty=true;state.mode='empty';
+  await login('MERCHANDISER',1,42);await has('Generate Recommendations');await click('Generate Recommendations');
+  await until('!!document.querySelector("#f06-generate-form")','Generation modal ready again');
+  await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');
+  await has('0 created · 0 skipped');
+  const shown=Date.now();
+  await until("!document.querySelector('[data-f06-generation-toast]')",'Toast automatically dismissed');
+  assert.ok(Date.now()-shown>=4500&&Date.now()-shown<6500,'Toast remains visible for about five seconds');
+  await has('No Recommendations Found');
+  assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (fixtures)',limitRecovery:true,fixedToast:true,dismissal:true,focusRestoredForBothRoles:true,widths:[320,390,820,1440],artifacts}));
 } catch (error) {
   try { if (page) await capture('failure'); } catch {}
   const context=page?await page.evaluate('({url:location.pathname+location.search,text:document.body.innerText.slice(-1800)})').catch(()=>null):null;

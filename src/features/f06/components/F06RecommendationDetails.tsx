@@ -81,7 +81,7 @@ export function F06RecommendationDetails({state,workflow}:{state:RecommendationB
   const close=()=>{if(!state.reviewPending)workflow.closeDetail();};
   const closeRef=useRef(close);closeRef.current=close;
   useEffect(()=>{
-    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,node=dialog.current,overflow=document.body.style.overflow;
+    const node=dialog.current,overflow=document.body.style.overflow;
     const cancel=(event:Event)=>{event.preventDefault();closeRef.current();};
     const keydown=(event:KeyboardEvent)=>{
       if(event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&node?.open){
@@ -93,7 +93,7 @@ export function F06RecommendationDetails({state,workflow}:{state:RecommendationB
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeRef.current();}
     };
     node?.addEventListener('cancel',cancel);document.addEventListener('keydown',keydown,true);node?.showModal();document.body.style.overflow='hidden';
-    return()=>{document.removeEventListener('keydown',keydown,true);node?.removeEventListener('cancel',cancel);node?.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});else document.getElementById('f06-library-tab')?.focus({preventScroll:true});};
+    return()=>{document.removeEventListener('keydown',keydown,true);node?.removeEventListener('cancel',cancel);node?.close();document.body.style.overflow=overflow;};
   },[]);
   const reviewing=state.role==='Merchandiser'&&state.detail?.reviewStatus==='PENDING_REVIEW'&&!state.detailLoading&&!state.detailError;
   return <dialog ref={dialog} tabIndex={-1} data-recommendation-detail={state.detailId} aria-labelledby="f06-detail-title" aria-modal="true" className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[800px] flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white p-0 text-[#191C1B] shadow-xl backdrop:bg-black/30 open:flex">
