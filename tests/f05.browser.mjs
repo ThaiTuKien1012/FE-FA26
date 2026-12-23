@@ -156,7 +156,7 @@ async function paused({requestId,request}){
       const sent=JSON.parse(request.postData);postBodies.push(request.postData);
       assert.deepEqual(Object.keys(sent).sort(),path.startsWith('/api/system/')?['requestKey','snapshotId','storeId']:['requestKey','snapshotId']);if(path==='/api/mining/requests')assert.equal(fixtureRole,'Merchandiser');
       state.compare=false;state.hasRequest=true;state.requestReads=0;
-      if(state.submitError){code=state.submitError.code;body={error:state.submitError.message};}else {
+      if(state.submitError){code=state.submitError.code;body={error:state.submitError.message,code:state.submitError.errorCode};}else {
       if(state.failPost){state.failPost=false;await cdp.call('Fetch.failRequest',{requestId,errorReason:'ConnectionReset'});return;}
       code=202;body={...efimRequestFixture(),snapshotId:sent.snapshotId,requestKey:sent.requestKey};}
     }else {
@@ -217,6 +217,73 @@ async function captureSettingsPage(name) {
 async function capture(name){assert.equal(await evaluate("/remaining runs|next available run|runs per week|runs per month/i.test(document.querySelector('main')?.innerText||'')"),false,'No invented quota UI');if (!artifactDirectory) return;await sleep(100);const shot=await cdp.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:!(/^(add-account|edit-)/.test(name))});writeFileSync(join(artifactDirectory,name+'.png'),Buffer.from(shot.data,'base64'));}
 async function select(label,value){assert.equal(await evaluate("(()=>{const e=document.querySelector('select[aria-label="+JSON.stringify(label)+"]');if(!e||e.disabled)return false;e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()"),true,'Select '+label);}
 const checks=[];
+async function checkRunAnalysisLayout(limitReached) {
+  for (const width of [390, 820, 1440]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 768 });
+    const layout = await evaluate(`(() => {
+      const panel = document.querySelector('section[aria-labelledby="mining-submit-title"]');
+      const row = panel.querySelector('form');
+      const button = row.querySelector('button[type=submit]');
+      const first = row.firstElementChild;
+      const alerts = [...panel.querySelectorAll('[role=alert]')].map(alert => [...alert.children].map(line => line.textContent));
+      const bounds = row.getBoundingClientRect();
+      return {
+        summary: panel.querySelector('h2 + p').textContent,
+        indicator: Boolean(panel.querySelector('h2 + p svg[aria-hidden=true]')),
+        first: first.textContent,
+        button: button.textContent,
+        icon: Boolean(button.querySelector('svg')),
+        disabled: button.disabled,
+        aligned: widthOnSameRow(first, button),
+        fits: row.scrollWidth <= row.clientWidth + 1 && Math.abs(button.getBoundingClientRect().right - bounds.right) <= 1,
+        alerts,
+      };
+      function widthOnSameRow(left, right) {
+        const a = left.getBoundingClientRect(), b = right.getBoundingClientRect();
+        return a.right <= b.left && Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1;
+      }
+    })()`);
+    assert.equal(layout.summary, 'Snapshot #2 selected');
+    assert.equal(layout.indicator, true);
+    assert.equal(layout.first, limitReached ? 'View Analysis History' : 'Daily limit: 3 analysis requests');
+    assert.equal(layout.button, 'Run Analysis');
+    assert.equal(layout.icon, false);
+    assert.equal(layout.disabled, limitReached);
+    assert.ok(layout.fits, 'Action row fits at ' + width);
+    if (width >= 820) assert.ok(layout.aligned, 'Actions share a row at ' + width);
+    assert.deepEqual(layout.alerts, limitReached ? [['Daily limit reached', 'You can run another analysis tomorrow.']] : []);
+  }
+}
+async function checkDailyLimit() {
+  await textIncludes('Daily limit: 3 analysis requests');
+  await textIncludes('Minimum Utility is managed by System Admin.');
+  await evaluate(`(()=>{window.f05RealDate=Date;window.f05LimitNow='2026-12-20T16:59:30Z';
+    window.Date=class extends window.f05RealDate{constructor(...args){super(...(args.length?args:[window.f05LimitNow]));}};
+  })()`);
+  await evaluate("document.querySelector('input[name=snapshotId]').click()");
+  await until("document.querySelector('main button[type=submit]')?.disabled===false", 'Selected snapshot enables Run Analysis');
+  await checkRunAnalysisLayout(false);
+  state.submitError={code:429,errorCode:'ANOTHER_RATE_LIMIT',message:'Fixture-only rate limit'};
+  await submitMining();await textIncludes('The analysis service is receiving too many requests.');
+  const limitedBody=postBodies.at(-1);
+  await textIncludes('Saved submission');
+  state.submitError={code:429,errorCode:'MINING_DAILY_LIMIT_EXCEEDED',message:'Fixture-only daily quota'};
+  await click('Retry same submission');await textIncludes('Daily limit reached');
+  await until("!document.querySelector('main button[type=submit]')?.textContent.includes('Submitting')", 'Quota rejection settled');
+  await checkRunAnalysisLayout(true);
+  assert.equal(postBodies.at(-1),limitedBody);
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.innerText==='Retry same submission')"),false);
+  assert.equal(await evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('paspm:f05:efim:v3:'))"),false);
+  assert.equal(await evaluate("document.querySelector('input[name=snapshotId]').matches(':disabled')"),false,'Daily limit does not lock snapshot picker');
+  assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"),true);
+  await click('View Analysis History');await until("location.pathname==='/mining' && new URLSearchParams(location.search).get('view')==='history'",'Quota links to Analysis History');
+  await click('Run Analysis');await textIncludes('Daily limit reached');
+  await evaluate("window.f05LimitNow='2026-12-20T17:00:01Z';window.dispatchEvent(new Event('focus'))");
+  await until("!document.querySelector('main button[type=submit]').disabled",'Run Analysis re-enabled at Store midnight');
+  await evaluate("window.Date=window.f05RealDate");
+  state.submitError=null;
+  checks.push('Daily quota is identified by the exact error code; generic 429 retries the original key, confirmed rejection clears it and leaves the picker usable, History link and Store midnight recovery');
+}
 try{
   await untilFile();
   const port=Number(readFileSync(join(profile,'DevToolsActivePort'),'utf8').split(/\r?\n/)[0]);
@@ -229,6 +296,16 @@ try{
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
 
 
+  if (process.argv.includes('--limits-only')) {
+    await session('Merchandiser','/mining?view=setup');
+    await textIncludes('Snapshot #2');
+    await textIncludes('Select a snapshot above.');
+    assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"), true);
+    await checkDailyLimit();
+    await session('Store Admin','/mining?view=setup');
+    await textIncludes('Read-only access');
+    assert.equal(await evaluate('Boolean(document.querySelector("#mining-submit-title"))'),false);
+  } else {
   if(process.env.F05_CONVERSION_ONLY !== 'true') {
   await session(null,'/admin/lambda-policy');await textIncludes('Sign in to your account');await session(null);await textIncludes('Sign in to your account');checks.push('guest direct routes return Login');
   state.holdConfig=true;await session('System Admin');await textIncludes('Loading...');
@@ -395,6 +472,7 @@ try{
   state.snapshotCount=11;await click('Refresh snapshots');await textIncludes('Snapshot #11');await click('Next');await textIncludes('Snapshot #12');await until("document.querySelector('nav[aria-label=\"Snapshot pages\"] [aria-current=page]')?.innerText==='2'",'Snapshot page 2');assert.ok(state.calls.some(c=>c.path==='/api/mining/snapshots'&&c.search.includes('page=1')));await click('Previous');await textIncludes('Snapshot #2');state.snapshotCount=1;await click('Refresh snapshots');await until("document.querySelectorAll('input[name=snapshotId]').length===1",'One compact snapshot');assert.equal(await evaluate("!!document.querySelector('nav[aria-label=\"Snapshot pages\"]')"),false);await noStoreDebug();
   await textIncludes('01/09/2026');await textIncludes('30/09/2026');await textIncludes('27/10/2026');
   for(const count of [1,8,0]){state.snapshotWarnings=Array(count).fill('MISSING_PUSH_DAY');await click('Refresh snapshots');await until("document.querySelectorAll('input[name=snapshotId]').length===1",'Snapshot loaded');if(count)await textIncludes(count+(count===1?' warning':' warnings'));assert.equal(await evaluate("document.querySelector('[aria-label=\"Snapshot selection\"]').textContent.includes('MISSING_PUSH_DAY')"),false);}state.snapshotWarnings=['MISSING_PUSH_DAY'];
+  await checkDailyLimit();
   const storePostBefore=postBodies.length;
   await evaluate("document.querySelector('input[name=snapshotId]').click()");await openConfirmation();await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await until("!document.querySelector('dialog[open]')",'Escape cancels analysis confirmation');assert.equal(postBodies.length,storePostBefore);await openConfirmation();await click('Cancel');assert.equal(postBodies.length,storePostBefore);await capture('merchandiser-run-mining');
   for(const width of [390,820,1440]){await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);if(width===390)assert.equal(await evaluate("document.querySelector('aside').getBoundingClientRect().height<innerHeight/2"),true);await capture('merchandiser-run-'+width);}
@@ -764,6 +842,7 @@ try{
   await textIncludes('Signed out successfully.');
   checks.push('Store Admin read-only and legacy HUI/dual-run rendering; Merchandiser reads and F03 permissions; Customer/admin isolation, back/forward and Logout preserved');
 
+  }
   assert.equal(state.calls.some(x=>x.path.endsWith('/benchmark')),false);
   assert.equal(state.calls.some(x=>x.method==='POST'&&x.path==='/api/system/mining/requests'),false);
   assert.equal(state.calls.some(x=>/quota|usage-limit|remaining-runs/i.test(x.path)),false);
