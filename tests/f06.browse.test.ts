@@ -271,7 +271,7 @@ test('mobile cards preserve important data and confidence is only shown when app
   const html = table(resultPage({}, [bundle]));
   assert.ok(html.includes('aria-label="Product recommendation cards"')); assert.ok(html.includes('data-product-group'));
   for (const text of ['these products']) assert.ok(html.includes(text));
-  assert.ok(html.includes('data-status="PENDING_REVIEW"'));assert.ok(!html.includes('View Details'));assert.ok(html.includes('Open recommendation:'));assert.equal(/Suggestion #|Snapshot #|Historical utility/.test(html),false);
+  assert.ok(html.includes('data-status="PENDING_REVIEW"'));assert.ok(html.includes('>View Details</button>'));assert.ok(html.includes('View Details for'));assert.equal(/Suggestion #|Snapshot #|Historical utility/.test(html),false);
   const options=renderToStaticMarkup(createElement(F06RecommendationOptions,{items:[bundle],onSelect:()=>{}}));
   assert.ok(options.includes('Needs review'));assert.ok(options.includes('View Details'));
   assert.equal(content(bundle).includes('>Add-on purchase rate</dt>'), false);

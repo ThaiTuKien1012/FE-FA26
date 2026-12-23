@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { conversionRequestFixture, conversionRunFixture, progressFixture } from './f05.fixtures.ts';
-import { generation, policy, recommendation } from './f06.fixtures.ts';
+import { expiryPage, generation, policy, recommendation } from './f06.fixtures.ts';
 import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -79,7 +79,7 @@ async function login(role='MERCHANDISER',storeId=1,runId=null) {
 async function chooseSource(requestId=17,runId=42){
    const selector='[data-select-analysis="'+requestId+'"]';await until('!!document.querySelector('+JSON.stringify(selector)+')','Analysis row');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
    const run='[data-select-run="'+runId+'"]';await until('!!document.querySelector('+JSON.stringify(run)+')||(!document.querySelector("[data-analysis-picker]")&&!!document.querySelector('+JSON.stringify('[data-selected-run="'+runId+'"]')+'))','Auto selected or explicit completed result');
-   if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 matching recommendations');
+   if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 recommendations');
    assert.equal(await page.evaluate('(()=>{const selected=document.querySelector("[data-selected-run]");const button=document.querySelector("button[data-layout-href]");return button?.dataset.layoutHref===`/layouts-campaigns?snapshotId=${selected.dataset.selectedSnapshot}&miningRunId=${selected.dataset.selectedRun}`})()'), true, 'F06 offers direct F07 navigation with the selected snapshot and run');
   }
 async function selectCompleted() {
@@ -90,8 +90,10 @@ async function signInThroughForm() {
   await until('!!document.querySelector("#identifier")','Sign-in form');await select('identifier','fixture@example.invalid');await select('passcode','Fixture-password-2026!');
   await page.evaluate('document.querySelector("#identifier").closest("form").requestSubmit()');
 }
-async function capture(name) { if (!artifacts) return;
-  const screenshot = await page.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+async function capture(name,selector) { if (!artifacts) return;
+  const clip=selector?await page.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return {x:Math.floor(r.left+scrollX),y:Math.floor(r.top+scrollY),width:Math.floor(r.width),height:Math.ceil(r.height),scale:1};})()`):undefined;
+  const screenshot = await page.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
   writeFileSync(join(artifacts, name + '.png'), Buffer.from(screenshot.data, 'base64'));
 }
 async function fixture({ requestId, request }) {
@@ -121,7 +123,12 @@ async function fixture({ requestId, request }) {
   }
   else if (/^\/api\/products\/\d+$/.test(url.pathname)) body = { id: Number(url.pathname.split('/').at(-1)), name: url.pathname.endsWith('/31') ? 'Fixture milk' : 'Fixture bread' };
   else if (url.pathname === '/api/recommendations/config') body = policy;
-  else if (url.pathname === '/api/recommendations/expiry-push') body={items:[],page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:0,asOfDate:'2026-11-26',timeZone:'Asia/Ho_Chi_Minh',checkedAt:'2026-11-25T17:00:00Z',warnings:[]};
+  else if (url.pathname === '/api/recommendations/expiry-push') {
+    const data=expiryPage();
+    const items=url.searchParams.get('productId')==='32'?[]:data.items;
+    body={...data,items,totalElements:items.length,page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20)};
+  }
+  else if (url.pathname === '/api/recommendations/62' && request.method === 'GET') body=recommendation({rank:1,storeId:state.storeId});
   else if (url.pathname === '/api/recommendations') {
     const runId=Number(url.searchParams.get('miningRunId'));assert.ok(Number.isSafeInteger(runId)&&runId>0,'No unscoped Library request');
     if(url.searchParams.has('type')&&url.searchParams.get('pageSize')==='1'){assert.equal(url.searchParams.has('reviewStatus'),false,'Saved counts include every review status');assert.equal(url.searchParams.get('page'),'0');while(state.holdCounts&&!closing)await sleep(20);}
@@ -176,8 +183,61 @@ try {
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const d=document.querySelector("dialog");return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll("[data-generation-type]")].every(el=>el.scrollWidth<=el.clientWidth+1);})()'),true);}
   state.mode='tooMany';await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await has('Choose types individually');await click('Choose types individually');await until('document.querySelectorAll("dialog input[type=checkbox]").length===4','individual choices');state.mode='normal';
   await page.evaluate('for(const e of document.querySelectorAll("dialog input[type=checkbox]"))if(e.value!=="BUNDLE")e.click()');await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await until('!document.querySelector("#f06-generate-form")','generated');await until('document.querySelectorAll("[data-recommendation-card]").length===1','saved card loaded');
-  await until("[...document.querySelectorAll('section')].some(el=>el.getAttribute('aria-label')==='Generation summary')",'notice');assert.equal(await page.evaluate("[...document.querySelectorAll('section[aria-labelledby=f06-dashboard-title] section')].some(el=>el.getAttribute('aria-label')==='Generation summary')"),true);await capture('library-notice');
+  await until("[...document.querySelectorAll('section')].some(el=>el.getAttribute('aria-label')==='Generation summary')",'notice');assert.equal(await page.evaluate("[...document.querySelectorAll('section[aria-labelledby=f06-dashboard-title] section')].some(el=>el.getAttribute('aria-label')==='Generation summary')"),true);
+  await has('1 new recommendation added.');
+  await has('New suggestions need review.');
+  await has('1 suggestion skipped.');
+  await has('This format needs at least two products.');
+  await has('1 batch needs attention');
+  assert.equal(await page.evaluate('!!document.querySelector(\'section[aria-label="Generation summary"] details\')'),false);
+  for(const width of [1440,390,320]){
+    await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await page.evaluate(`(()=>{
+      const alert=document.querySelector('[data-expiry-notice]');
+      const tabs=[...document.querySelectorAll('[aria-label="Recommendation types"] [role=tab]')];
+      const card=document.querySelector('[data-recommendation-card]');
+      const button=card.querySelector('[data-candidate-id]');
+      const fits=element=>element.scrollWidth<=element.clientWidth+1;
+      return document.documentElement.scrollWidth<=innerWidth+1&&fits(alert)&&tabs.length===4
+        &&tabs.every(tab=>fits(tab)&&tab.clientHeight>=42&&tab.clientHeight<=50)
+        &&fits(card)&&button.textContent==='View Details';
+    })()`),true,'Compact expiry alert, tabs and card at '+width);
+    if(width!==320)await capture(width===1440?'recommendations-desktop':'recommendations-mobile','main');
+  }
+  await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await page.evaluate("document.querySelector('[data-expiry-notice]').click()");
+  await until("document.querySelector('dialog[open]')?.innerText.includes('Expiry Alerts')",'Compact expiry alert opens its dialog');
+  await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+  await until("!document.querySelector('dialog[open]')",'Expiry dialog closed');
+  assert.equal(await page.evaluate(`(()=>{
+    const proposal=document.querySelector('[data-retail-proposal]');
+    proposal.scrollIntoView({block:'center'});
+    const rect=proposal.getBoundingClientRect();
+    const hit=document.elementFromPoint(rect.left+2,rect.top+2);
+    return hit?.hasAttribute('data-candidate-id');
+  })()`),true,'Clicking the card body targets the same native details button');
   await page.evaluate("[...document.querySelectorAll('button')].find(el=>el.getAttribute('aria-label')==='Dismiss generation summary').click()");await until("![...document.querySelectorAll('section')].some(el=>el.getAttribute('aria-label')==='Generation summary')",'dismissed');
+  for(const type of ['CROSS_SELL','FBT','BANNER','BUNDLE']){
+    await page.evaluate(`document.getElementById('f06-type-${type}').click()`);
+    await until(`document.getElementById('f06-type-${type}').getAttribute('aria-selected')==='true'
+      && document.getElementById('f06-type-panel').getAttribute('aria-busy')==='false'`,'Selected '+type);
+    if(type==='BANNER')await has('No banner recommendations found');
+    else await until(`!!document.querySelector('[data-recommendation-card][data-type="${type}"]')`,'Cards for '+type);
+  }
+  for(const role of ['MERCHANDISER','STORE_ADMIN']){
+    if(role==='STORE_ADMIN')await login(role,1,42);
+    await until("!!document.querySelector('[data-candidate-id]:not(:disabled)')",'Details ready for '+role);
+    await page.evaluate("document.querySelector('[data-candidate-id]').focus()");
+    await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
+    await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    await until("!!document.querySelector('dialog[open][data-recommendation-detail=\"62\"]')",'Details opened by keyboard');
+    await has('Recommended products');
+    assert.equal(await page.evaluate("!!document.querySelector('dialog[open] [aria-label=\"Decision actions\"]')"),role==='MERCHANDISER');
+    await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+    await until("!document.querySelector('dialog[open]')&&document.activeElement?.dataset.candidateId==='62'",'Close restores View Details focus');
+  }
   assert.equal(await page.evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent==='Generate More')"),false);assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (fixtures)',limitRecovery:true,noticeInLibrary:true,dismissal:true,widths:[320,390,820,1440],artifacts}));
 } catch (error) {
   try { if (page) await capture('failure'); } catch {}

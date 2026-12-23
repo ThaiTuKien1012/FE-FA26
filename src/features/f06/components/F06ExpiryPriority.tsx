@@ -24,13 +24,10 @@ export function F06ExpiryNoticeContent({state,onOpen}:{state:LiveExpiryState;onO
   const summary=loading?'Checking expiry alerts...':state.error?'Expiry alerts are temporarily unavailable.':due?
     quantityLabel(confirmed!.totalElements,'batch','batches')+(confirmed!.totalElements===1?' needs attention':' need attention'):
     missing?'Some batches need a Push Day.':inventoryWarning?'Some inventory information needs checking.':'No batches currently require selling priority.';
-  const description=loading?'Open Expiry Alerts to review batch information.':state.error?'Open details and use Refresh Alerts to try again.':due?
-    'Prioritize selling these products before they expire.':missing?'Store Admin needs to set a Push Day before selling-priority alerts can be determined.':
-    inventoryWarning?'Open details to review the inventory notices.':'Open details to review batch information or refresh the latest check.';
-  return <button type="button" data-expiry-notice data-expiry-state={status} data-due-count={confirmed?.totalElements} aria-haspopup="dialog" aria-labelledby={id+'-title '+id+'-summary'} aria-describedby={id+'-description'} onClick={onOpen}
-    className={'flex w-full items-center gap-3 rounded-xl border text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] '+(due?'p-4 ':'p-3 ')+(amber?'border-amber-200 bg-amber-50 text-amber-950 hover:bg-amber-100/70':'border-[#E7E2D8] bg-white text-[#243B30] hover:bg-[#F5F7F2]')}>
+  return <button type="button" data-expiry-notice data-expiry-state={status} data-due-count={confirmed?.totalElements} aria-haspopup="dialog" aria-labelledby={id+'-title '+id+'-summary'} onClick={onOpen}
+    className={'flex min-h-11 w-full items-center gap-2.5 rounded-xl border px-3 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] '+(amber?'border-amber-200 bg-amber-50 text-amber-950 hover:bg-amber-100/70':'border-[#E7E2D8] bg-white text-[#243B30] hover:bg-[#F5F7F2]')}>
     <Icon aria-hidden="true" className={'h-5 w-5 shrink-0 '+(loading?'animate-spin motion-reduce:animate-none text-[#6D7974]':amber?'text-amber-700':'text-[#66816F]')}/>
-    <span className="min-w-0 flex-1"><span id={id+'-title'} className="block text-sm font-semibold">Expiry Alerts</span><span id={id+'-summary'} aria-live="polite" aria-atomic="true" className={'mt-0.5 block break-words '+(due?'text-base font-semibold':'text-sm font-medium')}>{summary}</span><span id={id+'-description'} className={'mt-1 block text-xs leading-5 '+(amber?'text-amber-900':'text-[#6D7974]')}>{description}</span></span>
+    <span className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-3 gap-y-0.5"><span id={id+'-title'} className="text-sm font-semibold">Expiry Alerts</span><span id={id+'-summary'} aria-live="polite" aria-atomic="true" className={'min-w-0 break-words text-sm '+(due?'font-semibold':'font-medium')}>{summary}</span></span>
     <ChevronRight aria-hidden="true" className="h-4 w-4 shrink-0 opacity-70"/>
   </button>;
 }

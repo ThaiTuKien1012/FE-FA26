@@ -172,17 +172,17 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' });
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module');
-  await login();await has('45 matching recommendations');
+  await login();await has('45 recommendations');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-candidate-id]")].map(el=>el.dataset.candidateId)'),['62','63']);
   assert.equal(await page.evaluate('document.querySelectorAll("[role=tab]").length'),4);
   assert.equal(await page.evaluate('/Snapshot #|Rule set|Historical utility|Suggestion #/.test([...document.querySelectorAll("[data-recommendation-card]")].map(el=>el.innerText).join(" "))'),false);
-  await click('Next recommendations');await has('Page 2 of 3');await select('f06-filter-review','APPROVED');await select('f06-filter-size','10');await has('Page 1 of 5');
+  await click('Next');await has('Page 2 of 3');await select('f06-filter-review','APPROVED');await select('f06-filter-size','10');await has('Page 1 of 5');
   assert.deepEqual(Object.fromEntries(new URLSearchParams(calls.filter(c=>c.path==='/api/recommendations').at(-1).query)),{page:'0',pageSize:'10',type:'BUNDLE',reviewStatus:'APPROVED',miningRunId:'42'});
   await select('f06-filter-review','');await select('f06-filter-size','20');await has('Page 1 of 3');
-  await click('Change Analysis');await until('!!document.querySelector("[data-select-analysis]")','Analysis rows');await page.evaluate('document.querySelector("[data-select-analysis]").click()');await has('45 matching recommendations');assert.equal(await page.evaluate('document.querySelector("[data-selected-run]").dataset.selectedRun'),'42','One completed result under a failed request is selected directly');
+  await click('Change Analysis');await until('!!document.querySelector("[data-select-analysis]")','Analysis rows');await page.evaluate('document.querySelector("[data-select-analysis]").click()');await has('45 recommendations');assert.equal(await page.evaluate('document.querySelector("[data-selected-run]").dataset.selectedRun'),'42','One completed result under a failed request is selected directly');
   assert.equal(await page.evaluate('document.querySelector("[data-rank]").dataset.rank'),'1');
   state.listStatus=409;await click('Refresh');await has('Choose another analysis');const limitReads=calls.filter(c=>c.path==='/api/recommendations').length;await sleep(100);assert.equal(calls.filter(c=>c.path==='/api/recommendations').length,limitReads);
-  state.listStatus=200;await click('Retry Recommendations');await has('45 matching recommendations');
+  state.listStatus=200;await click('Retry Recommendations');await has('45 recommendations');
   checks.push('run/type/review filters and page size use Backend params immediately; pagination/reset page, exact server order, historical completed source and ranked limit without retry');
 
   await openDetails(1062);await has('Fixture bread');
@@ -203,22 +203,22 @@ try {
 
   state.empty=true;await click('Refresh');await has('No bundle recommendations found');state.network=true;await click('Refresh');await has('Check your connection');state.network=false;
   state.empty=false;state.holdList=true;await click('Retry Recommendations');await has('Checking saved recommendations...');state.empty=true;await login('MERCHANDISER',2);state.holdList=false;await has('No bundle recommendations found');assert.equal(await page.evaluate('!!document.querySelector("[data-recommendation-card]")'),false);
-  state.empty=false;const beforeStore=calls.length;await login('STORE_ADMIN');await has('45 matching recommendations');
+  state.empty=false;const beforeStore=calls.length;await login('STORE_ADMIN');await has('45 recommendations');
   assert.equal(await page.evaluate('[...document.querySelectorAll("button")].some(el=>el.textContent==="Generate Recommendations")'),false);
   assert.equal(calls.slice(beforeStore).some(call=>call.path.endsWith('/generate')),false);assert.ok(calls.slice(beforeStore).some(call=>call.path==='/api/mining/runs/42'));
-  await has('Fixture milk');const nameReads=calls.filter(call=>/^\/api\/products\/\d+$/.test(call.path)).length;await click('Next recommendations');await has('Page 2 of 3');await has('Fixture milk');assert.equal(calls.filter(call=>/^\/api\/products\/\d+$/.test(call.path)).length,nameReads);await click('Previous recommendations');await has('Page 1 of 3');
+  await has('Fixture milk');const nameReads=calls.filter(call=>/^\/api\/products\/\d+$/.test(call.path)).length;await click('Next');await has('Page 2 of 3');await has('Fixture milk');assert.equal(calls.filter(call=>/^\/api\/products\/\d+$/.test(call.path)).length,nameReads);await click('Previous');await has('Page 1 of 3');
   for(const [review,availability,ready] of [['PENDING_REVIEW','INELIGIBLE',false],['APPROVED','ELIGIBLE',true],['REJECTED','NEEDS_RECHECK',false]]){
-    state.reviewStatus=review;state.availability=availability;state.ready=ready;await click('Refresh');await has('45 matching recommendations');
+    state.reviewStatus=review;state.availability=availability;state.ready=ready;await click('Refresh');await has('45 recommendations');
     assert.equal(await page.evaluate('Boolean(document.querySelector('+JSON.stringify('[data-recommendation-card] [data-status="'+review+'"]')+'))'),true);
     await openDetails(62);assert.equal(await page.evaluate('Boolean(document.querySelector('+JSON.stringify('dialog [data-status="'+availability+'"]')+'))'),true);assert.equal(await page.evaluate('!!document.querySelector("#f06-review-reason")'),false);await closeDetails();
   }
-  state.reviewStatus='APPROVED';state.availability='ELIGIBLE';state.ready=true;await click('Refresh');await has('45 matching recommendations');
+  state.reviewStatus='APPROVED';state.availability='ELIGIBLE';state.ready=true;await click('Refresh');await has('45 recommendations');
   for(const width of [390,768,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);await openDetails(62);assert.equal(await page.evaluate('document.querySelector("dialog").scrollWidth<=innerWidth+1'),true);assert.equal(await page.evaluate('[...document.querySelectorAll("[data-status]")].filter(el=>el.getClientRects().length).every(el=>getComputedStyle(el).whiteSpace==="nowrap")'),true);await closeDetails();}
-  state.namesUnavailable=true;await login('STORE_ADMIN');await has('45 matching recommendations');await openDetails(62);await has('Some product names are unavailable.');await closeDetails();state.namesUnavailable=false;
+  state.namesUnavailable=true;await login('STORE_ADMIN');await has('45 recommendations');await openDetails(62);await has('Some product names are unavailable.');await closeDetails();state.namesUnavailable=false;
   for(const role of ['SYSTEM_ADMIN','END_CUSTOMER']){await login(role);await until('!document.querySelector("#f06-dashboard-title")','denied actor');}
   checks.push('loading/network/empty states, session and Store changes discard stale reads; Store Admin cards/Details read-only, cached names, approved/unavailable/recheck statuses, responsive labels and denied actors');
 
-  state.visual=true;state.reviewStatus='PENDING_REVIEW';state.availability='ELIGIBLE';state.empty=false;state.ready=false;await login();await has('25 matching recommendations');
+  state.visual=true;state.reviewStatus='PENDING_REVIEW';state.availability='ELIGIBLE';state.empty=false;state.ready=false;await login();await has('25 recommendations');
   const expected={BUNDLE:['62','67'],CROSS_SELL:['1063','1064'],FBT:['2066'],BANNER:['3065']};
   for(const type of types){await chooseType(type);assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-candidate-id]")].map(el=>el.dataset.candidateId)'),expected[type]);assert.equal(await page.evaluate('[...document.querySelectorAll("[data-recommendation-card]")].every(el=>el.querySelectorAll("button").length===(el.textContent.includes("Needs review")?3:1))'),true);assert.equal(new URLSearchParams(calls.filter(call=>call.path==='/api/recommendations').at(-1).query).get('type'),type);}
   assert.equal(await page.evaluate('document.querySelector("[data-recommendation-card]").textContent.includes("Present in 2 of 6 analyzed transactions")'),false,'Purchase evidence stays in Details');
@@ -239,17 +239,17 @@ try {
 
   assert.equal(await page.evaluate('!!document.querySelector("textarea")'),false);await closeDetails();
   await chooseType('BUNDLE');await page.evaluate('document.querySelector("[data-candidate-id]").scrollIntoView({block:"center"})');await until('[...document.querySelectorAll("[data-recommendation-card] img")].some(el=>el.complete&&el.naturalWidth>0)','Authorized image loads');assert.equal(await page.evaluate('!!document.querySelector("[aria-label=\\"Image unavailable for Fixture bread\\"]")'),true,'Broken image fallback');
-  await click('Next recommendations');await has('Page 2 of 2');assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-candidate-id]")].map(el=>el.dataset.candidateId)'),['82','87']);await click('Previous recommendations');await has('Page 1 of 2');
+  await click('Next');await has('Page 2 of 2');assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-candidate-id]")].map(el=>el.dataset.candidateId)'),['82','87']);await click('Previous');await has('Page 1 of 2');
   await page.evaluate('document.querySelector("#f06-type-BUNDLE").focus()');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await until('document.querySelector("#f06-type-CROSS_SELL").getAttribute("aria-selected")==="true"','Arrow key selects next type');await chooseType('BUNDLE');
   for(const key of ['Enter',' ']){await page.evaluate('document.querySelector("button[data-candidate-id=\\"62\\"]").focus()');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key,text:key==='Enter'?'\r':' ',code:key==='Enter'?'Enter':'Space',windowsVirtualKeyCode:key==='Enter'?13:32});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key,code:key==='Enter'?'Enter':'Space',windowsVirtualKeyCode:key==='Enter'?13:32});await until('document.querySelector("dialog")?.dataset.recommendationDetail==="62"','Native card keyboard');await has('Your Decision');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8});assert.equal(await page.evaluate('!!document.activeElement.closest("dialog")'),true,'Focus trapped inside Details');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await until('!document.querySelector("dialog")&&document.activeElement?.dataset.candidateId==="62"','Escape restores native card focus');}
   checks.push('all four server-filtered tabs retain separate same-product candidates and reverse anchors; exact group/directional evidence, single Banner, image fallback, pages/ranks, native card keyboard, focus/Escape and reason-free closing');
 
   state.noImages=true;
-  for(const missingNames of [false,true]){state.longNames=!missingNames;state.namesUnavailable=missingNames;await login();await has('25 matching recommendations');if(!missingNames)await has('extra long product description');else await until('document.querySelector("[data-recommendation-card]").textContent.includes("Product name unavailable")','Missing name state');
+  for(const missingNames of [false,true]){state.longNames=!missingNames;state.namesUnavailable=missingNames;await login();await has('25 recommendations');if(!missingNames)await has('extra long product description');else await until('document.querySelector("[data-recommendation-card]").textContent.includes("Product name unavailable")','Missing name state');
     for(const width of [320,390,820,1280,1920]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);await openDetails(62);assert.equal(await page.evaluate('document.querySelector("dialog").scrollWidth<=document.querySelector("dialog").clientWidth+1'),true,'Long/fallback Details fits '+width);await closeDetails();}
   }
   await openDetails(62);await page.evaluate('(async()=>{const auth='+session+';auth.endLocal();})()');await until('!document.querySelector("dialog")&&!document.querySelector("[data-recommendation-card]")','Logout removes old data');
-  await login();await has('25 matching recommendations');await openDetails(62);await login('STORE_ADMIN',2);await has('25 matching recommendations');assert.equal(await page.evaluate('!!document.querySelector("dialog")'),false);await openDetails(1063);assert.equal(await page.evaluate('!!document.querySelector("#f06-review-reason")'),false);await closeDetails();
+  await login();await has('25 recommendations');await openDetails(62);await login('STORE_ADMIN',2);await has('25 recommendations');assert.equal(await page.evaluate('!!document.querySelector("dialog")'),false);await openDetails(1063);assert.equal(await page.evaluate('!!document.querySelector("#f06-review-reason")'),false);await closeDetails();
   assert.equal(calls.some(call=>call.method!=='GET'&&call.path!=='/api/auth/login'),false,'No feature writes in browse suite');
   checks.push('long names, missing names/images, 320-1920px layouts, logout and Store/session change clear modal and cards, Store Admin read-only across tabs');
 
