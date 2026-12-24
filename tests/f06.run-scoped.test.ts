@@ -42,11 +42,11 @@ function setup(t:TestContext,role:AuthUser['role']='Merchandiser') {
   return{browser,run,request,history,runs,list,generate,change:(next:AuthUser|null)=>{actor=next;epoch+='-new';notify();}};
 }
 
-test('layout guidance uses one run-wide readiness probe, with a separate approved count only when needed',async t=>{
+test('layout readiness keeps run-wide Approved and Ready counts separate from library filters',async t=>{
   const f=setup(t);
-  let total=0,ready=0,approved=0,fail=false;
+  let total=0,ready=0,approved=0,pending=0,fail=false;
   f.list.mock.mockImplementation(async (params?:RecListParams):Promise<RecPage>=>{
-    const count=params?.reviewStatus==='APPROVED'?approved:total;
+    const count=params?.reviewStatus==='APPROVED'?approved:params?.reviewStatus==='PENDING_REVIEW'?pending:total;
     return {items:count?[recommendation({reviewStatus:params?.reviewStatus??'PENDING_REVIEW'})]:[],
       page:params?.page??0,pageSize:params?.pageSize??20,totalElements:count,ordering:'RANKED_WITHIN_SOURCE_RUN'};
   });
@@ -61,18 +61,27 @@ test('layout guidance uses one run-wide readiness probe, with a separate approve
     await f.browser.refresh(true);await flush();
     const state=f.browser.getSnapshot();
     const html=renderToStaticMarkup(createElement(F06AnalysisSummary,{run:state.sourceRun!,request:state.request!,
-      layoutHref:'/layouts-campaigns?snapshotId=2&miningRunId=42',layoutReadiness:state.layoutReadiness}));
+      layoutHref:'/layouts-campaigns?snapshotId=2&miningRunId=42',layoutReadiness:state.layoutReadiness,readyTotal:state.readyTotal}));
+    assert.equal(/data-layout-href="[^"]+" disabled/.test(html), state.layoutReadiness!=='ready');
     assert.ok(html.includes(expected));
   };
   await f.browser.selectSource(42);
-  await check('Generate recommendations first.');assert.equal(probe.mock.callCount(),0);
-  total=3;await check('Approve recommendations before designing your layout.');
-  approved=1;await check('Check product availability before designing your layout.');
-  ready=1;await check('Use your approved recommendations to design your layout.');
+  await check('Generate recommendations to get started.');assert.equal(probe.mock.callCount(),0);
+  total=4;await check('All recommendations for this analysis were rejected.');
+  pending=2;await check('Review and approve recommendations to start designing your layout.');
+  approved=2;await check('Approved recommendations are not currently ready for layout design.');
+  ready=1;await check('1 approved recommendation ready for layout design.');
   const reads=probe.mock.callCount();
-  await f.browser.applyFilters({type:'BANNER'});await f.browser.setPage(0);
+  await f.browser.applyFilters({type:'BANNER',reviewStatus:'PENDING_REVIEW'});
+  await f.browser.setLibraryView('approved');
+  assert.equal(f.browser.getSnapshot().filters.reviewStatus,'APPROVED');
+  assert.equal(f.browser.getSnapshot().approvedTotal,2);
+  assert.equal(f.browser.getSnapshot().readyTotal,1);
+  await f.browser.setLibraryView('all');
+  assert.equal(f.browser.getSnapshot().filters.reviewStatus,'PENDING_REVIEW');
+  await f.browser.setPage(0);
   assert.equal(probe.mock.callCount(),reads);
-  fail=true;await check('Open Layout Design for this analysis.');
+  fail=true;await check('Unable to verify layout readiness');
   assert.ok(f.list.mock.calls.some(({arguments:[query]})=>query?.reviewStatus==='APPROVED'&&query.miningRunId===42&&query.type===undefined&&query.pageSize===1));
 });
 

@@ -79,7 +79,7 @@ async function login(role='MERCHANDISER',storeId=1,runId=null) {
 async function chooseSource(requestId=17,runId=42){
    const selector='[data-select-analysis="'+requestId+'"]';await until('!!document.querySelector('+JSON.stringify(selector)+')','Analysis row');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
    const run='[data-select-run="'+runId+'"]';await until('!!document.querySelector('+JSON.stringify(run)+')||(!document.querySelector("[data-analysis-picker]")&&!!document.querySelector('+JSON.stringify('[data-selected-run="'+runId+'"]')+'))','Auto selected or explicit completed result');
-   if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 recommendations');
+   if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await until('!!document.querySelector("[data-recommendation-card]")','Recommendation card loaded');
    assert.equal(await page.evaluate('(()=>{const selected=document.querySelector("[data-selected-run]");const button=document.querySelector("button[data-layout-href]");return button?.dataset.layoutHref===`/layouts-campaigns?snapshotId=${selected.dataset.selectedSnapshot}&miningRunId=${selected.dataset.selectedRun}`})()'), true, 'F06 offers direct F07 navigation with the selected snapshot and run');
   }
 async function selectCompleted() {
@@ -147,12 +147,12 @@ async function fixture({ requestId, request }) {
   }
   else if (url.pathname === '/api/recommendations') {
     const runId=Number(url.searchParams.get('miningRunId'));assert.ok(Number.isSafeInteger(runId)&&runId>0,'No unscoped Library request');
-    if(url.searchParams.has('type')&&url.searchParams.get('pageSize')==='1'){assert.equal(url.searchParams.has('reviewStatus'),false,'Saved counts include every review status');assert.equal(url.searchParams.get('page'),'0');while(state.holdCounts&&!closing)await sleep(20);}
+    if(url.searchParams.has('type')&&url.searchParams.get('pageSize')==='1'){assert.ok([null,'APPROVED'].includes(url.searchParams.get('reviewStatus')),'Type counts are unfiltered or Approved-only');assert.equal(url.searchParams.get('page'),'0');while(state.holdCounts&&!closing)await sleep(20);}
     const requestedType=url.searchParams.get('type')||'BUNDLE';assert.ok(['BUNDLE','CROSS_SELL','FBT','BANNER'].includes(requestedType));
     if(!url.searchParams.has('type')){
       const keys=['miningRunId','page','pageSize'];
       if(url.searchParams.has('reviewStatus')){
-        assert.equal(url.searchParams.get('reviewStatus'),'APPROVED');
+        assert.ok(['APPROVED','PENDING_REVIEW'].includes(url.searchParams.get('reviewStatus')));
         keys.push('reviewStatus');
       }
       assert.deepEqual([...url.searchParams.keys()].sort(),keys);
@@ -201,7 +201,7 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' });
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module');
-  state.savedEmpty=true;await login('MERCHANDISER',1,42);await has('Generate recommendations first.');await has('Generate Recommendations');await click('Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','modal ready');
+  state.savedEmpty=true;await login('MERCHANDISER',1,42);await has('Generate recommendations to get started.');await has('Generate Recommendations');await click('Generate Recommendations');await until('!!document.querySelector("#f06-generate-form")','modal ready');
   assert.equal(await page.evaluate('document.querySelectorAll("dialog input[type=checkbox]").length'),0);await has('All 4 types included');
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const d=document.querySelector("dialog");return d.scrollWidth<=d.clientWidth+1&&[...d.querySelectorAll("[data-generation-type]")].every(el=>el.scrollWidth<=el.clientWidth+1);})()'),true);}
   state.mode='tooMany';await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await has('Choose types individually');await click('Choose types individually');await until('document.querySelectorAll("dialog input[type=checkbox]").length===4','individual choices');state.mode='normal';
@@ -209,7 +209,7 @@ try {
   await has('Recommendations generated');
   await has('1 created · 1 skipped');
   await has('1 batch needs attention');
-  await has('Approve recommendations before designing your layout.');
+  await has('Review and approve recommendations to start designing your layout.');
   assert.equal(await page.evaluate(`(()=>{
     const toast=document.querySelector('[data-f06-generation-toast]');
     const library=document.querySelector('[aria-labelledby=f06-dashboard-title]');
@@ -251,7 +251,10 @@ try {
   await until("!document.querySelector('[data-f06-generation-toast]')",'Manually dismissed');
   assert.equal(await page.evaluate(libraryPosition),libraryTop,'Dismiss does not shift the Library');
   const countLayout=()=>calls.filter(call=>call.path==='/api/layouts/recommendations').length;
+  await until("document.querySelector('#f06-type-BUNDLE span:last-child')?.textContent==='1' && document.querySelector('#f06-type-BANNER span:last-child')?.textContent==='0'",'All tab uses API totals by type');
   const layoutReads=countLayout();
+  assert.equal(await page.evaluate("!!document.querySelector('#f06-filter-size')"),false);
+  assert.ok(calls.filter(call=>call.path==='/api/recommendations'&&new URLSearchParams(call.query).has('type')).every(call=>['1','20'].includes(new URLSearchParams(call.query).get('pageSize'))));
   for(const type of ['CROSS_SELL','FBT','BANNER','BUNDLE']){
     await page.evaluate(`document.getElementById('f06-type-${type}').click()`);
     await until(`document.getElementById('f06-type-${type}').getAttribute('aria-selected')==='true'
@@ -262,6 +265,11 @@ try {
   assert.equal(countLayout(),layoutReads,'Type changes reuse the run-wide readiness result');
   for(const role of ['MERCHANDISER','STORE_ADMIN']){
     if(role==='STORE_ADMIN')await login(role,1,42);
+    await until("document.querySelector('[data-library-view=approved] span')?.textContent==='0'",'Verified zero approved recommendations');
+    await page.evaluate("document.querySelector('[data-library-view=approved]').click()");
+    await has('No approved recommendations yet.');
+    assert.equal(await page.evaluate("!!document.querySelector('#f06-filter-review')"),false);
+    await click('Back to All Recommendations');
     await until("!!document.querySelector('[data-candidate-id]:not(:disabled)')",'Details ready for '+role);
     await page.evaluate("document.querySelector('[data-candidate-id]').focus()");
     await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',text:'\r',windowsVirtualKeyCode:13});
@@ -280,12 +288,17 @@ try {
     state.holdDetail=false;
   }
   state.approved=true;
-  await click('Refresh');await has('Use your approved recommendations to design your layout.');
+  await click('Refresh');await has('1 approved recommendation ready for layout design.');
   await until("!!document.querySelector('[data-recommendation-card] [data-layout-ready]')",'Approved card initially ready');
+  await until("document.querySelector('[data-library-view=approved] span')?.textContent==='1'",'Verified approved count');
+  await page.evaluate("document.querySelector('[data-library-view=approved]').click()");
+  await until("!!document.querySelector('[data-recommendation-card] [data-layout-ready]')",'Approved tab shows a ranked Ready card');
+  await until("document.querySelector('#f06-type-BUNDLE span:last-child')?.textContent==='1' && document.querySelector('#f06-type-BANNER span:last-child')?.textContent==='0'",'Approved tab uses API totals by type');
+  assert.equal(await page.evaluate("!!document.querySelector('#f06-filter-review')"),false);
   state.changeEligibilityOnDetail=true;
   await page.evaluate("document.querySelector('[data-candidate-id]').click()");
   await until("document.querySelector('dialog[open] [data-status=APPROVED]')!==null",'Fresh Details retains Approved');
-  await has('Check product availability before designing your layout.');
+  await has('Approved recommendations are not currently ready for layout design. Check product availability.');
   await until("!!document.querySelector('[data-recommendation-card] [data-status=INELIGIBLE]') && !document.querySelector('[data-recommendation-card] [data-layout-ready]')",'Unavailable card loses layout readiness');
   assert.equal(await page.evaluate("!!document.querySelector('[data-recommendation-card] [data-status=APPROVED]')"),true);
   assert.equal(await page.evaluate("[...document.querySelectorAll('button')].some(el=>el.textContent==='Generate More')"),false);
@@ -297,6 +310,7 @@ try {
   const shown=Date.now();
   await until("!document.querySelector('[data-f06-generation-toast]')",'Toast automatically dismissed');
   assert.ok(Date.now()-shown>=4500&&Date.now()-shown<6500,'Toast remains visible for about five seconds');
+  await has('No recommendations were generated for this analysis.');
   await has('No Recommendations Found');
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (fixtures)',limitRecovery:true,fixedToast:true,dismissal:true,focusRestoredForBothRoles:true,widths:[320,390,820,1440],artifacts}));
 } catch (error) {

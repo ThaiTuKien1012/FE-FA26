@@ -56,16 +56,16 @@ test('empty type and empty review filter retain normal controls and cannot becom
   await f.browser.applyFilters({type:'BANNER'});assert.equal(f.browser.getSnapshot().list!.items.length,1);
   await f.browser.applyFilters({type:'BANNER',reviewStatus:'APPROVED'});assert.ok(f.html().includes('No recommendations match the selected review status.'));assert.ok(f.html().includes('Clear Review Filter'));
   await f.browser.applyFilters({...f.browser.getSnapshot().filters,reviewStatus:undefined});assert.equal(f.browser.getSnapshot().list!.items.length,1);
-  assert.equal(f.list.mock.calls.filter(call=>!call.arguments[0]?.type).length,1,'No repeated availability check when filtering');
+  assert.equal(f.list.mock.calls.filter(call=>!call.arguments[0]?.type&&!call.arguments[0]?.reviewStatus).length,1,'No repeated availability check when filtering');
 });
 
 test('manual refresh and successful generation recheck availability, paging/filtering do not',async t=>{
   const f=setup(t);f.totals.set(42,0);await f.browser.selectSource(42);assert.ok(f.html().includes('Ready to Generate Recommendations'));
   f.totals.set(42,1);await f.browser.applyFilters({type:'BANNER'},true);assert.equal(f.browser.getSnapshot().runTotal,1);assert.ok(f.html().includes('data-recommendation-card'));
   await f.browser.applyFilters({type:'BANNER',pageSize:10});await f.browser.setPage(0);
-  assert.equal(f.list.mock.calls.filter(call=>!call.arguments[0]?.type).length,2);
+  assert.equal(f.list.mock.calls.filter(call=>!call.arguments[0]?.type&&!call.arguments[0]?.reviewStatus).length,2);
   f.totals.set(42,0);await f.browser.refresh(true);assert.equal(f.browser.getSnapshot().runTotal,0);assert.ok(f.html().includes('Ready to Generate Recommendations'));
-  assert.equal(f.list.mock.calls.filter(call=>!call.arguments[0]?.type).length,3);
+  assert.equal(f.list.mock.calls.filter(call=>!call.arguments[0]?.type&&!call.arguments[0]?.reviewStatus).length,3);
 });
 
 test('availability loading, failure and ranked limit remain unknown, never fabricated zero',async t=>{

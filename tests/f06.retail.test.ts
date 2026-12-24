@@ -258,7 +258,7 @@ test('the last pending item on the final page is removed and the preceding page 
   const id=f.browser.getSnapshot().list!.items[0].recommendationId,start=f.list.mock.callCount(),snapshots:ReturnType<typeof f.browser.getSnapshot>[]=[];
   const unsubscribe=f.browser.subscribe(()=>snapshots.push(f.browser.getSnapshot()));t.after(unsubscribe);
   await f.browser.review(id,'reject');
-  assert.deepEqual(f.list.mock.calls.slice(start).map(call=>call.arguments[0]?.page),[1,0]);assert.equal(f.browser.getSnapshot().page,0);
+  assert.deepEqual(f.list.mock.calls.slice(start).filter(call=>call.arguments[0]?.type).map(call=>call.arguments[0]?.page),[1,0]);assert.equal(f.browser.getSnapshot().page,0);
   assert.equal(f.browser.getSnapshot().list!.items.length,20);assert.equal(f.browser.getSnapshot().list!.totalElements,20);
   assert.ok(snapshots.every(snapshot=>snapshot.list!==null&&!snapshot.loading));assert.equal(f.reject.mock.callCount(),1);
 });

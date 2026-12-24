@@ -1,10 +1,10 @@
 import { useId } from 'react';
-import { Bell, Loader2, RefreshCw } from 'lucide-react';
+import { Bell, Loader2, RefreshCw, TriangleAlert } from 'lucide-react';
 import type { RecExpiryBatch, RecExpiryPage } from '../f06.types';
 import { calendarDay, daysUntilExpiry, expiryLabel, visibleExpiryWarnings, quantityLabel } from '../f06.expiry.presentation';
 import { recommendationWarning } from '../f06.presentation';
 import { formatDate } from '../../../utils/dateTime';
-import { miningButton, miningDate } from '../../f05/f05.display';
+import { miningDate } from '../../f05/f05.display';
 import { useF06Expiry, useProductExpiry } from './F06ExpiryContext';
 import { F06ProductImage } from './F06ProductImage';
 import { confirmedProductBatches, type LiveExpiryState, type ProductExpiryById } from '../f06.expiry';
@@ -59,7 +59,8 @@ export function F06ExpiryBatchCard({batch,data,name,imageUrl}:{batch:RecExpiryBa
 }
 export function F06SellingPriority({ids,names={}}:{ids:number[];names?:Record<number,string>}){
   const {context,products}=useProductExpiry(ids);
-  return <F06SellingPriorityContent ids={ids} names={names} products={products} refresh={()=>void context?.workflow.refresh()}/>;
+  if (!context) return null;
+  return <F06SellingPriorityContent ids={ids} names={names} products={products} refresh={()=>void context.workflow.refresh()}/>;
 }
 export function F06SellingPriorityContent({ids,names={},products,refresh}:{ids:number[];names?:Record<number,string>;products:ProductExpiryById;refresh:()=>void}){
   const affected = ids.flatMap(id => {
@@ -68,6 +69,30 @@ export function F06SellingPriorityContent({ids,names={},products,refresh}:{ids:n
     const batches = confirmedProductBatches(entry);
     return batches.length ? [{ id, data: entry.data, batches }] : [];
   });
-  if(!affected.length)return null;
-  return <section aria-label="Selling Priority" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold text-amber-950">Selling Priority</h3><button type="button" className={miningButton} onClick={refresh}><RefreshCw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5"/>Refresh priority</button></div><p className="mt-2 text-xs leading-5 text-amber-900">Current due batches, separate from the saved purchase evidence. Consider prioritizing this recommendation if it is suitable for your store.</p><ul className="mt-3 space-y-3">{affected.map(({ id, data, batches }) => <li key={id} className="min-w-0"><h4 className="break-words text-sm font-semibold">{names[id]??'Product #'+id}</h4><ul className="mt-1 space-y-1 text-xs leading-5">{batches.map(batch=><li key={batch.batchId}>Batch #{batch.batchId}: {expiryLabel(batch.expiryDate,data.asOfDate)}; {quantityLabel(batch.remainingQuantity,'unit')} remaining.</li>)}</ul>{data.totalElements>data.items.length&&<p className="mt-1 text-xs text-[#6D7974]">Showing {data.items.length} of {data.totalElements.toLocaleString('en-US')} due batches. Open Expiry Alerts from the page to view all batches.</p>}<p className="mt-1 text-[11px] text-[#6D7974]">Checked {miningDate(data.checkedAt)}</p></li>)}</ul></section>;
+  const loading = ids.some(id => !products[id] || products[id]?.status === 'loading');
+  const failed = ids.some(id => products[id]?.status === 'error');
+  if (!affected.length && !loading && !failed) return null;
+
+  const checkedTimes = [...new Set(affected.map(({ data }) => miningDate(data.checkedAt)))];
+  const refreshHint = checkedTimes.length ? 'Last checked: ' + checkedTimes.join(', ') : undefined;
+  return <section aria-label="Expiring Soon" className="rounded-xl border border-amber-200 bg-amber-50/60 px-3 py-2 text-amber-950">
+    <div className="flex items-center justify-between gap-2">
+      <h3 className="flex items-center gap-2 text-sm font-semibold"><TriangleAlert aria-hidden="true" className="h-4 w-4 shrink-0 text-amber-700"/>Expiring Soon</h3>
+      <button type="button" aria-label="Refresh expiry status" aria-description={refreshHint} title={refreshHint ? 'Refresh expiry status. ' + refreshHint : 'Refresh expiry status'} disabled={loading}
+        className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg border border-amber-200 bg-white text-amber-800 hover:bg-amber-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-700 disabled:opacity-50"
+        onClick={refresh}>
+        <RefreshCw aria-hidden="true" className={'h-3.5 w-3.5' + (loading ? ' animate-spin motion-reduce:animate-none' : '')}/>
+      </button>
+    </div>
+    {loading && <p role="status" className="mt-1 text-xs">Checking expiry status...</p>}
+    {failed && <p role="status" className="mt-1 text-xs">Some expiry information is unavailable. Refresh to check again.</p>}
+    {affected.length > 0 && <ul className="mt-1 space-y-2">{affected.map(({ id, data, batches }) => <li key={id} className="min-w-0">
+      <h4 className="break-words text-sm font-semibold">{names[id] ?? 'Product #' + id}</h4>
+      <ul className="space-y-0.5 text-xs leading-5">{batches.map((batch, index) => <li key={batch.batchId} title={'Batch #' + batch.batchId}>
+        {batches.length > 1 && <span className="text-amber-800">Lot {index + 1} &middot; </span>}
+        {expiryLabel(batch.expiryDate, data.asOfDate)} &middot; {quantityLabel(batch.remainingQuantity, 'unit')} remaining
+      </li>)}</ul>
+      {data.totalElements > data.items.length && <p className="mt-1 text-xs text-amber-800">Showing {data.items.length} of {data.totalElements.toLocaleString('en-US')} due batches. View all in Expiry Alerts.</p>}
+    </li>)}</ul>}
+  </section>;
 }
