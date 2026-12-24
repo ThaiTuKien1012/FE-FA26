@@ -33,7 +33,16 @@ const buttons = "[...(document.querySelector('dialog[open]')||document.querySele
 async function click(text) { await until(buttons + '.some(b=>b.innerText.trim()===' + JSON.stringify(text) + '&&!b.disabled)', 'click ' + text); await evaluate(buttons + '.find(b=>b.innerText.trim()===' + JSON.stringify(text) + ').click()'); }
 async function aria(label) { const expr = "[...document.querySelectorAll('main button')].find(b=>b.getAttribute('aria-label')===" + JSON.stringify(label) + '&&b.getClientRects().length&&!b.disabled)'; await until('Boolean(' + expr + ')', label); await evaluate(expr + '.focus()'); await evaluate(expr + '.click()'); }
 async function enabled(text) { return evaluate(buttons + '.some(b=>b.innerText.trim()===' + JSON.stringify(text) + '&&!b.disabled)'); }
-async function tab(text) { await click(text); await has(({ Configuration: 'Utility Configuration', Seasons: 'Seasons', 'Product Weights': 'Product Weights', 'Weight Settings': 'Weight Settings', Preview: 'Utility Preview', Snapshots: 'Utility Snapshots' })[text]); }
+async function tab(text) { await click(text); await has(({ Configuration: 'Utility Configuration', Seasons: 'Seasons', 'Product Weights': 'Product Weights', 'Weight Settings': 'Weight Settings', Preview: 'Utility Preview', Snapshots: 'Utility Snapshots' })[text]);
+  assert.ok(await evaluate(`(() => {
+    const planner = document.querySelector('.f03-planner');
+    const navs = planner.querySelectorAll('nav[aria-label="Utility Planner tabs"]');
+    const heading = [...planner.querySelectorAll('h1')].find(node => node.getClientRects().length);
+    const active = navs[0]?.querySelector('[aria-current="page"]');
+    return navs.length === 1 && heading?.getBoundingClientRect().top >= navs[0].getBoundingClientRect().bottom
+      && active?.textContent === ${JSON.stringify(text)};
+  })()`), 'One navigation above the active page heading');
+}
 async function input(label, value) { await until("[...document.querySelectorAll('input[aria-label="+JSON.stringify(label)+"]')].some(e=>e.getClientRects().length&&!e.matches(':disabled'))", 'Ready '+label); if (value && /^\d{4}-\d{2}-\d{2}/.test(value) && await evaluate('Boolean(document.querySelector('+JSON.stringify('input[aria-label='+JSON.stringify(label)+'][data-app-date-kind]')+'))')) { const [date,time] = value.split('T'); value = date.split('-').reverse().join('/') + (time ? ' '+time : ''); } assert.equal(await evaluate("(()=>{const e=[...document.querySelectorAll('input[aria-label=" + JSON.stringify(label) + "]')].find(e=>e.getClientRects().length);if(!e||e.disabled)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e," + JSON.stringify(value) + ");e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"), true, label); }
 async function choose(id) { await input('Select product', 'SKU-' + id); await until("[...document.querySelectorAll('[role=option]')].some(e=>e.innerText.split('\\n')[0].trim().split(' ')[0]===" + JSON.stringify('SKU-' + id) + ')', 'Product SKU-' + id); await evaluate("[...document.querySelectorAll('[role=option]')].find(e=>e.innerText.split('\\n')[0].trim().split(' ')[0]===" + JSON.stringify('SKU-' + id) + ').click()'); }
 async function selectFilter(label, value) {
@@ -874,6 +883,15 @@ try {
 
   await savedSnapshotUiChecks();
   await calendarWorkflowChecks();
+  for (const role of ['Merchandiser', 'Store Admin']) {
+    await session(role);
+    await until("!!document.querySelector('.f03-planner nav')", 'F03 navigation loaded for '+role);
+    for (const width of [390, 1440]) {
+      await cdp.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 768 });
+      for (const label of ['Seasons', 'Product Weights', 'Snapshots', 'Weight Settings']) await tab(label);
+    }
+  }
+  checks.push('One navigation above all four F03 page headings for both roles on desktop and mobile');
   await snapshotAnalysisHandoffChecks();
   await storeAdminChecks();
   const featureCalls = () => calls.filter(c => !c.path.startsWith('/api/auth/')).length, beforeDenied = featureCalls();

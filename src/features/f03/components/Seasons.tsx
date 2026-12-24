@@ -1,7 +1,7 @@
 import { NativePriorityInput } from './NativePriorityInput';
 import { AppDatePicker } from '../../../components/common/AppDatePicker';
 import { formatDate, formatFriendlyDate, formatUtcDateTime, isoDateToDisplay } from '../../../utils/dateTime';
-import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { CalendarDays, PackageOpen, Plus, RefreshCw } from 'lucide-react';
 import { f03Api, F03ApiError, type SeasonPage, type SeasonProductPage, type SeasonView } from '../f03.api';
 import { seasonErrors, seasonRequest, type SeasonDraft } from '../f03.validation';
@@ -26,7 +26,7 @@ function SeasonStatus({ season }: { season: SeasonView }) {
   return <span className={`f03-season-badge ${season.activeToday ? 'bg-[#e7f3eb] text-[#356b54]' : 'bg-[#f1f0ed] text-[#787570]'}`}>{season.activeToday ? 'Active Today' : 'Not active today'}</span>;
 }
 
-export function Seasons({ readOnly, invalidate, active = true, navigation, onDraftState }: { readOnly: boolean; invalidate: (reason: string) => void; active?: boolean; navigation?: ReactNode; onDraftState?: (dirty: boolean) => void }) {
+export function Seasons({ readOnly, invalidate, active = true, onDraftState }: { readOnly: boolean; invalidate: (reason: string) => void; active?: boolean; onDraftState?: (dirty: boolean) => void }) {
   const [list, setList] = useState<SeasonPage | null>(null), [page, setPage] = useState(0), [refresh, setRefresh] = useState(0);
   const [selected, setSelected] = useState<number | null>(null), [season, setSeason] = useState<SeasonView | null>(null), [members, setMembers] = useState<SeasonProductPage | null>(null), [memberPage, setMemberPage] = useState(0);
   const [product, setProduct] = useState<F02Product | null>(null), [editor, setEditor] = useState<Editor | null>(null), [deleting, setDeleting] = useState<SeasonView | null>(null), [discard, setDiscard] = useState(false);
@@ -109,7 +109,6 @@ export function Seasons({ readOnly, invalidate, active = true, navigation, onDra
 
   return <div className="space-y-5">
     <header data-season-header className="f03-seasons-header"><div className="min-w-0"><h1 className="text-2xl font-semibold sm:text-3xl">Seasons</h1><p className="mt-2 text-sm text-[#6d7974] sm:text-base">{readOnly ? 'View seasonal priorities and the products they apply to.' : 'Set season dates and priorities, then assign the products they apply to.'}</p></div><div className="f03-seasons-header-actions"><Button className={secondary} disabled={loading || saving} onClick={() => setRefresh(x => x + 1)}><RefreshCw size={15} aria-hidden="true" />Refresh Seasons</Button>{!readOnly && <Button className={primary} disabled={saving} onClick={() => openEditor(null)}><Plus size={16} aria-hidden="true" />Add Season</Button>}</div></header>
-    {navigation}
     <Notice error={error} notice={!dialogOpen ? notice : ''} />
     <section aria-label="Seasons list" className="min-w-0 rounded-2xl border border-[#e7e2d8] bg-white p-4 sm:p-5">
       {loading && <p role="status" className="mb-4 text-sm text-[#6d7974]">{list ? 'Refreshing seasons…' : 'Loading seasons…'}</p>}

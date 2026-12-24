@@ -14,7 +14,7 @@ import { f07f08Api } from '../f07f08/f07f08.api';
 export { readRecommendationProductNames } from './f06.products';
 
 export type ReviewAction = 'approve' | 'reject';
-export type LayoutReadiness = 'no-recommendations' | 'approval-needed' | 'availability-needed' | 'ready';
+export type LayoutReadiness = 'no-recommendations' | 'approval-needed' | 'availability-needed' | 'ready' | 'all-rejected' | 'error';
 
 export type BrowseFilters = Pick<RecListParams, 'snapshotId' | 'type' | 'reviewStatus' | 'pageSize'>;
 export interface RecommendationBrowseState {
@@ -29,6 +29,12 @@ export interface RecommendationBrowseState {
   availabilityLoading: boolean;
   availabilityError: string;
   layoutReadiness?: LayoutReadiness;
+  approvedTotal?: number;
+  typeCountRevision?: number;
+  typeCounts?: Partial<Record<'all' | 'approved', Partial<Record<RecType, number>>>>;
+  readyTotal?: number;
+  libraryView?: 'all' | 'approved';
+  allReviewStatus?: RecListParams['reviewStatus'];
   list: RecPage | null;
   loading: boolean;
   refreshing: boolean;
@@ -75,7 +81,7 @@ const initial = (): RecommendationBrowseState => ({
    reviewAction:null,reviewToast:'',reviewRecheckId:null,reviewPending: false,reviewNeedsRefresh:false, reviewError: '', reviewNotice: '',
   reviewedId:null,nextLoading:false,nextError:'',nextMessage:''
 });
-type ReadKind = 'availability' | 'layout' | 'next' | 'source' | 'list' | 'detail' | 'names' | 'listNames' | 'requests' | 'runs' | 'review';
+type ReadKind = 'counts' | 'availability' | 'layout' | 'next' | 'source' | 'list' | 'detail' | 'names' | 'listNames' | 'requests' | 'runs' | 'review';
 /** State for one mounted dashboard. Reviews share one direct, guarded workflow.
  * No polling or client ranking. Every late result is context-fenced.
  */
@@ -129,7 +135,7 @@ export class RecommendationBrowser {
   }
   private syncContext = () => {
     if (scopeKey() === this.scope) return;
-    this.abort('availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
+    this.abort('counts','availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
     this.productNames.clear(); this.productImages.clear();
     this.scope = scopeKey();
     this.state = initial(); this.update({});
@@ -144,13 +150,19 @@ export class RecommendationBrowser {
     if (loadChoices && this.allowed()) void this.loadRequests(0);
   };
   stop = () => {
-    this.active = false; this.abort('availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
+    this.active = false; this.abort('counts','availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
     this.productNames.clear(); this.productImages.clear();
     this.unsubscribeAuth?.(); this.unsubscribeAuth = null;
   };
   setMode = (mode: RecommendationBrowseState['mode']) => {
     // Legacy callers can choose an analysis, but cannot restore an unscoped Library.
     if (mode !== 'ranked' || !this.state.requests) void this.loadRequests(0);
+  };
+  setLibraryView = async (view: 'all' | 'approved') => {
+    if (!this.allowed() || this.state.reviewPending || (this.state.libraryView ?? 'all') === view) return;
+    const allReviewStatus = view === 'approved' ? this.state.filters.reviewStatus : this.state.allReviewStatus;
+    this.update({ libraryView: view, allReviewStatus });
+    await this.applyFilters({ ...this.state.filters, reviewStatus: allReviewStatus });
   };
   applyFilters = async (filters: BrowseFilters, checkAvailability = false) => {
     if (!this.allowed() || this.state.reviewPending) return;
@@ -160,8 +172,9 @@ export class RecommendationBrowser {
       if (filters.type !== undefined && !REC_TYPES.includes(filters.type) ||
           filters.reviewStatus !== undefined && !REVIEW_STATUSES.includes(filters.reviewStatus)) throw new F06ApiError(400, 'Unsupported recommendation filter.');
     } catch (error) { this.update({ error: recommendationError(error) }); return; }
+    if (this.state.libraryView === 'approved') filters = { ...filters, reviewStatus: 'APPROVED' };
     this.closeDetail();
-    this.update({ filters: { ...filters,type:filters.type??this.state.filters.type??'BUNDLE',pageSize:filters.pageSize??20 }, page: 0 });
+    this.update({ list: null, filters: { ...filters,type:filters.type??this.state.filters.type??'BUNDLE',pageSize:filters.pageSize??20 }, page: 0 });
     await this.refresh(false,false,checkAvailability);
   };
   setPage = async (page: number) => {
@@ -171,8 +184,8 @@ export class RecommendationBrowser {
   private readRunAvailability = async () => {
     const run=this.state.sourceRun;if(!run)return false;
     const job=this.begin('availability');
-    this.abort('layout');
-    this.update({runTotal:null,availabilityLoading:true,availabilityError:'',layoutReadiness:undefined});
+    this.abort('counts','layout');
+    this.update({runTotal:null,availabilityLoading:true,availabilityError:'',layoutReadiness:undefined,approvedTotal:undefined,readyTotal:undefined,typeCounts:undefined});
     try {
       // One row proves run-wide availability. Never apply type/status filters here.
       const page=await f06Api.list({miningRunId:run.runId,page:0,pageSize:1},job.signal);
@@ -188,30 +201,77 @@ export class RecommendationBrowser {
       return false;
     }
   };
+  loadTypeCounts = async (view: 'all' | 'approved') => {
+    const { sourceRun: run, runTotal, approvedTotal, typeCounts } = this.state;
+    const total = view === 'approved' ? approvedTotal : runTotal;
+    if (!run || total == null || typeCounts?.[view] || !this.allowed()) return;
+    const job = this.begin('counts');
+    const entries = await Promise.all(REC_TYPES.map(async type => {
+      if (total === 0) return [type, 0] as const;
+      try {
+        const reviewStatus = view === 'approved' ? 'APPROVED' : undefined;
+        const page = await f06Api.list({ miningRunId: run.runId, type, reviewStatus, page: 0, pageSize: 1 }, job.signal);
+        if (!job.current() || page.ordering !== 'RANKED_WITHIN_SOURCE_RUN' || page.page !== 0 || page.pageSize !== 1
+          || page.items.length !== Math.min(1, page.totalElements)) return;
+        for (const item of page.items) {
+          this.checkStore(item.storeId);
+          if (item.type !== type || (reviewStatus && item.reviewStatus !== reviewStatus) || item.snapshotId !== run.snapshotId
+            || !item.sources.some(source => source.runId === run.runId && source.snapshotId === run.snapshotId)) return;
+        }
+        return [type, page.totalElements] as const;
+      } catch { return undefined; }
+    }));
+    if (job.current() && this.state.sourceRun === run) {
+      this.update({ typeCounts: { ...this.state.typeCounts, [view]: Object.fromEntries(entries.filter(entry => entry !== undefined)) } });
+    }
+  };
   private async readLayoutReadiness() {
     const {sourceRun:run,runTotal}=this.state;
     if(!run||runTotal===null)return;
     const job=this.begin('layout');
-    if(runTotal===0){this.update({layoutReadiness:'no-recommendations'});return;}
-    this.update({layoutReadiness:undefined});
-    try {
-      const ready=await f07f08Api.recommendationProbe(run.runId,run.snapshotId,job.signal);
-      if(!job.current())return;
-      if(!ready||ready.page!==0||ready.pageSize!==1||!Number.isSafeInteger(ready.totalElements)
-        ||ready.totalElements<0||!Array.isArray(ready.items)
-        ||ready.items.length!==Math.min(1,ready.totalElements)
-        ||ready.items.some(item=>item?.snapshotId!==run.snapshotId||!Number.isSafeInteger(item.recommendationId)||item.recommendationId<1))return;
-      if(ready.totalElements>0){this.update({layoutReadiness:'ready'});return;}
-      const approved=await f06Api.list({miningRunId:run.runId,reviewStatus:'APPROVED',page:0,pageSize:1},job.signal);
-      if(!job.current())return;
-      if(approved.ordering!=='RANKED_WITHIN_SOURCE_RUN'||approved.items.length!==Math.min(1,approved.totalElements))return;
-      for(const item of approved.items){
+    if (runTotal === 0) {
+      this.update({ layoutReadiness: 'no-recommendations', approvedTotal: 0, readyTotal: 0 });
+      return;
+    }
+    this.abort('counts');
+    this.update({ layoutReadiness: undefined, approvedTotal: undefined, readyTotal: undefined, typeCounts: undefined, typeCountRevision: (this.state.typeCountRevision ?? 0) + 1 });
+    const countByStatus = async (reviewStatus: 'APPROVED' | 'PENDING_REVIEW') => {
+      const page = await f06Api.list({ miningRunId: run.runId, reviewStatus, page: 0, pageSize: 1 }, job.signal);
+      if (!job.current()) return undefined;
+      if (page.ordering !== 'RANKED_WITHIN_SOURCE_RUN' || page.page !== 0 || page.pageSize !== 1
+        || page.items.length !== Math.min(1, page.totalElements)) throw new Error('Invalid recommendation count');
+      for (const item of page.items) {
         this.checkStore(item.storeId);
-        if(item.reviewStatus!=='APPROVED'||item.readyForConsumption||item.snapshotId!==run.snapshotId
-          ||!item.sources.some(source=>source.runId===run.runId&&source.snapshotId===run.snapshotId))return;
+        if (item.reviewStatus !== reviewStatus || item.snapshotId !== run.snapshotId
+          || !item.sources.some(source => source.runId === run.runId && source.snapshotId === run.snapshotId)) {
+          throw new Error('Invalid recommendation scope');
+        }
       }
-      this.update({layoutReadiness:approved.totalElements>0?'availability-needed':'approval-needed'});
-    } catch { /* Layout guidance stays neutral while readiness cannot be verified. */ }
+      return page.totalElements;
+    };
+    try {
+      const approvedTotal = await countByStatus('APPROVED');
+      if (!job.current() || approvedTotal === undefined) return;
+      this.update({ approvedTotal });
+      const ready = await f07f08Api.recommendationProbe(run.runId, run.snapshotId, job.signal);
+      if (!job.current()) return;
+      if (!ready || ready.page !== 0 || ready.pageSize !== 1 || !Number.isSafeInteger(ready.totalElements)
+        || ready.totalElements < 0 || ready.totalElements > approvedTotal || !Array.isArray(ready.items)
+        || ready.items.length !== Math.min(1, ready.totalElements)
+        || ready.items.some(item => item?.snapshotId !== run.snapshotId || !Number.isSafeInteger(item.recommendationId) || item.recommendationId < 1)) {
+        throw new Error('Invalid layout count');
+      }
+      if (ready.totalElements > 0 || approvedTotal > 0) {
+        this.update({ layoutReadiness: ready.totalElements > 0 ? 'ready' : 'availability-needed', readyTotal: ready.totalElements });
+        return;
+      }
+      const pendingTotal = await countByStatus('PENDING_REVIEW');
+      if (job.current() && pendingTotal !== undefined) {
+        this.update({ layoutReadiness: pendingTotal > 0 ? 'approval-needed' : 'all-rejected', readyTotal: 0 });
+      }
+    } catch {
+      if (job.current()) this.update({ layoutReadiness: 'error', readyTotal: undefined });
+    }
   }
   refresh = async (refreshNames = false, preserveDetail = false, checkAvailability = false, afterReview = false, keepList = afterReview) => {
     if (!this.allowed() || this.state.reviewPending&&!afterReview) return;
@@ -250,7 +310,7 @@ export class RecommendationBrowser {
       const list = await f06Api.list(params, job.signal);
       if (!job.current()) return;
       list.items.forEach(item => this.checkStore(item.storeId));
-      if (list.ordering !== 'RANKED_WITHIN_SOURCE_RUN' || list.items.some(item => item.type!==params.type||!item.sources.some(source => source.runId === params.miningRunId && source.snapshotId === this.state.sourceRun!.snapshotId))) throw new F06ApiError(200, 'Recommendations do not match the selected analysis.');
+      if (list.ordering !== 'RANKED_WITHIN_SOURCE_RUN' || list.items.some(item => item.type!==params.type||(this.state.libraryView==='approved'&&item.reviewStatus!=='APPROVED')||!item.sources.some(source => source.runId === params.miningRunId && source.snapshotId === this.state.sourceRun!.snapshotId))) throw new F06ApiError(200, 'Recommendations do not match the selected analysis.');
       const lastPage = Math.max(0, Math.ceil(list.totalElements / list.pageSize) - 1);
       if (list.page > lastPage) { this.update({ page: lastPage }); await this.refresh(false, preserveDetail,false,afterReview,keepList); return; }
       this.update({ list, loading: false, refreshing: false });
@@ -270,9 +330,9 @@ export class RecommendationBrowser {
   selectSource = async (runId:number) => {
     if(!this.allowed())return;
     this.abort('review');this.update({reviewPending:false});
-    this.closeDetail();this.abort('availability','layout','next','list','listNames','requests','runs','names');
+    this.closeDetail();this.abort('counts','availability','layout','next','list','listNames','requests','runs','names');
     const job=this.begin('source');
-    this.update({reviewNeedsRefresh:false,reviewRecheckId:null,mode:'ranked',miningRunId:null,sourceRun:null,sourceLoading:true,refreshing:false,runTotal:null,availabilityLoading:false,availabilityError:'',layoutReadiness:undefined,page:0,filters:{pageSize:20,type:'BUNDLE'},request:null,runs:[],list:null,error:'',loading:false,requestsLoading:false,runsLoading:false,listNames:{},images:{}});
+    this.update({reviewNeedsRefresh:false,reviewRecheckId:null,mode:'ranked',miningRunId:null,sourceRun:null,sourceLoading:true,refreshing:false,runTotal:null,availabilityLoading:false,availabilityError:'',layoutReadiness:undefined,approvedTotal:undefined,readyTotal:undefined,typeCounts:undefined,libraryView:'all',allReviewStatus:undefined,page:0,filters:{pageSize:20,type:'BUNDLE'},request:null,runs:[],list:null,error:'',loading:false,requestsLoading:false,runsLoading:false,listNames:{},images:{}});
     try {
       const {request,run}=await readRecommendationSource(runId,job.signal);
       if(!job.current())return;
@@ -283,7 +343,7 @@ export class RecommendationBrowser {
   loadRequests = async (page = this.state.requestPage) => {
     if (!this.allowed() || this.state.mode !== 'ranked') return;
     this.abort('review');this.update({reviewPending:false});
-    this.closeDetail(); this.abort('availability','layout','next','source', 'list', 'listNames', 'names', 'runs');
+    this.closeDetail(); this.abort('counts','availability','layout','next','source', 'list', 'listNames', 'names', 'runs');
     const job = this.begin('requests');
     this.update({ requestPage: page, requests: null, requestsLoading: true, refreshing: false, requestsError: '',
       request: null, runs: [], runsLoading: false, runsError: '', miningRunId: null, sourceRun:null,sourceLoading:false,runTotal:null,availabilityLoading:false,availabilityError:'',page: 0, list: null, loading: false, error: '',listNames:{},images:{} });
@@ -300,7 +360,7 @@ export class RecommendationBrowser {
     if (!this.allowed() || this.state.reviewPending || this.state.mode !== 'ranked') return;
     const request = this.state.requests?.items.find(item => item.requestId === id);
     if (!request) return;
-    this.closeDetail(); this.abort('availability','layout','next','source','list','listNames','names');
+    this.closeDetail(); this.abort('counts','availability','layout','next','source','list','listNames','names');
     const job = this.begin('runs');
     this.update({ request, runs: [], runsLoading: true, runsError: '', miningRunId: null, sourceRun:null,sourceLoading:false,runTotal:null,availabilityLoading:false,availabilityError:'',page: 0, list: null, loading: false, error: '' });
     try {

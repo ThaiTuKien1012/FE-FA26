@@ -110,11 +110,11 @@ function Planner({ user, section }: { user: AuthUser; section: string }) {
       event.preventDefault(); (event.currentTarget.parentElement?.children[next] as HTMLButtonElement)?.focus();
     }}>{id === 'f03-configuration' ? 'Weight Settings' : label}</button>)}</nav>;
   return <div className="f03-planner f03-merchant mx-auto max-w-6xl space-y-5 text-[#191c1b]">
+    {navigation}
     {!details && active !== 'f03-seasons' && <header><h1 className="text-2xl font-semibold sm:text-3xl">{title}</h1><p className="mt-2 text-sm text-[#6d7974] sm:text-base">{subtitle}</p></header>}
-    {active !== 'f03-seasons' && navigation}
     <div hidden={details || active !== 'f03-configuration'}><UtilityConfiguration readOnly={readOnly} invalidate={invalidate} onDraftState={readOnly ? undefined : settingsDraftChanged} onReadyState={readOnly ? undefined : settingsAvailabilityChanged} /></div>
     {visited.includes('f03-product-scores') && <div hidden={details || active !== 'f03-product-scores'}><ProductScores readOnly={readOnly} remember={remember} active={!details && active === 'f03-product-scores'} /></div>}
-    {visited.includes('f03-seasons') && <div hidden={details || active !== 'f03-seasons'}><Seasons readOnly={readOnly} invalidate={invalidate} onDraftState={seasonDraftChanged} active={!details && active === 'f03-seasons'} navigation={active === 'f03-seasons' ? navigation : null} /></div>}
+    {visited.includes('f03-seasons') && <div hidden={details || active !== 'f03-seasons'}><Seasons readOnly={readOnly} invalidate={invalidate} onDraftState={seasonDraftChanged} active={!details && active === 'f03-seasons'} /></div>}
     {visited.includes('f03-snapshots') && <div hidden={details || active !== 'f03-snapshots'}><UtilitySnapshots flow={flow} readOnly={readOnly} active={!details && active === 'f03-snapshots'} /></div>}
     {details && !readOnly && <SnapshotDetails key={`${snapshotId}:${section}`} id={snapshotId} names={names} />}
   </div>;
