@@ -139,7 +139,7 @@ test('detail success loads optional product names using GET only; source evidenc
   assert.deepEqual(f.products.mock.calls.map(call => String(call.arguments[0])), ['/api/products/31', '/api/products/32']);
   assert.equal(f.workflow.getSnapshot().detailLoading, false);
   const html = content(f.workflow.getSnapshot().detail!);
-  for (const label of ['Analysis information','Stock at creation','Recommended products']) assert.ok(html.includes(label));
+  for (const label of ['Analysis information','Product information at generation','Recommended products']) assert.ok(html.includes(label));
 });
 test('missing evidence is unavailable, null expiry risk is N/A and real utility zero remains zero', t => {
   setup(t); const item = recommendation({ utility: 0, type: 'CROSS_SELL', anchorProductId: 31, evidence: { totalTransactions: 0, supportCount: null, supportRatio: null, anchorSupportCount: null, confidence: null, status: 'EVIDENCE_UNAVAILABLE' } });
@@ -255,7 +255,7 @@ test('friendly filter options keep exact backend enum values and the drawer keep
   assert.ok(html.includes('value="APPROVED">Approved</option>')); assert.ok(html.includes('id="f06-type-CROSS_SELL"'));
   assert.ok(html.includes('Items per page')); assert.equal(html.includes('f06-analysis-scope'),false); assert.ok(html.includes('Selected analysis'));
   const detail = content(recommendation());
-  for (const title of ['Products in this suggestion','Why this recommendation?','Stock at creation','Analysis information']) assert.ok(detail.includes(title));
+  for (const title of ['Products in this suggestion','Why this recommendation?','Product information at generation','Analysis information']) assert.ok(detail.includes(title));
 });
 
 test('not-ready wording follows review and availability without replacing the server readiness flag', () => {
@@ -300,7 +300,7 @@ test('Store Admin drawer retains captured stock and utility in collapsed Analysi
   const html = renderToStaticMarkup(createElement(F06RecommendationDetailContent, { item, compact: true }));
   assert.match(html, /<details[^>]*><summary[^>]*>[\s\S]*?Analysis information/);
   assert.ok(html.includes('Historical utility'));assert.doesNotMatch(html,/Review History/);
-  assert.ok(html.includes('Stock at creation'));for(const label of ['Input hash','Matrix hash','Rule version','Fingerprint'])assert.equal(html.includes(label),false);assert.equal(item.sources[0].inputHash,'input');
+  assert.ok(html.includes('Product information at generation'));for(const label of ['Input hash','Matrix hash','Rule version','Fingerprint'])assert.equal(html.includes(label),false);assert.equal(item.sources[0].inputHash,'input');
 });
 
 test('Store Admin list names are deduplicated, cached across pages/details and never block results', async t => {

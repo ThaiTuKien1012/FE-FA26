@@ -176,7 +176,7 @@ try {
   await page.call('Page.navigate',{url:origin+'/login'});
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')",'session module');
   await login();await has('45 recommendations');await openExpiryAlerts();await has('Expiry Alerts');await close('Expiry Alerts');
-  await has('45 recommendations'); await click('Next'); await has('Page 2 of 3'); await openDetails(62); await has('Your Decision');await until("document.querySelector('dialog')?.textContent.includes('0.692307692307692308')",'Exact expiry score retained in collapsed details');await page.evaluate("[...document.querySelectorAll('dialog summary')].find(el=>el.textContent==='More Details').click()");await has('1,234,567,890,123.123456');await has('Autumn fixture season');await has('31/10/2026');
+  await has('45 recommendations'); await click('Next'); await has('Page 2 of 3'); await openDetails(62); await has('Your Decision');await until("document.querySelector('dialog [data-recommendation-analysis]:not([open])')?.textContent.includes('0.6923')",'Rounded expiry display retained in collapsed analysis');await page.evaluate("document.querySelector('dialog [data-recommendation-analysis] summary').click()");await has('1,234,567,890,123.123456');await has('Autumn fixture season');await has('31/10/2026');
   assert.equal(await page.evaluate("!!document.querySelector('textarea')"),false);
   await prepare('Approve'); assert.equal(writes().length,0);
   state.hold=true; await click('Confirm Approval'); await has('Saving decision...');

@@ -1,5 +1,21 @@
 import type { Decimal, RecView } from './f06.types';
 import { recommendationNumber, recommendationPercent } from './f06.format';
+import { recommendationDecimalText } from './f06.numbers';
+import { ExactMiningNumber, compareDecimal, formatExactMining } from '../f05/f05.precision';
+
+/** Round only the visible score. The stored decimal is never converted to Number. */
+export function detailExpiryScore(value: Decimal | null | undefined): string {
+  if(value==null)return 'Unavailable';
+  const exact=recommendationDecimalText(String(value));
+  if(/[eE]/.test(exact))return /^\d[^e]*e-\d+$/.test(exact)?'<0.0001':'Unavailable';
+  const display=formatExactMining(ExactMiningNumber.from(exact),4);
+  return display==='0'&&/[1-9]/.test(exact)&&!exact.startsWith('-')?'<0.0001':display;
+}
+export function detailExpiryScoreChanged(before: Decimal | null, after: Decimal | null): boolean {
+  if(before==null||after==null)return before!==after;
+  try{return compareDecimal(String(before),String(after))!==0;}
+  catch{return String(before)!==String(after);}
+}
 
 /** Display-only HALF_UP to two percentage places, using decimal digits. The exact
  * recorded percentage remains available to the caller. Never re-evaluates a rule. */
