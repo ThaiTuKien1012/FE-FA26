@@ -38,8 +38,8 @@ function StoreWorkspace({currentUser}:Props) {
       {merchant&&<button type="button" className={analysisTab(tab==='setup')} aria-current={tab==='setup'?'page':undefined} onClick={()=>navigate('setup')}>Run Analysis</button>}
       <button type="button" className={analysisTab(tab==='history')} aria-current={tab==='history'?'page':undefined} onClick={()=>navigate('history')}>Analysis History</button>
     </nav>}
-    {merchant&&<MiningSubmissionPanel hidden={tab!=='setup'} user={currentUser} selected={selecting||target.error?null:selected} storeId={currentUser.storeId??null} confirmedStore onLocked={setLocked} onHistory={()=>navigate('history')} onAccepted={request=>{setReceipt(request);setRevision(x=>x+1);navigate('history',null,request.requestId);}}/>}
-    {receipt&&tab==='history'&&<p role="status" className="rounded-xl bg-[#EDF5F0] p-3 text-sm">Analysis #{receipt.requestId} accepted. Follow its progress below.</p>}
+    {merchant&&<MiningSubmissionPanel hidden={tab!=='setup'} user={currentUser} selected={selecting||target.error?null:selected} storeId={currentUser.storeId??null} confirmedStore onLocked={setLocked} onHistory={()=>navigate('history')} onAccepted={request=>{setReceipt(request);setRevision(x=>x+1);navigate('history',null,request.requestId);}} onNew={()=>setReceipt(null)}/>}
+    {receipt&&tab==='history'&&<p role="status" className="rounded-xl bg-[#EDF5F0] p-3 text-sm">Analysis submitted</p>}
     {tab==='setup'&&merchant&&<>
       {target.error&&<p role="alert" className="rounded-xl bg-amber-50 p-3 text-sm text-amber-900">{target.error}</p>}
       {!locked&&selecting&&<p role="status" className="text-sm text-[#356B54]">Checking Snapshot #{target.id} for your store...</p>}

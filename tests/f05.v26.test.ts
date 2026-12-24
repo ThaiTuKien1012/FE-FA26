@@ -168,5 +168,5 @@ test('Run Analysis stays disabled without a selected READY snapshot from the con
   assert.match(button({...snapshot(),status:'FAILED'}),/ disabled=""/);
   assert.match(button(snapshot(2)),/ disabled=""/);
   assert.match(button(snapshot(),false),/ disabled=""/);
-  assert.doesNotMatch(button(snapshot()),/ disabled=""/);
+  assert.match(button(snapshot()),/ disabled=""/, 'wait for the initial quota check even with a READY snapshot');
 });

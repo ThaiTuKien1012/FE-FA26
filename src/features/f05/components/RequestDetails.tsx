@@ -27,25 +27,30 @@ export function RequestDetails({ requestId, onUpdated, onReadError, reader=store
   const [runId, setRunId] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
   const token=(authService.getSessionId() || authService.getToken());
-  const [result, setResult] = useState<{ key: string; token: string | null; data?: MiningProgress; error?: string } | null>(null);
-  const key = `${reader.scopeKey}:${requestId}:${runId}:${revision}`;
-  const current = result?.key === key && result.token===token ? result : null;
+  const [result, setResult] = useState<{ scope: string; key: string; data?: MiningProgress; error?: string } | null>(null);
+  const scope = JSON.stringify([reader.scopeKey, requestId, token]);
+  const key = JSON.stringify([runId, revision]);
+  const retained = result?.scope === scope ? result : null;
+  const current = retained?.key === key ? retained : null;
 
   useEffect(() => {
     const stop = watchMiningRequest(requestId, data => {
-      setResult({ key, token, data });
+      setResult({ scope, key, data });
       onUpdated(data.request);
       if(reader.kind==='store'&&runId===null){const completed=initialCompletedRunId(data);if(completed!==null)setRunId(completed);}
     }, error => {
-      setResult({ key, token, error: reader.kind==='store'?analysisErrorMessage(error):miningErrorMessage(error) });
+      setResult(previous => ({
+        scope, key, data: previous?.scope === scope ? previous.data : undefined,
+        error: reader.kind==='store'?analysisErrorMessage(error):miningErrorMessage(error),
+      }));
       onReadError(error);
     }, runId, reader);
     return stop;
-  }, [requestId, runId, key, token, reader, onUpdated, onReadError]);
+  }, [requestId, runId, scope, key, reader, onUpdated, onReadError]);
 
   const data = current?.data;
   const request = data?.request;
-  if (reader.kind === 'store') return <StoreAnalysisDetails data={data} error={current?.error} loading={!current} selectedRunId={runId} onRun={setRunId} onRefresh={() => setRevision(value => value + 1)} onClose={onClose} onReadError={onReadError} />;
+  if (reader.kind === 'store') return <StoreAnalysisDetails data={retained?.data} error={current?.error} loading={!current} selectedRunId={runId} onRun={setRunId} onRefresh={() => setRevision(value => value + 1)} onClose={onClose} onReadError={onReadError} />;
   if(reader.kind==='system')return <section aria-labelledby="f05-details-title" className="rounded-2xl border border-[#E7E2D8] bg-white p-5 sm:p-6">
     <div className="flex flex-wrap items-center justify-between gap-3"><h2 id="f05-details-title" className="text-lg font-semibold">Analysis Details{request?' #'+request.requestId:''}</h2><button type="button" className={miningButton} disabled={!current} onClick={()=>setRevision(value=>value+1)}>Refresh details</button></div>
     {!current?<p role="status" className="mt-5 text-sm text-[#6D7974]">Loading analysis and execution details...</p>:current.error?<p role="alert" className="mt-4 rounded-xl bg-red-50 p-3 text-sm text-red-800">{current.error} Updates have stopped. Use Refresh details to try again.</p>:request&&data&&<>
