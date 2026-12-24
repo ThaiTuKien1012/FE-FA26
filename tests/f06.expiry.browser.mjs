@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { waitForDevToolsPage } from './browser-devtools.mjs';
 import {spawn} from 'node:child_process';
-import {mkdtempSync,rmSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname,basename} from 'node:path';
 import {requestFixture,runFixture} from './f05.fixtures.ts';
@@ -121,8 +121,8 @@ try{
   await page.call('Page.navigate',{url:origin+'/login'});await until('performance.getEntriesByType("resource").some(row=>new URL(row.name).pathname==="/src/services/authService.ts")','session module');
   await login();await has('65 batches need attention');await has('Choose an Analysis');
   assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").dataset.dueCount'),'65');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").querySelectorAll("button").length'),0,'No duplicate banner action');
-  assert.equal(await page.evaluate('document.querySelectorAll("[data-f06-tools] button").length'),1,'Only Store Rules remains in the page header');
-  assert.equal(await page.evaluate('(()=>{const panel=document.querySelector("[data-expiry-notice]"),header=document.querySelector("[data-f06-tools]").closest("header");return panel.tagName==="BUTTON"&&header.nextElementSibling===panel&&!document.querySelector("#f06-browse-panel").contains(panel);})()'),true,'One native notification sits directly below the header, outside the library');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-f06-tools] button").length'),2,'Store Rules and Expiry Alerts share the toolbar');
+  assert.equal(await page.evaluate('(()=>{const panel=document.querySelector("[data-expiry-notice]"),header=document.querySelector("[data-f06-tools]").closest("header");return panel.tagName==="BUTTON"&&header.contains(panel)&&!document.querySelector("#f06-browse-panel").contains(panel);})()'),true,'The compact native action is inside the header, outside the library');
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const panel=document.querySelector("[data-expiry-notice]"),r=panel.getBoundingClientRect();return r.width>0&&r.left>=0&&r.right<=innerWidth&&panel.scrollWidth<=panel.clientWidth+1;})()'),true,'Rendered notification fits '+width);}
 
   assert.equal(await page.evaluate('[...document.querySelectorAll("summary")].some(el=>el.textContent==="Store tools")'),false);assert.equal(calls.some(call=>call.path==='/api/recommendations'),false);
@@ -138,10 +138,22 @@ try{
   checks.push('Expiry count and role-specific Store Rules are available before analysis; no Store tools dropdown; Merchandiser has actual read-only values, no version dumps, Escape/focus restore');
 
   for(const keyboard of ['Enter',' ']){await page.evaluate('document.querySelector("[data-expiry-notice]").focus()');for(const type of ['keyDown','keyUp'])await page.call('Input.dispatchKeyEvent',{type,key:keyboard,code:keyboard==='Enter'?'Enter':'Space',windowsVirtualKeyCode:keyboard==='Enter'?13:32,...(type==='keyDown'?{text:keyboard==='Enter'?'\r':' '}: {})});await has('65 due batches');await close('Expiry Alerts');assert.equal(await page.evaluate('document.activeElement.hasAttribute("data-expiry-notice")'),true,'Modal restores focus to the notification');}
-  await openExpiryAlerts();await has('65 due batches');await has('Selling priority overdue by 9 days');await has('Expires in 3 days');await has('24 units remaining in this batch');await has('Batch #101');
-  assert.equal(await page.evaluate('(()=>{const dialog=document.querySelector("dialog"),intro=dialog.querySelector("header p");return intro?.textContent==="Review products that need selling priority before they expire."&&dialog.getAttribute("aria-describedby")===intro.id&&intro.getBoundingClientRect().top>=dialog.querySelector("header h2").getBoundingClientRect().bottom;})()'),true,'Subtitle sits below the title within the accessible header');
-  assert.equal(await page.evaluate('document.querySelector("dialog [data-expiry-batch]").innerText.includes("Selling priority overdue by 9 days")&&document.querySelector("dialog [data-expiry-batch]").innerText.includes("Expires in 3 days")&&document.querySelector("dialog [data-expiry-batch]").innerText.includes("24 units remaining in this batch")'),true,'One batch communicates the actual urgency, expiry and stock together');
+  await openExpiryAlerts();await has('65 due batches');await has('9 days overdue');await has('3 days left');await has('24 units remaining');await has('Batch #101');
+  assert.equal(await page.evaluate('!document.querySelector("dialog header p")&&!document.querySelector("dialog").hasAttribute("aria-describedby")'),true);
+  assert.equal(await page.evaluate('!!document.querySelector("[data-f06-tools] [data-expiry-notice]")'),true);
+  assert.equal(await page.evaluate('document.querySelector("dialog [data-expiry-batch]").innerText.includes("9 days overdue")&&document.querySelector("dialog [data-expiry-batch]").innerText.includes("3 days left")&&document.querySelector("dialog [data-expiry-batch]").innerText.includes("24 units remaining")'),true,'One batch communicates the actual urgency, expiry and stock together');
   assert.equal(await page.evaluate('[...document.querySelectorAll("dialog header button")].find(button=>button.textContent.trim()==="Refresh Alerts").querySelectorAll("svg").length'),0,'Refresh Alerts stays text-only');
+  if(process.env.F06_EXPIRY_CAPTURE){
+    await until('!!document.querySelector("dialog [data-expiry-batch] img") && document.querySelector("dialog [data-expiry-batch] img").naturalWidth > 0','Actual product image');
+    for(const width of [1440,390]){
+      await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
+      const columns=await page.evaluate('getComputedStyle(document.querySelector("[data-expiry-batch]").parentElement).gridTemplateColumns.split(" ").length');
+      assert.equal(columns,width===1440?2:1);
+      const shot=await page.call('Page.captureScreenshot',{format:'png'});
+      writeFileSync(join(process.env.F06_EXPIRY_CAPTURE,'expiry-alerts-'+width+'.png'),Buffer.from(shot.data,'base64'));
+    }
+    await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  }
   const alertsReads=calls.filter(call=>call.path.endsWith('/expiry-push')&&new URLSearchParams(call.query).get('pageSize')==='20').length;await click('Refresh Alerts');await until('document.querySelectorAll("dialog [data-expiry-batch]").length===20','Refresh keeps the actual alert page');assert.equal(calls.filter(call=>call.path.endsWith('/expiry-push')&&new URLSearchParams(call.query).get('pageSize')==='20').length,alertsReads+1);
   assert.equal(await page.evaluate('["Push required","Days to Push","Asia/Ho_Chi_Minh"].some(text=>document.querySelector("dialog").innerText.includes(text))'),false);
   const nextAlerts = 'dialog nav[aria-label="alerts pages"] button:last-child';
@@ -151,7 +163,7 @@ try{
   await input('#f06-expiry-size','10');await has('Page 1 of 7');
   await page.evaluate('document.querySelector("dialog input[role=combobox]").click()');await has('Load more products');assert.equal(await page.evaluate('document.querySelectorAll("dialog [role=option]").length'),20);await click('Load more products');await until('document.querySelectorAll("dialog [role=option]").length===40','Paged catalog search');
   await input('dialog input[role=combobox]','Catalog product 43');await until('document.querySelectorAll("dialog [role=option]").length===1&&document.querySelector("dialog [role=option]").textContent.includes("Catalog product 43")','Server search beyond the loaded pages');
-  await input('dialog input[role=combobox]','Milk');await until('document.querySelectorAll("dialog [role=option]").length===1&&document.querySelector("dialog [role=option]").textContent.includes("Fresh Milk")','Global product search by name');await key('ArrowDown');await key('Enter');await has('2 due batches for Fresh Milk');await has('Selling priority starts today');await has('Expires in 1 day');await has('1 unit remaining in this batch');
+  await input('dialog input[role=combobox]','Milk');await until('document.querySelectorAll("dialog [role=option]").length===1&&document.querySelector("dialog [role=option]").textContent.includes("Fresh Milk")','Global product search by name');await key('ArrowDown');await key('Enter');await has('2 due batches for Fresh Milk');await has('Due today');await has('1 day left');await has('1 unit remaining');
   assert.ok(calls.some(call=>call.path==='/api/products'&&new URLSearchParams(call.query).get('search')==='Milk'));assert.equal(new URLSearchParams(calls.filter(call=>call.path.endsWith('/expiry-push')).at(-1).query).get('productId'),'31');
   state.mismatchProduct = true;
   await click('Refresh Alerts');
@@ -162,8 +174,7 @@ try{
   await has('2 due batches for Fresh Milk');
   checks.push('A mismatched HTTP 200 for a filtered product shows the recovery message and keeps the filter on refresh');
   await page.evaluate('document.querySelector("dialog [aria-label=\\"Clear product filter\\"]").click()');await has('65 due batches');
-  await page.evaluate('document.querySelector("dialog input[role=combobox]").click()');await input('dialog input[role=combobox]','Cookies');await until('document.querySelectorAll("dialog [role=option]").length===1','Cookies search');await page.evaluate('document.querySelector("dialog [role=option]").click()');await has('0 due batches for Butter Cookies');await has('Missing Push Day');assert.equal(await page.evaluate('document.querySelector("dialog").innerText.includes("Store Admin needs to set a Push Day for these batches")'),true,'Missing Push Day guidance remains visible while references are collapsed');assert.equal(await page.evaluate('document.querySelector("dialog").innerText.includes("Batch #555")'),false);
-  await page.evaluate('[...document.querySelectorAll("dialog summary")].find(el=>el.textContent.includes("Missing Push Day")).click()');await has('Butter Cookies');await has('Batch #555');assert.equal(await page.evaluate('document.querySelector("dialog").innerText.includes("Product 32: batches [555] have no push day")'),false);
+  await page.evaluate('document.querySelector("dialog input[role=combobox]").click()');await input('dialog input[role=combobox]','Cookies');await until('document.querySelectorAll("dialog [role=option]").length===1','Cookies search');await page.evaluate('document.querySelector("dialog [role=option]").click()');await has('0 due batches for Butter Cookies');await has("Inventory information is incomplete.");assert.equal(await page.evaluate('/Missing Push Day|Batch #555/i.test(document.querySelector("dialog").innerText)'),false);
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1&&document.querySelector("dialog").scrollWidth<=innerWidth+1'),true);}
   await page.evaluate('[...document.querySelectorAll("dialog button")].at(-1).focus()');await key('Tab');assert.equal(await page.evaluate('document.querySelector("dialog").contains(document.activeElement)'),true);await close('Expiry Alerts');
   checks.push('Expiry modal: 65 authoritative batches, server ordering/pages, stock per batch, Store-local dates under Honolulu timezone, name search beyond one page, keyboard selection/clear, friendly missing Push Day, 320–1440px');
@@ -180,7 +191,13 @@ try{
 
   state.empty=true;await click('Refresh');await has('Ready to Generate Recommendations');await has('65 batches need attention');await openExpiryAlerts();await has('65 due batches');await close('Expiry Alerts');
   state.expiry='zero';await navigate('/recommendations');await page.evaluate('window.dispatchEvent(new Event("focus"))');await login();await has('No batches currently require selling priority.');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").dataset.expiryState'),'empty');await openExpiryAlerts();await has('No due batches match this selection');await close('Expiry Alerts');
-  state.expiry='missing';state.namesFail=true;await login();await has('Some batches need a Push Day');await openExpiryAlerts();await has('Missing Push Day');await page.evaluate('[...document.querySelectorAll("dialog summary")].find(el=>el.textContent.includes("Missing Push Day")).click()');await has('Product #32');await has('Batch #555');await close('Expiry Alerts');state.namesFail=false;
+  state.expiry='missing';
+  for(const role of ['MERCHANDISER','STORE_ADMIN']){
+    await login(role);await has('No confirmed due batches. Inventory information is incomplete.');
+    await openExpiryAlerts();await has('Inventory information is incomplete.');
+    assert.equal(await page.evaluate('/Missing Push Day|Batch #555/i.test(document.querySelector("dialog").innerText)'),false);
+    await close('Expiry Alerts');
+  }
   state.expiry='invalid';state.empty=false;await login('MERCHANDISER',1,42);await has('Expiry alerts are temporarily unavailable.');await has('1 recommendations');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").dataset.expiryState'),'error');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").hasAttribute("data-due-count")'),false);await until('document.querySelectorAll("[data-expiry-product]").length===2','Product-specific HTTP 200 remains independent from invalid store-wide HTTP 200');await openExpiryAlerts();await until('!!document.querySelector("dialog [role=alert]")','HTTP 200 validation failure remains visible');await close('Expiry Alerts');
   state.expiry='error';state.empty=false;await login('MERCHANDISER',1,42);await has('Expiry alerts are temporarily unavailable.');await has('1 recommendations');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").hasAttribute("data-due-count")'),false);await openExpiryAlerts();await has('Expiry Alerts');await until('!!document.querySelector("dialog [role=alert]")','Expiry failure remains visible in the working modal');await close('Expiry Alerts');assert.equal(await page.evaluate('!!document.querySelector("[data-expiry-product]")'),false);
   const frozen=JSON.stringify({utility:item().utility,evidence:item().evidence,sources:item().sources});await page.evaluate('document.querySelector("[data-candidate-id]").click()');await until('[...document.querySelectorAll("dialog footer button")].some(button=>button.textContent.trim()==="Approve"&&!button.disabled)','An eligible recommendation can be approved');assert.equal(await page.evaluate('!!document.querySelector("[aria-label=\\"Selling Priority\\"]")'),false);await click('Approve');await has('not currently ready for Layout');assert.equal(writes().filter(call=>call.path.endsWith('/approve')).length,1);assert.equal(JSON.stringify({utility:item().utility,evidence:item().evidence,sources:item().sources}),frozen);await close('recommendation details');

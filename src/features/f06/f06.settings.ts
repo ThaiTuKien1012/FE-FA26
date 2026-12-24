@@ -4,7 +4,6 @@ import { readRecommendationProductNames } from './f06.products';
 import { recommendationError } from './f06.errors';
 import type { Decimal, RecExpiryPage, RecPolicy, RecPolicyRequest } from './f06.types';
 import { INT32_MAX, recommendationInteger, validatePolicy } from './f06.validation';
-import { missingPushDayWarning } from './f06.expiry.presentation';
 
 type Role = AuthUser['role'] | null;
 const role = (): Role => authService.getCurrentUser()?.role ?? null;
@@ -153,7 +152,7 @@ export class RecommendationExpiry extends ScopedF06<ExpiryState> {
       if (data.page > last) { this.update({ page: last }); await this.refresh(); return; }
       this.update({ data, loading: false });
       const namesJob = this.job('names');
-      const ids=[...new Set([...data.items.map(item=>item.productId),...data.warnings.map(message=>missingPushDayWarning(message)?.productId).filter((id):id is number=>id!==undefined)])].slice(0,100);
+      const ids=[...new Set(data.items.map(item=>item.productId))].slice(0,100);
       try {
         const names = await readRecommendationProductNames(ids, namesJob.signal, this.nameCache, this.imageCache);
         if (namesJob.current()) this.update({ names, images: Object.fromEntries(this.imageCache) });

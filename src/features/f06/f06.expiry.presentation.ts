@@ -46,3 +46,7 @@ export function missingPushDayWarning(message:string):MissingPushDayWarning|null
   if(!Number.isSafeInteger(productId)||productId<1||productId>2147483647||!batchIds.length||batchIds.some(id=>!Number.isSafeInteger(id)||id<1||id>2147483647))return null;
   return{productId,batchIds:[...new Set(batchIds)],original:message};
 }
+
+export function visibleExpiryWarnings(warnings: readonly string[]): string[] {
+  return warnings.filter(message => !/\b(?:missing[ _-]+push[ _-]+day|push[ _-]+day[ _-]+missing|(?:no|without)\s+push\s+day)\b/i.test(message));
+}

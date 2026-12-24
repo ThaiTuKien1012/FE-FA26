@@ -1,3 +1,4 @@
+import { visibleExpiryWarnings } from '../f06.expiry.presentation';
 import type { ReactNode } from 'react';
 import { AlertTriangle, ChartColumn, ChevronDown } from 'lucide-react';
 import { formatDate } from '../../../utils/dateTime';
@@ -9,7 +10,7 @@ import { RecommendationBadge, recommendationLabel as label, recommendationNumber
 
 export function AvailabilityWarnings({check,names,heading}:{check:EligibilityEvidence;names:Record<number,string>;heading?:string}){
   const productMessages=new Set(check.products.flatMap(product=>product.warnings.flatMap(message=>[message,`Product ${product.productId}: ${message}`])));
-  const messages=[...new Set(check.warnings)].filter(message=>!productMessages.has(message));
+  const messages=[...new Set(visibleExpiryWarnings(check.warnings))].filter(message=>!productMessages.has(message));
   return messages.length>0?<>{heading&&<p className="mt-2 text-xs font-semibold text-amber-900">{heading}</p>}<ul className="mt-2 space-y-1 text-xs text-amber-900">{messages.map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul></>:null;
 }
 function GenerationValue({saved,changed,checkedAt,sameDisplay,alignRight=false,stockChanged=false}:{saved:ReactNode;changed?:ReactNode;checkedAt:string;sameDisplay?:boolean;alignRight?:boolean;stockChanged?:boolean}){
@@ -62,7 +63,7 @@ function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<
     </dl>
     {[{ heading: 'At generation', product: before }, { heading: 'Current check', product: after }].map(({ heading, product }) => {
      if(!product)return null;
-     const warnings=[...new Set(product.warnings)].map(message=>recommendationWarning(message,names));
+     const warnings=[...new Set(visibleExpiryWarnings(product.warnings))].map(message=>recommendationWarning(message,names));
      if(product.expiryStatus==='MISSING_METADATA'&&!warnings.length)warnings.push('Required expiry information needs checking.');
      if(product.productStatus!=='ACTIVE')warnings.unshift(label(product.productStatus)+' product');
      return warnings.length>0&&<ul key={heading} className="mt-2 space-y-1 text-xs text-amber-900">
