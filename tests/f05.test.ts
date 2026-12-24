@@ -19,6 +19,7 @@ import { assessBenchmarkComparison, assertBenchmarkContext } from '../src/featur
 import { F05WorkspaceView } from '../src/features/f05/components/F05WorkspaceView';
 import { MiningRunResults } from '../src/features/f05/components/MiningRunResults';
 import { MiningPatternsView } from '../src/features/f05/components/MiningPatternsView';
+import { loadPatternLabels, patternReadScope } from '../src/features/f05/f05.pattern-labels';
 import { user, payload, configuration, snapshot, requestFixture, runFixture, benchmarkFixture, efimRequestFixture, progressFixture } from './f05.fixtures';
 
 // All HTTP is replaced in tests. No live endpoint, credential or database is used.
@@ -43,6 +44,59 @@ function actor(t:TestContext,role:AuthUser['role']='System Admin') {
 }
 const page=<T>(items:T[],page=0,pageSize=20,totalElements=items.length)=>({items,page,pageSize,totalElements});
 const hasStatus=(status:number|null)=>(e:unknown)=>e instanceof F05ApiError && e.status===status;
+
+const pattern = (patternId: number, productIds: number[]) => ({
+  patternId, productIds, patternSize: productIds.length, runId: 42, utility: 10, utilitySpmf: 10, supportCount: null,
+});
+
+test('pattern labels deduplicate IDs across rows, use cached values and finish the queue with at most four reads', async t => {
+  actor(t, 'Merchandiser');
+  let active = 0;
+  let peak = 0;
+  const read = t.mock.method(f05Api, 'getProductLabel', async (id: number) => {
+    peak = Math.max(peak, ++active);
+    await flush();
+    active--;
+    if (id === 5) throw new F05ApiError(404, 'Product unavailable');
+    return `Name ${id}`;
+  });
+  const ids = Array.from({ length: 110 }, (_, index) => index + 1);
+  const cache = new Map([[1, 'Cached product']]);
+  const labels = await loadPatternLabels([pattern(1, ids), pattern(2, [6, 20, 110])], cache, new AbortController(), patternReadScope());
+  assert.equal(read.mock.callCount(), 109);
+  assert.equal(peak, 4);
+  assert.equal(labels.get(1), 'Cached product');
+  assert.equal(labels.has(5), false);
+  assert.equal(cache.get(110), 'Name 110');
+});
+
+test('pattern labels stop filling the cache after a session change, even if pending reads complete', async t => {
+  actor(t, 'Merchandiser');
+  let session = 'first';
+  t.mock.method(authService, 'getSessionId', () => session);
+  const finish: Array<(name: string) => void> = [];
+  const read = t.mock.method(f05Api, 'getProductLabel', () => new Promise<string>(resolve => finish.push(resolve)));
+  const cache = new Map<number, string>();
+  const labels = loadPatternLabels([pattern(1, [1, 2, 3, 4, 5, 6])], cache, new AbortController(), patternReadScope());
+  assert.equal(finish.length, 4);
+  session = 'second';
+  finish.forEach(resolve => resolve('Old session label'));
+  assert.equal((await labels).size, 0);
+  assert.equal(cache.size, 0);
+  assert.equal(read.mock.callCount(), 4);
+});
+
+test('product-label HTTP adapter rejects malformed and mismatched responses', async t => {
+  actor(t, 'Merchandiser');
+  let payload: unknown = { id: 3, name: 'Fresh milk' };
+  const request = t.mock.method(authService, 'request', async () => Response.json(payload));
+  assert.equal(await f05Api.getProductLabel(3), 'Fresh milk');
+  for (const invalid of [null, { id: 9, name: 'Wrong product' }, { id: 3, name: '  ' }, { id: 3, name: 42 }]) {
+    payload = invalid;
+    await assert.rejects(f05Api.getProductLabel(3), hasStatus(200));
+  }
+  assert.equal(request.mock.calls[0]?.arguments[0], '/api/products/3');
+});
 
 test('numeric input and raw JSON preserve decimal meaning without silent rounding',()=>{
   for(const s of ['0.5','0.000001','0.123456','100.000000'])assert.equal(parseMinUtilInput(s,'PERCENTAGE'),Number(s));

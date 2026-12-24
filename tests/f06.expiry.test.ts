@@ -128,7 +128,7 @@ test('summary loads before any analysis and duplicate visible products share bou
 test('a due product outside the global first page is confirmed by its own query; unknown reads stay optional',async t=>{
   const f=setup(t);f.list.mock.mockImplementation(async(params:RecExpiryParams={})=>{if(params.productId===99)throw new F06ApiError(500,'Offline');return params.productId===32?page(params,[],0):page(params,[batch(params.productId??31)],200);});
   f.model.start();await flush();const stop=f.model.watchProducts([44,32,99]);await flush();
-  assert.equal(f.model.getSnapshot().summary!.items[0].productId,31);assert.equal(confirmedProductBatches(f.model.getSnapshot().products[44]).length,1);assert.deepEqual(confirmedProductBatches(f.model.getSnapshot().products[32]),[]);assert.equal(f.model.getSnapshot().products[99].status,'error');assert.equal(f.model.getSnapshot().error,'');stop();
+  assert.equal(f.model.getSnapshot().summary!.items[0].productId,31);assert.equal(confirmedProductBatches(f.model.getSnapshot().products[44]).length,1);assert.deepEqual(confirmedProductBatches(f.model.getSnapshot().products[32]),[]);assert.equal(f.model.getSnapshot().products[99]?.status,'error');assert.equal(f.model.getSnapshot().error,'');stop();
 });
 test('expiry requests have at most three workers and stop when products leave the view',async t=>{
   const f=setup(t),pending=new Map<number,ReturnType<typeof deferred<RecExpiryPage>>>();
@@ -137,10 +137,53 @@ test('expiry requests have at most three workers and stop when products leave th
   const calls=f.list.mock.calls.filter(call=>call.arguments[0]?.productId);stop();assert.ok(calls.every(call=>call.arguments[1]?.aborted));
   for(const [id,job] of pending)job.resolve(page({productId:id,pageSize:3}));await flush();assert.equal(pending.size,3);assert.equal(f.model.getSnapshot().products[31],undefined);
 });
+test('all 540 unique watched products finish once, even when a slow queue outlives the cache TTL',async t=>{
+  const f=setup(t);
+  let now=100000,active=0,peak=0;
+  t.mock.method(Date,'now',()=>now);
+  f.list.mock.mockImplementation(async(params:RecExpiryParams={})=>{
+    if(params.productId===undefined)return page(params);
+    active++;peak=Math.max(peak,active);
+    try{
+      await flush();now+=200;
+      if(params.productId===300)throw new F06ApiError(500,'Fixture unavailable');
+      return params.productId===539?page(params,[]):page(params);
+    }finally{active--;}
+  });
+  f.model.start();await flush();
+  const ids=Array.from({length:540},(_,index)=>index+1);
+  const stop=f.model.watchProducts([...ids,1,540,0,-1,2.5,2147483648]);
+  assert.equal(f.model.getSnapshot().products[540]?.status,'loading');
+  for(let i=0;i<550&&f.model.getSnapshot().products[540]?.status==='loading';i++)await flush();
+  const requested=f.list.mock.calls.map(call=>call.arguments[0]?.productId).filter(id=>id!==undefined);
+  assert.deepEqual(requested,ids);
+  assert.equal(peak,3);
+  const {products}=f.model.getSnapshot();
+  assert.equal(products[300]?.status,'error');assert.equal(products[300]?.data,null);
+  assert.equal(products[539]?.status,'ready');assert.equal(products[539]?.data?.totalElements,0);
+  assert.equal(confirmedProductBatches(products[540])[0].productId,540);
+  stop();
+});
+test('refresh waits for canceled product requests to release their worker slots',async t=>{
+  const f=setup(t),jobs:ReturnType<typeof deferred<RecExpiryPage>>[]=[];
+  f.list.mock.mockImplementation((params?:RecExpiryParams)=>{
+    if(!params?.productId)return Promise.resolve(page(params));
+    const job=deferred<RecExpiryPage>();jobs.push(job);return job.promise;
+  });
+  f.model.start();const stop=f.model.watchProducts([31,32,33,34]);
+  const pending=f.list.mock.calls.filter(call=>call.arguments[0]?.productId);
+  await f.model.refresh();
+  assert.equal(jobs.length,3);
+  assert.ok(pending.every(call=>call.arguments[1]?.aborted));
+  jobs[0].resolve(page({productId:31,pageSize:3}));await flush();
+  assert.equal(jobs.length,4);
+  assert.equal(f.model.getSnapshot().products[31]?.status,'loading');
+  stop();
+});
 test('manual refresh invalidates product caches; focus refresh is TTL bounded',async t=>{
   const f=setup(t);let now=100000;t.mock.method(Date,'now',()=>now);f.model.start();await flush();const stop=f.model.watchProducts([31]);await flush();
   const reads=f.list.mock.callCount();f.model.refreshIfStale();await flush();assert.equal(f.list.mock.callCount(),reads);
-  now+=EXPIRY_CACHE_MS+1;f.model.refreshIfStale();await flush();assert.equal(f.list.mock.callCount(),reads+2);assert.equal(f.model.getSnapshot().products[31].status,'ready');stop();
+  now+=EXPIRY_CACHE_MS+1;f.model.refreshIfStale();await flush();assert.equal(f.list.mock.callCount(),reads+2);assert.equal(f.model.getSnapshot().products[31]?.status,'ready');stop();
 });
 test('Store/session change discards a late positive expiry result and cached product identity',async t=>{
   const f=setup(t),pending=deferred<RecExpiryPage>();f.model.start();await flush();
@@ -148,9 +191,12 @@ test('Store/session change discards a late positive expiry result and cached pro
   f.model.watchProducts([31]);const signal=f.list.mock.calls.at(-1)!.arguments[1];f.change({...user,role:'Store Admin',storeId:2});await flush();pending.resolve(page({productId:31,pageSize:3}));await flush();
   assert.equal(signal?.aborted,true);assert.deepEqual(f.model.getSnapshot().products,{});assert.equal(f.model.getSnapshot().summary!.totalElements,0);
 });
-test('summary failures are never zero and wrong-product responses never produce an indicator',async t=>{
+test('summary failures remain unavailable even when a product read succeeds',async t=>{
   const f=setup(t);f.list.mock.mockImplementation(async()=>{throw new F06ApiError(500,'Offline');});f.model.start();await flush();assert.equal(f.model.getSnapshot().summary,null);assert.ok(f.model.getSnapshot().error);
-  f.list.mock.mockImplementation(async(params:RecExpiryParams={})=>page(params,[batch(99)]));f.model.watchProducts([31]);await flush();assert.equal(f.model.getSnapshot().products[31].status,'error');assert.deepEqual(confirmedProductBatches(f.model.getSnapshot().products[31]),[]);
+  f.list.mock.mockImplementation(async (params: RecExpiryParams = {}) => page(params));
+  f.model.watchProducts([31]); await flush();
+  assert.equal(f.model.getSnapshot().summary, null);
+  assert.equal(confirmedProductBatches(f.model.getSnapshot().products[31]).length, 1);
 });
 for(const role of ['Merchandiser','Store Admin'] as const)test(role+' catalog picker uses actual paged server search and advertised images',async t=>{
   setup(t,role);const request=t.mock.method(authService,'request',async()=>Response.json({content:[{id:31,name:'Actual milk',sku:'SKU-31',imageUrl:'/api/products/31/image'}],page:1,pageSize:20,totalPages:4,totalElements:80}));

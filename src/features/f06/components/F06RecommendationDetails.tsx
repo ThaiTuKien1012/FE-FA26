@@ -1,21 +1,16 @@
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { AlertTriangle, RefreshCw, X, ChartColumn, ChevronDown } from 'lucide-react';
-import { formatDate } from '../../../utils/dateTime';
+import { RefreshCw, X } from 'lucide-react';
 import { miningButton, miningDate } from '../../f05/f05.display';
 import type { EligibilityEvidence, RecView } from '../f06.types';
 import type { RecommendationBrowseState, RecommendationBrowser } from '../f06.browse';
 import { crossSellDirection, recommendationPurchaseEvidence, recommendationWarning } from '../f06.presentation';
-import { detailExpiryScore, detailExpiryScoreChanged, detailPercentage } from '../f06.details.presentation';
+import { detailPercentage } from '../f06.details.presentation';
+import { AvailabilityWarnings, F06AnalysisInformation } from './F06AnalysisInformation';
 import { F06ProductImage } from './F06ProductImage';
 import { F06ReviewActions } from './F06ReviewForm';
 import { F06SellingPriority } from './F06ExpiryPriority';
 import { RecommendationBadge, recommendationLabel as label, recommendationNumber } from './F06ReadShared';
 
-function AvailabilityWarnings({check,names,heading}:{check:EligibilityEvidence;names:Record<number,string>;heading?:string}){
-  const productMessages=new Set(check.products.flatMap(product=>product.warnings.flatMap(message=>[message,`Product ${product.productId}: ${message}`])));
-  const messages=[...new Set(check.warnings)].filter(message=>!productMessages.has(message));
-  return messages.length>0?<>{heading&&<p className="mt-2 text-xs font-semibold text-amber-900">{heading}</p>}<ul className="mt-2 space-y-1 text-xs text-amber-900">{messages.map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul></>:null;
-}
 export function F06EligibilityCheck({title,check,names={},children}:{title:string;check:EligibilityEvidence;names?:Record<number,string>;technical?:boolean;children?:ReactNode}){
   return <section aria-label={title} className="min-w-0 border-t border-[#E7E2D8] pt-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">{title}</h3><RecommendationBadge status={check.status}/></div>
@@ -28,93 +23,6 @@ export function F06EligibilityCheck({title,check,names={},children}:{title:strin
   </section>;
 }
 function Percent({value}:{value:Parameters<typeof detailPercentage>[0]}){const percent=detailPercentage(value);return <span title={'Recorded value: '+percent.exact}>{percent.display}</span>;}
-function GenerationValue({saved,changed,checkedAt,sameDisplay,alignRight=false,stockChanged=false}:{saved:ReactNode;changed?:ReactNode;checkedAt:string;sameDisplay?:boolean;alignRight?:boolean;stockChanged?:boolean}){
- return <>
-  <div className={'flex flex-wrap items-center gap-x-1.5 gap-y-1 break-words '+(alignRight?'justify-end':'')}>
-   <span className={'min-w-0 '+(changed!==undefined?'text-[#6D7974]':'')} data-saved-value>{saved}</span>
-   {changed!==undefined&&<><span aria-hidden="true" className="text-xs text-[#6D7974]">→</span><span className="sr-only"> changed to </span><span className="min-w-0" data-current-value>{changed}</span></>}
-   {stockChanged&&<span className="ml-auto rounded-full bg-[#F4DFCF] px-2 py-0.5 text-xs font-medium text-[#984018]">Stock changed</span>}
-  </div>
-  {changed!==undefined&&<p className="mt-0.5 break-words text-xs font-normal text-[#6D7974]">{sameDisplay&&'Change below display precision. '}Checked <time dateTime={checkedAt}>{miningDate(checkedAt)}</time></p>}
- </>;
-}
-function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<number,string>}){
- const checks=[{label:'At generation',check:item.generationEligibility},{label:'Current check',check:item.currentEligibility}];
- const [atGeneration,currentCheck]=checks.map(({check})=>new Map(check.products.map(product=>[product.productId,product])));
- const stock=(quantity:number|undefined)=>quantity===undefined?'Unavailable':recommendationNumber(quantity)+(quantity===1?' unit':' units');
- const currentCheckedAt=item.currentEligibility.checkedAt;
- return <section aria-label="Product information at generation" className="space-y-3">
-  <h4 className="text-base font-semibold text-[#243B30]">Product information at generation</h4>
-  <p className="text-sm text-[#6D7974]">Recorded on <time dateTime={item.generationEligibility.checkedAt}>{miningDate(item.generationEligibility.checkedAt)}</time></p>
-  {item.productIds.map(id=>{
-   const name=names[id]||'Product name unavailable';
-   const before=atGeneration.get(id),after=currentCheck.get(id);
-   const beforeScore=detailExpiryScore(before?.expiryPriorityScore),afterScore=detailExpiryScore(after?.expiryPriorityScore);
-   const scoreChanged=before&&after&&detailExpiryScoreChanged(before.expiryPriorityScore,after.expiryPriorityScore);
-   const stockChanged=before!==undefined&&after!==undefined&&before.sellableQuantity!==after.sellableQuantity;
-   const rows:[string,ReactNode,ReactNode?,boolean?][]=[
-    ['Expiry Priority Score',beforeScore,scoreChanged?afterScore:undefined,scoreChanged&&beforeScore===afterScore],
-    ['Sellable stock',stock(before?.sellableQuantity),stockChanged?stock(after.sellableQuantity):undefined],
-   ];
-   const availabilityChanged=before&&after&&before.status!==after.status;
-   return <div key={id} data-product-at-generation={id} className="min-w-0 rounded-2xl bg-[#F2F4F1] p-3.5">
-    <header className="flex items-start justify-between gap-2">
-     <h5 className="min-w-0 break-words text-base font-semibold text-[#243B30]">{name}</h5>
-     <div data-generation-metric="Availability" className="max-w-3/5 min-w-0 text-right text-xs text-[#243B30] [&_[data-status]]:max-w-full [&_[data-status]]:whitespace-normal [&_[data-status]]:px-1.5 [&_[data-status]]:py-0.5 [&_[data-status]]:[overflow-wrap:anywhere]">
-      <span className="sr-only">Availability at generation</span>
-      <GenerationValue saved={before?<RecommendationBadge status={before.status}/>:'Unavailable'} changed={availabilityChanged?<RecommendationBadge status={after.status}/>:undefined} checkedAt={currentCheckedAt} alignRight/>
-     </div>
-    </header>
-    <dl className="mt-3 grid grid-cols-2 gap-3 tabular-nums">
-     {rows.map(([metric,saved,changed,sameDisplay])=><div key={metric} data-generation-metric={metric} className="min-w-0">
-      <dt className="break-words text-sm text-[#586C60]">{metric}</dt>
-      <dd className="mt-2 min-w-0 text-base font-semibold text-[#243B30] sm:text-lg">
-       <GenerationValue saved={saved} changed={changed} sameDisplay={sameDisplay} checkedAt={currentCheckedAt} stockChanged={metric==='Sellable stock'&&stockChanged}/>
-      </dd>
-     </div>)}
-    </dl>
-    {[before,after].map((product,index)=>{
-     if(!product)return null;
-     const warnings=[...new Set(product.warnings)].map(message=>recommendationWarning(message,names));
-     if(product.expiryStatus==='MISSING_METADATA'&&!warnings.length)warnings.push('Required expiry information needs checking.');
-     if(product.productStatus!=='ACTIVE')warnings.unshift(label(product.productStatus)+' product');
-     return warnings.length>0&&<ul key={checks[index].label} className="mt-2 space-y-1 text-xs text-amber-900">
-      {warnings.map((warning,indexOfWarning)=><li key={indexOfWarning}><span className="font-semibold">{checks[index].label}: </span>{warning}</li>)}
-     </ul>;
-    })}
-   </div>;
-  })}
-  {checks.map(({label,check})=><AvailabilityWarnings key={label} check={check} names={names} heading={label+' stock warnings'}/>)}
- </section>;
-}
-function AnalysisInformation({item,names}:{item:RecView;names:Record<number,string>}){
- const metrics=[
-  ['Historical utility',recommendationNumber(item.utility)],
-  ['Analysis date',item.sources[0]?formatDate(item.sources[0].analysisDate):'Not recorded'],
- ];
- return <details data-recommendation-analysis className="group/analysis border-t border-[#E7E2D8] pt-3">
-  <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg py-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#356B54] [&::-webkit-details-marker]:hidden">
-   <ChartColumn aria-hidden="true" className="h-4 w-4 shrink-0 text-[#6D7974]"/>
-   <span className="flex-1">Analysis information</span>
-   <ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-[#6D7974] transition-transform group-open/analysis:rotate-180"/>
-  </summary>
-  <div className="mt-3 space-y-3">
-   <dl className="grid auto-rows-fr grid-cols-2 gap-2">{metrics.map(([title,value])=><div key={title} className="min-w-0 rounded-xl bg-[#EFF5F1] p-3">
-    <dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd>
-   </div>)}</dl>
-   <p className="text-xs text-[#6D7974]">Utility score is not revenue or profit.</p>
-   {item.seasonEnded&&<section aria-label="Ended seasons" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
-    <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0"/>
-    {item.endedSeasons?.length>0?<ul className="min-w-0 space-y-1">
-     {item.endedSeasons.map(season=><li key={season.seasonId} className="flex flex-wrap gap-x-2 break-words">
-      <span className="min-w-0 font-medium">{season.name}</span><time dateTime={season.endDate} className="tabular-nums">{formatDate(season.endDate)}</time>
-     </li>)}
-    </ul>:<p>Season has ended. Details unavailable.</p>}
-   </section>}
-   <ProductInformationAtGeneration item={item} names={names}/>
-  </div>
- </details>;
-}
 export function F06RecommendationDetailContent({item,names={},images={},savedNotice}:{compact?:boolean;technical?:boolean;item:RecView;names?:Record<number,string>;images?:Record<number,string>;reviewContent?:ReactNode;savedNotice?:string}){
  const direction=crossSellDirection(item),evidence=recommendationPurchaseEvidence(item,names),single=item.productIds.length===1,check=item.currentEligibility;
  const fields:[string,ReactNode,string][]=[
@@ -130,7 +38,7 @@ export function F06RecommendationDetailContent({item,names={},images={},savedNot
   </section>
   <section aria-label="Historical purchase evidence" data-evidence-status={item.evidence.status}><h3 className="text-base font-semibold">Why this recommendation?</h3><dl className={'mt-3 grid auto-rows-fr gap-2 '+(fields.length===3?'grid-cols-1 sm:grid-cols-3':'grid-cols-2')}>{fields.map(([title,value,caption])=><div key={title} className="flex min-w-0 flex-col rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd><dd className="mt-auto pt-2 text-xs leading-5 text-[#586C60]">{caption}</dd></div>)}</dl></section>
   {item.reviewStatus!=='PENDING_REVIEW'&&<section aria-label="Saved Decision" className="rounded-xl bg-[#F6F8F5] p-3"><p className="text-sm font-semibold">{label(item.reviewStatus)}{item.reviewedAt&&<span className="ml-2 text-xs font-normal text-[#6D7974]">{miningDate(item.reviewedAt)}</span>}</p><p role="status" className="mt-1 text-xs text-[#6D7974]">{item.reviewStatus==='APPROVED'?(item.readyForConsumption?'Approved and ready for layout.':'Saved approval is not currently ready for Layout. Check current availability.') :savedNotice??'Recommendation rejected. Your decision has been saved.'}</p></section>}
-  <AnalysisInformation item={item} names={names}/>
+  <F06AnalysisInformation item={item} names={names}/>
 
  </div>;
 }

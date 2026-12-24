@@ -2,10 +2,11 @@ import { isMerchandiser, merchandiserMessage } from '../../../utils/merchandiser
 import { formatMiningNumber } from '../f05.display';
 import { analysisErrorMessage, analysisFailure, analysisRoundingNote } from '../f05.presentation';
 import { AnalysisPages } from './AnalysisPages';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
 import { authService } from '../../../services/authService';
-import { f05Api, F05ApiError } from '../f05.api';
+import { f05Api } from '../f05.api';
 import { miningButton } from '../f05.display';
+import { patternReadScope, usePatternLabels } from '../f05.pattern-labels';
 import type { Page, PatternView, RunView } from '../f05.types';
 
 interface Props { compact?: boolean; showRoundingNote?: boolean; run: RunView; onReadError: (error: unknown) => void; }
@@ -14,39 +15,34 @@ export function MiningPatternsView({ run, onReadError, showRoundingNote=true }: 
   const [page, setPage] = useState(0);
   const [pageSize, setPageSize] = useState(20);
   const [revision, setRevision] = useState(0);
-  const token = (authService.getSessionId() || authService.getToken());
-  const key = `${run.runId}:${run.status}:${page}:${pageSize}:${revision}`;
-  const [result, setResult] = useState<{ key: string; token: string | null; data?: Page<PatternView>; error?: string } | null>(null);
-  const current = result?.key === key && result.token === token ? result : null;
+  const scope = useSyncExternalStore(authService.subscribe, patternReadScope, patternReadScope);
+  const key = `${run.storeId}:${run.runId}:${run.status}:${page}:${pageSize}:${revision}`;
+  const [result, setResult] = useState<{ key: string; scope: string; data?: Page<PatternView>; error?: string } | null>(null);
+  const current = result?.key === key && result.scope === scope ? result : null;
 
-  const [labels,setLabels]=useState<{key:string;names:Record<number,string>}>({key:'',names:{}});
-  const labelKey=JSON.stringify([token,run.storeId,key]);
-  useEffect(()=>{
-    const controller=new AbortController(),ids=[...new Set(current?.data?.items.flatMap(p=>p.productIds)??[])].slice(0,100),names:Record<number,string>={};
-    let index=0;
-    const worker=async()=>{while(index<ids.length&&!controller.signal.aborted){const id=ids[index++];try{names[id]=await f05Api.getProductLabel(id,controller.signal);}catch(e){if(e instanceof F05ApiError&&(e.status===401||e.status===403))controller.abort();}}};
-    void Promise.all(Array.from({length:Math.min(4,ids.length)},worker)).then(()=>{if(!controller.signal.aborted&&(authService.getSessionId()||authService.getToken())===token)setLabels({key:labelKey,names});});
-    return()=>controller.abort();
-  },[labelKey,current?.data,token]);
-  const names=labels.key===labelKey?labels.names:{};
-  const products=(ids:number[])=>ids.map(id=>names[id]?names[id]+' (#'+id+')':'Product #'+id).join(', ');
+  const labelKey = JSON.stringify([scope, key]);
+  const cacheKey = JSON.stringify([scope, run.storeId, run.runId, revision]);
+  const names = usePatternLabels(current?.data?.items, labelKey, cacheKey, scope);
+  const products = (ids: number[]) => ids.map(id => {
+    const name = names.get(id);
+    return name ? `${name} (#${id})` : `Product #${id}`;
+  }).join(', ');
 
   useEffect(() => {
-  if (run.status !== 'COMPLETED') return;
+    if (run.status !== 'COMPLETED') return;
     const controller = new AbortController();
     void f05Api.listPatterns(run.runId, page, pageSize, controller.signal).then(data => {
-      if (controller.signal.aborted) return;
-      if ((authService.getSessionId() || authService.getToken()) !== token) throw new F05ApiError(401, 'The active session changed. Refresh results for the current session.');
+      if (controller.signal.aborted || patternReadScope() !== scope) return;
       const lastPage = Math.max(0, Math.ceil(data.totalElements / pageSize) - 1);
       if (page > lastPage) { setPage(lastPage); return; }
-      setResult({ key, token, data });
+      setResult({ key, scope, data });
     }).catch(error => {
-      if (controller.signal.aborted) return;
-      setResult({ key, token, error: analysisErrorMessage(error) });
+      if (controller.signal.aborted || patternReadScope() !== scope) return;
+      setResult({ key, scope, error: analysisErrorMessage(error) });
       onReadError(error);
     });
     return () => controller.abort();
-  }, [run.runId, run.status, page, pageSize, key, token, onReadError]);
+  }, [run.runId, run.status, page, pageSize, key, scope, onReadError]);
 
   if (run.status !== 'COMPLETED') return <section aria-label="Mining patterns" className="mt-4 rounded-xl border border-[#E7E2D8] p-4 text-sm"><h4 className="font-semibold">Results unavailable</h4><p className="mt-2 text-[#6D7974]">{run.status==='FAILED'||run.status==='TIMED_OUT'?analysisFailure(run.failureCode,run.failureMessage):'Product combinations are available only after the analysis completes.'}</p></section>;
   const data=current?.data,note=analysisRoundingNote(run);

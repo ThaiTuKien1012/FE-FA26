@@ -101,9 +101,16 @@ export const f06Api = {
     requireRecommendationRole();
     recommendationFields(params, ['productId', 'page', 'pageSize']);
     const { page, pageSize, query } = pagination(params);
-    if (params.productId !== undefined) query.set('productId', String(recommendationInteger(params.productId, 'productId', 1, INT32_MAX)));
+    const productId = params.productId;
+    if (productId !== undefined) query.set('productId', String(recommendationInteger(productId, 'productId', 1, INT32_MAX)));
     const result = await recommendationRequest<unknown>(`/expiry-push?${query}`, { signal });
     assertResponse(isRecExpiryPage(result) && matchingPage(result, page, pageSize));
+    if (productId !== undefined && result.items.some(batch => batch.productId !== productId)) {
+      throw new F06ApiError(200, 'Mismatched expiry product was rejected.');
+    }
+    if (new Set(result.items.map(batch => batch.batchId)).size !== result.items.length) {
+      throw new F06ApiError(200, 'Duplicate expiry batches were rejected.');
+    }
     return result;
   }
 };

@@ -7,6 +7,7 @@ import {tmpdir} from 'node:os';
 import {join,resolve,dirname,basename} from 'node:path';
 import {requestFixture,runFixture} from './f05.fixtures.ts';
 import {policy,recommendation,eligibility} from './f06.fixtures.ts';
+import { storefrontFixture } from './storefront.fixtures.ts';
 const origin=process.env.PASPM_TEST_ORIGIN||'http://127.0.0.1:3102',base=resolve(tmpdir()),profile=mkdtempSync(join(base,'paspm-f06-expiry-browser-'));
 const chrome=spawn(process.env.F06_TEST_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
 const sleep=ms=>new Promise(done=>setTimeout(done,ms));
@@ -30,7 +31,9 @@ async function fixture({requestId,request}){
   if(path.startsWith('/videos/'))return page.call('Fetch.failRequest',{requestId,errorReason:'BlockedByClient'});
   if(!path.startsWith('/api/'))return page.call(url.origin===origin?'Fetch.continueRequest':'Fetch.failRequest',{requestId,...(url.origin===origin?{}:{errorReason:'BlockedByClient'})});
   const capturedStore=state.storeId;calls.push({path,method:request.method,query:url.search,storeId:capturedStore,payload:request.postData?JSON.parse(request.postData):null});let body,code=200,contentType='application/json',binary=false;
-  if(path==='/api/auth/login')body={accessToken:'expiry-fixture',expiresIn:3600,tokenType:'Bearer',csrfToken:'fixture-csrf'};
+  const storefront = storefrontFixture(path, request.method);
+  if (storefront) ({ status: code, body } = storefront);
+  else if(path==='/api/auth/login')body={accessToken:'expiry-fixture',expiresIn:3600,tokenType:'Bearer',csrfToken:'fixture-csrf'};
   else if(path==='/api/auth/me')body={userId:12,name:'Expiry Fixture',email:'fixture@example.invalid',roleCode:state.role,storeId:state.storeId,status:'ACTIVE',emailVerified:true};
   else if (path === '/api/layouts/recommendations' && request.method === 'GET') { code = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
   else if(path==='/api/recommendations/config'){
@@ -49,6 +52,7 @@ async function fixture({requestId,request}){
     while(!closing&&((state.holdSummary&&productId===undefined)||(state.holdProduct===productId)))await sleep(20);
     if(state.expiry==='error'){code=503;body={error:'Expiry data temporarily unavailable'};}
     if(state.expiry==='invalid'&&productId===undefined)body={...body,totalElements:'65'};
+    if (state.mismatchProduct && productId === 31) body = { ...body, items: [{ ...rows[0], productId: 44 }], totalElements: 1 };
   }else if(path==='/api/products'){
     assert.equal(request.method,'GET');const query=(url.searchParams.get('search')||'').toLowerCase(),p=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('pageSize')||20);
     const found=products.filter(product=>product.name.toLowerCase().includes(query)||product.sku.toLowerCase().includes(query));
@@ -140,12 +144,23 @@ try{
   assert.equal(await page.evaluate('[...document.querySelectorAll("dialog header button")].find(button=>button.textContent.trim()==="Refresh Alerts").querySelectorAll("svg").length'),0,'Refresh Alerts stays text-only');
   const alertsReads=calls.filter(call=>call.path.endsWith('/expiry-push')&&new URLSearchParams(call.query).get('pageSize')==='20').length;await click('Refresh Alerts');await until('document.querySelectorAll("dialog [data-expiry-batch]").length===20','Refresh keeps the actual alert page');assert.equal(calls.filter(call=>call.path.endsWith('/expiry-push')&&new URLSearchParams(call.query).get('pageSize')==='20').length,alertsReads+1);
   assert.equal(await page.evaluate('["Push required","Days to Push","Asia/Ho_Chi_Minh"].some(text=>document.querySelector("dialog").innerText.includes(text))'),false);
-  await click('Next alerts');await has('Page 2 of 4');assert.equal(new URLSearchParams(calls.filter(call=>call.path.endsWith('/expiry-push')).at(-1).query).get('page'),'1');
+  const nextAlerts = 'dialog nav[aria-label="alerts pages"] button:last-child';
+  await until(`document.querySelector(${JSON.stringify(nextAlerts)})?.disabled===false`,'Next expiry page is available');
+  await page.evaluate(`document.querySelector(${JSON.stringify(nextAlerts)}).click()`);
+  await has('Page 2 of 4');assert.equal(new URLSearchParams(calls.filter(call=>call.path.endsWith('/expiry-push')).at(-1).query).get('page'),'1');
   await input('#f06-expiry-size','10');await has('Page 1 of 7');
   await page.evaluate('document.querySelector("dialog input[role=combobox]").click()');await has('Load more products');assert.equal(await page.evaluate('document.querySelectorAll("dialog [role=option]").length'),20);await click('Load more products');await until('document.querySelectorAll("dialog [role=option]").length===40','Paged catalog search');
   await input('dialog input[role=combobox]','Catalog product 43');await until('document.querySelectorAll("dialog [role=option]").length===1&&document.querySelector("dialog [role=option]").textContent.includes("Catalog product 43")','Server search beyond the loaded pages');
   await input('dialog input[role=combobox]','Milk');await until('document.querySelectorAll("dialog [role=option]").length===1&&document.querySelector("dialog [role=option]").textContent.includes("Fresh Milk")','Global product search by name');await key('ArrowDown');await key('Enter');await has('2 due batches for Fresh Milk');await has('Selling priority starts today');await has('Expires in 1 day');await has('1 unit remaining in this batch');
   assert.ok(calls.some(call=>call.path==='/api/products'&&new URLSearchParams(call.query).get('search')==='Milk'));assert.equal(new URLSearchParams(calls.filter(call=>call.path.endsWith('/expiry-push')).at(-1).query).get('productId'),'31');
+  state.mismatchProduct = true;
+  await click('Refresh Alerts');
+  await has('The returned information could not be verified.');
+  assert.equal(await page.evaluate('!!document.querySelector("dialog [aria-label=\\\"Expiry alert batches\\\"]")'), false);
+  state.mismatchProduct = false;
+  await click('Refresh Alerts');
+  await has('2 due batches for Fresh Milk');
+  checks.push('A mismatched HTTP 200 for a filtered product shows the recovery message and keeps the filter on refresh');
   await page.evaluate('document.querySelector("dialog [aria-label=\\"Clear product filter\\"]").click()');await has('65 due batches');
   await page.evaluate('document.querySelector("dialog input[role=combobox]").click()');await input('dialog input[role=combobox]','Cookies');await until('document.querySelectorAll("dialog [role=option]").length===1','Cookies search');await page.evaluate('document.querySelector("dialog [role=option]").click()');await has('0 due batches for Butter Cookies');await has('Missing Push Day');assert.equal(await page.evaluate('document.querySelector("dialog").innerText.includes("Store Admin needs to set a Push Day for these batches")'),true,'Missing Push Day guidance remains visible while references are collapsed');assert.equal(await page.evaluate('document.querySelector("dialog").innerText.includes("Batch #555")'),false);
   await page.evaluate('[...document.querySelectorAll("dialog summary")].find(el=>el.textContent.includes("Missing Push Day")).click()');await has('Butter Cookies');await has('Batch #555');assert.equal(await page.evaluate('document.querySelector("dialog").innerText.includes("Product 32: batches [555] have no push day")'),false);
@@ -168,7 +183,7 @@ try{
   state.expiry='missing';state.namesFail=true;await login();await has('Some batches need a Push Day');await openExpiryAlerts();await has('Missing Push Day');await page.evaluate('[...document.querySelectorAll("dialog summary")].find(el=>el.textContent.includes("Missing Push Day")).click()');await has('Product #32');await has('Batch #555');await close('Expiry Alerts');state.namesFail=false;
   state.expiry='invalid';state.empty=false;await login('MERCHANDISER',1,42);await has('Expiry alerts are temporarily unavailable.');await has('1 recommendations');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").dataset.expiryState'),'error');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").hasAttribute("data-due-count")'),false);await until('document.querySelectorAll("[data-expiry-product]").length===2','Product-specific HTTP 200 remains independent from invalid store-wide HTTP 200');await openExpiryAlerts();await until('!!document.querySelector("dialog [role=alert]")','HTTP 200 validation failure remains visible');await close('Expiry Alerts');
   state.expiry='error';state.empty=false;await login('MERCHANDISER',1,42);await has('Expiry alerts are temporarily unavailable.');await has('1 recommendations');assert.equal(await page.evaluate('document.querySelector("[data-expiry-notice]").hasAttribute("data-due-count")'),false);await openExpiryAlerts();await has('Expiry Alerts');await until('!!document.querySelector("dialog [role=alert]")','Expiry failure remains visible in the working modal');await close('Expiry Alerts');assert.equal(await page.evaluate('!!document.querySelector("[data-expiry-product]")'),false);
-  const frozen=JSON.stringify({utility:item().utility,evidence:item().evidence,sources:item().sources});await page.evaluate('document.querySelector("[data-candidate-id]").click()');await has('Your Decision');assert.equal(await page.evaluate('!!document.querySelector("[aria-label=\\"Selling Priority\\"]")'),false);await click('Approve');await click('Confirm Approval');await has('not currently ready for Layout');assert.equal(writes().filter(call=>call.path.endsWith('/approve')).length,1);assert.equal(JSON.stringify({utility:item().utility,evidence:item().evidence,sources:item().sources}),frozen);await close('recommendation details');
+  const frozen=JSON.stringify({utility:item().utility,evidence:item().evidence,sources:item().sources});await page.evaluate('document.querySelector("[data-candidate-id]").click()');await until('[...document.querySelectorAll("dialog footer button")].some(button=>button.textContent.trim()==="Approve"&&!button.disabled)','An eligible recommendation can be approved');assert.equal(await page.evaluate('!!document.querySelector("[aria-label=\\"Selling Priority\\"]")'),false);await click('Approve');await has('not currently ready for Layout');assert.equal(writes().filter(call=>call.path.endsWith('/approve')).length,1);assert.equal(JSON.stringify({utility:item().utility,evidence:item().evidence,sources:item().sources}),frozen);await close('recommendation details');
   checks.push('Expiry remains accessible with no analysis/no recommendations; zero vs missing vs unavailable stay distinct; optional failures do not block explicit review or alter frozen evidence/Backend readiness');
 
   state.expiry='due';await login('STORE_ADMIN');await has('65 batches need attention');await openExpiryAlerts();await has('65 due batches');await close('Expiry Alerts');await click('Store Rules');await until('document.querySelectorAll("dialog input").length===5','Store Admin editable grouped fields');

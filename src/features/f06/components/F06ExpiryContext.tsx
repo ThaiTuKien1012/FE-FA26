@@ -1,5 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { LiveRecommendationExpiry, confirmedProductBatches, type LiveExpiryState } from '../f06.expiry';
+import type { RecExpiryBatch } from '../f06.types';
 
 interface ExpiryContextValue {
   workflow:LiveRecommendationExpiry;state:LiveExpiryState;alertsOpen:boolean;
@@ -17,10 +18,18 @@ export function F06ExpiryProvider({children}:{children:ReactNode}){
   return <Context.Provider value={value}>{children}</Context.Provider>;
 }
 export function useProductExpiry(ids:readonly number[]){
-  const context=useF06Expiry(),key=JSON.stringify([...new Set(ids)]);
-  const workflow=context?.workflow,scopeRevision=context?.state.scopeRevision;
-  useEffect(()=>workflow?.watchProducts(JSON.parse(key)),[workflow,key,scopeRevision]);
-  const products=context?.state.products??{};
-  const confirmed=Object.fromEntries(ids.map(id=>[id,confirmedProductBatches(products[id])]).filter(([,batches])=>(batches as unknown[]).length));
-  return{context,products,confirmed:confirmed as Record<number,ReturnType<typeof confirmedProductBatches>>};
+  const context = useF06Expiry();
+  // The list is derived during render, so depend on the ID sequence rather than the array identity.
+  const key = [...new Set(ids)].join(',');
+  const workflow = context?.workflow;
+  const scopeRevision = context?.state.scopeRevision;
+  useEffect(() => workflow?.watchProducts(key ? key.split(',').map(Number) : []), [workflow, key, scopeRevision]);
+
+  const products = context?.state.products ?? {};
+  const confirmed: Partial<Record<number, RecExpiryBatch[]>> = {};
+  for (const id of ids) {
+    const batches = confirmedProductBatches(products[id]);
+    if (batches.length) confirmed[id] = batches;
+  }
+  return { context, products, confirmed };
 }

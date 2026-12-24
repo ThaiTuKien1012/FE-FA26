@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join, dirname, basename } from 'node:path';
 import { user, payload, configuration, snapshot, requestFixture, runFixture, benchmarkFixture, progressFixture, efimRequestFixture, conversionRequestFixture, conversionRunFixture } from './f05.fixtures.ts';
 import { configView as weightConfig } from './f03.fixtures.ts';
+import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin=process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
 const chrome=process.env.F05_TEST_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -95,7 +96,11 @@ async function paused({requestId,request}){
     assert.equal(method==='POST'&&path==='/api/system/mining/requests',false,'Temporary Frontend policy forbids System manual analysis');
     assert.equal(fixtureRole==='System Admin'&&/\/(patterns|benchmark)$/.test(path),false,'System monitoring must never read raw patterns or benchmarks');
     assert.equal(fixtureRole==='Merchandiser'&&path==='/api/system/mining/config',false,'Merchandiser must not read System policy');
-    if (path === '/api/auth/refresh') {
+    const storefront = storefrontFixture(path, method);
+    if (storefront) {
+      code = storefront.status;
+      body = storefront.body;
+    } else if (path === '/api/auth/refresh') {
       body = { accessToken: 'browser-test-only-token', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
     } else if (path === '/api/auth/logout') {
       body = { message: 'Logged out' };
@@ -218,7 +223,7 @@ async function capture(name){assert.equal(await evaluate("/remaining runs|next a
 async function select(label,value){assert.equal(await evaluate("(()=>{const e=document.querySelector('select[aria-label="+JSON.stringify(label)+"]');if(!e||e.disabled)return false;e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()"),true,'Select '+label);}
 const checks=[];
 async function checkRunAnalysisLayout(limitReached) {
-  for (const width of [390, 820, 1440]) {
+  for (const width of [320, 390, 820, 1440]) {
     await cdp.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 768 });
     const layout = await evaluate(`(() => {
       const panel = document.querySelector('section[aria-labelledby="mining-submit-title"]');
@@ -230,6 +235,7 @@ async function checkRunAnalysisLayout(limitReached) {
       return {
         summary: panel.querySelector('h2 + p').textContent,
         indicator: Boolean(panel.querySelector('h2 + p svg[aria-hidden=true]')),
+        guidance: panel.querySelector('h2 + p + p').textContent,
         first: first.textContent,
         button: button.textContent,
         icon: Boolean(button.querySelector('svg')),
@@ -245,6 +251,7 @@ async function checkRunAnalysisLayout(limitReached) {
     })()`);
     assert.equal(layout.summary, 'Snapshot #2 selected');
     assert.equal(layout.indicator, true);
+    assert.equal(layout.guidance, 'Minimum Utility is managed by System Admin.');
     assert.equal(layout.first, limitReached ? 'View Analysis History' : 'Daily limit: 3 analysis requests');
     assert.equal(layout.button, 'Run Analysis');
     assert.equal(layout.icon, false);
@@ -253,6 +260,34 @@ async function checkRunAnalysisLayout(limitReached) {
     if (width >= 820) assert.ok(layout.aligned, 'Actions share a row at ' + width);
     assert.deepEqual(layout.alerts, limitReached ? [['Daily limit reached', 'You can run another analysis tomorrow.']] : []);
   }
+}
+async function checkRunPanelPlacement() {
+  const panel='section[aria-labelledby="mining-submit-title"]';
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Mining workspace"]').nextElementSibling.matches(${JSON.stringify(panel)})`),true,'Submission is directly after tabs');
+  assert.equal(await evaluate(`(() => {
+    const submission = document.querySelector(${JSON.stringify(panel)});
+    const picker = document.querySelector('input[name=snapshotId]');
+    return getComputedStyle(submission).position === 'static' &&
+      Boolean(submission.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })()`), true, 'The original static panel is above the Snapshot Picker');
+  const before=postBodies.length;
+  await evaluate(`document.querySelector(${JSON.stringify(panel)}+' form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))`);
+  assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false,'No confirmation before selection');
+  await evaluate("document.querySelector('input[name=snapshotId][value=\"2\"]').click()");
+  await openConfirmation();
+  assert.match(await evaluate("document.querySelector('dialog[open]').innerText"), /Start an analysis using Snapshot #2\?/);
+  await click('Cancel');
+  assert.equal(postBodies.length,before,'Cancel does not submit');
+  await click('Analysis History');
+  await click('Run Analysis');
+  await openConfirmation();
+  await evaluate('history.back()');
+  await until("new URLSearchParams(location.search).get('view')==='history'&&!document.querySelector('dialog[open]')",'Browser Back closes the Run Analysis confirmation');
+  await evaluate('history.forward()');
+  await until("new URLSearchParams(location.search).get('view')==='setup'&&document.querySelector('main button[type=submit]')?.disabled===false",'Return to the selected snapshot');
+  assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false,'Forward does not revive confirmation');
+  assert.equal(postBodies.length,before,'Browser navigation does not submit');
+  checks.push('Run Analysis is above the Snapshot Picker; selection, cancel and Back/Forward validation');
 }
 async function checkDailyLimit() {
   await textIncludes('Daily limit: 3 analysis requests');
@@ -299,15 +334,28 @@ try{
   if (process.argv.includes('--limits-only')) {
     await session('Merchandiser','/mining?view=setup');
     await textIncludes('Snapshot #2');
-    await textIncludes('Select a snapshot above.');
+    await textIncludes('Select a snapshot below.');
     assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"), true);
+    await checkRunPanelPlacement();
     await checkDailyLimit();
+    const submissionsBefore = postBodies.length;
+    state.failPost = false;
+    await submitMining();
+    await textIncludes('Analysis #17 accepted. Follow its progress below.');
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('view')"), 'history');
+    assert.equal(postBodies.length, submissionsBefore + 1, 'Confirm Run submits only once');
+    assert.equal(JSON.parse(postBodies.at(-1)).snapshotId, 2, 'Submission uses the selected snapshot');
+    checks.push('Confirm Run submits the selected snapshot once and navigates to Analysis History');
     await session('Store Admin','/mining?view=setup');
     await textIncludes('Read-only access');
     assert.equal(await evaluate('Boolean(document.querySelector("#mining-submit-title"))'),false);
   } else {
   if(process.env.F05_CONVERSION_ONLY !== 'true') {
-  await session(null,'/admin/lambda-policy');await textIncludes('Sign in to your account');await session(null);await textIncludes('Sign in to your account');checks.push('guest direct routes return Login');
+  for(const route of ['/admin/lambda-policy','/mining']){
+    await session(null,route);
+    await until("document.querySelector('dialog[open] #login-modal-title')?.textContent==='Sign in to your account'",'Guest sees the sign-in dialog on '+route);
+  }
+  checks.push('guest direct routes return Login');
   state.holdConfig=true;await session('System Admin');await textIncludes('Loading...');
   state.holdConfig=false;await expectRoute('/admin/overview','Mining Overview');await textIncludes("Mining settings haven't been configured yet.");
   assert.equal(await evaluate("[...document.querySelectorAll('main form,main input')].filter(e=>e.getClientRects().length).length"),0);

@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { conversionRequestFixture, conversionRunFixture, progressFixture } from './f05.fixtures.ts';
-import { generation, policy, recommendation } from './f06.fixtures.ts';
+import { expiryPage, generation, policy, recommendation } from './f06.fixtures.ts';
 import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -49,6 +49,8 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
+const largeProductPages=process.argv.includes('--large-product-pages');
+let activeLabels=0,peakLabels=0;
 const state = { noTransactions: false, role: 'MERCHANDISER', storeId: 1, mode: 'normal', noRequests: false, holdWrite: false, holdHistory: false, runStatus: 'COMPLETED', savedEmpty:false, holdRun:null, multiRuns:false, patternTotal:25, holdAvailability:false, availabilityStatus:200, holdCounts:false };
 const session = "(await (window.fixtureAuth ??= import(performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === '/src/services/authService.ts').name))).authService";
 async function until(expression, label) {
@@ -113,16 +115,36 @@ async function fixture({ requestId, request }) {
   } else if (/^\/api\/mining\/requests\/\d+\/progress$/.test(url.pathname)) body={...progressFixture('FAILED',state.storeId),requestId:Number(url.pathname.split('/').at(-2))};
   else if (/^\/api\/mining\/requests\/\d+$/.test(url.pathname)) body={...source,requestId:Number(url.pathname.split('/').at(-1))};
   else if (/^\/api\/mining\/requests\/\d+\/runs$/.test(url.pathname)) {const id=Number(url.pathname.split('/').at(-2));body=id===18?[{...run,requestId:18,runId:180,status:'RUNNING'}]:[{...run,requestId:id,runId:id===101?902:42,patternCount:87,completedAt:'2026-11-25T15:46:00Z'},...(state.multiRuns?[{...run,requestId:id,runId:43,patternCount:123,completedAt:'2026-11-25T16:00:00Z'}]:[])];}
-  else if (/^\/api\/mining\/runs\/\d+\/patterns$/.test(url.pathname)) {const runId=Number(url.pathname.split('/').at(-2)),p=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('pageSize')||20);body={items:Array.from({length:Math.max(0,Math.min(size,state.patternTotal-p*size))},(_,i)=>({patternId:900+p*size+i,runId,productIds:[31,32],utility:40.123456,utilitySpmf:1,patternSize:2,supportCount:null})),page:p,pageSize:size,totalElements:state.patternTotal};}
+  else if (/^\/api\/mining\/runs\/\d+\/patterns$/.test(url.pathname)) {
+    const runId=Number(url.pathname.split('/').at(-2)),p=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('pageSize')||20);
+    const items=Array.from({length:Math.max(0,Math.min(size,state.patternTotal-p*size))},(_,i)=>{
+      const row=p*size+i,productIds=largeProductPages?[1000,...Array.from({length:6},(_,j)=>1001+row*6+j)]:[31,32];
+      return {patternId:900+row,runId,productIds,utility:40.123456,utilitySpmf:1,patternSize:productIds.length,supportCount:null};
+    });
+    body={items,page:p,pageSize:size,totalElements:state.patternTotal};
+  }
   else if (/^\/api\/mining\/runs\/\d+$/.test(url.pathname)) {
     const id=Number(url.pathname.split('/').at(-1));while(state.holdRun===id&&!closing)await sleep(20);
     if(id===777){responseCode=404;body={error:'Run not found'};}
     else body={...run,runId:id,requestId:id===902?101:17,storeId:id===778?state.storeId+1:state.storeId,status:id===779?'RUNNING':state.runStatus};
   }
-  else if (/^\/api\/products\/\d+$/.test(url.pathname)) body = { id: Number(url.pathname.split('/').at(-1)), name: url.pathname.endsWith('/31') ? 'Fixture milk' : 'Fixture bread' };
+  else if (/^\/api\/products\/\d+$/.test(url.pathname)) {
+    const id=Number(url.pathname.split('/').at(-1));
+    if(largeProductPages){
+      activeLabels++;peakLabels=Math.max(peakLabels,activeLabels);const scope=state.storeId;
+      try{await sleep(8);}finally{activeLabels--;}
+      if(id===1007&&scope===1&&!state.recoverLabel){responseCode=503;body={error:'Fixture label unavailable'};}
+      else body={id,name:'Store '+scope+' item '+id};
+    }else body={id,name:id===31?'Fixture milk':'Fixture bread'};
+  }
   else if (url.pathname === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
   else if (url.pathname === '/api/recommendations/config') body = policy;
-  else if (url.pathname === '/api/recommendations/expiry-push') body={items:[],page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:0,asOfDate:'2026-11-26',timeZone:'Asia/Ho_Chi_Minh',checkedAt:'2026-11-25T17:00:00Z',warnings:[]};
+  else if (url.pathname === '/api/recommendations/expiry-push') {
+    const data=largeProductPages?expiryPage():{asOfDate:'2026-11-26',timeZone:'Asia/Ho_Chi_Minh',checkedAt:'2026-11-25T17:00:00Z'};
+    const id=Number(url.searchParams.get('productId'));
+    const items=largeProductPages&&id===2280?[{...expiryPage().items[0],productId:id}]:[];
+    body={...data,items,page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:items.length,warnings:[]};
+  }
   else if (url.pathname === '/api/recommendations') {
     const runId=Number(url.searchParams.get('miningRunId'));assert.ok(Number.isSafeInteger(runId)&&runId>0,'No unscoped Library request');
     if(url.searchParams.has('type')&&url.searchParams.get('pageSize')==='1'){assert.equal(url.searchParams.has('reviewStatus'),false,'Saved counts include every review status');assert.equal(url.searchParams.get('page'),'0');while(state.holdCounts&&!closing)await sleep(20);}
@@ -131,7 +153,13 @@ async function fixture({ requestId, request }) {
     if(!url.searchParams.has('type'))assert.equal(url.searchParams.get('pageSize'),'1');
     const record=recommendation({type:requestedType,anchorProductId:requestedType==='CROSS_SELL'?31:null,storeId:state.storeId,reviewStatus:state.mode==='reused'?'APPROVED':'PENDING_REVIEW',version:state.mode==='reused'?8:1,sources:recommendation().sources.map(source=>({...source,runId})),rank:1});
     const empty=state.savedEmpty||url.searchParams.get('type')==='BANNER'||url.searchParams.has('reviewStatus')&&url.searchParams.get('reviewStatus')!==record.reviewStatus;
-    body={items:empty?[]:[record],page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:empty?0:1,ordering:'RANKED_WITHIN_SOURCE_RUN'};
+    const pageSize=Number(url.searchParams.get('pageSize')||20);
+    const items=empty?[]:largeProductPages&&pageSize>1?Array.from({length:20},(_,i)=>{
+      const productIds=Array.from({length:14},(_,j)=>2001+i*14+j);
+      if(i===19)productIds.unshift(productIds.pop());
+      return {...record,productIds,recommendationId:62+i,rank:1+i};
+    }):[record];
+    body={items,page:Number(url.searchParams.get('page')||0),pageSize,totalElements:empty?0:largeProductPages?20:1,ordering:'RANKED_WITHIN_SOURCE_RUN'};
     if(!url.searchParams.has('type')){while(state.holdAvailability&&!closing)await sleep(20);responseCode=state.availabilityStatus;if(responseCode!==200)body={error:'Controlled availability failure'};}
   }
   else if (url.pathname === '/api/recommendations/generate') {
@@ -174,6 +202,37 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' });
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module');
+  if(largeProductPages){
+    const readCount=id=>calls.filter(call=>call.path==='/api/products/'+id).length;
+    const patternPage=label=>page.evaluate(`[...document.querySelectorAll('dialog nav[aria-label="Product combination pages"] button')].find(button=>button.textContent===${JSON.stringify(label)}).click()`);
+    await login();await navigate('/mining?view=history');await click('View Details');
+    await has('Store 1 item 1120 (#1120)');
+    assert.equal(readCount(1000),1,'Shared label requested once for 20 combinations');
+    assert.equal(readCount(1120),1);
+    await has('Product #1007');
+    assert.equal(await page.evaluate("document.querySelector('dialog').innerText.includes('Store 1 item 1007')"),false);
+    assert.equal(peakLabels,4,'Four concurrent product label requests');
+    await patternPage('Next');await has('Store 1 item 1150 (#1150)');
+    assert.equal(readCount(1000),1,'Cached label reused on the next page');
+    state.recoverLabel=true;await click('Refresh Results');
+    await until("document.querySelector('dialog nav [aria-current=page]')?.textContent==='2'&&document.querySelector('dialog').innerText.includes('Store 1 item 1150 (#1150)')",'Refresh loads the current page');
+    assert.equal(readCount(1000),2,'Refresh reloads labels');
+    await patternPage('Previous');await has('Store 1 item 1007 (#1007)');
+    await login('STORE_ADMIN',2);await navigate('/mining?view=history');await click('View Details');
+    await has('Store 2 item 1120 (#1120)');
+    assert.equal(await page.evaluate("document.querySelector('dialog').innerText.includes('Store 1 item')"),false);
+    checks.push('121 unique F05 labels, final label loaded, concurrency, shared cache, refresh, failed label stays an ID, and session scope');
+    await navigate('/recommendations?miningRunId=42');await has('20 recommendations');
+    await until("!!document.querySelector('[data-expiry-product=\"2280\"]')",'Last-card expiry indicator after 256 products');
+    const readExpiryIds=()=>calls.filter(call=>call.path==='/api/recommendations/expiry-push')
+      .map(call=>Number(new URLSearchParams(call.query).get('productId'))).filter(id=>id>=2001);
+    const deadline=Date.now()+12000;
+    while(readExpiryIds().length<280&&Date.now()<deadline)await sleep(40);
+    const expiryIds=readExpiryIds();
+    assert.deepEqual([...new Set(expiryIds)].sort((a,b)=>a-b),Array.from({length:280},(_,i)=>2001+i));
+    assert.equal(expiryIds.length,280);
+    checks.push('280 distinct F06 priority checks with confirmed expiry on the final card');
+  }else{
   await login();await has('Choose an Analysis');
   await until('document.querySelectorAll("[data-analysis-id]").length===2','Distinct saved analyses');assert.equal(await page.evaluate('document.querySelectorAll("[data-analysis-id]")[0].innerText.includes("Analysis #17")&&document.querySelectorAll("[data-analysis-id]")[1].innerText.includes("Analysis #18")'),true);assert.notEqual(await page.evaluate('document.querySelectorAll("[data-analysis-id]")[0].innerText'),await page.evaluate('document.querySelectorAll("[data-analysis-id]")[1].innerText'),'Same period is distinguished by ID and created time');
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('[...document.querySelectorAll("[data-analysis-id]")].every(row=>{const r=row.getBoundingClientRect();return row.scrollWidth<=row.clientWidth+1&&r.left>=0&&r.right<=innerWidth;})'),true,'Rendered analysis rows fit '+width);}
@@ -230,7 +289,7 @@ try {
     assert.equal(await page.evaluate('new URLSearchParams(location.search).get("returnTo")'),'/recommendations?miningRunId=42');await signInThroughForm();
   }
   await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
-  await select('f06-filter-review','PENDING_REVIEW');await has('1 recommendations');await click('Change Analysis');await has('Choose an Analysis');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await click('Back to Current Analysis');await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');assert.equal(await page.evaluate('document.querySelector("#f06-filter-review").value'),'PENDING_REVIEW','Cancel retains the old source and filters');await select('f06-filter-review','');await has('1 recommendations');await click('Change Analysis');await has('Choose an Analysis');await click('Next sources');await until('!!document.querySelector("[data-select-analysis]")','Historical analysis on page 2');assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/mining/requests').at(-1).query).get('page'),'1');await chooseSource(101,902);
+  await select('f06-filter-review','PENDING_REVIEW');await has('1 recommendations');await click('Change Analysis');await has('Choose an Analysis');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await click('Back to Current Analysis');await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');assert.equal(await page.evaluate('document.querySelector("#f06-filter-review").value'),'PENDING_REVIEW','Cancel retains the old source and filters');await select('f06-filter-review','');await has('1 recommendations');await click('Change Analysis');await has('Choose an Analysis');await click('Next');await until('!!document.querySelector("[data-select-analysis]")','Historical analysis on page 2');assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/mining/requests').at(-1).query).get('page'),'1');await chooseSource(101,902);
   assert.equal(await page.evaluate('location.search'),'?miningRunId=902');
   await page.evaluate('history.back()');await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await page.evaluate('history.forward()');await has('1 recommendations');
   assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/recommendations').at(-1).query).get('miningRunId'),'902');
@@ -315,6 +374,7 @@ try {
   await click('Cancel');await page.evaluate('document.querySelector("#f06-type-BUNDLE").focus()');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await until('document.querySelector("#f06-type-CROSS_SELL").getAttribute("aria-selected")==="true"','Keyboard selects Cross-sell');await has('1 recommendations');
   assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/recommendations').at(-1).query).get('type'),'CROSS_SELL');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
   checks.push('Store Admin run-scoped read-only and F05 navigation; running results hide action; denied actors, no history, session/Store change during validation; responsive desktop/mobile and tab keyboard behavior');
+  }
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));
 } catch (error) {

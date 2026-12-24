@@ -7,7 +7,7 @@ import { formatDate } from '../../../utils/dateTime';
 import { miningButton, miningDate } from '../../f05/f05.display';
 import { useF06Expiry, useProductExpiry } from './F06ExpiryContext';
 import { F06ProductImage } from './F06ProductImage';
-import { confirmedProductBatches, type LiveExpiryState, type ProductExpiry } from '../f06.expiry';
+import { confirmedProductBatches, type LiveExpiryState, type ProductExpiryById } from '../f06.expiry';
 
 export function F06ExpiryNotice(){
   const context=useF06Expiry();if(!context)return null;
@@ -53,8 +53,13 @@ export function F06SellingPriority({ids,names={}}:{ids:number[];names?:Record<nu
   const {context,products}=useProductExpiry(ids);
   return <F06SellingPriorityContent ids={ids} names={names} products={products} refresh={()=>void context?.workflow.refresh()}/>;
 }
-export function F06SellingPriorityContent({ids,names={},products,refresh}:{ids:number[];names?:Record<number,string>;products:Record<number,ProductExpiry>;refresh:()=>void}){
-  const confirmed:Record<number,RecExpiryBatch[]>=Object.fromEntries(ids.map(id=>[id,confirmedProductBatches(products[id])])),affected=ids.filter(id=>confirmed[id]?.length);
+export function F06SellingPriorityContent({ids,names={},products,refresh}:{ids:number[];names?:Record<number,string>;products:ProductExpiryById;refresh:()=>void}){
+  const affected = ids.flatMap(id => {
+    const entry = products[id];
+    if (entry?.status !== 'ready') return [];
+    const batches = confirmedProductBatches(entry);
+    return batches.length ? [{ id, data: entry.data, batches }] : [];
+  });
   if(!affected.length)return null;
-  return <section aria-label="Selling Priority" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold text-amber-950">Selling Priority</h3><button type="button" className={miningButton} onClick={refresh}><RefreshCw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5"/>Refresh priority</button></div><p className="mt-2 text-xs leading-5 text-amber-900">Current due batches, separate from the saved purchase evidence. Consider prioritizing this recommendation if it is suitable for your store.</p><ul className="mt-3 space-y-3">{affected.map(id=>{const data=products[id].data!;return <li key={id} className="min-w-0"><h4 className="break-words text-sm font-semibold">{names[id]??'Product #'+id}</h4><ul className="mt-1 space-y-1 text-xs leading-5">{confirmed[id].map(batch=><li key={batch.batchId}>Batch #{batch.batchId}: {expiryLabel(batch.expiryDate,data.asOfDate)}; {quantityLabel(batch.remainingQuantity,'unit')} remaining.</li>)}</ul>{data.totalElements>data.items.length&&<p className="mt-1 text-xs text-[#6D7974]">Showing {data.items.length} of {data.totalElements.toLocaleString('en-US')} due batches. Open Expiry Alerts from the page to view all batches.</p>}<p className="mt-1 text-[11px] text-[#6D7974]">Checked {miningDate(data.checkedAt)}</p></li>;})}</ul></section>;
+  return <section aria-label="Selling Priority" className="rounded-xl border border-amber-200 bg-amber-50/60 p-4"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold text-amber-950">Selling Priority</h3><button type="button" className={miningButton} onClick={refresh}><RefreshCw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5"/>Refresh priority</button></div><p className="mt-2 text-xs leading-5 text-amber-900">Current due batches, separate from the saved purchase evidence. Consider prioritizing this recommendation if it is suitable for your store.</p><ul className="mt-3 space-y-3">{affected.map(({ id, data, batches }) => <li key={id} className="min-w-0"><h4 className="break-words text-sm font-semibold">{names[id]??'Product #'+id}</h4><ul className="mt-1 space-y-1 text-xs leading-5">{batches.map(batch=><li key={batch.batchId}>Batch #{batch.batchId}: {expiryLabel(batch.expiryDate,data.asOfDate)}; {quantityLabel(batch.remainingQuantity,'unit')} remaining.</li>)}</ul>{data.totalElements>data.items.length&&<p className="mt-1 text-xs text-[#6D7974]">Showing {data.items.length} of {data.totalElements.toLocaleString('en-US')} due batches. Open Expiry Alerts from the page to view all batches.</p>}<p className="mt-1 text-[11px] text-[#6D7974]">Checked {miningDate(data.checkedAt)}</p></li>)}</ul></section>;
 }
