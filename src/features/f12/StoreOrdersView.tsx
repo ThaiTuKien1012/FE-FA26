@@ -5,6 +5,7 @@ import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
 import { canCancelOrder, nextOrderStatus, statusUpdate, storeOrderPageSize, storeOrdersLocation, storeOrdersPath, type NextStatus, type StatusUpdate } from './storeOrders.model';
+import { PaymentOperationError, paymentOperationMessage, paymentOperationsApi } from './paymentOperations.api';
 
 const panel = 'rounded-xl border border-[var(--hupm-border,#e7e2d8)] bg-white p-4 sm:p-6';
 const action = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white px-4 text-sm font-medium text-[#1e3a2f] hover:bg-[#f3f7f4] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
@@ -110,6 +111,47 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
   </>;
 }
 
+function RefundForm({ order, reload, onRecorded }: { order: OrderDetail; reload: () => void; onRecorded: () => void }) {
+  const [amount, setAmount] = useState('');
+  const [reason, setReason] = useState('');
+  const [reference, setReference] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState('');
+  const lastWrite = useRef<{ body: string; key: string } | null>(null);
+  async function record() {
+    const value = Number(amount);
+    if (busy || !Number.isFinite(value) || value < 0.01 || !reason.trim() || !reference.trim()) return;
+    const body = { amount: value, reason: reason.trim(), reference: reference.trim() };
+    const serialized = JSON.stringify(body);
+    const key = lastWrite.current?.body === serialized ? lastWrite.current.key : crypto.randomUUID();
+    lastWrite.current = { body: serialized, key };
+    setBusy(true); setNotice('');
+    try {
+      await paymentOperationsApi.refund(order.orderId, body, key);
+      lastWrite.current = null;
+      setAmount(''); setReason(''); setReference('');
+      onRecorded();
+      reload();
+    } catch (error) {
+      const uncertain = !(error instanceof PaymentOperationError) || error.status === null || error.status >= 500;
+      setNotice(uncertain ? 'The refund result is unknown. Retry with the same values; this page will reuse the request key.' : paymentOperationMessage(error));
+      if (!uncertain) reload();
+    }
+    finally { setBusy(false); }
+  }
+  return <section className="space-y-3 rounded-xl border border-[#e7e2d8] p-4" aria-label="Manual refund">
+    <h3 className="font-semibold">Record a manual refund</h3>
+    <p className="text-sm text-[#57534e]">This creates an audit record only. Confirm the external refund separately. Paid amount: {formatWholeVnd(order.paidAmount)}.</p>
+    {notice && <p role="status" className="text-sm">{notice}</p>}
+    <form className="grid gap-3 sm:grid-cols-3" onSubmit={event => { event.preventDefault(); void record(); }}>
+      <label className="text-sm">Amount (VND)<input type="number" min="0.01" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border px-3" /></label>
+      <label className="text-sm">Reason<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border px-3" /></label>
+      <label className="text-sm">External reference<input required maxLength={128} value={reference} onChange={event => setReference(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border px-3" /></label>
+      <button type="submit" className={primary} disabled={busy || !amount || !reason.trim() || !reference.trim()}>{busy ? 'Recording…' : 'Record refund'}</button>
+    </form>
+  </section>;
+}
+
 function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole }) {
   const resource = useOrderResource(useCallback((signal: AbortSignal) => storeOrdersApi.detail(orderId, signal), [orderId]));
   const [pending, setPending] = useState(false);
@@ -199,6 +241,8 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
         </div>
       </div>}
       <OrderAmounts order={order} />
+      {!readOnly && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
+        && <RefundForm order={order} reload={resource.reload} onRecorded={() => setFeedback({ success: 'Manual refund recorded. No provider refund was sent.' })} />}
     </>}
   </section>;
 }

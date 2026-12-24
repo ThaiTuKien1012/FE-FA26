@@ -102,6 +102,7 @@ async function request<T>(campaignId: number, suffix = '', options: RequestInit 
 }
 export const promotionApi = {
   list: (campaignId: number) => request<PromotionRecord[]>(campaignId),
+  detail: (campaignId: number, id: number) => request<PromotionRecord>(campaignId, `/${id}`),
   save: (campaignId: number, body: ReturnType<typeof promotionPayload>, current?: PromotionRecord) =>
     request<PromotionRecord>(campaignId, current ? `/${current.promotionId}` : '', {
       method: current ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },

@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentView, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -33,7 +33,7 @@ export function customerErrorMessage({ status, code }: { status: number | null; 
   }
 }
 
-const longFields = new Set(['cartId', 'itemId', 'orderId', 'version', 'quoteId', 'cartVersion']);
+const longFields = new Set(['cartId', 'itemId', 'orderId', 'version', 'quoteId', 'cartVersion', 'refundId', 'eventId']);
 
 export function readInt64Json(body: string): unknown {
   const parse = JSON.parse as (source: string, reviver: (key: string, value: unknown,
@@ -173,6 +173,8 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     order: (slug: string, orderId: string, signal?: AbortSignal) =>
       read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}`, { signal }, true),
+    payment: (slug: string, orderId: string, signal?: AbortSignal) =>
+      read<PaymentView>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/payment`, { signal }, true),
     async getCart(slug: string, signal?: AbortSignal) {
       return normalizeCart(await read<CartResponse>(cartRequest, `${storePath(slug)}/cart`, { signal }, true));
     },

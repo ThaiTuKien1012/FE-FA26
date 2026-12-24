@@ -1,4 +1,4 @@
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type ReactNode, type Ref } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, LockKeyhole, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
@@ -26,11 +26,12 @@ const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
   placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
-  priority?: { role: 'A' | 'B'; mode: PriorityMode; reviewRole?: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
+  priority?: { role: 'A' | 'B'; mode: PriorityMode; reviewRole?: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void };
+  focusPromotionSearch: boolean; onPromotionSearchFocused: () => void;
   onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onSaveAndContinue: () => void; onReviewPublish?: () => void; operationalActions?: ReactNode; operationalStage?: string; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
-export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, onChange, onSave, onPreview, onReady, onSaveAndContinue, onReviewPublish, operationalActions, operationalStage, onAutoFill, onReset, onNext }: Props) {
+export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, focusPromotionSearch, onPromotionSearchFocused, onChange, onSave, onPreview, onReady, onSaveAndContinue, onReviewPublish, operationalActions, operationalStage, onAutoFill, onReset, onNext }: Props) {
   const user = useSyncExternalStore(authService.subscribe, authService.getCurrentUser, authService.getCurrentUser);
   const scope = JSON.stringify([authService.getSessionId(), user?.id, user?.storeId, user?.role, b.snapshotId, b.version]);
   const cache = useMemo(() => ({ names: new Map<number, string | null>(), images: new Map<number, string>() }), [scope]);
@@ -50,7 +51,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const showLibrary = editableLayout;
   const editorPolicy = layoutEditorPolicy(configuredPolicy, Boolean(priority), role);
   const policy = priority && role === 'A' && priority.mode !== 'COMBINED'
-    ? { ...editorPolicy, zones: editorPolicy.zones.filter(zone => zone.zone === (priority.mode === 'EXPIRY_ONLY' ? 'EXPIRY' : 'SEASONAL')) }
+    ? { ...editorPolicy, zones: editorPolicy.zones.filter(zone => zone.zone === 'PROMOTION' || zone.zone === (priority.mode === 'EXPIRY_ONLY' ? 'EXPIRY' : 'SEASONAL')) }
     : editorPolicy;
   const [suggestions, setSuggestions] = useState<PrioritySuggestions>();
   const [priorityQuery, setPriorityQuery] = useState('');
@@ -61,6 +62,49 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const [priorityError, setPriorityError] = useState('');
   const [promotionError, setPromotionError] = useState('');
   const [promotionPending, setPromotionPending] = useState(false);
+  const promotionSearch = useRef<HTMLInputElement>(null);
+  const [promotionPage, setPromotionPage] = useState(0);
+  const [promotionPages, setPromotionPages] = useState(0);
+  const supportsPromotions = policy.zones.some(zone => zone.zone === 'PROMOTION');
+
+  useEffect(() => {
+    if (!focusPromotionSearch || !canEdit || !supportsPromotions) return;
+    if (historicBaseline) {
+      setLegacyRole('B');
+      return;
+    }
+    if (!editableLayout) {
+      setPriorityEditing(true);
+      return;
+    }
+    promotionSearch.current?.scrollIntoView({ block: 'center' });
+    promotionSearch.current?.focus({ preventScroll: true });
+    onPromotionSearchFocused();
+  }, [focusPromotionSearch, canEdit, supportsPromotions, editableLayout, historicBaseline, onPromotionSearchFocused]);
+
+  useEffect(() => {
+    if (!editableLayout || !supportsPromotions || !promotionQuery.trim()) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void storeApi.listProducts({ search: promotionQuery.trim(), status: 'ACTIVE', page: promotionPage, pageSize: 10 })
+        .then(result => {
+          if (!active) return;
+          setPromotionProducts(result.content.filter(product => product.status === 'ACTIVE'));
+          setPromotionPages(result.totalPages);
+        })
+        .catch(() => { if (active) setPromotionError('Could not load products. Try searching again.'); })
+        .finally(() => { if (active) setPromotionPending(false); });
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [editableLayout, supportsPromotions, promotionQuery, promotionPage]);
+
+  function searchPromotions(query: string, page = 0) {
+    setPromotionProducts([]);
+    setPromotionError('');
+    setPromotionPending(Boolean(query.trim()));
+    setPromotionQuery(query);
+    setPromotionPage(page);
+  }
   const expiry = suggestions?.expiry.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
   const seasonal = suggestions?.seasonal.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
 
@@ -109,7 +153,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     | null
   >(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const editableZones = policy.zones.filter(zone => zone.zone !== 'PROMOTION' && (editableZone(zone.zone) || isOperationalZone(zone.zone)));
+  const editableZones = policy.zones.filter(zone => editableZone(zone.zone) || isOperationalZone(zone.zone));
   const targetZone = editableZones.find(zone => zone.zone === manualZone)?.zone ?? editableZones.find(zone => editableZone(zone.zone))?.zone;
   const draftPolicy = draftValidationPolicy(policy, Boolean(priority));
   const saveErrors = draftErrors(placements, draftPolicy, !priority);
@@ -119,8 +163,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const duplicateErrors = duplicates.map(conflict => conflict.message);
   const distinctCount = new Set(placements.map(row => row.productId)).size;
   const arrangementErrors = [...new Set([...saveErrors, ...bundleErrors, ...(currentCapacity ? [currentCapacity.message] : []), ...(!dirty && !historicBaseline ? current.validationErrors : [])])]
-    .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.'
-      && !duplicates.some(conflict => conflict.serverMessage === error));
+    .filter(error => !duplicates.some(conflict => conflict.serverMessage === error));
   const hasValidationErrors = arrangementErrors.length > 0 || duplicates.length > 0;
   const edit = editableLayout && !busy;
   const products = new Map(results?.items.map(item => [item.productId, item]));
@@ -259,6 +302,21 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
 
         </>}
+        {supportsPromotions && <section className="f07-source-section" aria-label="Promotion products">
+          <div className="f07-source-heading"><h3>Product Promotions</h3></div>
+          <label className="f07-search"><Search size={16} /><input ref={promotionSearch} aria-label="Search promotion products"
+            placeholder="Product name or SKU" value={promotionQuery} onChange={event => searchPromotions(event.target.value)} /></label>
+          {promotionPending && <p role="status">Searching catalogue…</p>}
+          {promotionError && <p role="alert">{promotionError}</p>}
+          {!promotionPending && !promotionError && promotionQuery.trim() && !promotionProducts.length && <p>No matching active products.</p>}
+          <div className="f07-library-list">{promotionProducts.map(product => operationalCard('PROMOTION', product.id, product.name, product.sku, product))}</div>
+          {promotionPages > 1 && <div className="f07-actions">
+            <button type="button" className="f07-button" disabled={promotionPending || promotionPage === 0}
+              onClick={() => searchPromotions(promotionQuery, promotionPage - 1)}>Previous promotion products</button>
+            <button type="button" className="f07-button" disabled={promotionPending || promotionPage + 1 >= promotionPages}
+              onClick={() => searchPromotions(promotionQuery, promotionPage + 1)}>Next promotion products</button>
+          </div>}
+        </section>}
         {role === 'B' && <section className="f07-source-section" aria-label="Approved recommendation sources">
         <div className="f07-source-heading"><div><span className="f07-eyebrow">FROM F06 · APPROVED</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
         <p className="f07-library-help">Add a whole group to keep its products together. You can adjust their position in the layout on the right.</p>

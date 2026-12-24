@@ -12,6 +12,9 @@ import { simulationUnavailableReason } from '../f08.simulation';
 import { campaignValidationMessage } from '../f08.validation';
 import { F07LayoutDesigner, LayoutStatus } from './F07LayoutDesigner';
 import { F08CampaignRejectionHistory } from './F08CampaignRejectionHistory';
+import { SessionDialog } from '../../../components/common/SessionDialog';
+import { promotionApi } from '../f08.promotions';
+import { F08LayoutPromotions } from './F08LayoutPromotions';
 import { F08CampaignPanel } from './F08CampaignPanel';
 import { getPathForScreen } from '../../../utils/navigationRouter';
 import './F07Workspace.css';
@@ -65,7 +68,7 @@ export function F07F08WorkspaceView() {
   const [publishChoice, setPublishChoice] = useState<'A' | 'B' | null>(null);
   const [promotionSearchRequested, setPromotionSearchRequested] = useState(false);
   const publishDialog = useRef<HTMLDialogElement>(null);
-  const promotionSearchRef = useRef<HTMLInputElement>(null);
+  const [activationApproval, setActivationApproval] = useState<{ campaignId: number; version: number } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
   const [rejection, setRejection] = useState<{ campaignId: number; version: number } | null>(null);
   const [rejectionFeedback, setRejectionFeedback] = useState('');
@@ -188,14 +191,6 @@ export function F07F08WorkspaceView() {
     if (publishOpen) publishDialog.current?.showModal();
     else publishDialog.current?.close();
   }, [publishOpen]);
-  useEffect(() => {
-    const input = promotionSearchRef.current;
-    if (promotionSearchRequested && tab === 'layout' && input) {
-      input.scrollIntoView({ block: 'center' });
-      input.focus({ preventScroll: true });
-      setPromotionSearchRequested(false);
-    }
-  }, [promotionSearchRequested, tab, side]);
   useEffect(() => {
     if (createOpen) dialog.current?.showModal();
     else dialog.current?.close();
@@ -407,22 +402,22 @@ export function F07F08WorkspaceView() {
   };
   const findPromotionProduct = (role: 'A' | 'B') => {
     if (!bundle || !merchant || working || bundle.campaign.status !== 'DRAFT') return;
-    if (tab === 'layout' && side === role && promotionSearchRef.current) {
-      promotionSearchRef.current.scrollIntoView({ block: 'center' });
-      promotionSearchRef.current.focus({ preventScroll: true });
-      return;
-    }
-    if (dirty) return;
+    if (dirty || (role === 'A' && !bundle.campaign.source)) return;
     setSide(role);
     setPlacements((role === 'A' ? bundle.a : bundle.b).placements);
     setTab('layout');
     setPromotionSearchRequested(true);
+  };
+  const validateOffers = async (campaignId: number, layoutId: number) => {
+    const result = await promotionApi.validate(campaignId, layoutId);
+    if (!result.valid) throw Object.assign(new Error(result.errors.join(' ') || 'Review the saved promotion offers.'), { code: 'PROMOTION_VALIDATION_FAILED' });
   };
   const confirmPublish = () => {
     if (!bundle || !canSend || !publishOpen || !dialogLayout) return;
     setPublishError('');
     void run(async () => {
       let current = bundle.campaign;
+      await validateOffers(current.campaignId, dialogLayout.layoutId);
       const decision = dialogLayout.role === 'A' ? 'KEEP_A' : 'CHOOSE_B';
       if (chooseInDialog && (current.decision !== decision || current.selectedLayoutId !== dialogLayout.layoutId)) {
         const report = bundle.reports.find(item => matchingReport(item, bundle.a, bundle.b));
@@ -448,7 +443,7 @@ export function F07F08WorkspaceView() {
       return true;
     });
   };
-  const campaignAction = (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback') => {
+  const campaignAction = (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback', confirmBelowCost?: true) => {
     if (!bundle || dirty) return;
     if (kind === 'publish') {
       if (canPublish) { setPublishError(''); setPublishOpen(true); }
@@ -458,7 +453,13 @@ export function F07F08WorkspaceView() {
       let restored: Awaited<ReturnType<typeof f07f08Api.rollback>> | null = null;
       if (kind === 'rollback') restored = await f07f08Api.rollback(bundle.campaign.campaignId, bundle.campaign.version);
       else if (kind === 'activate') {
-        await f07f08Api.activate(bundle.campaign.campaignId, bundle.campaign.version);
+        const layoutId = bundle.campaign.selectedLayoutId;
+        if (!storeAdmin || bundle.campaign.status !== 'PUBLISHED' || layoutId === null) return;
+        if (confirmBelowCost && (activationApproval?.campaignId !== bundle.campaign.campaignId
+          || activationApproval.version !== bundle.campaign.version)) return;
+        await validateOffers(bundle.campaign.campaignId, layoutId);
+        await f07f08Api.activate(bundle.campaign.campaignId, bundle.campaign.version, confirmBelowCost);
+        setActivationApproval(null);
       } else await f07f08Api[kind](bundle.campaign.campaignId, bundle.campaign.version);
 
       await reloadCampaign(bundle.campaign.campaignId);
@@ -472,6 +473,14 @@ export function F07F08WorkspaceView() {
           : `Previous campaign restored. Customers are now seeing ${restored?.campaign?.name ?? 'the previous campaign'}.`,
       };
       setNotice(notices[kind]);
+    }, cause => {
+      if (kind !== 'activate') return false;
+      if (!confirmBelowCost && isPromotionValidation(cause) && cause.code === 'PROMOTION_BELOW_COST') {
+        setActivationApproval({ campaignId: bundle.campaign.campaignId, version: bundle.campaign.version });
+        return true;
+      }
+      setActivationApproval(null);
+      return false;
     });
   };
   const openRejection = () => {
@@ -582,11 +591,12 @@ export function F07F08WorkspaceView() {
           canEdit={merchant && bundle.campaign.status === 'DRAFT'} campaignStatus={bundle.campaign.status} busy={working}
           priority={bundle.campaign.source ? {
             role: side, mode: bundle.campaign.priorityMode ?? 'COMBINED', reviewRole: storeAdmin && bundle.campaign.source === 'ANALYSIS' && bundle.campaign.status !== 'DRAFT' ? selectedLayout?.role : undefined,
-            promotionSearchRef, onFindPromotionProduct: () => findPromotionProduct(side), hasLayoutB: bundle.campaign.layoutBId !== null,
+            hasLayoutB: bundle.campaign.layoutBId !== null,
             onRole: next => requestDiscard(() => {
               setSide(next); setPlacements((next === 'A' ? bundle.a : bundle.b).placements);
             }),
           } : undefined}
+          focusPromotionSearch={promotionSearchRequested} onPromotionSearchFocused={() => setPromotionSearchRequested(false)}
           onNext={() => { if (merchant && bundle.campaign.source === 'ANALYSIS' && bundle.campaign.status === 'DRAFT') { setPublishChoice(selectedLayout?.role ?? null); setPublishError(''); setPublishOpen(true); } else if (bundle.campaign.source != null) document.getElementById('f07-campaign-review')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); else { setTab('campaign'); window.scrollTo({ top: 0, behavior: 'smooth' }); } }}
           onChange={setPlacements} onSave={save} onPreview={preview} onReady={ready} onSaveAndContinue={saveAndContinue} onReviewPublish={bundle.campaign.source === 'OPERATIONAL' && bundle.campaign.status === 'DRAFT' ? reviewOperationalCampaign : undefined}
           operationalStage={bundle.campaign.source === 'OPERATIONAL' && (bundle.campaign.status !== 'DRAFT' || storeAdmin) ? bundle.campaign.status === 'ACTIVE' ? 'Live in your store' : bundle.campaign.status === 'PUBLISHED' ? 'Ready for Store Admin' : bundle.campaign.status === 'DRAFT' ? 'Being prepared' : 'Campaign ended' : undefined}
@@ -607,6 +617,14 @@ export function F07F08WorkspaceView() {
         </div> : <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice="" onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => setTab('layout')} />
       ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry or seasonal products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
+    {activationApproval && <SessionDialog title="Approve below-cost pricing"
+      onCancel={() => { if (!busy) setActivationApproval(null); }}>
+      <p>The selected layout has offers priced below cost. Activating the campaign approves those prices and makes its offers available during their scheduled periods.</p>
+      <div className="f07-actions mt-4">
+        <button type="button" className="f07-button" autoFocus disabled={busy} onClick={() => setActivationApproval(null)}>Cancel</button>
+        <button type="button" className="f07-button f07-primary" disabled={busy} onClick={() => campaignAction('activate', true)}>Approve and activate</button>
+      </div>
+    </SessionDialog>}
     <dialog ref={dialog} className="f07-modal f07-panel" onCancel={event => { if (busy) event.preventDefault(); else setCreateOpen(false); }} onClose={() => { setCreateOpen(false); createFocus.current?.focus(); }}>
       <form onSubmit={create}><div className="f07-panel-heading"><div><h2>Create a campaign</h2></div><button type="button" className="f07-icon-button" aria-label="Close create campaign" disabled={busy} onClick={() => setCreateOpen(false)}><X size={18} /></button></div><p className="f07-muted">{campaignSource === 'OPERATIONAL' && policy?.phase3Capacity ? 'Create Layout A using eligible priority products.' : 'Choose a completed Analysis and optionally start Layout B with its approved recommendations.'}</p>
         {error && !isNoTransactionDataMessage(error) && <p role="alert" className="f07-alert">{error}</p>}
@@ -696,5 +714,11 @@ export function F07F08WorkspaceView() {
       <p className="f07-muted">Your recent Layout B edits are unsaved. Discarding them restores the last saved version.</p>
       <div className="f07-actions"><button type="button" className="f07-button" onClick={cancelDiscard}>Keep editing</button><button type="button" className="f07-button f07-primary" onClick={confirmDiscard}>Discard changes</button></div>
     </dialog>
+    {bundle && policy && !detailLoading && <F08LayoutPromotions key={bundle.campaign.campaignId}
+      campaignId={bundle.campaign.campaignId} layouts={bundle.campaign.layoutBId === null ? [bundle.a] : [bundle.a, bundle.b]}
+      selectedLayoutId={selectedLayout?.layoutId ?? targetLayout?.layoutId ?? null}
+      editable={merchant && bundle.campaign.status === 'DRAFT'} disabled={working || dirty}
+      canFindProduct={role => Boolean(bundle.campaign.source) || role === 'B'}
+      onFindProduct={findPromotionProduct} />}
   </div>;
 }
