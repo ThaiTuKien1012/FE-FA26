@@ -71,7 +71,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const isStoreAdmin = role === 'Store Admin';
   const isMerchandiser = role === 'Merchandiser';
   const isCustomer = role === 'End-Customer';
-  const compactPlanner = currentScreen === 'profile' || !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'store-orders' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
+  const compactPlanner = currentScreen === 'profile' || !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'store-orders' || currentScreen === 'payment-operations' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
   const [plannerNavOpen, setPlannerNavOpen] = useState(false);
   useEffect(() => { setPlannerNavOpen(false); }, [currentScreen]);
 
@@ -113,6 +113,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <SidebarSection title="STORE">
                 <SidebarItem screen="my-store" label="My Store" icon={Store} active={currentScreen === 'my-store'} onNavigate={onNavigate} />
                 <SidebarItem screen="store-orders" label="Store Orders" icon={ReceiptText} active={currentScreen === 'store-orders'} onNavigate={onNavigate} />
+                {isStoreAdmin && <SidebarItem screen="payment-operations" label="Payment Operations" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
                 <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutDashboard} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
               </SidebarSection>
             )}
@@ -160,6 +161,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <SidebarSection title="SYSTEM MANAGEMENT">
                   <SidebarItem screen="admin-stores" label="Store Management" icon={Store} active={currentScreen === 'admin-stores'} onNavigate={onNavigate} />
                   <SidebarItem screen="users" label="Users & Roles" icon={Users} active={currentScreen === 'users'} onNavigate={onNavigate} />
+                  <SidebarItem screen="payment-operations" label="Payment Reconciliation" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />
                 </SidebarSection>
                 <SidebarSection title="ANALYTICS MANAGEMENT">
                   <SidebarItem screen="lambda-policy" label="Priority Strength Policy" icon={SlidersHorizontal} active={currentScreen === 'lambda-policy'} onNavigate={onNavigate} />

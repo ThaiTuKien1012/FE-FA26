@@ -15,11 +15,12 @@ let ws, serial = 0;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
 let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noAnalyses = false, noTransactions = false, rejectCreate = false, createError = null;
 const reports = [], rejections = [];
+let promotion = null, requireBelowCost = false, invalidPromotion = false;
 let rejectConflict = false;
 let nextPlacementId = 1000;
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
-  imageUrl: id === 10 ? null : origin + '/images/customer-home/fresh/milk.webp' });
+  status: 'ACTIVE', sellingPrice: 10000, costPrice: 5000, imageUrl: id === 10 ? null : origin + '/images/customer-home/fresh/milk.webp' });
 const options = [
   { recommendationId: 101, type: 'BUNDLE', productIds: [1, 2] },
   { recommendationId: 102, type: 'CROSS_SELL', productIds: [3, 4] },
@@ -64,6 +65,33 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/auth/me') body = { userId: 12, name: 'Layout Designer', email: 'fixture@example.invalid', roleCode: role, storeId: 1, status: 'ACTIVE', emailVerified: true };
   else if (path === '/api/utility/config') body = { config: { alpha: 0.5, beta: 0.5, lambda: 0, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
   else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
+  else if (path === '/api/storefront/stores') body = [];
+  else if (/^\/api\/layouts\/\d+\/priority-suggestions$/.test(path)) {
+    body = { policyVersion: 'fixture', referenceDate: '2026-12-24', expiry: [], seasonal: [] };
+  }
+  else if (path === '/api/products') body = { content: [product(19)], totalPages: 1 };
+  else if (path === '/api/campaigns/1/promotions/validation') {
+    assert.ok(['1', '2'].includes(url.searchParams.get('layoutId')));
+    body = invalidPromotion ? { valid: false, errors: ['Promotion periods overlap.'] } : { valid: true, errors: [] };
+  }
+  else if (path === '/api/campaigns/1/promotions' && request.method === 'GET') body = promotion ? [promotion] : [];
+  else if (path === '/api/campaigns/1/promotions' && request.method === 'POST') {
+    assert.equal(role, 'MERCHANDISER');
+    const value = JSON.parse(request.postData);
+    assert.deepEqual([value.layoutId, value.type, value.productId, value.blockNo], [2, 'PRODUCT', 19, 1]);
+    assert.equal(value.startsAt, '2027-01-01T08:00:00.000Z');
+    code = 201;
+    body = promotion = { ...value, promotionId: 1, version: 1, activatedAt: null, referencePrice: null, finalPrice: null, approvedBy: null };
+  }
+  else if (path === '/api/campaigns/1/promotions/1') {
+    if (request.method === 'PUT') {
+      const value = JSON.parse(request.postData);
+      assert.equal(value.expectedVersion, promotion.version);
+      promotion = { ...promotion, ...value, version: promotion.version + 1 };
+    }
+    if (request.method === 'DELETE') { promotion = null; code = 204; }
+    body = promotion;
+  }
   else if (path === '/api/layouts/policy') body = policy;
   else if (path === '/api/campaigns/1') body = campaign;
   else if (path === '/api/campaigns' && request.method === 'POST') {
@@ -154,7 +182,14 @@ async function fixture({ requestId, request }) {
       campaign.decision = null; campaign.decisionReportId = null; body = campaign;
     }
   }
-  else if (path === '/api/campaigns/1/activate') { assert.equal(role, 'STORE_ADMIN'); assert.equal(JSON.parse(request.postData).expectedVersion, campaign.version); campaign.status = 'ACTIVE'; campaign.version++; body = campaign; }
+  else if (path === '/api/campaigns/1/activate') {
+    assert.equal(role, 'STORE_ADMIN');
+    const value = JSON.parse(request.postData);
+    assert.equal(value.expectedVersion, campaign.version);
+    if (requireBelowCost && !value.confirmBelowCost) {
+      code = 409; body = { code: 'PROMOTION_BELOW_COST', error: 'Store Admin confirmation is required' };
+    } else { campaign.status = 'ACTIVE'; campaign.version++; body = campaign; }
+  }
   else if (path === '/api/campaigns/1/rollback') { assert.equal(role, 'STORE_ADMIN'); campaign.status = 'ENDED'; campaign.version++; body = { defaultLayout: true, campaign: null, layout: null }; }
   else if (path === '/api/storefront/active-layout') body = { defaultLayout: true, campaign: null, layout: null };
   else if (path === '/api/mining/requests') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
@@ -559,6 +594,51 @@ try {
   assert.equal(campaign.selectedLayoutId, b.layoutId);
   assert.equal(campaign.status, 'PUBLISHED');
   checks.push('Layout picker opens in a centered dialog; local selection, Cancel and no duplicate inline chooser');
+  campaign.status = 'DRAFT';
+  await go('/layouts-campaigns');
+  await click('Find product for offer');
+  await until("document.activeElement.getAttribute('aria-label') === 'Search promotion products'");
+  await setValue('[aria-label="Search promotion products"]', 'SKU-19');
+  await click('Add Product 19 to Product Promotions');
+  await click('Save Layout B');
+  await until("document.body.innerText.includes('Layout B saved.')");
+  assert.equal(b.placements.find(row => row.zone === 'PROMOTION')?.sourceRecommendationId, null);
+  await click('Add offer');
+  await setValue('dialog[open] select', 'product:19:1');
+  await setValue('dialog[open] input[type=number]', '10');
+  await setValue('dialog[open] input[type=datetime-local]', '2027-01-01T08:00');
+  await setValue('dialog[open] label:nth-child(4) input[type=datetime-local]', '2027-01-02T08:00');
+  await click('Create offer');
+  await until("document.body.innerText.includes('Offer saved.')");
+  await click('Edit offer');
+  await until("document.querySelector('dialog[open] input[type=number]')?.value === '10'");
+  await setValue('dialog[open] input[type=number]', '15');
+  await click('Update offer');
+  await until("document.body.innerText.includes('15% off')");
+  await evaluate('window.confirm = () => true');
+  await click('Remove offer');
+  await until("document.body.innerText.includes('Offer removed.')");
+  requireBelowCost = true;
+  role = 'STORE_ADMIN'; campaign.status = 'PUBLISHED'; campaign.decision = 'CHOOSE_B'; campaign.selectedLayoutId = b.layoutId;
+  await go('/layouts-campaigns');
+  invalidPromotion = true;
+  const activationCount = calls.filter(item => item.path.endsWith('/activate')).length;
+  await click('Show in store');
+  await until("document.body.innerText.includes('Promotion periods overlap.')");
+  assert.equal(calls.filter(item => item.path.endsWith('/activate')).length, activationCount);
+  invalidPromotion = false;
+  await click('Show in store');
+  await until("document.querySelector('dialog[open]')?.innerText.includes('Approve below-cost pricing')");
+  assert.equal(campaign.status, 'PUBLISHED');
+  const approvals = () => calls.filter(item => item.path.endsWith('/activate') && JSON.parse(item.body).confirmBelowCost === true).length;
+  assert.equal(approvals(), 0);
+  await click('Cancel');
+  assert.equal(approvals(), 0);
+  await click('Show in store');
+  await click('Approve and activate');
+  await until("document.body.innerText.includes('Campaign is now live in your store.')");
+  assert.equal(approvals(), 1);
+  checks.push('Promotion catalogue search outside the snapshot, saved target, create/edit/remove, selected layout validation and explicit below-cost activation');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS', checks, realBackendWrites: 0, artifacts }, null, 2));
 } finally { ws?.close(); chrome.kill(); }

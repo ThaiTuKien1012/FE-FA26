@@ -281,9 +281,9 @@ test('Phase 3 shares capacity across zones of one layout and retains separate A 
   const limit = { maxBlocks: 2, maxPlacements: 3 };
   const phase3: LayoutPolicy = { ...policy, phase3Capacity: { version: 1, totalPlacements: 2, updatedAt: "2026-12-04T00:00:00Z", updatedBy: null,
     sections: { EXPIRY: limit, SEASONAL: limit, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
-  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL']);
+  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'PROMOTION']);
   const layoutB = layoutEditorPolicy(phase3, true, 'B');
-  assert.deepEqual(layoutB.zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT']);
+  assert.deepEqual(layoutB.zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT', 'PROMOTION']);
   assert.equal(layoutB.zones.find(row => row.zone === 'EXPIRY')?.maxProducts, 3);
   assert.equal(layoutB.zones.find(row => row.zone === 'SEASONAL')?.maxBlocks, 2);
   const priorityRows = addPlacements(addPlacements([], 'EXPIRY', [1], new Map([[1, { productId: 1, eligible: true } as SnapshotProductOption]]), null),

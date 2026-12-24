@@ -121,6 +121,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
 }
 
 function OrderDetails({ order, store, reload }: { order: OrderDetail; store: string; reload: () => void }) {
+  const payment = useCustomerResource(useCallback(signal => customerApi.payment(store, order.orderId, signal), [store, order.orderId]));
   const [cancelled, setCancelled] = useState<OrderDetail | null>(null);
   const [expires, setExpires] = useState(false);
   const [pending, setPending] = useState(false);
@@ -175,6 +176,26 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
         <OrderStatuses order={visibleOrder} />
         <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
       </dl>
+      <div className="mt-4 rounded-xl border border-[#e2ebe5] p-4" aria-label="Payment details">
+        <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Payment status</h3>
+          <button type="button" className={link} onClick={() => { payment.reload(); reload(); }}>Refresh status</button></div>
+        {payment.loading && <p role="status" className="mt-2 text-sm">Loading payment status…</p>}
+        {payment.error && <p role="alert" className="mt-2 text-sm">Could not load payment status. Refresh to try again.</p>}
+        {payment.data && <>
+          <p className="mt-2 text-sm">{statusLabel(payment.data.paymentStatus)}{payment.data.attemptStatus ? ` · Attempt: ${statusLabel(payment.data.attemptStatus)}` : ''}</p>
+          {(payment.data.paymentStatus === 'REVIEW_REQUIRED' || payment.data.attemptStatus === 'MANUAL_REVIEW')
+            && <p className="mt-2 text-sm">The payment needs review. Check its status before making another payment.</p>}
+          {payment.data.bankCode && payment.data.accountNumber && payment.data.amount !== null && payment.data.transferReference
+            && <dl className="mt-3 grid gap-2 text-sm sm:grid-cols-2">
+              <div><dt>Bank</dt><dd className="font-medium">{payment.data.bankCode}</dd></div>
+              <div><dt>Account</dt><dd className="font-medium">{payment.data.accountNumber}</dd></div>
+              {payment.data.accountName && <div><dt>Account name</dt><dd className="font-medium">{payment.data.accountName}</dd></div>}
+              <div><dt>Exact amount</dt><dd className="font-medium">{money(payment.data.amount)}</dd></div>
+              <div><dt>Transfer reference</dt><dd className="font-medium">{payment.data.transferReference}</dd></div>
+              {payment.data.expiresAt && <div><dt>Expires</dt><dd className="font-medium">{formatDateTime(payment.data.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</dd></div>}
+            </dl>}
+        </>}
+      </div>
       {eligible && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">Pay at the store when you collect your order. Collect it before {formatDateTime(order.expiresAt, 'Asia/Ho_Chi_Minh')} ICT.</p>}
       {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>Cancel order</button>}
       {cancelled && <p role="status" className="mt-3 text-sm text-[#086c64]">Order cancelled. Reserved stock has been released.</p>}
