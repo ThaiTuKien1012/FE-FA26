@@ -155,3 +155,18 @@ test('Merchandiser review has Run Analysis, selected snapshot identity, and no q
   assert.equal(/remaining runs|next available run|runs per week|runs per month/i.test(html),false);
   assert.equal(html.includes('Minimum Utility Threshold'),false);
 });
+test('Run Analysis stays disabled without a selected READY snapshot from the confirmed Store',t=>{
+  setup(t);storage(t);
+  const props={user:{...user,role:'Merchandiser' as const},storeId:1,confirmedStore:true,onAccepted:()=>{},onLocked:()=>{},onHistory:()=>{}};
+  const button=(selected:ReturnType<typeof snapshot>|null,confirmedStore=true)=>{
+    const html=renderToStaticMarkup(createElement(MiningSubmissionPanel,{...props,selected,confirmedStore}));
+    const match=html.match(/<button type="submit"[^>]*>/);
+    assert.ok(match,'Run Analysis button is rendered');
+    return match[0];
+  };
+  assert.match(button(null),/ disabled=""/);
+  assert.match(button({...snapshot(),status:'FAILED'}),/ disabled=""/);
+  assert.match(button(snapshot(2)),/ disabled=""/);
+  assert.match(button(snapshot(),false),/ disabled=""/);
+  assert.match(button(snapshot()),/ disabled=""/, 'wait for the initial quota check even with a READY snapshot');
+});

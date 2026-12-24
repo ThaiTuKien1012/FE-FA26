@@ -8,10 +8,59 @@ import { f05Api } from '../src/features/f05/f05.api';
 import { f06Api, F06ApiError } from '../src/features/f06/f06.api';
 import { isRecExpiryPage, isRecView } from '../src/features/f06/f06.read-contracts';
 import { RecommendationGeneration } from '../src/features/f06/f06.generate';
+import { RecommendationExpiry } from '../src/features/f06/f06.settings';
+import { LiveRecommendationExpiry } from '../src/features/f06/f06.expiry';
 import { F06EligibilityCheck, F06RecommendationDetailContent } from '../src/features/f06/components/F06RecommendationDetails';
 import { F06RecommendationTable } from '../src/features/f06/components/F06RecommendationTable';
 import { eligibility, legacyEligibility, recommendation, expiryPage, generation, policy } from './f06.fixtures';
 import { conversionRequestFixture, conversionRunFixture, user } from './f05.fixtures';
+
+test('the expiry drawer and card cache both reject mismatched products and recover from a corrected response', async t => {
+  t.mock.method(authService, 'getCurrentUser', () => ({ ...user, role: 'Merchandiser' as const, storeId: 1 }));
+  t.mock.method(authService, 'getSessionId', () => 'fixture');
+  t.mock.method(authService, 'getToken', () => 'fixture');
+  t.mock.method(authService, 'subscribe', () => () => {});
+  const fixture = expiryPage();
+  let faulty = true;
+  t.mock.method(authService, 'request', async (path: string) => {
+    if (path === '/api/products/31') return Response.json({ id: 31, name: 'Fresh milk' });
+    assert.ok(path.startsWith('/api/recommendations/expiry-push?'));
+    const query = new URL(path, 'https://fixture.invalid').searchParams;
+    const batch = fixture.items[0];
+    return Response.json({ ...fixture, pageSize: Number(query.get('pageSize')),
+      items: [{ ...batch, productId: faulty && query.has('productId') ? 99 : batch.productId }] });
+  });
+  const drawer = new RecommendationExpiry();
+  const cards = new LiveRecommendationExpiry();
+  t.after(drawer.stop);
+  t.after(cards.stop);
+  drawer.start();
+  cards.start();
+  cards.watchProducts([31]);
+  await drawer.applyFilter(31);
+  await flush();
+  assert.equal(drawer.getSnapshot().data, null);
+  assert.ok(drawer.getSnapshot().error);
+  assert.equal(cards.getSnapshot().products[31]?.status, 'error');
+  assert.equal(cards.getSnapshot().summary?.totalElements, 1);
+
+  faulty = false;
+  await Promise.all([drawer.refresh(), cards.refresh()]);
+  await flush();
+  assert.equal(drawer.getSnapshot().data?.items[0]?.productId, 31);
+  assert.equal(cards.getSnapshot().products[31]?.status, 'ready');
+});
+
+test('expiry transport rejects duplicate batches even when the pagination metadata is valid', async t => {
+  t.mock.method(authService, 'getCurrentUser', () => ({ ...user, role: 'Store Admin' as const, storeId: 1 }));
+  t.mock.method(authService, 'getSessionId', () => 'fixture');
+  t.mock.method(authService, 'getToken', () => 'fixture');
+  const fixture = expiryPage();
+  t.mock.method(authService, 'request', async () => Response.json({
+    ...fixture, items: [fixture.items[0], fixture.items[0]], totalElements: 2,
+  }));
+  await assert.rejects(f06Api.listExpiryPush(), error => error instanceof F06ApiError && error.status === 200 && /Duplicate expiry batches/.test(error.message));
+});
 
 test('W2 current eligibility accepts products without expiryPushDays and preserves null priority', () => {
   const item = recommendation();
@@ -32,7 +81,7 @@ test('mixed legacy creation/review evidence and W2 current checks retain separat
   const before = JSON.stringify(item);
   assert.equal(isRecView(item), true);
   const html = renderToStaticMarkup(createElement(F06RecommendationDetailContent, { item }));
-  for (const text of ['Stock at creation','Recommended products','Historical utility']) assert.ok(html.includes(text));
+  for (const text of ['Product information at generation','Recommended products','Historical utility']) assert.ok(html.includes(text));
   assert.equal(JSON.stringify(item), before);
   assert.equal(isRecView(recommendation({ generationEligibility: { ...legacy, scoringVersion: null } })), true);
 });

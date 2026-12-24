@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { conversionRequestFixture, conversionRunFixture, progressFixture } from './f05.fixtures.ts';
-import { generation, policy, recommendation } from './f06.fixtures.ts';
+import { expiryPage, generation, policy, recommendation } from './f06.fixtures.ts';
 import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -49,6 +49,8 @@ class CDP {
 }
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [];
+const largeProductPages=process.argv.includes('--large-product-pages');
+let activeLabels=0,peakLabels=0;
 const state = { noTransactions: false, role: 'MERCHANDISER', storeId: 1, mode: 'normal', noRequests: false, holdWrite: false, holdHistory: false, runStatus: 'COMPLETED', savedEmpty:false, holdRun:null, multiRuns:false, patternTotal:25, holdAvailability:false, availabilityStatus:200, holdCounts:false };
 const session = "(await (window.fixtureAuth ??= import(performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === '/src/services/authService.ts').name))).authService";
 async function until(expression, label) {
@@ -79,7 +81,7 @@ async function login(role='MERCHANDISER',storeId=1,runId=null) {
 async function chooseSource(requestId=17,runId=42){
    const selector='[data-select-analysis="'+requestId+'"]';await until('!!document.querySelector('+JSON.stringify(selector)+')','Analysis row');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');
    const run='[data-select-run="'+runId+'"]';await until('!!document.querySelector('+JSON.stringify(run)+')||(!document.querySelector("[data-analysis-picker]")&&!!document.querySelector('+JSON.stringify('[data-selected-run="'+runId+'"]')+'))','Auto selected or explicit completed result');
-   if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 matching recommendations');
+   if(await page.evaluate('!!document.querySelector('+JSON.stringify(run)+')'))await page.evaluate('document.querySelector('+JSON.stringify(run)+').click()');await has('1 recommendations');
    assert.equal(await page.evaluate('(()=>{const selected=document.querySelector("[data-selected-run]");const button=document.querySelector("button[data-layout-href]");return button?.dataset.layoutHref===`/layouts-campaigns?snapshotId=${selected.dataset.selectedSnapshot}&miningRunId=${selected.dataset.selectedRun}`})()'), true, 'F06 offers direct F07 navigation with the selected snapshot and run');
   }
 async function selectCompleted() {
@@ -113,15 +115,36 @@ async function fixture({ requestId, request }) {
   } else if (/^\/api\/mining\/requests\/\d+\/progress$/.test(url.pathname)) body={...progressFixture('FAILED',state.storeId),requestId:Number(url.pathname.split('/').at(-2))};
   else if (/^\/api\/mining\/requests\/\d+$/.test(url.pathname)) body={...source,requestId:Number(url.pathname.split('/').at(-1))};
   else if (/^\/api\/mining\/requests\/\d+\/runs$/.test(url.pathname)) {const id=Number(url.pathname.split('/').at(-2));body=id===18?[{...run,requestId:18,runId:180,status:'RUNNING'}]:[{...run,requestId:id,runId:id===101?902:42,patternCount:87,completedAt:'2026-11-25T15:46:00Z'},...(state.multiRuns?[{...run,requestId:id,runId:43,patternCount:123,completedAt:'2026-11-25T16:00:00Z'}]:[])];}
-  else if (/^\/api\/mining\/runs\/\d+\/patterns$/.test(url.pathname)) {const runId=Number(url.pathname.split('/').at(-2)),p=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('pageSize')||20);body={items:Array.from({length:Math.max(0,Math.min(size,state.patternTotal-p*size))},(_,i)=>({patternId:900+p*size+i,runId,productIds:[31,32],utility:40.123456,utilitySpmf:1,patternSize:2,supportCount:null})),page:p,pageSize:size,totalElements:state.patternTotal};}
+  else if (/^\/api\/mining\/runs\/\d+\/patterns$/.test(url.pathname)) {
+    const runId=Number(url.pathname.split('/').at(-2)),p=Number(url.searchParams.get('page')||0),size=Number(url.searchParams.get('pageSize')||20);
+    const items=Array.from({length:Math.max(0,Math.min(size,state.patternTotal-p*size))},(_,i)=>{
+      const row=p*size+i,productIds=largeProductPages?[1000,...Array.from({length:6},(_,j)=>1001+row*6+j)]:[31,32];
+      return {patternId:900+row,runId,productIds,utility:40.123456,utilitySpmf:1,patternSize:productIds.length,supportCount:null};
+    });
+    body={items,page:p,pageSize:size,totalElements:state.patternTotal};
+  }
   else if (/^\/api\/mining\/runs\/\d+$/.test(url.pathname)) {
     const id=Number(url.pathname.split('/').at(-1));while(state.holdRun===id&&!closing)await sleep(20);
     if(id===777){responseCode=404;body={error:'Run not found'};}
     else body={...run,runId:id,requestId:id===902?101:17,storeId:id===778?state.storeId+1:state.storeId,status:id===779?'RUNNING':state.runStatus};
   }
-  else if (/^\/api\/products\/\d+$/.test(url.pathname)) body = { id: Number(url.pathname.split('/').at(-1)), name: url.pathname.endsWith('/31') ? 'Fixture milk' : 'Fixture bread' };
+  else if (/^\/api\/products\/\d+$/.test(url.pathname)) {
+    const id=Number(url.pathname.split('/').at(-1));
+    if(largeProductPages){
+      activeLabels++;peakLabels=Math.max(peakLabels,activeLabels);const scope=state.storeId;
+      try{await sleep(8);}finally{activeLabels--;}
+      if(id===1007&&scope===1&&!state.recoverLabel){responseCode=503;body={error:'Fixture label unavailable'};}
+      else body={id,name:'Store '+scope+' item '+id};
+    }else body={id,name:id===31?'Fixture milk':'Fixture bread'};
+  }
+  else if (url.pathname === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
   else if (url.pathname === '/api/recommendations/config') body = policy;
-  else if (url.pathname === '/api/recommendations/expiry-push') body={items:[],page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:0,asOfDate:'2026-11-26',timeZone:'Asia/Ho_Chi_Minh',checkedAt:'2026-11-25T17:00:00Z',warnings:[]};
+  else if (url.pathname === '/api/recommendations/expiry-push') {
+    const data=largeProductPages?expiryPage():{asOfDate:'2026-11-26',timeZone:'Asia/Ho_Chi_Minh',checkedAt:'2026-11-25T17:00:00Z'};
+    const id=Number(url.searchParams.get('productId'));
+    const items=largeProductPages&&id===2280?[{...expiryPage().items[0],productId:id}]:[];
+    body={...data,items,page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:items.length,warnings:[]};
+  }
   else if (url.pathname === '/api/recommendations') {
     const runId=Number(url.searchParams.get('miningRunId'));assert.ok(Number.isSafeInteger(runId)&&runId>0,'No unscoped Library request');
     if(url.searchParams.has('type')&&url.searchParams.get('pageSize')==='1'){assert.equal(url.searchParams.has('reviewStatus'),false,'Saved counts include every review status');assert.equal(url.searchParams.get('page'),'0');while(state.holdCounts&&!closing)await sleep(20);}
@@ -130,7 +153,13 @@ async function fixture({ requestId, request }) {
     if(!url.searchParams.has('type'))assert.equal(url.searchParams.get('pageSize'),'1');
     const record=recommendation({type:requestedType,anchorProductId:requestedType==='CROSS_SELL'?31:null,storeId:state.storeId,reviewStatus:state.mode==='reused'?'APPROVED':'PENDING_REVIEW',version:state.mode==='reused'?8:1,sources:recommendation().sources.map(source=>({...source,runId})),rank:1});
     const empty=state.savedEmpty||url.searchParams.get('type')==='BANNER'||url.searchParams.has('reviewStatus')&&url.searchParams.get('reviewStatus')!==record.reviewStatus;
-    body={items:empty?[]:[record],page:Number(url.searchParams.get('page')||0),pageSize:Number(url.searchParams.get('pageSize')||20),totalElements:empty?0:1,ordering:'RANKED_WITHIN_SOURCE_RUN'};
+    const pageSize=Number(url.searchParams.get('pageSize')||20);
+    const items=empty?[]:largeProductPages&&pageSize>1?Array.from({length:20},(_,i)=>{
+      const productIds=Array.from({length:14},(_,j)=>2001+i*14+j);
+      if(i===19)productIds.unshift(productIds.pop());
+      return {...record,productIds,recommendationId:62+i,rank:1+i};
+    }):[record];
+    body={items,page:Number(url.searchParams.get('page')||0),pageSize,totalElements:empty?0:largeProductPages?20:1,ordering:'RANKED_WITHIN_SOURCE_RUN'};
     if(!url.searchParams.has('type')){while(state.holdAvailability&&!closing)await sleep(20);responseCode=state.availabilityStatus;if(responseCode!==200)body={error:'Controlled availability failure'};}
   }
   else if (url.pathname === '/api/recommendations/generate') {
@@ -173,6 +202,37 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
   await page.call('Page.navigate', { url: origin + '/login' });
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module');
+  if(largeProductPages){
+    const readCount=id=>calls.filter(call=>call.path==='/api/products/'+id).length;
+    const patternPage=label=>page.evaluate(`[...document.querySelectorAll('dialog nav[aria-label="Product combination pages"] button')].find(button=>button.textContent===${JSON.stringify(label)}).click()`);
+    await login();await navigate('/mining?view=history');await click('View Details');
+    await has('Store 1 item 1120 (#1120)');
+    assert.equal(readCount(1000),1,'Shared label requested once for 20 combinations');
+    assert.equal(readCount(1120),1);
+    await has('Product #1007');
+    assert.equal(await page.evaluate("document.querySelector('dialog').innerText.includes('Store 1 item 1007')"),false);
+    assert.equal(peakLabels,4,'Four concurrent product label requests');
+    await patternPage('Next');await has('Store 1 item 1150 (#1150)');
+    assert.equal(readCount(1000),1,'Cached label reused on the next page');
+    state.recoverLabel=true;await click('Refresh Results');
+    await until("document.querySelector('dialog nav [aria-current=page]')?.textContent==='2'&&document.querySelector('dialog').innerText.includes('Store 1 item 1150 (#1150)')",'Refresh loads the current page');
+    assert.equal(readCount(1000),2,'Refresh reloads labels');
+    await patternPage('Previous');await has('Store 1 item 1007 (#1007)');
+    await login('STORE_ADMIN',2);await navigate('/mining?view=history');await click('View Details');
+    await has('Store 2 item 1120 (#1120)');
+    assert.equal(await page.evaluate("document.querySelector('dialog').innerText.includes('Store 1 item')"),false);
+    checks.push('121 unique F05 labels, final label loaded, concurrency, shared cache, refresh, failed label stays an ID, and session scope');
+    await navigate('/recommendations?miningRunId=42');await has('20 recommendations');
+    await until("!!document.querySelector('[data-expiry-product=\"2280\"]')",'Last-card expiry indicator after 256 products');
+    const readExpiryIds=()=>calls.filter(call=>call.path==='/api/recommendations/expiry-push')
+      .map(call=>Number(new URLSearchParams(call.query).get('productId'))).filter(id=>id>=2001);
+    const deadline=Date.now()+12000;
+    while(readExpiryIds().length<280&&Date.now()<deadline)await sleep(40);
+    const expiryIds=readExpiryIds();
+    assert.deepEqual([...new Set(expiryIds)].sort((a,b)=>a-b),Array.from({length:280},(_,i)=>2001+i));
+    assert.equal(expiryIds.length,280);
+    checks.push('280 distinct F06 priority checks with confirmed expiry on the final card');
+  }else{
   await login();await has('Choose an Analysis');
   await until('document.querySelectorAll("[data-analysis-id]").length===2','Distinct saved analyses');assert.equal(await page.evaluate('document.querySelectorAll("[data-analysis-id]")[0].innerText.includes("Analysis #17")&&document.querySelectorAll("[data-analysis-id]")[1].innerText.includes("Analysis #18")'),true);assert.notEqual(await page.evaluate('document.querySelectorAll("[data-analysis-id]")[0].innerText'),await page.evaluate('document.querySelectorAll("[data-analysis-id]")[1].innerText'),'Same period is distinguished by ID and created time');
   for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('[...document.querySelectorAll("[data-analysis-id]")].every(row=>{const r=row.getBoundingClientRect();return row.scrollWidth<=row.clientWidth+1&&r.left>=0&&r.right<=innerWidth;})'),true,'Rendered analysis rows fit '+width);}
@@ -205,20 +265,22 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
   state.multiRuns=false;
   const writesBeforeNavigation=calls.filter(c=>c.path.endsWith('/generate')).length;
-  await click('View Recommendations');await has('1 matching recommendations');
+  await click('View Recommendations');await has('1 recommendations');
   assert.equal(await page.evaluate('location.pathname+location.search'),'/recommendations?miningRunId=42');
   assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,writesBeforeNavigation);
   await page.evaluate('history.back()');await until('location.pathname==="/mining"','Back to F05');await has('View Recommendations');
-  await page.evaluate('history.forward()');await has('1 matching recommendations');
+  await page.evaluate('history.forward()');await has('1 recommendations');
   assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
-  await has('CURRENTLY VIEWING');await has('Recommendations from Analysis #17');assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-selected-run] > div")).backgroundColor'),'rgb(29, 60, 48)');for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const el=document.querySelector("[data-selected-run]");return el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth;})()'),true,'Selected summary fits '+width);}await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
+  await has('SELECTED ANALYSIS');await has('Analysis #17');assert.equal(await page.evaluate('getComputedStyle(document.querySelector("[data-selected-run] > header")).backgroundColor'),'rgb(54, 94, 75)');for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const el=document.querySelector("[data-selected-run]");return el.scrollWidth<=el.clientWidth+1&&el.getBoundingClientRect().right<=innerWidth;})()'),true,'Selected summary fits '+width);}await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
   checks.push('Completed displayed F05 result navigates with exact run ID; Back/Forward retains source; no Mining/Generate from navigation');
   const navigationEntry=await page.evaluate('performance.getEntriesByType("navigation")[0].name');
-  await click('Open layout design →');
+  const layoutHref=await page.evaluate("document.querySelector('button[data-layout-href]').dataset.layoutHref");
+  assert.equal(layoutHref,'/layouts-campaigns?snapshotId=2&miningRunId=42');
+  await click('Open layout design');
   await until('location.pathname==="/layouts-campaigns"','F06 to F07 route');
   assert.equal(await page.evaluate('performance.getEntriesByType("navigation")[0].name'),navigationEntry,'F06 to F07 keeps the mounted app');
   assert.equal(await page.evaluate('document.querySelector("#identifier")===null'),true,'Merchandiser remains signed in on F07');
-  await page.evaluate('history.back()');await has('1 matching recommendations');
+  await page.evaluate('history.back()');await has('1 recommendations');
   checks.push('F06 to F07 navigation keeps the Merchandiser session and returns with browser history');
 
   await page.evaluate('window.phase1ReloadMarker=true');await page.call('Page.reload');
@@ -226,24 +288,24 @@ try {
   if(await page.evaluate('!!document.querySelector("#identifier")')) {
     assert.equal(await page.evaluate('new URLSearchParams(location.search).get("returnTo")'),'/recommendations?miningRunId=42');await signInThroughForm();
   }
-  await has('1 matching recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
-  await select('f06-filter-review','PENDING_REVIEW');await has('1 matching recommendations');await click('Change Analysis');await has('Choose an Analysis');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await click('Back to Current Analysis');await has('1 matching recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');assert.equal(await page.evaluate('document.querySelector("#f06-filter-review").value'),'PENDING_REVIEW','Cancel retains the old source and filters');await select('f06-filter-review','');await has('1 matching recommendations');await click('Change Analysis');await has('Choose an Analysis');await click('Next sources');await until('!!document.querySelector("[data-select-analysis]")','Historical analysis on page 2');assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/mining/requests').at(-1).query).get('page'),'1');await chooseSource(101,902);
+  await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
+  await select('f06-filter-review','PENDING_REVIEW');await has('1 recommendations');await click('Change Analysis');await has('Choose an Analysis');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await click('Back to Current Analysis');await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');assert.equal(await page.evaluate('document.querySelector("#f06-filter-review").value'),'PENDING_REVIEW','Cancel retains the old source and filters');await select('f06-filter-review','');await has('1 recommendations');await click('Change Analysis');await has('Choose an Analysis');await click('Next');await until('!!document.querySelector("[data-select-analysis]")','Historical analysis on page 2');assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/mining/requests').at(-1).query).get('page'),'1');await chooseSource(101,902);
   assert.equal(await page.evaluate('location.search'),'?miningRunId=902');
-  await page.evaluate('history.back()');await has('1 matching recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await page.evaluate('history.forward()');await has('1 matching recommendations');
+  await page.evaluate('history.back()');await has('1 recommendations');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');await page.evaluate('history.forward()');await has('1 recommendations');
   assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/recommendations').at(-1).query).get('miningRunId'),'902');
   await click('Banner');await has('No banner recommendations found for this analysis');
   assert.equal(await page.evaluate('document.querySelector("#f06-browse-panel").innerText.includes("No saved recommendations for this analysis")'),false);
-  await click('Bundle');await has('1 matching recommendations');
+  await click('Bundle');await has('1 recommendations');
   const availabilityReads=()=>calls.filter(call=>call.path==='/api/recommendations'&&!new URLSearchParams(call.query).has('type')).length;
   const beforeFilter=availabilityReads();await select('f06-filter-review','APPROVED');await has('No recommendations match the selected review status.');
-  assert.equal(await page.evaluate('document.querySelectorAll("[role=tab]").length===4&&!document.querySelector("[data-run-empty]")'),true);await click('Clear Review Filter');await has('1 matching recommendations');assert.equal(availabilityReads(),beforeFilter);
+  assert.equal(await page.evaluate('document.querySelectorAll("[role=tab]").length===4&&!document.querySelector("[data-run-empty]")'),true);await click('Clear Review Filter');await has('1 recommendations');assert.equal(availabilityReads(),beforeFilter);
   state.savedEmpty=true;state.holdAvailability=true;await click('Refresh');await has('Checking saved recommendations');assert.equal(await page.evaluate('!!document.querySelector("[data-run-empty]")'),false);
   state.holdAvailability=false;await has('Ready to Generate Recommendations');await click('Generate Recommendations');await has('Choose the recommendation types you want to generate.');assert.equal(await page.evaluate('document.querySelectorAll("#f06-generate-form input:checked").length'),4,'First generation selects every type');assert.equal(await page.evaluate('document.querySelector("#f06-generate-title").textContent'),'Generate Recommendations');await click('Cancel');
   assert.equal(await page.evaluate('document.querySelectorAll("[role=tab],#f06-filter-review,#f06-filter-size").length'),0);
   assert.equal(await page.evaluate('[...document.querySelectorAll("button")].filter(el=>el.textContent==="Generate Recommendations"&&el.getClientRects().length).length'),1);
   state.availabilityStatus=503;await click('Refresh');await has('Retry Recommendations');assert.equal(await page.evaluate('!!document.querySelector("[data-run-empty]")'),false);
   state.availabilityStatus=200;await click('Retry Recommendations');await has('Ready to Generate Recommendations');
-  state.savedEmpty=false;await click('Refresh');await has('1 matching recommendations');
+  state.savedEmpty=false;await click('Refresh');await has('1 recommendations');
   checks.push('F05 native modal auto-loads paged results, exact multi-run selector, focus/Escape restore, desktop note, fixed footer and mobile; F06 distinguishes whole-run/type/status empties with bounded cached availability, loading and recoverable errors');
   assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/recommendations').at(-1).query).get('miningRunId'),'902');
   assert.equal(await page.evaluate('!!document.querySelector("[data-expiry-notice]")'),true,'Expiry notification survives actual page refresh and login recovery');
@@ -251,14 +313,14 @@ try {
 
   state.holdRun=42;await navigate('/recommendations?miningRunId=42');await has('Checking selected analysis');
   assert.equal(await page.evaluate('!!document.querySelector("[data-product-group]")'),false);
-  await navigate('/recommendations?miningRunId=902');await has('1 matching recommendations');state.holdRun=null;await sleep(100);
+  await navigate('/recommendations?miningRunId=902');await has('1 recommendations');state.holdRun=null;await sleep(100);
   assert.equal(await page.evaluate("document.querySelector('[data-selected-run]')?.dataset.selectedRun==='902'"),true);
   for(const id of ['777','778','779','9007199254740992','bad']) {
     const reads=calls.filter(c=>c.path==='/api/recommendations').length;await navigate('/recommendations?miningRunId='+id);
     await until('!!document.querySelector("[role=alert]")','Invalid/foreign/incomplete analysis');
     assert.equal(await page.evaluate('!!document.querySelector("[data-product-group]")'),false);assert.equal(calls.filter(c=>c.path==='/api/recommendations').length,reads);
   }
-  await navigate('/recommendations?miningRunId=42');await has('1 matching recommendations');
+  await navigate('/recommendations?miningRunId=42');await has('1 recommendations');
   assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,0,'Existing saved suggestions never auto-generate');
   assert.equal(await page.evaluate('[...document.querySelectorAll("button")].some(b=>b.textContent==="Generate More")'),false);
   state.savedEmpty=true;await click('Refresh');await selectCompleted();
@@ -279,23 +341,23 @@ try {
   await page.evaluate('document.querySelector("input[value=BUNDLE]").click()');state.holdWrite=true;
   await page.evaluate('const form=document.querySelector("#f06-generate-form");form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));form.dispatchEvent(new Event("submit",{bubbles:true,cancelable:true}));');await has('Generating recommendations...');
   await sleep(100);assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,1);
-  assert.equal(await page.evaluate('document.querySelector("dialog header button").disabled'),true);await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});assert.equal(await page.evaluate('!!document.querySelector("dialog[open]")'),true,'Pending generation blocks Escape');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});assert.equal(await page.evaluate('document.querySelector("dialog").contains(document.activeElement)'),true,'Focus stays inside pending modal');state.holdWrite=false;await has('1 new recommendation added.');await has('1 matching recommendations');
+  assert.equal(await page.evaluate('document.querySelector("dialog header button").disabled'),true);await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await page.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});assert.equal(await page.evaluate('!!document.querySelector("dialog[open]")'),true,'Pending generation blocks Escape');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});assert.equal(await page.evaluate('document.querySelector("dialog").contains(document.activeElement)'),true,'Focus stays inside pending modal');state.holdWrite=false;await has('Recommendations generated');await has('1 recommendations');
   assert.deepEqual(JSON.parse(calls.filter(c=>c.path.endsWith('/generate')).at(-1).body),{miningRunId:42,types:['BUNDLE']});
   assert.equal(await page.evaluate('location.search'),'?miningRunId=42');assert.equal(await page.evaluate('!!document.querySelector("#f06-result-title")'),false,'No technical intermediate results screen');
-  await page.evaluate('[...document.querySelectorAll("summary")].find(e=>e.textContent.startsWith("Why some suggestions were skipped")).click()');await has('This format needs at least two products.');
+  await has('1 created · 1 skipped');
   checks.push('Run switch cancels stale reads; bad/foreign/non-completed links fail closed; default four types, manual deselection, keyboard, no types, double submit safety; successful generation returns directly to same run');
 
-  state.mode='empty';state.savedEmpty=true;await selectCompleted();await click('Generate Recommendations');await has('No new recommendations were added.');await has('No suggestions were created.');await has('No Recommendations Found');await has("No recommendations met your store's rules.");
-  state.mode='reused';state.savedEmpty=false;await selectCompleted();await click('Generate Recommendations');await has('1 existing recommendation retained.');await has('keep their review decisions');await has('1 matching recommendations');
+  state.mode='empty';state.savedEmpty=true;await selectCompleted();await click('Generate Recommendations');await has('0 created · 0 skipped');await has('No Recommendations Found');await has("No recommendations met your store's rules.");
+  state.mode='reused';state.savedEmpty=false;await selectCompleted();await click('Generate Recommendations');await has('0 created · 1 reused · 1 skipped');await has('1 recommendations');
   state.mode='conflict';await selectCompleted();await click('Generate Recommendations');await has('The saved analysis cannot be used right now');const writes=calls.filter(c=>c.path.endsWith('/generate')).length;await sleep(150);assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,writes);
   await click('Generate Recommendations');await sleep(100);assert.equal(calls.filter(c=>c.path.endsWith('/generate')).length,writes+1);
   state.mode='tooMany';await click('Generate Recommendations');await has('Select fewer recommendation types');
   checks.push('Zero-result generation remains successful with explanations; reused decisions retained; 409 and safety-limit advice never auto-retry');
 
-  state.mode='lost';const uncertainWrites=calls.filter(call=>call.path.endsWith('/generate')).length;await click('Generate Recommendations');await has('The submission could not be confirmed');assert.equal(await page.evaluate('document.querySelector("#f06-generate-form fieldset").disabled'),true);await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await has('Check saved recommendations before trying again.');await click('Check Saved Recommendations');await until('!document.querySelector("dialog")','Explicit uncertain close checks saved library');await has('1 matching recommendations');assert.equal(calls.filter(call=>call.path.endsWith('/generate')).length,uncertainWrites+1,'No replay of an uncertain write');await has('Saved recommendations were checked.');
-  state.mode='normal';await login('STORE_ADMIN',1,42);await has('1 matching recommendations');assert.equal(await page.evaluate('!!document.querySelector("#f06-generate-tab")'),false);
+  state.mode='lost';const uncertainWrites=calls.filter(call=>call.path.endsWith('/generate')).length;await click('Generate Recommendations');await has('The submission could not be confirmed');assert.equal(await page.evaluate('document.querySelector("#f06-generate-form fieldset").disabled'),true);await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await has('Check saved recommendations before trying again.');await click('Check Saved Recommendations');await until('!document.querySelector("dialog")','Explicit uncertain close checks saved library');await has('1 recommendations');assert.equal(calls.filter(call=>call.path.endsWith('/generate')).length,uncertainWrites+1,'No replay of an uncertain write');await has('Saved recommendations were checked.');
+  state.mode='normal';await login('STORE_ADMIN',1,42);await has('1 recommendations');assert.equal(await page.evaluate('!!document.querySelector("#f06-generate-tab")'),false);
   state.savedEmpty=true;await click('Refresh');await has('Awaiting Recommendations');await has('awaiting recommendations from your Merchandiser');state.savedEmpty=false;
-  await navigate('/mining?view=history&requestId=17');await has('Analysis Overview');await click('View Recommendations');await has('1 matching recommendations');
+  await navigate('/mining?view=history&requestId=17');await has('Analysis Overview');await click('View Recommendations');await has('1 recommendations');
   state.runStatus='RUNNING';await navigate('/mining?view=history&requestId=17');await has('Analysis Overview');
   assert.equal(await page.evaluate('[...document.querySelectorAll("button")].some(e=>e.textContent==="View Recommendations")'),false);state.runStatus='COMPLETED';
   for(const role of ['SYSTEM_ADMIN','END_CUSTOMER']){await login(role);await until('!document.querySelector("#f06-dashboard-title")','Restricted actor');assert.equal(await page.evaluate('[...document.querySelectorAll("nav[aria-label=\\"Main Navigation\\"] button")].some(e=>e.textContent.trim()==="Recommendations")'),false);}
@@ -307,11 +369,12 @@ try {
   state.noTransactions=false;state.noRequests=false;
   state.holdRun=42;await navigate('/recommendations?miningRunId=42');await has('Checking selected analysis');state.noRequests=true;await login('MERCHANDISER',2);state.holdRun=null;await has('No saved analyses are available');
   assert.equal(await page.evaluate('!!document.querySelector("[data-product-group]")'),false);state.noRequests=false;
-  await navigate('/recommendations?miningRunId=42');await has('1 matching recommendations');await selectCompleted();
+  await navigate('/recommendations?miningRunId=42');await has('1 recommendations');await selectCompleted();
   for(const width of [390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);}
-  await click('Cancel');await page.evaluate('document.querySelector("#f06-type-BUNDLE").focus()');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await until('document.querySelector("#f06-type-CROSS_SELL").getAttribute("aria-selected")==="true"','Keyboard selects Cross-sell');await has('1 matching recommendations');
+  await click('Cancel');await page.evaluate('document.querySelector("#f06-type-BUNDLE").focus()');await page.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});await until('document.querySelector("#f06-type-CROSS_SELL").getAttribute("aria-selected")==="true"','Keyboard selects Cross-sell');await has('1 recommendations');
   assert.equal(new URLSearchParams(calls.filter(c=>c.path==='/api/recommendations').at(-1).query).get('type'),'CROSS_SELL');assert.equal(await page.evaluate('location.search'),'?miningRunId=42');
   checks.push('Store Admin run-scoped read-only and F05 navigation; running results hide action; denied actors, no history, session/Store change during validation; responsive desktop/mobile and tab keyboard behavior');
+  }
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));
 } catch (error) {

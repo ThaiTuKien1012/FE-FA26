@@ -10,7 +10,7 @@ import {RecommendationGeneration} from '../src/features/f06/f06.generate';
 import {REC_TYPES} from '../src/features/f06/f06.validation';
 import type {RecListParams,RecPage,RecType} from '../src/features/f06/f06.types';
 import {F06GenerationPanel} from '../src/features/f06/components/F06GenerationModal';
-import {F06GenerationSummary} from '../src/features/f06/components/F06GenerationResult';
+import {F06GenerationToast} from '../src/features/f06/components/F06GenerationResult';
 import {F06AnalysisSummary} from '../src/features/f06/components/F06AnalysisSummary';
 import {F06RankedSource} from '../src/features/f06/components/F06RankedSource';
 import {F06DashboardContent} from '../src/features/f06/components/F06DashboardView';
@@ -50,7 +50,7 @@ test('main summary and generation action retain actual request/run identity and 
 });
 
 test('generation feedback accurately distinguishes new, reused and no-result responses without altering decisions',()=>{
- for(const [created,reused,expected] of [[12,0,'12 new recommendations added'],[0,8,'8 existing recommendations retained'],[0,0,'No recommendations created']] as const){const result={...generation,createdCount:created,reusedCount:reused},before=JSON.stringify(result),html=render(h(F06GenerationSummary,{result}));assert.ok(html.includes(expected));assert.equal(JSON.stringify(result),before);if(created===0)assert.doesNotMatch(html,/>[0-9,]+ new recommendations added</);}
+ for(const [created,reused,expected] of [[12,0,'12 created · 1 skipped'],[0,8,'0 created · 8 reused · 1 skipped'],[0,0,'0 created · 1 skipped']] as const){const result={...generation,createdCount:created,reusedCount:reused},before=JSON.stringify(result),html=render(h(F06GenerationToast,{result,onDismiss:()=>{}}));assert.ok(html.includes(expected));assert.equal(JSON.stringify(result),before);}
 });
 
 test('first generation includes all four types with static checks and no selection toolbar',t=>{
@@ -59,9 +59,8 @@ test('first generation includes all four types with static checks and no selecti
  assert.equal((html.match(/data-generation-type=/g)||[]).length,4);assert.equal((html.match(/lucide-circle-check|lucide-check-circle/g)||[]).length,4);assert.doesNotMatch(html,/type="checkbox"|Deselect all|Select all|of 4 types selected|Completed on|Result #|Snapshot #/);
 });
 
-test('generation notice is inside Library before tabs and never renders a foreign analysis result',t=>{
+test('generation toast uses a fixed position outside the Library layout',t=>{
  setup(t);const flow=new RecommendationBrowser(),state={...flow.getSnapshot(),request:source.request,sourceRun:source.run,miningRunId:42,runTotal:36},result={...generation,createdCount:0,reusedCount:159};
- const html=render(h(F06DashboardContent,{state,workflow:flow,generationResult:result,onDismissGeneration:()=>{}}));assert.ok(html.indexOf('Recommendation Library')<html.indexOf('Generation summary'));assert.ok(html.indexOf('Generation summary')<html.indexOf('f06-type-BUNDLE'));assert.ok(html.includes('159 existing recommendations retained'));assert.ok(html.includes('Dismiss generation summary'));assert.ok(html.includes('No new recommendations added. Review decisions are unchanged.'));assert.doesNotMatch(html,/<details[^>]* open/);
- assert.equal(render(h(F06DashboardContent,{state,workflow:flow,generationResult:{...result,miningRunId:43}})).includes('Generation summary'),false);
- const zero=render(h(F06GenerationSummary,{result:{...generation,createdCount:0,reusedCount:0,recommendationIds:[]}}));assert.ok(zero.includes('No recommendations created'));assert.ok(!zero.includes('lucide-circle-check'));
+ const library=render(h(F06DashboardContent,{state,workflow:flow}));assert.ok(library.includes('Recommendation Library'));assert.doesNotMatch(library,/data-f06-generation-toast/);
+ const toast=render(h(F06GenerationToast,{result,onDismiss:()=>{}}));assert.match(toast,/fixed right-4 top-4/);assert.match(toast,/0 created · 159 reused · 1 skipped/);assert.match(toast,/Dismiss generation notification/);assert.match(toast,/lucide-circle-check/);
 });

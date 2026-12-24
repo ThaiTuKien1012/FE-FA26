@@ -57,7 +57,16 @@ async function checkScoreDescriptions(viewport) {
 }
 async function fixture({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname;
-  if (!path.startsWith('/api/')) return call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', { requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }) });
+  const respond = async (method, options) => {
+    try {
+      await call(method, { requestId, ...options });
+    } catch (error) {
+      // Chrome can release a read's interception when navigation or AbortController cancels it.
+      if (request.method !== 'GET' || error.message !== 'Invalid InterceptionId.') throw error;
+    }
+  };
+  if (!path.startsWith('/api/')) return respond(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest',
+    url.origin === origin ? {} : { errorReason: 'BlockedByClient' });
   calls.push({ path, query: url.search.slice(1), method: request.method, body: request.postData });
   let body, code = 200;
   const headers = [{ name: 'Content-Type', value: 'application/json' }];
@@ -196,7 +205,7 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/recommendations/expiry-push') body = { items: [], page: 0, pageSize: 1, totalElements: 0, asOfDate: '2026-11-30' };
   else if (/^\/api\/products\/\d+$/.test(path)) body = product(Number(path.split('/').at(-1)));
   else { unexpected.push(path); code = 599; body = { error: 'Unconfigured fixture endpoint' }; }
-  return call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: headers, body: Buffer.from(JSON.stringify(body)).toString('base64') });
+  return respond('Fetch.fulfillRequest', { responseCode: code, responseHeaders: headers, body: Buffer.from(JSON.stringify(body)).toString('base64') });
 }
 
 try {
@@ -229,7 +238,9 @@ try {
   checks.push('F06 to F07 link carries the run: the Analysis picker preselects it (rows show snapshot range, minUtil, completed time, approved count; 0 approved disabled); mismatch is visible');
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Design layout')", 'layout loaded before back navigation');
-  assert.match(await evaluate("document.querySelector('.f07-flow h2')?.textContent"), /^\d+ approved groups$/, 'F06 source is concise');
+  const sourceHeading = "document.querySelector('.f07-flow h2')?.textContent";
+  await until(`/^\\d+ approved groups$/.test(${sourceHeading})`, 'F06 source groups are loaded');
+  assert.match(await evaluate(sourceHeading), /^\d+ approved groups$/, 'F06 source is concise');
   const navigationEntry = await evaluate('performance.getEntriesByType("navigation")[0].name');
   await click('← Recommendations');
   await until('location.pathname==="/recommendations"', 'back to F06 without page reload');

@@ -1,4 +1,4 @@
-// node --import tsx tests/f06.browse.browser.mjs (Vite must be running).
+// node --import tsx tests/f06.details-redesign.browser.mjs (Vite must be running).
 // All /api requests are intercepted before navigation. No real backend writes.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -89,14 +89,31 @@ async function openDetails(id) {
 async function closeDetails() {
   await page.evaluate('document.querySelector("[aria-label=\\"Close recommendation details\\"]").click()');await until('!document.querySelector("dialog")','Details closed');
 }
-async function capture(name) { if (!artifacts) return;
-  const result = await page.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true });
+async function capture(name,selector) { if (!artifacts) return;
+  const clip=selector?await page.evaluate(`(()=>{const r=document.querySelector(${JSON.stringify(selector)}).getBoundingClientRect();
+    return {x:Math.floor(r.left+scrollX)-8,y:Math.floor(r.top+scrollY)-8,width:Math.ceil(r.width)+16,height:Math.ceil(r.height)+16,scale:1};})()`):undefined;
+  const result = await page.call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip });
   writeFileSync(join(artifacts, name + '.png'), Buffer.from(result.data, 'base64'));
 }
 function item(id,storeId) {
  const local=id%1000,type=types[Math.floor(id/1000)]??'BUNDLE',pending=state.reviewStatus==='PENDING_REVIEW';
+ const generation=eligibility(),current=eligibility(state.availability??(state.ready?'ELIGIBLE':'INELIGIBLE'));
+ const reference=type==='BUNDLE';
+ const productIds=type==='BANNER'&&local%2===0?[31]:[31,32];
+ generation.products=generation.products.filter(product=>productIds.includes(product.productId))
+  .map(product=>({...product,sellableQuantity:reference?(product.productId===31?181:45):(product.productId===31?12:18),
+   expiryPriorityScore:!reference&&product.productId===31?0.692308:0,...(reference?{expiryStatus:'AVAILABLE',warnings:[]}:{})}));
+ current.checkedAt='2026-11-08T03:45:00Z';
+ current.products=current.products.filter(product=>productIds.includes(product.productId)).reverse()
+  .map(product=>({...product,sellableQuantity:reference?(product.productId===31?150:45):(product.productId===31?3:0),
+   expiryPriorityScore:reference?0:product.productId===31?0.41568:null,
+   status:reference||product.productId===31?'ELIGIBLE':'INELIGIBLE',warnings:reference||product.productId===31?[]:['NO_SELLABLE_BATCH'],
+   ...(reference?{expiryStatus:'AVAILABLE'}:{})}));
+ if(reference){generation.warnings=[];current.warnings=[];current.status='ELIGIBLE';}
  return recommendation({recommendationId:id,storeId,type,anchorProductId:type==='CROSS_SELL'?(local%2?32:31):null,productIds:type==='BANNER'&&local%2===0?[31]:[31,32],reviewStatus:state.reviewStatus,version:pending?1:2,
-  reviewedBy:pending?null:7,reviewedAt:pending?null:'2026-11-07T00:00:00Z',reviewReason:pending?null:'Reviewed frozen evidence',readyForConsumption:state.ready,inventoryChanged:true,currentEligibility:eligibility(state.availability??(state.ready?'ELIGIBLE':'INELIGIBLE')),
+  reviewedBy:pending?null:7,reviewedAt:pending?null:'2026-11-07T00:00:00Z',reviewReason:pending?null:'Reviewed frozen evidence',readyForConsumption:state.ready,inventoryChanged:true,generationEligibility:generation,currentEligibility:current,
+  seasonEnded:true,endedSeasons:[{seasonId:4,name:type==='CROSS_SELL'?'Autumn breakfast promotion':'Autumn promotion',endDate:'2026-10-31'},...(type==='FBT'?[{seasonId:5,name:'Back-to-school season',endDate:'2026-10-22'}]:[])],
+  explanation:['Rule F06 / policy 1','Completed mining run 42, pattern 82, immutable snapshot 2','Historical support=2/6; confidence=null'],
   ...(local%2?{}:{evidence:{totalTransactions:0,supportCount:null,supportRatio:null,anchorSupportCount:null,confidence:null,status:'EVIDENCE_UNAVAILABLE'}}),
   reviewHistory:pending?[]:[{oldStatus:'PENDING_REVIEW',newStatus:state.reviewStatus,reviewedBy:7,reviewedAt:'2026-11-07T00:00:00Z',reason:'Reviewed frozen evidence',resultingVersion:2,eligibilityCheck:eligibility()}]
  });
@@ -140,8 +157,9 @@ async function fixture({ requestId, request }) {
     const ok=path.includes('/31/');return page.call('Fetch.fulfillRequest',{requestId,responseCode:ok?200:404,responseHeaders:[{name:'Content-Type',value:ok?'image/png':'application/json'}],body:ok?'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ip1sAAAAASUVORK5CYII=':Buffer.from('{}').toString('base64')});
   } else if (/^\/api\/products\/\d+$/.test(path)) {
     responseCode = state.namesUnavailable ? 404 : 200;
-    body = state.namesUnavailable ? { error: 'Product not found' } : { id: Number(path.split('/').at(-1)), name: (path.endsWith('/31') ? 'Fixture milk' : 'Fixture bread')+(state.longNames?' extra long product description '+('ExtraLongWordWithoutSpaces'.repeat(8)):''),...(state.visual&&!state.noImages?{imageUrl:'/api/products/'+path.split('/').at(-1)+'/image'}:{}) };
+    body = state.namesUnavailable ? { error: 'Product not found' } : { id: Number(path.split('/').at(-1)), name: (path.endsWith('/31') ? 'Ngũ cốc dinh dưỡng - túi 1kg' : 'Nấm rơm đóng hộp - hộp 400g')+(state.longNames?' extra long product description '+('ExtraLongWordWithoutSpaces'.repeat(8)):''),...(state.visual&&!state.noImages?{imageUrl:'/api/products/'+path.split('/').at(-1)+'/image'}:{}) };
   }
+  else if (path === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
   else if (path === '/api/recommendations/config') body = policy;
   else if (path === '/api/mining/runs/42') body=runFixture('COMPLETED',storeId);
   else if (path === '/api/mining/requests/17') body=requestFixture('FAILED',storeId);
@@ -154,7 +172,7 @@ async function fixture({ requestId, request }) {
   else if (front = storefrontFixture(path, request.method)) { responseCode = front.status; body = front.body; } else { unexpected.push(path); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
   if (path !== '/api/auth/login') assert.equal(request.method, 'GET', 'Phase 2B must not write');
   // Source-derived BigDecimal regression, injected as raw JSON tokens before parsing.
-  const wire=JSON.stringify(body).replaceAll('"expiryPriorityScore":null','"expiryPriorityScore":0.692307692307692308').replaceAll('40.123456','1234567890123.123456');
+  const wire=JSON.stringify(body).replaceAll('"expiryPriorityScore":0.692308','"expiryPriorityScore":0.692307692307692308').replaceAll('40.123456','1234567890123.123456');
   await page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(wire).toString('base64') });
 }
 try {
@@ -176,8 +194,48 @@ try {
   for(const type of ['BUNDLE','CROSS_SELL','FBT','BANNER']){
    await chooseType(type);const id=await page.evaluate('Number(document.querySelector("[data-candidate-id]").dataset.candidateId)');await openDetails(id);await has('Recommended products');await has('Analysis information');
    assert.equal(await page.evaluate('!!document.querySelector("dialog textarea")||document.querySelector("dialog").textContent.includes("Review History")'),false);
+   const section='dialog[open] [data-recommendation-analysis]';
+   assert.equal(await page.evaluate(`document.querySelector(${JSON.stringify(section)}).open`),false,'Analysis starts collapsed for '+type);
+   await page.evaluate(`document.querySelector(${JSON.stringify(section)}).querySelector('summary').click()`);
+   assert.equal(await page.evaluate(`(()=>{
+     const analysis=document.querySelector(${JSON.stringify(section)}),milk=analysis.querySelector('[data-product-at-generation="31"]');
+     const rows=[...milk.querySelectorAll('dl [data-generation-metric]')];
+     const values=rows.map(row=>[...row.querySelectorAll('[data-saved-value],[data-current-value]')].map(value=>value.textContent));
+     const bread=analysis.querySelector('[data-product-at-generation="32"]');
+     const milkAvailability=milk.querySelector('header [data-generation-metric="Availability"]');
+     const breadAvailability=bread?.querySelector('header [data-generation-metric="Availability"]');
+     const badgeBounds=milkAvailability.getBoundingClientRect(),titleBounds=milk.querySelector('header h5').getBoundingClientRect();
+     const captureTime=analysis.querySelectorAll('time[dateTime="2026-11-06T17:00:01Z"]');
+     const reference=${type==='BUNDLE'};
+     const stockBadge=row=>[...row.querySelectorAll('span')].some(span=>span.textContent==='Stock changed');
+     const scoreBounds=rows[0].getBoundingClientRect(),stockBounds=rows[1].getBoundingClientRect();
+     const delta=reference?[['0'],['181 units','150 units']]:[['0.6923','0.4157'],['12 units','3 units']];
+     return analysis.open&&analysis.innerText.includes('Product information at generation')&&analysis.innerText.includes('1,234,567,890,123.123456')&&analysis.innerText.includes('31/10/2026')
+       &&JSON.stringify(values)===JSON.stringify(delta)&&scoreBounds.top===stockBounds.top&&Math.abs(scoreBounds.width-stockBounds.width)<=1
+       &&!milk.querySelector('[class~="border-t"]')&&!stockBadge(rows[0])&&stockBadge(rows[1])
+       &&captureTime.length===1&&!!rows[0].querySelector('time')===!reference&&rows[1].querySelector('time')
+       &&rows.length===2&&badgeBounds.left>=titleBounds.right&&Math.abs(badgeBounds.top-titleBounds.top)<=1
+       &&milkAvailability.querySelector('[data-saved-value] [data-status="ELIGIBLE"]')&&!milkAvailability.querySelector('[data-current-value],time')
+       &&(reference?bread?.innerText.includes('45 units')&&!bread.querySelector('[data-current-value],time')&&!stockBadge(bread):bread?bread.innerText.includes('0 units')&&bread.innerText.includes('Unavailable')&&analysis.innerText.includes('No sellable stock is currently available.')
+         &&breadAvailability?.querySelector('[data-current-value] [data-status="INELIGIBLE"]')&&breadAvailability.querySelector('time'):true)
+       &&!/policy 1|pattern 82|snapshot 2|confidence=null/.test(analysis.innerText);
+   })()`),true,'Comparison data and compact warnings for '+type);
    for(const width of [320,390,820,1440]){await page.call('Emulation.setDeviceMetricsOverride',{width,height:850,deviceScaleFactor:1,mobile:width<768});assert.equal(await page.evaluate('(()=>{const d=document.querySelector("dialog"),buttons=[...d.querySelectorAll("footer button")];return d.getBoundingClientRect().width<=800&&d.scrollWidth<=d.clientWidth+1&&buttons.every(b=>b.getBoundingClientRect().height===44&&b.getBoundingClientRect().width<=132);})()'),true);}
-   await capture('details-'+type);await closeDetails();
+   for(const width of [320,390,1440]){
+    await page.call('Emulation.setDeviceMetricsOverride',{width,height:950,deviceScaleFactor:1,mobile:width<768});
+    await page.evaluate('new Promise(done=>requestAnimationFrame(()=>requestAnimationFrame(done)))');
+    const overflow=await page.evaluate(`(()=>{
+     const a=document.querySelector(${JSON.stringify(section)}),body=a.closest('[data-detail-body]');
+     return [body,a,...a.querySelectorAll('[data-generation-metric] dd,[data-generation-metric="Availability"]')].filter(el=>el.scrollWidth>el.clientWidth+1)
+       .map(el=>({element:el.tagName,text:el.textContent.slice(0,90),width:el.clientWidth,scroll:el.scrollWidth}));
+    })()`);
+    assert.deepEqual(overflow,[],'Expanded analysis fits '+width+'px for '+type);
+   }
+   await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1350,deviceScaleFactor:1,mobile:false});
+   await page.evaluate(`document.querySelector(${JSON.stringify(section)}).scrollIntoView({block:'center'})`);
+   await capture('analysis-'+type,section);
+   if(type==='BUNDLE')await capture('product-information-reference',section+' [aria-label="Product information at generation"]');
+   await closeDetails();
   }
   assert.deepEqual(errors,[]);assert.deepEqual(unexpected,[]);console.log(JSON.stringify({result:'PASS (fixtures)',types:4,widths:[320,390,820,1440],artifacts}));
 } catch (error) {

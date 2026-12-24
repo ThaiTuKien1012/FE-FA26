@@ -278,6 +278,8 @@ async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>>
 
 export const f07f08Api = {
   policy: (signal?: AbortSignal) => request<LayoutPolicy>('/api/layouts/policy', { signal }),
+  recommendationProbe: (miningRunId: number, snapshotId: number, signal?: AbortSignal) =>
+    request<Page<RecommendationOption>>(`/api/layouts/recommendations?miningRunId=${encodeURIComponent(miningRunId)}&snapshotId=${encodeURIComponent(snapshotId)}&page=0&pageSize=1`, { signal }),
   recommendations: (scope: RecommendationScope, signal?: AbortSignal) => allPages<RecommendationOption>('miningRunId' in scope
     ? `/api/layouts/recommendations?miningRunId=${encodeURIComponent(scope.miningRunId)}`
     : `/api/layouts/recommendations?snapshotId=${encodeURIComponent(scope.snapshotId)}`, signal),

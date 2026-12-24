@@ -1,58 +1,29 @@
+import { visibleExpiryWarnings } from '../f06.expiry.presentation';
 import { useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { RefreshCw, X, ChartColumn, ChevronDown, Package } from 'lucide-react';
-import { formatDate } from '../../../utils/dateTime';
+import { RefreshCw, X } from 'lucide-react';
 import { miningButton, miningDate } from '../../f05/f05.display';
 import type { EligibilityEvidence, RecView } from '../f06.types';
 import type { RecommendationBrowseState, RecommendationBrowser } from '../f06.browse';
 import { crossSellDirection, recommendationPurchaseEvidence, recommendationWarning } from '../f06.presentation';
 import { detailPercentage } from '../f06.details.presentation';
+import { AvailabilityWarnings, F06AnalysisInformation } from './F06AnalysisInformation';
 import { F06ProductImage } from './F06ProductImage';
 import { F06ReviewActions } from './F06ReviewForm';
 import { F06SellingPriority } from './F06ExpiryPriority';
 import { RecommendationBadge, recommendationLabel as label, recommendationNumber } from './F06ReadShared';
 
-function AvailabilityWarnings({check,names}:{check:EligibilityEvidence;names:Record<number,string>}){
-  const productMessages=new Set(check.products.flatMap(product=>product.warnings.flatMap(message=>[message,`Product ${product.productId}: ${message}`])));
-  const messages=[...new Set(check.warnings)].filter(message=>!productMessages.has(message));
-  return messages.length>0?<ul className="mt-2 space-y-1 text-xs text-amber-900">{messages.map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>:null;
-}
 export function F06EligibilityCheck({title,check,names={},children}:{title:string;check:EligibilityEvidence;names?:Record<number,string>;technical?:boolean;children?:ReactNode}){
   return <section aria-label={title} className="min-w-0 border-t border-[#E7E2D8] pt-4">
     <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">{title}</h3><RecommendationBadge status={check.status}/></div>
     <p className="mt-1 text-xs text-[#6D7974]">Checked {miningDate(check.checkedAt)}</p>
     <ul className="mt-3 divide-y divide-[#E7E2D8]">{check.products.map(product=><li key={product.productId} className="py-3 first:pt-0 last:pb-0"><div className="flex flex-wrap items-start justify-between gap-x-5 gap-y-2 text-sm"><div className="min-w-0 flex-1"><h4 className="break-words font-medium">{names[product.productId]||'Product name unavailable'}</h4><p className="mt-1 text-xs text-[#6D7974]">Sellable stock: <strong className="text-[#243B30]">{recommendationNumber(product.sellableQuantity)} {product.sellableQuantity===1?'unit':'units'} available</strong></p></div>{(check.products.some(value=>value.status!==check.status))&&<RecommendationBadge status={product.status}/>}</div>
       {product.productStatus!=='ACTIVE'&&<p className="mt-1 text-xs text-amber-900">{label(product.productStatus)} product</p>}
-      {product.warnings.length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(product.warnings)].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}
+      {visibleExpiryWarnings(product.warnings).length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(visibleExpiryWarnings(product.warnings))].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}
       {product.expiryStatus==='MISSING_METADATA'&&!product.warnings.length&&<p className="mt-2 text-xs text-amber-900">Required expiry information needs checking.</p>}
     </li>)}</ul><AvailabilityWarnings check={check} names={names}/>{children}
   </section>;
 }
-function HistoricalAvailability({title,check,names}:{title:string;check:EligibilityEvidence;names:Record<number,string>}){
- return <section aria-label={title} className="space-y-3"><div><div className="flex flex-wrap items-center justify-between gap-2"><h4 className="text-sm font-semibold">{title}</h4><RecommendationBadge status={check.status}/></div><p className="mt-1 text-xs text-[#6D7974]">Checked {miningDate(check.checkedAt)}</p></div>
- <ul className="divide-y divide-[#E7E2D8] rounded-xl bg-[#F5F6F3] px-3">{check.products.map(product=><li key={product.productId} className="py-3"><div className="flex items-start justify-between gap-3"><div className="flex min-w-0 items-start gap-2"><Package aria-hidden="true" className="mt-0.5 h-4 w-4 shrink-0 text-[#6D7974]"/><p className="break-words text-sm font-medium">{names[product.productId]||'Product name unavailable'}</p></div><p className="shrink-0 text-right text-sm font-semibold">{recommendationNumber(product.sellableQuantity)} <span className="text-xs font-normal text-[#6D7974]">{product.sellableQuantity===1?'unit':'units'}</span></p></div>
- {product.status!==check.status&&<div className="mt-2"><RecommendationBadge status={product.status}/></div>}
- {product.productStatus!=='ACTIVE'&&<p className="mt-1 text-xs text-amber-900">{label(product.productStatus)} product</p>}
- {product.warnings.length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(product.warnings)].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}
- </li>)}</ul><AvailabilityWarnings check={check} names={names}/></section>;
-}
 function Percent({value}:{value:Parameters<typeof detailPercentage>[0]}){const percent=detailPercentage(value);return <span title={'Recorded value: '+percent.exact}>{percent.display}</span>;}
-function ExpiryPriorityScores({item,names}:{item:RecView;names:Record<number,string>}){
- const display=(source:EligibilityEvidence,productId:number)=>{
-  const value=source.products.find(product=>product.productId===productId)?.expiryPriorityScore;
-  return value==null?'Unavailable':recommendationNumber(value);
- };
- return <section aria-label="Expiry Priority Score" className="space-y-2">
-  <h4 className="text-sm font-semibold">Expiry Priority Score (U_expiry)</h4>
-  <p className="text-xs leading-5 text-[#6D7974]">Generation-time eligibility is saved with this recommendation; current eligibility is rechecked when details load.</p>
-  <div className="space-y-2">{item.productIds.map(id=><div key={id} data-expiry-score-product={id} className="rounded-xl bg-[#F5F6F3] p-3">
-   <p className="break-words text-sm font-medium">{names[id]||'Product name unavailable'}</p>
-   <dl className="mt-2 grid grid-cols-2 gap-3">
-    <div><dt className="text-xs text-[#586C60]">At generation</dt><dd data-expiry-score-source="generation" className="mt-1 text-sm font-semibold">{display(item.generationEligibility,id)}</dd></div>
-    <div><dt className="text-xs text-[#586C60]">Current eligibility</dt><dd data-expiry-score-source="current" className="mt-1 text-sm font-semibold">{display(item.currentEligibility,id)}</dd></div>
-   </dl>
-  </div>)}</div>
- </section>;
-}
 export function F06RecommendationDetailContent({item,names={},images={},savedNotice}:{compact?:boolean;technical?:boolean;item:RecView;names?:Record<number,string>;images?:Record<number,string>;reviewContent?:ReactNode;savedNotice?:string}){
  const direction=crossSellDirection(item),evidence=recommendationPurchaseEvidence(item,names),single=item.productIds.length===1,check=item.currentEligibility;
  const fields:[string,ReactNode,string][]=[
@@ -62,13 +33,13 @@ export function F06RecommendationDetailContent({item,names={},images={},savedNot
  if(direction)fields.push(['Add-on purchase rate',evidence.directionalAvailable?<Percent value={item.evidence.confidence}/>:'Unavailable',evidence.directionalAvailable?recommendationNumber(item.evidence.supportCount)+' of '+recommendationNumber(item.evidence.anchorSupportCount)+' purchases included add-ons':'Add-on purchase data unavailable']);
  return <div data-readiness={item.readyForConsumption?'ready':'not-ready'} className="space-y-5">
   <section aria-label="Recommended products"><div className="flex flex-wrap items-center justify-between gap-2"><h3 className="text-base font-semibold">Recommended products</h3><RecommendationBadge status={check.status}/></div>
-   <ul aria-label="Products in this suggestion" className="mt-3 divide-y divide-[#E7E2D8]">{item.productIds.map(id=>{const product=check.products.find(p=>p.productId===id);return <li key={id} className="flex min-w-0 items-start gap-3 py-3"><div className="w-14 shrink-0"><F06ProductImage compactFallback id={id} name={names[id]||'Product name unavailable'} imageUrl={images[id]}/></div><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{names[id]||'Product name unavailable'}</p>{direction&&<p className="mt-1 text-xs text-[#356B54]">{id===direction.anchor?'Starting product':'Suggested additions'}</p>}<p className="mt-1 text-xs text-[#6D7974]">Sellable stock: {product?recommendationNumber(product.sellableQuantity):'Unavailable'} units</p>{product&&<><div className="mt-2"><RecommendationBadge status={product.status}/></div>{product.productStatus!=='ACTIVE'&&<p className="mt-1 text-xs text-amber-900">{label(product.productStatus)} product</p>}{product.warnings.length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(product.warnings)].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}{product.expiryStatus==='MISSING_METADATA'&&!product.warnings.length&&<p className="mt-1 text-xs text-amber-900">Required expiry information needs checking.</p>}</>}</div></li>;})}</ul>
+   <ul aria-label="Products in this suggestion" className="mt-3 divide-y divide-[#E7E2D8]">{item.productIds.map(id=>{const product=check.products.find(p=>p.productId===id);return <li key={id} className="flex min-w-0 items-start gap-3 py-3"><div className="w-14 shrink-0"><F06ProductImage compactFallback id={id} name={names[id]||'Product name unavailable'} imageUrl={images[id]}/></div><div className="min-w-0 flex-1"><p className="break-words text-sm font-semibold">{names[id]||'Product name unavailable'}</p>{direction&&<p className="mt-1 text-xs text-[#356B54]">{id===direction.anchor?'Starting product':'Suggested additions'}</p>}<p className="mt-1 text-xs text-[#6D7974]">Sellable stock: {product?recommendationNumber(product.sellableQuantity):'Unavailable'} units</p>{product&&<><div className="mt-2"><RecommendationBadge status={product.status}/></div>{product.productStatus!=='ACTIVE'&&<p className="mt-1 text-xs text-amber-900">{label(product.productStatus)} product</p>}{visibleExpiryWarnings(product.warnings).length>0&&<ul className="mt-2 space-y-1 text-xs text-amber-900">{[...new Set(visibleExpiryWarnings(product.warnings))].map(message=><li key={message}>{recommendationWarning(message,names)}</li>)}</ul>}{product.expiryStatus==='MISSING_METADATA'&&!product.warnings.length&&<p className="mt-1 text-xs text-amber-900">Required expiry information needs checking.</p>}</>}</div></li>;})}</ul>
    <p className="mt-2 text-xs text-[#6D7974]">Stock checked {miningDate(check.checkedAt)}</p><AvailabilityWarnings check={check} names={names}/>
    <div className="mt-3 empty:hidden"><F06SellingPriority ids={item.productIds} names={names}/></div>
   </section>
   <section aria-label="Historical purchase evidence" data-evidence-status={item.evidence.status}><h3 className="text-base font-semibold">Why this recommendation?</h3><dl className={'mt-3 grid auto-rows-fr gap-2 '+(fields.length===3?'grid-cols-1 sm:grid-cols-3':'grid-cols-2')}>{fields.map(([title,value,caption])=><div key={title} className="flex min-w-0 flex-col rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd><dd className="mt-auto pt-2 text-xs leading-5 text-[#586C60]">{caption}</dd></div>)}</dl></section>
   {item.reviewStatus!=='PENDING_REVIEW'&&<section aria-label="Saved Decision" className="rounded-xl bg-[#F6F8F5] p-3"><p className="text-sm font-semibold">{label(item.reviewStatus)}{item.reviewedAt&&<span className="ml-2 text-xs font-normal text-[#6D7974]">{miningDate(item.reviewedAt)}</span>}</p><p role="status" className="mt-1 text-xs text-[#6D7974]">{item.reviewStatus==='APPROVED'?(item.readyForConsumption?'Approved and ready for layout.':'Saved approval is not currently ready for Layout. Check current availability.') :savedNotice??'Recommendation rejected. Your decision has been saved.'}</p></section>}
-  <details className="group/analysis border-t border-[#E7E2D8] pt-3"><summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg py-1 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-[#356B54] [&::-webkit-details-marker]:hidden"><ChartColumn aria-hidden="true" className="h-4 w-4 shrink-0 text-[#6D7974]"/><span className="flex-1">Analysis information</span><ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 text-[#6D7974] transition-transform group-open/analysis:rotate-180"/></summary><div className="mt-3 space-y-4"><dl className="grid auto-rows-fr grid-cols-2 gap-2">{[['Historical utility',recommendationNumber(item.utility)],['Analysis date',item.sources[0]?formatDate(item.sources[0].analysisDate):'Not recorded']].map(([title,value])=><div key={title} className="min-w-0 rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd></div>)}</dl><p className="text-xs text-[#6D7974]">Utility score is not revenue or profit.</p>{item.seasonEnded&&<section aria-label="Ended seasons" className="space-y-2"><h4 className="text-sm font-semibold">Season has ended</h4>{item.endedSeasons?.length>0?<ul className="space-y-1 text-sm">{item.endedSeasons.map(season=><li key={season.seasonId}>{season.name} — {formatDate(season.endDate)}</li>)}</ul>:<p className="text-sm">Season details unavailable.</p>}</section>}{item.explanation?.length>0&&<section aria-label="Recommendation explanation"><h4 className="text-sm font-semibold">Explanation</h4><ul className="mt-2 space-y-1 text-sm">{item.explanation.map((line,index)=><li key={index}>{line}</li>)}</ul></section>}<ExpiryPriorityScores item={item} names={names}/><HistoricalAvailability title="Stock at creation" check={item.generationEligibility} names={names}/></div></details>
+  <F06AnalysisInformation item={item} names={names}/>
 
  </div>;
 }
@@ -81,7 +52,7 @@ export function F06RecommendationDetails({state,workflow}:{state:RecommendationB
   const close=()=>{if(!state.reviewPending)workflow.closeDetail();};
   const closeRef=useRef(close);closeRef.current=close;
   useEffect(()=>{
-    const previous=document.activeElement instanceof HTMLElement?document.activeElement:null,node=dialog.current,overflow=document.body.style.overflow;
+    const node=dialog.current,overflow=document.body.style.overflow;
     const cancel=(event:Event)=>{event.preventDefault();closeRef.current();};
     const keydown=(event:KeyboardEvent)=>{
       if(event.key==='Tab'&&!event.ctrlKey&&!event.metaKey&&!event.altKey&&node?.open){
@@ -93,7 +64,7 @@ export function F06RecommendationDetails({state,workflow}:{state:RecommendationB
       if(event.key==='Escape'){event.preventDefault();event.stopPropagation();closeRef.current();}
     };
     node?.addEventListener('cancel',cancel);document.addEventListener('keydown',keydown,true);node?.showModal();document.body.style.overflow='hidden';
-    return()=>{document.removeEventListener('keydown',keydown,true);node?.removeEventListener('cancel',cancel);node?.close();document.body.style.overflow=overflow;if(previous?.isConnected)previous.focus({preventScroll:true});else document.getElementById('f06-library-tab')?.focus({preventScroll:true});};
+    return()=>{document.removeEventListener('keydown',keydown,true);node?.removeEventListener('cancel',cancel);node?.close();document.body.style.overflow=overflow;};
   },[]);
   const reviewing=state.role==='Merchandiser'&&state.detail?.reviewStatus==='PENDING_REVIEW'&&!state.detailLoading&&!state.detailError;
   return <dialog ref={dialog} tabIndex={-1} data-recommendation-detail={state.detailId} aria-labelledby="f06-detail-title" aria-modal="true" className="fixed inset-0 m-auto max-h-[calc(100dvh-1.5rem)] w-[calc(100%-1.5rem)] max-w-[800px] flex-col overflow-hidden rounded-2xl border border-[#E7E2D8] bg-white p-0 text-[#191C1B] shadow-xl backdrop:bg-black/30 open:flex">

@@ -5,6 +5,7 @@ import { validateRequestKey } from './f05.http';
 import { parseSafeMiningJson } from './f05.numbers';
 import type { StoreMiningRequest, RequestView } from './f05.types';
 export type MiningSubmission = StoreMiningRequest;
+export class MiningSubmissionNotSent extends Error {}
 // New EFIM namespace never reads or replays old comparison/algorithm drafts.
 function owner(userId: string) {
   const user=authService.getCurrentUser();
@@ -57,7 +58,7 @@ export function sendSubmission(userId:string,payload:MiningSubmission):Promise<R
     const previous=readPendingSubmission(userId);
     if(previous&&serialize(previous)!==body)throw new Error('Resolve or explicitly discard the saved attempt before creating a different submission.');
     sessionStorage.setItem(storageKey,body);sessionStorage.setItem(namespace(userId)+':store',String(store));
-  } catch(e) {throw new Error((e instanceof Error?e.message:'Session storage is unavailable.')+' No new request was sent.');}
+  } catch(e) {throw new MiningSubmissionNotSent((e instanceof Error?e.message:'Session storage is unavailable.')+' No new request was sent.');}
   const session = authService.getSessionId() || authService.getToken();
   const promise=f05Api.createRequest(payload).finally(()=>active.delete(storageKey)).catch(error=>{
     if(isDailyAnalysisLimit(error) && (authService.getSessionId() || authService.getToken()) === session) {

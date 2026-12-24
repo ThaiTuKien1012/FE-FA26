@@ -86,7 +86,7 @@ test('Merchandiser recommendation details hide source diagnostics while retainin
   assert.equal(/Technical stock reference|<pre/.test(html),false);
   assert.doesNotMatch(html,/Technical source references|Input hash|Matrix hash|SPMF threshold|Library version/);
   assert.match(html,/<details[^>]*><summary[^>]*>[\s\S]*?Analysis information/);
-  for(const label of ['Why this recommendation?','Recommended products','Stock at creation','Analysis information','Historical utility'])assert.ok(html.includes(label),label);
+  for(const label of ['Why this recommendation?','Recommended products','Product information at generation','Analysis information','Historical utility'])assert.ok(html.includes(label),label);
   assert.equal(JSON.stringify(item),before);
 });
 

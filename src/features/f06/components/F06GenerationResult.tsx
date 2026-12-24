@@ -1,5 +1,5 @@
 import { isMerchandiser } from '../../../utils/merchandiserCopy';
-import { ArrowRight, CheckCircle2, ChevronDown, ChevronUp, Info, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { miningPrimaryButton } from '../../f05/f05.display';
 import type { RecGenerationResult, RecType } from '../f06.types';
 import { recommendationLabel } from './F06ReadShared';
@@ -11,15 +11,19 @@ const skippedReason: Record<string, string> = {
   SUPPORT_POLICY_NOT_MET: 'These products were not bought together often enough to meet the store’s rules.',
   CONFIDENCE_POLICY_NOT_MET: 'Shoppers buying the starting product did not buy this group often enough to meet the store’s rule.'
 };
-export function F06GenerationSummary({result,onDismiss}:{result:RecGenerationResult;onDismiss?:()=>void}) {
- const created=result.createdCount,reused=result.reusedCount,hasResults=created>0||reused>0;
- const number=(n:number)=>n.toLocaleString('en-US'),noun=(n:number)=>n===1?'recommendation':'recommendations';
- const title=created>0?number(created)+' new '+noun(created)+' added':reused>0?number(reused)+' existing '+noun(reused)+' retained':'No recommendations created';
- const subtitle=created>0?(reused>0?number(reused)+' existing '+noun(reused)+' retained. Review decisions are unchanged.':'New suggestions need review. Existing review decisions are unchanged.'):reused>0?'No new recommendations added. Review decisions are unchanged.':'No suggestions met the rules for the selected types. Review skipped suggestions or try again.';
- const Icon=hasResults?CheckCircle2:Info;
- return <section aria-label="Generation summary" className={'rounded-xl border p-4 text-sm '+(hasResults?'border-[#D5E3D8] bg-[#EFF5F1]':'border-[#E7E2D8] bg-[#FAF8F5]')}><div className="flex items-start gap-3"><Icon aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#356B54]"/><div role="status" className="min-w-0 flex-1"><p className="break-words font-semibold text-[#243B30]">{title}</p><p className="mt-1 text-xs leading-5 text-[#6D7974]">{subtitle}</p></div>{onDismiss&&<button type="button" aria-label="Dismiss generation summary" onClick={onDismiss} className="shrink-0 rounded-lg p-1 text-[#6D7974] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#356B54]"><X aria-hidden="true" className="h-4 w-4"/></button>}</div>
- {result.skipped.length>0&&<details className="group/skipped mt-3"><summary className="flex cursor-pointer list-none items-center gap-2 rounded text-xs font-medium text-[#356B54] focus-visible:outline-2 [&::-webkit-details-marker]:hidden">View skipped suggestions ({number(result.skipped.length)})<ChevronDown aria-hidden="true" className="h-4 w-4 shrink-0 group-open/skipped:hidden"/><ChevronUp aria-hidden="true" className="hidden h-4 w-4 shrink-0 group-open/skipped:block"/></summary><ul className="mt-2 max-h-64 space-y-2 overflow-y-auto text-xs leading-5 text-[#53665B]">{result.skipped.map((item,index)=><li key={index} className="break-words"><span className="font-medium">{recommendationLabel(item.type)}: </span>{skippedReason[item.reason]||item.reason.replace(/_/g,' ').toLowerCase()}</li>)}</ul></details>}
- </section>;
+export function F06GenerationToast({result,onDismiss}:{result:RecGenerationResult;onDismiss:()=>void}) {
+  const number=(n:number)=>n.toLocaleString('en-US');
+  const counts=[number(result.createdCount)+' created'];
+  if(result.reusedCount>0)counts.push(number(result.reusedCount)+' reused');
+  counts.push(number(result.skipped.length)+' skipped');
+  return <div data-f06-generation-toast className="fixed right-4 top-4 z-50 flex w-max max-w-[calc(100%-2rem)] items-start gap-2.5 rounded-xl border border-[#D5E3D8] bg-[#EFF5F1] px-3 py-2.5 text-[#243B30] shadow-md sm:right-6">
+    <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#356B54]"/>
+    <div role="status" aria-atomic="true" className="min-w-0">
+      <p className="text-sm font-semibold">Recommendations generated</p>
+      <p className="text-xs leading-5 text-[#53665B]">{counts.join(' · ')}</p>
+    </div>
+    <button type="button" aria-label="Dismiss generation notification" onClick={onDismiss} className="shrink-0 rounded-md p-1 text-[#6D7974] hover:bg-black/5 focus-visible:outline-2 focus-visible:outline-[#356B54]"><X aria-hidden="true" className="h-4 w-4"/></button>
+  </div>;
 }
 export function F06GenerationResult({ result, types, onViewRecommendations }: { result: RecGenerationResult; types: RecType[]; onViewRecommendations?: () => void }) {
   const references = <ul aria-label="Generated recommendation IDs" className="mt-3 flex max-h-48 flex-wrap gap-2 overflow-auto">{result.recommendationIds.map(id => <li key={id} className="max-w-full break-all rounded-lg border border-[#E7E2D8] px-3 py-2 text-sm">#{id}</li>)}</ul>;

@@ -14,8 +14,11 @@ const ownStore = (storeId: number) => authService.getCurrentUser()?.storeId == n
 export const f05Api = {
   async getProductLabel(id: number, signal?: AbortSignal): Promise<string> {
     requireMiningRole(false);
-    const product=await miningRequest<{id:number;name:string}>(`/api/products/${miningId(id,true)}`,{signal});
-    if(product.id!==id || typeof product.name!=='string' || !product.name.trim()) throw new F05ApiError(200,'Product name unavailable.');
+    const product = await miningRequest<unknown>(`/api/products/${miningId(id, true)}`, { signal });
+    if (!product || typeof product !== 'object' || !('id' in product) || product.id !== id ||
+        !('name' in product) || typeof product.name !== 'string' || !product.name.trim()) {
+      throw new F05ApiError(200, 'Product name unavailable.');
+    }
     return product.name;
   },
   async createRequest(payload: StoreMiningRequest): Promise<RequestView> {
