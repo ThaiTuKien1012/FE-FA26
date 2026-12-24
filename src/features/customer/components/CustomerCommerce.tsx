@@ -1,5 +1,5 @@
 import React from 'react';
-import { ArrowUpRight, Heart, Plus } from 'lucide-react';
+import { ArrowUpRight, Plus } from 'lucide-react';
 import type { StoreProduct } from '../customer.types';
 import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { englishUnitLabel, unitLabel } from '../data/customerLocale';
@@ -29,9 +29,9 @@ export function SectionHeading({ id, title, children }: { id?: string; title: st
 
 // `onAdd` is absent on the customer home: a cart belongs to one Store, so the home card opens the
 // product in its Store instead of adding it. `storeLabel` names that Store.
-export function ProductCard({ product, saved, quantity, onSave, onOpen, onAdd, blocked, storeLabel, productHref, showAvailability, iconOnlyAdd = false, showQuantityBadge = true, english = true }: {
-  product: StoreProduct; saved: boolean; quantity: number;
-  onSave: () => void; onOpen: () => void; onAdd?: () => void; blocked?: boolean; storeLabel?: string;
+export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLabel, productHref, showAvailability, iconOnlyAdd = false, showQuantityBadge = true, english = true }: {
+  product: StoreProduct; quantity: number;
+  onOpen: () => void; onAdd?: () => void; blocked?: boolean; storeLabel?: string;
   productHref?: string;
   showAvailability?: boolean;
   iconOnlyAdd?: boolean;
@@ -42,10 +42,6 @@ export function ProductCard({ product, saved, quantity, onSave, onOpen, onAdd, b
   return (
     <article data-product-id={product.productId} className="fm-product min-w-0 rounded-[15px] border border-white bg-white p-1 text-[#212529] max-[580px]:rounded-xl max-[580px]:p-[3px]">
       <div className="fm-product-picture relative h-[220px] overflow-hidden rounded-xl bg-[#f5f5f5] max-[1100px]:h-[195px] max-[800px]:h-40 max-[580px]:h-[170px] max-[360px]:h-[150px]">
-        <button className={`fm-favorite absolute top-2 right-2 z-1 grid size-7 place-items-center rounded-full border border-[#dfe4e1] hover:bg-[#fff2ef] ${saved ? 'bg-[#fff2ef] text-[#c6564b]' : 'bg-[#f9faf8] text-[#78837d]'}`}
-          aria-label={`${english ? (saved ? 'Remove saved' : 'Save') : (saved ? 'Bỏ lưu' : 'Lưu')} ${product.name}`} aria-pressed={saved} onClick={onSave}>
-          <Heart size={17} fill={saved ? 'currentColor' : 'none'} />
-        </button>
         <button className="fm-picture-button group flex size-full items-center justify-center border-0 bg-transparent p-[23px] max-[1100px]:p-[18px] max-[580px]:px-3" onClick={onOpen} aria-label={`${english ? 'View' : 'Xem'} ${product.name}`}>
           <ProductImage className="size-full object-contain transition-transform duration-250 group-hover:scale-[1.06]" src={product.imageUrl} name={product.name} english={english} />
         </button>

@@ -7,7 +7,7 @@ import { previewPromotionPrice, promotionApi, promotionPayload, promotionTargets
 
 interface Props {
   campaignId: number; layouts: LayoutView[]; selectedLayoutId: number | null;
-  editable: boolean; disabled: boolean; onFindProduct: (role: 'A' | 'B') => void;
+  editable: boolean; disabled: boolean; canFindProduct: (role: 'A' | 'B') => boolean; onFindProduct: (role: 'A' | 'B') => void;
 }
 
 const empty: PromotionDraft = {
@@ -20,11 +20,13 @@ const offerLabel = (record: PromotionRecord) => record.discountType === 'PERCENT
 const formatUtc = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
 const timeLabel = (instant: string) => `${formatUtc.format(new Date(instant))} UTC`;
 
-export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled, onFindProduct }: Props) {
+export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled, canFindProduct, onFindProduct }: Props) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [layoutId, setLayoutId] = useState(selectedLayoutId ?? layouts[0]?.layoutId);
   const [records, setRecords] = useState<PromotionRecord[]>([]);
+  const [listing, setListing] = useState(true);
+  const [listRevision, setListRevision] = useState(0);
   const [editing, setEditing] = useState<PromotionRecord>();
   const [draft, setDraft] = useState(empty);
   const [targetKey, setTargetKey] = useState('');
@@ -42,10 +44,17 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
 
   useEffect(() => {
     let mounted = true;
+    setListing(true);
+    setError('');
     void promotionApi.list(campaignId).then(value => { if (mounted) setRecords(value); })
-      .catch(cause => { if (mounted) setError(message(cause)); });
+      .catch(cause => { if (mounted) setError(message(cause)); })
+      .finally(() => { if (mounted) setListing(false); });
     return () => { mounted = false; };
-  }, [campaignId]);
+  }, [campaignId, listRevision]);
+
+  useEffect(() => {
+    if (selectedLayoutId !== null) setLayoutId(selectedLayoutId);
+  }, [selectedLayoutId]);
 
   useEffect(() => {
     if (!componentKey) return;
@@ -77,6 +86,17 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     setDraft(record ? { ...record, discountValue: String(record.discountValue), startsAt: promotionTimeInput(record.startsAt),
       endsAt: promotionTimeInput(record.endsAt), belowCostReason: record.belowCostReason ?? '' } : empty);
     dialog.current?.showModal();
+  }
+
+  async function editOffer(record: PromotionRecord) {
+    setError('');
+    setPending(true);
+    try {
+      const latest = await promotionApi.detail(campaignId, record.promotionId);
+      setRecords(previous => previous.map(item => item.promotionId === latest.promotionId ? latest : item));
+      openOffer(latest);
+    } catch (cause) { setError(message(cause)); }
+    finally { setPending(false); }
   }
 
   async function check() {
@@ -114,9 +134,9 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     <div className="f07-panel-heading"><div><h2>Layout Promotions</h2>
       <p className="f07-muted">Eligible offers apply on the selected active layout.</p></div>
       {editable && <div className="f07-actions">
-        <button type="button" className="f07-button" disabled={!layout || pending || disabled}
-          onClick={() => layout && onFindProduct(layout.role)}>Find product for offer</button>
-        <button type="button" className="f07-button f07-primary" disabled={!targets.length || pending || disabled}
+        {layout && canFindProduct(layout.role) && <button type="button" className="f07-button" disabled={pending || disabled}
+          onClick={() => onFindProduct(layout.role)}>Find product for offer</button>}
+        <button type="button" className="f07-button f07-primary" disabled={!targets.length || listing || pending || disabled}
           onClick={() => openOffer()}><Plus size={16} />Add offer</button>
       </div>}
     </div>
@@ -124,10 +144,10 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
       onChange={event => { setError(''); setStatus(''); setValidation(undefined); setLayoutId(Number(event.target.value)); }}>
       {layouts.map(choice => <option key={choice.layoutId} value={choice.layoutId}>Layout {choice.role}</option>)}
     </select></label>}
-    {editable && !targets.some(item => item.type === 'PRODUCT') && <p className="f07-muted">
+    {editable && layout && canFindProduct(layout.role) && !targets.some(item => item.type === 'PRODUCT') && <p className="f07-muted">
       To set a product discount, use Find product for offer and save its Product Promotion placement on this layout.
     </p>}
-    {error && <p role="alert" className="f07-warning">{error}</p>}
+    {error && <div role="alert" className="f07-warning">{error} <button type="button" className="f07-button" disabled={listing || pending || disabled} onClick={() => setListRevision(value => value + 1)}>Reload offers</button></div>}
     {status && <p role="status" className="f07-check-status is-valid">{status}</p>}
     <div className="f07-library-list">{visible.map(record => {
       const recordTarget = targets.find(item => item.productId === record.productId && item.blockNo === record.blockNo);
@@ -139,12 +159,13 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
         {record.referencePrice !== null && <p className="f07-muted">Standard {money(record.referencePrice)} · Offer {money(record.finalPrice)}</p>}
         {record.allowBelowCost && <p className="f07-muted">{record.approvedBy != null ? 'Below-cost offer approved.' : 'Store Admin approval required for below-cost pricing.'} {record.belowCostReason}</p>}
         {editable && !record.activatedAt && <div className="f07-actions">
-          <button type="button" className="f07-icon-button" disabled={pending || disabled} onClick={() => openOffer(record)}>Edit offer</button>
+          <button type="button" className="f07-icon-button" disabled={pending || disabled} onClick={() => void editOffer(record)}>Edit offer</button>
           <button type="button" className="f07-icon-button" disabled={pending || disabled} onClick={() => void remove(record)}>Remove offer</button>
         </div>}
       </article>;
     })}</div>
-    {visible.length === 0 && <p className="f07-muted">No offers configured for this layout.</p>}
+    {listing && <p role="status">Loading offers…</p>}
+    {!listing && !error && visible.length === 0 && <p className="f07-muted">No offers configured for this layout.</p>}
     {visible.length > 0 && <div className="f07-actions"><button className="f07-button" type="button"
       onClick={() => void check()} disabled={pending || disabled}>Check saved offers</button>
       {validation?.valid && <span role="status" className="f07-check-status is-valid">Saved offers passed validation.</span>}
@@ -164,7 +185,7 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
             </optgroup>;
           })}
         </select></label>
-        {layout && !targets.some(item => item.type === 'PRODUCT') && <button type="button" className="f07-button"
+        {layout && canFindProduct(layout.role) && !targets.some(item => item.type === 'PRODUCT') && <button type="button" className="f07-button"
           disabled={pending || disabled} onClick={() => { dialog.current?.close(); onFindProduct(layout.role); }}>Find product for offer</button>}
         <div className="f07-form-grid">
           <label className="f07-field">Discount type<select value={draft.discountType} disabled={pending || disabled}

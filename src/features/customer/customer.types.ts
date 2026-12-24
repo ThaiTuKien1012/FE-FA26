@@ -120,3 +120,17 @@ export type OrderDetail = OrderSummary & {
   paidAmount: number;
   items: CheckoutLine[];
 };
+
+export type PaymentView = {
+  orderId: string;
+  paymentStatus: string;
+  attemptStatus: string | null;
+  bankCode: string | null;
+  accountNumber: string | null;
+  accountName: string | null;
+  amount: number | null;
+  transferReference: string | null;
+  transferDescription: string | null;
+  createdAt: string | null;
+  expiresAt: string | null;
+};

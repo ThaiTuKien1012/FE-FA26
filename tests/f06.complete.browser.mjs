@@ -128,7 +128,8 @@ async function fixture({ requestId, request }) {
       state.review = path.endsWith('/approve') ? 'APPROVED' : 'REJECTED'; state.version++; body = item();
       if (state.mode === 'lost') return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' });
     }
-  } else if (path === '/api/recommendations/config') {
+  } else if (path === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
+  else if (path === '/api/recommendations/config') {
     if (request.method === 'PUT') {
       assert.equal(state.role, 'STORE_ADMIN'); const input = JSON.parse(request.postData);
       assert.deepEqual(Object.keys(input).sort(), ['expectedVersion','maxBundleSize','minConfidence','minSupportCount','minSupportRatio','minimumSellableQuantity']);
@@ -174,8 +175,8 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1080,deviceScaleFactor:1,mobile:false});
   await page.call('Page.navigate',{url:origin+'/login'});
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')",'session module');
-  await login();await has('45 matching recommendations');await openExpiryAlerts();await has('Expiry Alerts');await close('Expiry Alerts');
-  await has('45 matching recommendations'); await click('Next recommendations'); await has('Page 2 of 3'); await openDetails(62); await has('Your Decision');await until("document.querySelector('dialog')?.textContent.includes('0.692307692307692308')",'Exact expiry score retained in collapsed details');await page.evaluate("[...document.querySelectorAll('dialog summary')].find(el=>el.textContent==='More Details').click()");await has('1,234,567,890,123.123456');await has('Autumn fixture season');await has('31/10/2026');
+  await login();await has('45 recommendations');await openExpiryAlerts();await has('Expiry Alerts');await close('Expiry Alerts');
+  await has('45 recommendations'); await click('Next'); await has('Page 2 of 3'); await openDetails(62); await has('Your Decision');await until("document.querySelector('dialog [data-recommendation-analysis]:not([open])')?.textContent.includes('0.6923')",'Rounded expiry display retained in collapsed analysis');await page.evaluate("document.querySelector('dialog [data-recommendation-analysis] summary').click()");await has('1,234,567,890,123.123456');await has('Autumn fixture season');await has('31/10/2026');
   assert.equal(await page.evaluate("!!document.querySelector('textarea')"),false);
   await prepare('Approve'); assert.equal(writes().length,0);
   state.hold=true; await click('Confirm Approval'); await has('Saving decision...');
@@ -201,7 +202,7 @@ try {
 
   await click('Store Rules');await has('Managed by Store Admin');
   assert.equal(await page.evaluate("!!document.querySelector('dialog form')"),false);await close('Store Rules');
-  await login('STORE_ADMIN');await has('45 matching recommendations');await click('Store Rules');await until("!!document.querySelector('#f06-rule-supportPercent')",'rule values');
+  await login('STORE_ADMIN');await has('45 recommendations');await click('Store Rules');await until("!!document.querySelector('#f06-rule-supportPercent')",'rule values');
   await select('f06-rule-supportPercent','12.34567');await click('Save Changes');await has('No rounding was applied');assert.equal(calls.filter(c=>c.method==='PUT').length,0);
   await select('f06-rule-supportPercent','12.3456');await select('f06-rule-confidencePercent','98.7654');await click('Save Changes');await has('Store rules saved successfully.');assert.equal(state.config.version,2);assert.equal(await page.evaluate('document.querySelector("dialog").textContent.includes("Rules version")'),false);
   assert.equal(calls.filter(c=>c.method==='PUT').at(-1).payload.minSupportRatio,0.123456);
@@ -255,7 +256,7 @@ try {
     [65,{type:'FBT',reviewStatus:'PENDING_REVIEW',version:13}]
   ]);
   const frozen=JSON.stringify([...state.groupRecords.keys()].map(id=>{const record=item(id);return {id,type:record.type,utility:record.utility,evidence:record.evidence,sources:record.sources};}));
-  await login();await has('1 matching recommendations');
+  await login();await has('1 recommendations');
   await until("document.querySelectorAll('[data-recommendation-card]').length===1",'only the Bundle candidate appears in the selected tab');
   await page.evaluate("document.querySelector('#f06-type-BANNER').click()");await until("!!document.querySelector('[data-candidate-id=\"64\"]')",'Banner card ready');
   await capture('review-card-actions');
@@ -272,12 +273,12 @@ try {
   assert.equal(writes().at(-1).path,'/api/recommendations/62/reject');assert.equal(writes().at(-1).payload.expectedVersion,2);
   assert.deepEqual([...state.groupRecords.values()].map(record=>[record.reviewStatus,record.version]),[['REJECTED',3],['PENDING_REVIEW',7],['APPROVED',12],['PENDING_REVIEW',13]]);
   assert.equal(JSON.stringify([...state.groupRecords.keys()].map(id=>{const record=item(id);return {id,type:record.type,utility:record.utility,evidence:record.evidence,sources:record.sources};})),frozen);
-  const beforeReadOnly=writes().length;await login('STORE_ADMIN');await has('1 matching recommendations');await openDetails(63);await has('Products');
+  const beforeReadOnly=writes().length;await login('STORE_ADMIN');await has('1 recommendations');await openDetails(63);await has('Products');
   assert.equal(await page.evaluate("!!document.querySelector('#f06-review-reason')||[...document.querySelectorAll('dialog button')].some(el=>/^Approve$|^Reject$/.test(el.textContent))"),false);
   assert.equal(writes().length,beforeReadOnly);await close('recommendation details');
   checks.push('multi-type group reviews stay independent: Banner approve v11, Bundle reject v2, Cross-sell/FBT untouched, exact IDs/versions, fresh statuses, frozen evidence unchanged, Store Admin read-only');
   state.groupRecords=new Map([[62,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',version:21}],[67,{type:'BUNDLE',reviewStatus:'PENDING_REVIEW',version:25}],[63,{type:'CROSS_SELL',reviewStatus:'PENDING_REVIEW',version:7}]]);
-  state.eligibility='ELIGIBLE';await login();await has('2 matching recommendations');await select('f06-filter-review','PENDING_REVIEW');await has('2 matching recommendations');
+  state.eligibility='ELIGIBLE';await login();await has('2 recommendations');await select('f06-filter-review','PENDING_REVIEW');await has('2 recommendations');
   await openDetails(62);await has('Your Decision');
   assert.equal(await page.evaluate("!!document.querySelector('textarea')"),false);
   await prepare('Approve');await click('Confirm Approval');await has('Approved and ready for layout.');
@@ -285,7 +286,7 @@ try {
   await click('Review Next');await until('document.querySelector("dialog")?.dataset.recommendationDetail==="67"','Fresh pending next candidate in same run/type');await has('Your Decision');
   await prepare('Reject');await click('Confirm Rejection');await has('Recommendation rejected');await click('Review Next');await has('No pending recommendations remain for this analysis and type.');
   assert.equal(state.groupRecords.get(63).reviewStatus,'PENDING_REVIEW','Review Next never crosses to Cross-sell');
-  assert.equal(calls.some(call=>/^\/api\/(layouts|campaigns)/.test(call.path)),false,'No fake Layout/Campaign creation or handoff');
+  assert.equal(calls.some(call=>(/^\/api\/(layouts|campaigns)/.test(call.path) && !(call.method==='GET' && call.path==='/api/layouts/recommendations'))),false,'No fake Layout/Campaign creation or handoff');
   await click('Back to Recommendations');await has('No recommendations match the selected review status.');
   assert.equal(writes().at(-2).payload.expectedVersion,21);assert.equal(writes().at(-1).payload.expectedVersion,25);
   checks.push('Review Next: exact versions, filtered page removal, fresh same-type pending GET, no pending state, no reason field, Backend readiness notice only, no Layout handoff action or campaign/layout calls');

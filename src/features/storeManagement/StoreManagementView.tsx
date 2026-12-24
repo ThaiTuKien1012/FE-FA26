@@ -3,7 +3,7 @@ import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode} from 'rea
 import {ArrowLeft,Search,RefreshCw,ChevronDown,ChevronLeft,ChevronRight} from 'lucide-react';
 import {authService} from '../../services/authService';
 import {getPathForScreen} from '../../utils/navigationRouter';
-import {customerPath} from '../customer/customerRoutes';
+import {AlertTriangle} from 'lucide-react';
 import {StoreConflict,storesApi,uncertainStoreWrite,type StoreDetail,type StorePage,type StoreStatus,type StoreView} from './storeManagement.api';
 import {AccountStatusBadge} from '../users/components/AccountStatusBadge';
 import {StoreOverview,StoreDirectoryContact,directoryAction,directoryRefresh,directoryInput,directoryPageButton} from './StoreDirectoryPresentation';
@@ -84,14 +84,14 @@ function StoreList(){
           <colgroup><col style={{width:'32%'}}/><col style={{width:132}}/><col/><col style={{width:160}}/></colgroup>
           <thead className="border-b border-[#E2E7DE] bg-[#F5F7F2] text-xs text-[#64745F]"><tr>{['Store','Status','Contact information','Actions'].map(label=><th scope="col" key={label} className={'whitespace-nowrap px-5 py-3.5 font-semibold sm:px-6 '+(label==='Actions'?'text-right':'')}>{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-[#EBEEE7] text-[#191C1B]">{result.items.map(store=><tr key={store.storeId} className="transition-colors hover:bg-[#F5F9F4] focus-within:bg-[#F5F9F4]">
-            <td className="px-5 py-4 sm:px-6"><p className="break-words font-semibold text-[#263C2E]">{store.name}</p><p className="mt-1 break-words text-xs text-[#6D7974]">{customerPath(store.slug)}</p></td>
+            <td className="px-5 py-4 sm:px-6"><p className="break-words font-semibold text-[#263C2E]">{store.name}</p><p className="mt-1 break-words text-xs text-[#6D7974]">Storefront ID: {store.slug}</p></td>
             <td className="px-5 py-4 sm:px-6"><AccountStatusBadge status={store.status==='ACTIVE'?'Active':'Inactive'}/></td>
             <td className="px-5 py-4 sm:px-6"><StoreDirectoryContact store={store}/></td>
             <td className="px-5 py-4 text-right sm:px-6">{link(store)}</td>
           </tr>)}</tbody>
         </table>
         <ul className="divide-y divide-[#EBEEE7] lg:hidden">{result.items.map(store=><li key={store.storeId} className="space-y-3 px-5 py-4 sm:px-6">
-          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-semibold text-[#263C2E]">{store.name}</p><p className="mt-1 break-words text-xs text-[#6D7974]">{customerPath(store.slug)}</p></div><AccountStatusBadge status={store.status==='ACTIVE'?'Active':'Inactive'}/></div>
+          <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-semibold text-[#263C2E]">{store.name}</p><p className="mt-1 break-words text-xs text-[#6D7974]">Storefront ID: {store.slug}</p></div><AccountStatusBadge status={store.status==='ACTIVE'?'Active':'Inactive'}/></div>
           <StoreDirectoryContact store={store}/><div className="flex justify-end">{link(store)}</div>
         </li>)}</ul>
       </>}
@@ -105,11 +105,16 @@ function StoreList(){
  </>;
 }
 
+const deactivateButton = 'inline-flex items-center justify-center rounded-xl border px-4 py-2 text-sm font-semibold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-700 disabled:cursor-not-allowed disabled:opacity-50';
+const deactivateOutline = deactivateButton + ' border-red-200 bg-white text-red-700 hover:bg-red-50';
+const deactivatePrimary = deactivateButton + ' border-red-700 bg-red-700 text-white hover:bg-red-800';
+
 function Detail({id,mode}:{id?:number;mode:'system'|'manage'|'read'}){
  const [record,setRecord]=useState<StoreView|StoreDetail|null>(null),[error,setError]=useState(''),[notice,setNotice]=useState(()=>typeof window!=='undefined'?window.history.state?.storeNotice||'':''),[formError,setFormError]=useState(''),[busy,setBusy]=useState(false),[reload,setReload]=useState(0),[confirm,setConfirm]=useState(false),[editing,setEditing]=useState(false),[formRevision,setFormRevision]=useState(0),[blocked,setBlocked]=useState(false),[conflict,setConflict]=useState(false);
  const active=useRef(true),pending=useRef(false),scope=useRef(roleScope());
  const system=mode==='system',editable=mode!=='read',detail=system&&record&&'assignedUsers'in record?record:null;
  const icon=useSavedStoreImage(record,'icon'),banner=useSavedStoreImage(record,'banner');
+ const editAction=<button type="button" className={secondary} disabled={busy||blocked||conflict} onClick={()=>{setEditing(true);setFormError('');setFormRevision(n=>n+1);}}>Edit information</button>;
  const load=(signal?:AbortSignal)=>id===undefined?storesApi.profile(signal):storesApi.detail(id,signal);
  const current=()=>active.current&&roleScope()===scope.current;
  useEffect(()=>{active.current=true;return()=>{active.current=false;};},[]);
@@ -126,11 +131,11 @@ function Detail({id,mode}:{id?:number;mode:'system'|'manage'|'read'}){
   <header><h1 className={pageTitle}>{system?'Store Details':'My Store'}</h1><p className={pageSubtitle}>{system?'Manage store information, branding and access.':editable?'Manage your store profile, contact details and branding.':'View your store profile, contact details and branding.'}</p></header>
   {system&&notice&&<p role="status" className="rounded-xl border border-[#CBDCCE] bg-[#EDF5F0] p-3 text-sm text-[#1E3A2F]">{notice}</p>}{error&&<ErrorNotice message={error} retry={()=>setReload(n=>n+1)}/>}{!record&&!error&&<p role="status" className="text-sm text-[#6D7974]">Loading store details…</p>}
   {record&&<>
-   {(blocked||conflict)&&<div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><p>{formError}</p>{blocked?<button type="button" className={secondary} disabled={busy} onClick={()=>void checkSaved()}>Check saved store</button>:<><p className="font-semibold">Latest saved information</p><dl className="grid gap-3 sm:grid-cols-2">{system&&<><StoreValue label="Store name">{record.name}</StoreValue><StoreValue label="Store URL">{customerPath(record.slug)}</StoreValue></>}<StoreValue label="Address">{record.address}</StoreValue><StoreValue label="Phone number">{record.phone}</StoreValue></dl><div className="flex flex-wrap gap-2"><button type="button" className={secondary} onClick={()=>{setConflict(false);setFormError('');}}> {editing?'Keep my draft':'Reviewed latest information'}</button>{editing&&<button type="button" className={secondary} onClick={()=>{setFormRevision(n=>n+1);setConflict(false);setFormError('');}}>Use latest saved values</button>}</div></>}</div>}
+   {(blocked||conflict)&&<div className="space-y-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-900"><p>{formError}</p>{blocked?<button type="button" className={secondary} disabled={busy} onClick={()=>void checkSaved()}>Check saved store</button>:<><p className="font-semibold">Latest saved information</p><dl className="grid gap-3 sm:grid-cols-2">{system&&<><StoreValue label="Store name">{record.name}</StoreValue><StoreValue label="Storefront ID">{record.slug}</StoreValue></>}<StoreValue label="Address">{record.address}</StoreValue><StoreValue label="Phone number">{record.phone}</StoreValue></dl><div className="flex flex-wrap gap-2"><button type="button" className={secondary} onClick={()=>{setConflict(false);setFormError('');}}> {editing?'Keep my draft':'Reviewed latest information'}</button>{editing&&<button type="button" className={secondary} onClick={()=>{setFormRevision(n=>n+1);setConflict(false);setFormError('');}}>Use latest saved values</button>}</div></>}</div>}
    {!editing&&!blocked&&!conflict&&formError&&<ErrorNotice message={formError}/>}
    <section aria-label="Store profile" className={panel+' overflow-hidden'}>
-    {system?<StoreDetailsHeader store={record} image={icon} action={detail&&<button type="button" className={secondary+' ml-auto shrink-0 !border-white/60 !bg-[#F8FAF6] '+(record.status==='ACTIVE'?' !text-[#955326] hover:!bg-[#FFF4E9]':' !text-[#1E3A2F] hover:!bg-white')} disabled={busy||blocked||conflict||editing} onClick={()=>{setFormError('');setConfirm(true);}}>{record.status==='ACTIVE'?'Deactivate Store':'Activate Store'}</button>}/>:<MyStoreProfile store={record} icon={icon} banner={banner}/>}
-    <div className="space-y-4 border-t border-[#E7E2D8] p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-base font-semibold">{system?(editing?'Store Information':'Contact Information'):'Contact information'}</h3>{editable&&!editing&&<button type="button" className={secondary} disabled={busy||blocked||conflict} onClick={()=>{setEditing(true);setFormError('');setFormRevision(n=>n+1);}}>Edit information</button>}</div>
+    {system?<StoreDetailsHeader store={record} image={icon} action={<>{!editing&&editAction}{detail&&<button type="button" className={record.status==='ACTIVE'?deactivateOutline:secondary} disabled={busy||blocked||conflict||editing} onClick={()=>{setFormError('');setConfirm(true);}}>{record.status==='ACTIVE'?'Deactivate store':'Activate Store'}</button>}</>}/>:<MyStoreProfile store={record} icon={icon} banner={banner}/>}
+    <div className="space-y-4 border-t border-[#E7E2D8] p-5"><div className="flex flex-wrap items-center justify-between gap-3"><h3 className="text-base font-semibold">{system?(editing?'Store Information':'Contact Information'):'Contact information'}</h3>{!system&&editable&&!editing&&editAction}</div>
      {editing?<StoreManagementForm key={formRevision} store={record} identity={system} busy={busy} blocked={blocked||conflict} serverError={blocked||conflict?'':formError} onCancel={()=>{setEditing(false);setFormError('');}} onSubmit={async fields=>{const saved=await mutate(()=>system?storesApi.update(record.storeId,{...fields,expectedVersion:record.version}):storesApi.updateProfile({address:fields.address,phone:fields.phone,expectedVersion:record.version}),'Store information saved.');if(saved)setEditing(false);return saved;}}/>:system?<StoreContactInformation store={record}/>:<MyStoreContact store={record}/>}
     </div>
    </section>
@@ -138,7 +143,7 @@ function Detail({id,mode}:{id?:number;mode:'system'|'manage'|'read'}){
    {!editable&&<p className="text-xs text-[#6D7974]">Store information and branding are managed by your Store Admin.</p>}
    {detail&&<StoreAssignedUsers store={detail}/> }
   </>}
-  {confirm&&detail&&<StoreDialog title={detail.status==='ACTIVE'?'Deactivate Store?':'Activate Store?'} busy={busy} onClose={()=>{setConfirm(false);setFormError('');}}><div className="space-y-4 overflow-y-auto p-5"><p className="break-words text-base font-semibold">{detail.name}</p><p className="text-sm">{detail.assignedUserCount} assigned {detail.assignedUserCount===1?'user':'users'}</p><p className="text-sm text-[#53665B]">{detail.status==='ACTIVE'?'Users assigned to this store will lose access while the store is inactive.':'Assigned users will be able to access the store again.'}</p>{formError&&<ErrorNotice message={formError}/>}<div className="flex flex-wrap justify-end gap-2"><button type="button" className={secondary} disabled={busy} onClick={()=>setConfirm(false)}>Cancel</button><button type="button" className={primary} disabled={busy||blocked||conflict} onClick={()=>void mutate(()=>storesApi.status(detail.storeId,detail.version,detail.status==='ACTIVE'?'INACTIVE':'ACTIVE'),detail.status==='ACTIVE'?'Store deactivated.':'Store activated.')}>{detail.status==='ACTIVE'?'Deactivate':'Activate'}</button></div></div></StoreDialog>}
+  {confirm&&detail&&<StoreDialog title={detail.status==='ACTIVE'?'Deactivate store?':'Activate Store?'} busy={busy} onClose={()=>{setConfirm(false);setFormError('');}}><div className="space-y-4 overflow-y-auto p-5"><p className="break-words text-base font-semibold">{detail.name}</p><p className="text-sm text-[#6D7974]">{detail.assignedUserCount} assigned {detail.assignedUserCount===1?'user':'users'}</p>{detail.status==='ACTIVE'?<div className="flex items-start gap-3 rounded-xl border border-[#F0DFBC] bg-[#FFFAEF] p-3 text-sm text-[#785520]"><AlertTriangle size={18} className="mt-0.5 shrink-0" aria-hidden="true"/><p>Users assigned to this store will lose access while the store is inactive.</p></div>:<p className="text-sm text-[#53665B]">Assigned users will be able to access the store again.</p>}{formError&&<ErrorNotice message={formError}/>}<div className="flex flex-wrap justify-end gap-2"><button type="button" className={secondary} disabled={busy} onClick={()=>setConfirm(false)}>Cancel</button><button type="button" className={detail.status==='ACTIVE'?deactivatePrimary:primary} disabled={busy||blocked||conflict} onClick={()=>void mutate(()=>storesApi.status(detail.storeId,detail.version,detail.status==='ACTIVE'?'INACTIVE':'ACTIVE'),detail.status==='ACTIVE'?'Store deactivated.':'Store activated.')}>{detail.status==='ACTIVE'?'Deactivate store':'Activate'}</button></div></div></StoreDialog>}
  </>;
 }
 export function StoreManagementView({mode}:{mode:'system'|'manage'|'read'}){

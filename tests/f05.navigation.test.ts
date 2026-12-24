@@ -41,12 +41,11 @@ test('Store context is preserved while request/run context stays within History 
 });
 
 test('sidebar matches the required groups and has exactly one active item for each destination',()=>{
-  const menus=[...SYSTEM_MINING_NAV.map(x=>x.screen),'users','lambda-policy'] as ActiveNavScreen[];
+  const menus=[...SYSTEM_MINING_NAV.map(x=>x.screen),'admin-stores','users','lambda-policy','layout-capacity-policy'] as ActiveNavScreen[];
   for(const screen of menus){
     const html=renderToStaticMarkup(createElement(AppLayout,{currentScreen:screen,currentUser:user,onNavigate:()=>{},children:null}));
-    for(const group of ['OVERVIEW','ANALYTICS MANAGEMENT','SYSTEM MANAGEMENT'])assert.ok(html.includes(group));
-    for(const label of ['Mining Overview','Mining Settings','Priority Strength Policy','Mining History','Users &amp; Roles'])assert.ok(html.includes(label));
-    const order=['OVERVIEW','Mining Overview','ANALYTICS MANAGEMENT','Mining Settings','Priority Strength Policy','Mining History','SYSTEM MANAGEMENT','Users &amp; Roles'];
+    const order=['OVERVIEW','Mining Overview','SYSTEM MANAGEMENT','Store Management','Users &amp; Roles','ANALYTICS MANAGEMENT','Priority Strength Policy','Mining Settings','Mining History','LAYOUT MANAGEMENT','Layout Capacity'];
+    for(const label of order)assert.ok(html.includes(label),label);
     for(let i=1;i<order.length;i++)assert.ok(html.indexOf(order[i-1])<html.indexOf(order[i]),order[i]);
     assert.equal((html.match(/aria-current="page"/g)||[]).length,1);
     assert.equal(html.includes('Run Analysis'),false);assert.equal(html.includes('Run Mining'),false);
@@ -82,17 +81,17 @@ test('Dashboard has real policy values or explicit no-data state and never inclu
 
 test('configuration exposes backend audit metadata and separates current settings from the threshold form',()=>{
   const html=renderToStaticMarkup(createElement(MiningConfigurationView,{
-    config:{...configuration,changedBy:27},loading:false,saving:false,locked:false,error:'',onRefresh:()=>{},onSave:async()=>{}
+    config:{...configuration,changedBy:27},loading:false,saving:false,error:'',onRefresh:()=>{},onSave:async()=>{}
   }));
-  assert.ok(html.includes('Updated By'));assert.ok(html.includes('Administrator #27'));assert.ok(html.includes('Last Updated'));
-  assert.ok(html.includes('EFIM (Fixed)'));assert.equal(html.includes('Default Algorithm<select'),false);assert.ok(html.includes('Existing')||html.includes('existing'));
+  assert.ok(html.includes('Updated by:'));assert.ok(html.includes('Loading account...'));assert.doesNotMatch(html,/User #27|User ID 27|Administrator #27/);assert.ok(html.includes('Last updated:'));
+  assert.ok(html.includes('Fixed algorithm'));assert.equal(html.includes('Default Algorithm<select'),false);assert.ok(html.includes('Existing')||html.includes('existing'));
 });
 
 test('version zero keeps EFIM fixed visible while only minimum utility is unconfigured',()=>{
   const config={version:0,algorithm:'EFIM' as const,minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null};
-  const html=renderToStaticMarkup(createElement(MiningConfigurationView,{config,loading:false,saving:false,locked:false,error:'',onRefresh:()=>{},onSave:async()=>{}}));
+  const html=renderToStaticMarkup(createElement(MiningConfigurationView,{config,loading:false,saving:false,error:'',onRefresh:()=>{},onSave:async()=>{}}));
   assert.equal((html.match(/EFIM/g)||[]).length,1);
-  for(const text of ['EFIM (Fixed)','Merchandisers cannot start new analyses','Edit Mining Settings','Percentage of Total Utility','Fixed Utility Value','0.5 means 0.5%, not 50%.','Save Settings','Discard Changes'])assert.ok(html.includes(text));
+  for(const text of ['Fixed algorithm','Merchandisers cannot start new analyses','Edit Mining Settings','Percentage of Total Utility','Fixed Utility Value','0.5 means 0.5%.','Save Settings','Discard Changes'])assert.ok(html.includes(text));
   assert.equal(html.includes('value="0.5"'),false,'no fabricated default threshold');
   assert.equal(html.includes('value="HUI_MINER"'),false);
 });

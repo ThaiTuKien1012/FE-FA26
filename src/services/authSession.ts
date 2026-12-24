@@ -41,9 +41,10 @@ const DEV_PROMPT_MS = 60000;
 const LOCK_NAME = 'paspm-auth-cookie';
 const CHANNEL_NAME = 'paspm-auth-session';
 const freshEpoch = () => crypto.randomUUID();
-// Pending logout is not an error. Older tabs may still send these UI messages;
-// never retain them as persistent notices or promote them to confirmed success.
-const cleanSessionNotice = (notice: string) => ['Signed out.', 'Signing out...', 'Signing out…'].includes(notice.trim()) ? '' : notice;
+// Older tabs may still send informational messages for these silent actions.
+const cleanSessionNotice = (notice: string) => [
+  'Signed out.', 'Signing out...', 'Signing out…', 'Session recovery cancelled. Please sign in.'
+].includes(notice.trim()) ? '' : notice;
 
 export class AuthSession<U> {
   private credentials: Credentials | null = null;
@@ -287,6 +288,9 @@ export class AuthSession<U> {
   }
   dismissSuccessNotice = () => {
     if (this.state.noticeKind === 'success') this.update({ notice: '', noticeKind: 'message' });
+  };
+  dismissWarningNotice = () => {
+    if (this.state.status === 'anonymous' && this.state.noticeKind === 'message' && this.state.notice) this.update({ notice: '' });
   };
   endLocal = (notice = '', noticeKind: SessionState<U>['noticeKind'] = 'message') => {
     notice = cleanSessionNotice(notice);

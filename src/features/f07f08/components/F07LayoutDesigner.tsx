@@ -1,11 +1,11 @@
-import { Fragment, useEffect, useMemo, useState, useSyncExternalStore, type Ref } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowDown, ArrowRight, ArrowUp, CheckCircle2, Eye, LockKeyhole, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { storeApi, type F02Product } from '../../store/store.api';
-import { f07f08Api, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
-import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
+import { f07f08Api, type PriorityMode, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
+import { addPlacements, bundleValidationErrors, canvasBlocks, capacityFeedback, draftErrors, draftValidationPolicy, duplicateGroupErrors, duplicateGroups, editableZone, effectiveCrossSellAnchor, formatUtility, isOperationalZone, layoutEditorPolicy, movePlacement, placementIdentity, shiftPlacement, ZONE_LABELS, ZONES, type OperationalZone, type DraftPlacement } from '../f07.designer';
 import { F07LayoutScores } from './F07LayoutScores';
 import './F07Workspace.css';
 
@@ -26,11 +26,12 @@ const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`
 interface Props {
   a: LayoutView; b: LayoutView; policy: LayoutPolicy; recommendations: RecommendationOption[];
   placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
-  priority?: { role: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void; promotionSearchRef: Ref<HTMLInputElement>; onFindPromotionProduct: () => void };
-  onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onAutoFill: () => void; onReset: () => void; onNext: () => void;
+  priority?: { role: 'A' | 'B'; mode: PriorityMode; reviewRole?: 'A' | 'B'; hasLayoutB: boolean; onRole: (role: 'A' | 'B') => void };
+  focusPromotionSearch: boolean; onPromotionSearchFocused: () => void;
+  onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onSaveAndContinue: () => void; onReviewPublish?: () => void; operationalActions?: ReactNode; operationalStage?: string; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
-export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, onChange, onSave, onPreview, onReady, onAutoFill, onReset, onNext }: Props) {
+export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, priority, focusPromotionSearch, onPromotionSearchFocused, onChange, onSave, onPreview, onReady, onSaveAndContinue, onReviewPublish, operationalActions, operationalStage, onAutoFill, onReset, onNext }: Props) {
   const user = useSyncExternalStore(authService.subscribe, authService.getCurrentUser, authService.getCurrentUser);
   const scope = JSON.stringify([authService.getSessionId(), user?.id, user?.storeId, user?.role, b.snapshotId, b.version]);
   const cache = useMemo(() => ({ names: new Map<number, string | null>(), images: new Map<number, string>() }), [scope]);
@@ -40,9 +41,18 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const setRole = priority?.onRole ?? setLegacyRole;
   const historicBaseline = role === 'A' && !priority;
   const current = role === 'A' ? a : b;
+  const [priorityEditing, setPriorityEditing] = useState(a.status !== 'READY');
+  useEffect(() => { if (priority) setPriorityEditing(current.status !== 'READY'); }, [Boolean(priority), current.layoutId]);
+  useEffect(() => {
+    if (priority && current.status === 'READY' && !dirty) setPriorityEditing(false);
+  }, [Boolean(priority), role, current.status, current.version, dirty]);
   const baselineProducts = canvasBlocks(a, a.placements, 'BASELINE', false).flatMap(block => block.products);
-  const editableLayout = !historicBaseline && canEdit;
-  const policy = layoutEditorPolicy(configuredPolicy, Boolean(priority), role);
+  const editableLayout = !historicBaseline && canEdit && (!priority || priorityEditing);
+  const showLibrary = editableLayout;
+  const editorPolicy = layoutEditorPolicy(configuredPolicy, Boolean(priority), role);
+  const policy = priority && role === 'A' && priority.mode !== 'COMBINED'
+    ? { ...editorPolicy, zones: editorPolicy.zones.filter(zone => zone.zone === 'PROMOTION' || zone.zone === (priority.mode === 'EXPIRY_ONLY' ? 'EXPIRY' : 'SEASONAL')) }
+    : editorPolicy;
   const [suggestions, setSuggestions] = useState<PrioritySuggestions>();
   const [priorityQuery, setPriorityQuery] = useState('');
   const [visibleRanks, setVisibleRanks] = useState(20);
@@ -52,6 +62,49 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const [priorityError, setPriorityError] = useState('');
   const [promotionError, setPromotionError] = useState('');
   const [promotionPending, setPromotionPending] = useState(false);
+  const promotionSearch = useRef<HTMLInputElement>(null);
+  const [promotionPage, setPromotionPage] = useState(0);
+  const [promotionPages, setPromotionPages] = useState(0);
+  const supportsPromotions = policy.zones.some(zone => zone.zone === 'PROMOTION');
+
+  useEffect(() => {
+    if (!focusPromotionSearch || !canEdit || !supportsPromotions) return;
+    if (historicBaseline) {
+      setLegacyRole('B');
+      return;
+    }
+    if (!editableLayout) {
+      setPriorityEditing(true);
+      return;
+    }
+    promotionSearch.current?.scrollIntoView({ block: 'center' });
+    promotionSearch.current?.focus({ preventScroll: true });
+    onPromotionSearchFocused();
+  }, [focusPromotionSearch, canEdit, supportsPromotions, editableLayout, historicBaseline, onPromotionSearchFocused]);
+
+  useEffect(() => {
+    if (!editableLayout || !supportsPromotions || !promotionQuery.trim()) return;
+    let active = true;
+    const timer = window.setTimeout(() => {
+      void storeApi.listProducts({ search: promotionQuery.trim(), status: 'ACTIVE', page: promotionPage, pageSize: 10 })
+        .then(result => {
+          if (!active) return;
+          setPromotionProducts(result.content.filter(product => product.status === 'ACTIVE'));
+          setPromotionPages(result.totalPages);
+        })
+        .catch(() => { if (active) setPromotionError('Could not load products. Try searching again.'); })
+        .finally(() => { if (active) setPromotionPending(false); });
+    }, 180);
+    return () => { active = false; window.clearTimeout(timer); };
+  }, [editableLayout, supportsPromotions, promotionQuery, promotionPage]);
+
+  function searchPromotions(query: string, page = 0) {
+    setPromotionProducts([]);
+    setPromotionError('');
+    setPromotionPending(Boolean(query.trim()));
+    setPromotionQuery(query);
+    setPromotionPage(page);
+  }
   const expiry = suggestions?.expiry.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
   const seasonal = suggestions?.seasonal.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
 
@@ -60,9 +113,11 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   }
 
   useEffect(() => {
-    if (!priority || role !== 'A' || !editableLayout) return;
+    if (!priority || !editableLayout) return;
     const abort = new AbortController();
-    void f07f08Api.prioritySuggestions(current.layoutId, abort.signal).then(value => {
+    setSuggestions(undefined);
+    setPriorityError('');
+    void f07f08Api.prioritySuggestions(current.layoutId, abort.signal, role === 'B' ? 'COMBINED' : undefined).then(value => {
       if (!abort.signal.aborted) { setSuggestions(value); setPriorityError(''); }
     }).catch(error => {
       if (!abort.signal.aborted) setPriorityError(error.message);
@@ -98,10 +153,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     | null
   >(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
-  const editableZones = policy.zones.filter(zone => zone.zone !== 'PROMOTION' && (editableZone(zone.zone) || isOperationalZone(zone.zone)));
+  const editableZones = policy.zones.filter(zone => editableZone(zone.zone) || isOperationalZone(zone.zone));
   const targetZone = editableZones.find(zone => zone.zone === manualZone)?.zone ?? editableZones.find(zone => editableZone(zone.zone))?.zone;
-  const draftPolicy = priority ? { ...policy, phase3Capacity: undefined,
-    zones: policy.zones.map(zone => ({ ...zone, maxBlocks: null, maxProducts: null })) } : policy;
+  const draftPolicy = draftValidationPolicy(policy, Boolean(priority));
   const saveErrors = draftErrors(placements, draftPolicy, !priority);
   const currentCapacity = priority && capacityFeedback(placements, policy);
   const bundleErrors = bundleValidationErrors(placements);
@@ -109,8 +163,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const duplicateErrors = duplicates.map(conflict => conflict.message);
   const distinctCount = new Set(placements.map(row => row.productId)).size;
   const arrangementErrors = [...new Set([...saveErrors, ...bundleErrors, ...(currentCapacity ? [currentCapacity.message] : []), ...(!dirty && !historicBaseline ? current.validationErrors : [])])]
-    .filter(error => error.trim() !== 'No editable zone is configured for PROMOTION.'
-      && !duplicates.some(conflict => conflict.serverMessage === error));
+    .filter(error => !duplicates.some(conflict => conflict.serverMessage === error));
   const hasValidationErrors = arrangementErrors.length > 0 || duplicates.length > 0;
   const edit = editableLayout && !busy;
   const products = new Map(results?.items.map(item => [item.productId, item]));
@@ -203,8 +256,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   }
 
   return <section className="f07-designer" aria-label="F07 Layout Simulator">
-    <F07LayoutScores a={a} b={priority?.hasLayoutB === false ? null : b} dirtyB={role === 'B' && dirty} distinctProductsB={role === 'B' ? distinctCount : undefined} />
-    {!historicBaseline && hasValidationErrors && (placements.length > 0 || validationRequested) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
+    {editableLayout && <F07LayoutScores a={a} b={priority?.hasLayoutB === false ? null : b} dirtyB={role === 'B' && dirty} distinctProductsB={role === 'B' ? distinctCount : undefined} />}
+    {editableLayout && hasValidationErrors && (placements.length > 0 || validationRequested) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
       <h2 id="f07-layout-validation-title">Check Layout {role}</h2>
       <ul>
         {duplicates.map(conflict => <li key={conflict.message}>{conflict.message}{' '}
@@ -214,10 +267,10 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {arrangementErrors.map(error => <li key={error}>{error}</li>)}
       </ul>
     </section>}
-    <div className="f07-editor-grid">
+    <div className={`f07-editor-grid ${showLibrary ? '' : 'f07-editor-grid-readonly'}`}>
       {
-      <aside className="f07-library f07-panel">
-        <div className="f07-panel-heading"><div><h2>{priority ? 'Product & Recommendation Library' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
+      showLibrary && <aside className="f07-library f07-panel">
+        <div className="f07-panel-heading"><div><h2>{priority ? role === 'A' ? 'Choose products' : 'Choose products and groups' : role === 'A' ? 'Layout A' : 'Build Layout B'}</h2></div></div>
         {historicBaseline ? <section className="f07-source-section" aria-label="Layout A baseline">
           <div className="f07-source-heading"><div><span className="f07-eyebrow">LAYOUT A</span><h3>Most purchased products</h3></div><span>{baselineProducts.length} products</span></div>
           <p className="f07-muted">Ranked by purchase frequency</p>
@@ -226,28 +279,44 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             <span className="f07-baseline-meta">Utility {formatUtility(row.snapshotWeightedUtility)}</span>
           </article>)}</div>
         </section> : <>
-        {priority && role === 'A' && (editableLayout ? <>
+        {priority && editableLayout && <>
+          {role === 'B' && <p className="f07-muted">Add eligible expiry or seasonal products alongside approved recommendation groups.</p>}
           <label className="f07-search"><Search size={16} /><input aria-label="Search priority products"
             value={priorityQuery} onChange={event => { setPriorityQuery(event.target.value); setVisibleRanks(20); }} placeholder="Find by product name" /></label>
           {priorityError && <p role="alert" className="f07-error-text">{priorityError}</p>}
           {!suggestions && !priorityError && <p role="status">Loading priority products…</p>}
-          <section className="f07-source-section" aria-label="Expiry Priority">
+          {(role === 'B' || priority.mode !== 'SEASONAL_ONLY') && <section className="f07-source-section" aria-label="Expiry Priority">
             <div className="f07-source-heading"><div><span className="f07-eyebrow">PRIORITY</span><h3>Expiry Priority</h3></div><span>{suggestions?.expiry.length ?? 0} products</span></div>
             <div className="f07-library-list">{expiry.map(row => operationalCard('EXPIRY', row.productId, row.productName,
               `Rank #${row.position} · Expires ${row.earliestExpiry} · ${row.batches.length} eligible batches`, rankDetails[row.productId]))}</div>
             {suggestions && expiry.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
-          </section>
-          <section className="f07-source-section" aria-label="Seasonal Priority">
+          </section>}
+          {(role === 'B' || priority.mode !== 'EXPIRY_ONLY') && <section className="f07-source-section" aria-label="Seasonal Priority">
             <div className="f07-source-heading"><div><span className="f07-eyebrow">PRIORITY</span><h3>Seasonal Priority</h3></div><span>{suggestions?.seasonal.length ?? 0} products</span></div>
             <div className="f07-library-list">{seasonal.map(row => operationalCard('SEASONAL', row.productId, row.productName,
               `Rank #${row.position} · Seasonal weight ${formatUtility(row.maxWeight)}`, rankDetails[row.productId]))}</div>
             {suggestions && seasonal.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
-          </section>
+          </section>}
           {(suggestions?.expiry.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))
             || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
             <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
 
-        </> : role === 'A' && <p className="f07-muted">Review the saved sections on the canvas.</p>)}
+        </>}
+        {supportsPromotions && <section className="f07-source-section" aria-label="Promotion products">
+          <div className="f07-source-heading"><h3>Product Promotions</h3></div>
+          <label className="f07-search"><Search size={16} /><input ref={promotionSearch} aria-label="Search promotion products"
+            placeholder="Product name or SKU" value={promotionQuery} onChange={event => searchPromotions(event.target.value)} /></label>
+          {promotionPending && <p role="status">Searching catalogue…</p>}
+          {promotionError && <p role="alert">{promotionError}</p>}
+          {!promotionPending && !promotionError && promotionQuery.trim() && !promotionProducts.length && <p>No matching active products.</p>}
+          <div className="f07-library-list">{promotionProducts.map(product => operationalCard('PROMOTION', product.id, product.name, product.sku, product))}</div>
+          {promotionPages > 1 && <div className="f07-actions">
+            <button type="button" className="f07-button" disabled={promotionPending || promotionPage === 0}
+              onClick={() => searchPromotions(promotionQuery, promotionPage - 1)}>Previous promotion products</button>
+            <button type="button" className="f07-button" disabled={promotionPending || promotionPage + 1 >= promotionPages}
+              onClick={() => searchPromotions(promotionQuery, promotionPage + 1)}>Next promotion products</button>
+          </div>}
+        </section>}
         {role === 'B' && <section className="f07-source-section" aria-label="Approved recommendation sources">
         <div className="f07-source-heading"><div><span className="f07-eyebrow">FROM F06 · APPROVED</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
         <p className="f07-library-help">Add a whole group to keep its products together. You can adjust their position in the layout on the right.</p>
@@ -309,11 +378,17 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
       </aside>}
 
       <div className="f07-board f07-panel">
-        <div className="f07-board-heading"><div><h2>Layout Canvas</h2>{!historicBaseline && <p className="f07-muted">{placements.length} placements · {distinctCount} distinct products</p>}</div></div>
-        {role === 'B' && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
-        <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B</button>}</div><LayoutStatus value={current.status} /></div>
+        <div className="f07-board-heading"><div><h2>{priority ? editableLayout ? 'Arrange products' : 'Products in this layout' : 'Layout Canvas'}</h2>{!historicBaseline && <p className="f07-muted">{distinctCount} products</p>}</div></div>
+        {role === 'B' && editableLayout && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
+        <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A{priority?.reviewRole === 'A' ? ' · Selected' : priority?.reviewRole === 'B' ? ' · Comparison' : ''}</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B{priority?.reviewRole === 'B' ? ' · Selected' : priority?.reviewRole === 'A' ? ' · Comparison' : ''}</button>}</div><LayoutStatus value={current.status} /></div>
+        {priority?.reviewRole && <p className={`f07-review-hint ${role === priority.reviewRole ? 'is-selected' : ''}`} role="status">{role === priority.reviewRole
+          ? `Layout ${role} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent to Store Admin for review'}. Store actions apply to this layout.`
+          : `Layout ${role} is available for comparison. Layout ${priority.reviewRole} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent for review'}.`}</p>}
         {historicBaseline && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
-        {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'View only. A Merchandiser can arrange products in this draft campaign.' : 'View only. This campaign is no longer a draft.'}</div>}
+        {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'A Merchandiser is preparing this layout.' : campaignStatus === 'ACTIVE' ? 'These products are showing in your store.' : campaignStatus === 'PUBLISHED' ? 'Review these products before they go live.' : 'This layout is no longer active.'}</div>}
+        {priority && campaignStatus === 'DRAFT' && placements.length === 0 && <div className="f07-readonly" role="status">{canEdit
+          ? 'This layout has no products yet. Choose eligible products from the list on the left. If none are available, you can leave this campaign in Draft and create a new campaign with a different priority source.'
+          : 'This layout has no products yet and cannot be sent for review or shown in the store. A Merchandiser must add eligible products. If none are available, they can leave this campaign in Draft and create a new one.'}</div>}
         {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">
@@ -368,13 +443,19 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
           })}
         </div>
         {!historicBaseline && <div className="f07-savebar">
-          <div><strong>{dirty ? 'Changes not saved' : current.status === 'READY' ? `Layout ${role} is ready` : `Saved layout · version ${current.version}`}</strong><small>{dirty ? 'Save your changes to continue.' : current.status === 'READY' ? 'Continue to campaign.' : current.valid ? 'Mark ready to continue.' : 'Add valid products before marking ready.'}</small>{validationRequested && <span role="status" className={busy ? 'f07-check-status' : current.valid ? 'f07-check-status is-valid' : 'f07-check-status is-invalid'}>{busy ? 'Checking the saved layout…' : current.valid ? 'Layout checked — no issues found.' : 'Layout checked — review the issues below.'}</span>}</div>
+          <div><strong>{operationalStage ?? (dirty ? 'Changes not saved' : current.status === 'READY' ? `Layout ${role} is ready` : `Saved layout · version ${current.version}`)}</strong><small>{operationalStage ? campaignStatus === 'PUBLISHED' ? 'Waiting to go live.' : campaignStatus === 'ACTIVE' ? 'Customers can see this layout.' : campaignStatus === 'DRAFT' ? 'Review the products below.' : 'This display is no longer active.' : dirty ? 'Save your changes to continue.' : current.status === 'READY' ? onReviewPublish ? 'Ready to publish.' : 'Continue to campaign.' : current.valid ? priority && role === 'A' ? 'Continue when your products are ready.' : 'Mark ready to continue.' : 'Add valid products before continuing.'}</small>{validationRequested && <span role="status" className={busy ? 'f07-check-status' : current.valid ? 'f07-check-status is-valid' : 'f07-check-status is-invalid'}>{busy ? 'Checking the saved layout…' : current.valid ? 'Layout checked — no issues found.' : 'Layout checked — review the issues below.'}</span>}</div>
           <div className="f07-actions">
+            {priority ? <>
+              {dirty && <button className="f07-button" disabled={busy} onClick={onReset}><RotateCcw size={15} />Undo changes</button>}
+              {canEdit && priorityEditing ? <button className="f07-button f07-primary" disabled={busy || !placements.length || saveErrors.length > 0 || Boolean(currentCapacity) || bundleErrors.length > 0 || duplicateErrors.length > 0} onClick={dirty || current.status !== 'READY' ? onSaveAndContinue : () => setPriorityEditing(false)}>{!dirty && current.status === 'READY' ? 'Done editing' : `Save Layout ${role}`}<ArrowRight size={16} /></button>
+                : <>{canEdit && current.status === 'READY' && <button className="f07-button" disabled={busy} onClick={() => setPriorityEditing(true)}>Edit products</button>}{canEdit && priority.hasLayoutB && <button className="f07-button" disabled={busy || dirty} onClick={() => setRole(role === 'A' ? 'B' : 'A')}>View Layout {role === 'A' ? 'B' : 'A'} <ArrowRight size={16} /></button>}{operationalActions ?? <button className="f07-button f07-primary" disabled={busy || dirty || current.status !== 'READY' || !current.valid} onClick={onReviewPublish ?? onNext}>{onReviewPublish && canEdit ? 'Review & publish' : canEdit && priority.hasLayoutB ? 'Choose layout to publish' : 'View campaign'} <ArrowRight size={16} /></button>}</>}
+            </> : <>
             <button className="f07-button" disabled={busy || !dirty} onClick={onReset} title="Undo unsaved changes and return to the latest saved layout"><RotateCcw size={15} />Undo changes</button>
             <button className="f07-button" disabled={busy || dirty} onClick={() => { setValidationRequested(true); onPreview(); }}><Eye size={15} />{busy && validationRequested ? 'Checking…' : 'Check layout'}</button>
             {canEdit && <><button className="f07-button f07-primary" disabled={busy || !dirty || saveErrors.length > 0} onClick={onSave}><Save size={15} />Save Layout {role}</button>
               <button className="f07-button" disabled={busy || dirty || !current.valid || hasValidationErrors || !placements.length || current.status === 'READY'} onClick={onReady}><CheckCircle2 size={15} />Mark ready</button></>}
             <button className="f07-button f07-primary" disabled={busy || dirty || current.status !== 'READY' || !current.valid} onClick={onNext}>Continue to campaign <ArrowRight size={16} /></button>
+            </>}
           </div>
         </div>}
       </div>

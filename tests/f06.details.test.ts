@@ -73,7 +73,7 @@ test('saved decisions keep timestamps and hide historical reasons without changi
 test('Analysis information stays collapsed; hidden review history remains immutable without technical dumps',()=>{
  const item=recommendation({reviewHistory:[{oldStatus:'PENDING_REVIEW',newStatus:'REJECTED',reviewedBy:3,reviewedAt:'2026-11-25T02:33:00Z',reason:'Historical reason',resultingVersion:2,eligibilityCheck:eligibility()}]}),before=JSON.stringify(item),html=content(item);
  assert.equal((html.match(/<details/g)||[]).length,1);assert.doesNotMatch(html,/<details[^>]*\bopen|fingerprint|F06_RULES|inputHash|<pre/);
- for(const text of ['Analysis information','Stock at creation','Utility score is not revenue or profit.'])assert.ok(html.includes(text),text);assert.equal(JSON.stringify(item),before);
+ for(const text of ['Analysis information','Product information at generation','Utility score is not revenue or profit.'])assert.ok(html.includes(text),text);assert.equal(JSON.stringify(item),before);
 });
 test('reason-free review footer preserves eligibility, refresh, pending and read-only restrictions',()=>{
  const workflow=new RecommendationBrowser(),base={...workflow.getSnapshot(),role:'Merchandiser' as const,detail:recommendation(),detailId:62};

@@ -8,6 +8,7 @@ import { tmpdir } from 'node:os';
 import { resolve, join, dirname, basename } from 'node:path';
 import { user, payload, configuration, snapshot, requestFixture, runFixture, benchmarkFixture, progressFixture, efimRequestFixture, conversionRequestFixture, conversionRunFixture } from './f05.fixtures.ts';
 import { configView as weightConfig } from './f03.fixtures.ts';
+import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin=process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
 const chrome=process.env.F05_TEST_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe';
@@ -22,7 +23,7 @@ const sampleUsers=[
  {userId:7,name:'Customer Fixture',email:'customer@example.invalid',roleCode:'END_CUSTOMER',status:'PENDING_VERIFICATION',emailVerified:false,storeId:null,avatarUrl:null}
 ];
 let precisionFixture=false, accountKeyboardFixture=false;
-const state={noTransactions:false,systemHistoryCount:1,singleStore:false,conversion:'legacy',emptyPatterns:false,failedRun:false,storeHistory:'normal',users:sampleUsers.map(x=>({...x})),usersError:false,userSaveError:false,userRoleError:false,activationBlocked:false,holdAccountWrites:false,missingRuntime:false,snapshotCount:1,snapshotWarnings:[],submitError:null,progressOverride:null,progressError:null,legacySingle:false,policy:{scoringVersion:'W2_EXPIRY_SEASON_V1',lambdaMax:0.5,version:1},config:{version:0,algorithm:'EFIM',minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null},conflict:false,hasRequest:false,failPost:true,compare:true,requestReads:0,mismatchStore2:false,slowHistory:false,holdConfig:false,calls:[]};
+const state={noTransactions:false,systemHistoryCount:1,singleStore:false,conversion:'legacy',emptyPatterns:false,failedRun:false,storeHistory:'normal',users:sampleUsers.map(x=>({...x})),usersError:false,userSaveError:false,userRoleError:false,activationBlocked:false,holdAccountWrites:false,missingRuntime:false,snapshotCount:1,snapshotWarnings:[],submitError:null,progressOverride:null,progressError:null,legacySingle:false,policy:{scoringVersion:'W2_EXPIRY_SEASON_V1',lambdaMax:0.5,version:1},config:{version:0,algorithm:'EFIM',minUtilMode:null,minUtilValue:null,changedBy:null,changedAt:null},hasRequest:false,failPost:true,compare:true,requestReads:0,mismatchStore2:false,slowHistory:false,holdConfig:false,calls:[]};
 class CDP {
   pending=new Map();id=0;listeners=new Map();
   constructor(ws){this.ws=ws;ws.addEventListener('message',event=>{
@@ -59,8 +60,20 @@ async function submitMining(){await openConfirmation();await evaluate("(()=>{con
 async function noSystemDetailsDebug(){await until('document.querySelectorAll("dialog [data-result-card]").length===2','System result cards loaded');assert.equal(await evaluate('(()=>{const d=document.querySelector("dialog[open]");return d.querySelectorAll("details,summary,[data-execution-run]").length===0&&!/Execution Details|Technical Details|Request key|Snapshot hash|Input hash|SPMF|Java Heap|library version|conversion metadata|STORED_LEGACY_V0/i.test(d.textContent);})()'),true,'System summary never exposes diagnostic information');}
 
 async function noStoreDebug(){assert.equal(await evaluate("/Technical Details|Additional details|Request key|Snapshot hash|Input hash|SPMF|WHOLE_UNIT_HALF_UP|LOSSLESS|NOT_REQUESTED|outputBytes|Java Heap|STORED_LEGACY_V0|009f3ef1-d4ba-4291-9854-b74c6878d26b/i.test(document.querySelector('main').textContent)"),false,'Store views contain no technical dumps, even collapsed');}
+async function chooseOverviewStore(name) {
+  await until('!!document.querySelector("[data-history-store-trigger]")','Overview picker');
+  if(await evaluate('document.querySelector("[data-history-store-trigger]").closest(' + JSON.stringify('section') + ').querySelector(' + JSON.stringify('h2') + ').textContent===' + JSON.stringify(name)))return;
+  await evaluate('document.querySelector("[data-history-store-trigger]").click()');
+  const row = 'dialog[open] button[aria-label="Select Store '+name+'"]';
+  const selectedRow = '[...document.querySelectorAll("dialog[open] li[aria-current=true] p")].some(p=>p.textContent===' + JSON.stringify(name) + ')';
+  await until('!!document.querySelector('+JSON.stringify(row)+')||'+selectedRow,'Store picker row '+name);
+  if(await evaluate(selectedRow)){await click('Close');return;}
+  await evaluate('document.querySelector('+JSON.stringify(row)+').click()');
+  await until('!document.querySelector("dialog[open]")','Store picker closes on selection');
+}
 async function input(label,value){
-  assert.equal(await evaluate("(()=>{const e=document.querySelector('input[aria-label="+JSON.stringify(label)+"]');if(!e||e.disabled)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"),true,'Input '+label);
+  const selector = label === "Minimum Utility" ? "#mining-threshold-value" : "input[aria-label="+JSON.stringify(label)+"]";
+  assert.equal(await evaluate("(()=>{const e=document.querySelector("+JSON.stringify(selector)+");if(!e||e.disabled)return false;Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,"+JSON.stringify(value)+");e.dispatchEvent(new Event('input',{bubbles:true}));return true;})()"),true,'Input '+label);
 }
 let sessionRevision=0;
 async function session(role,url='/mining',legacy=false){
@@ -83,7 +96,11 @@ async function paused({requestId,request}){
     assert.equal(method==='POST'&&path==='/api/system/mining/requests',false,'Temporary Frontend policy forbids System manual analysis');
     assert.equal(fixtureRole==='System Admin'&&/\/(patterns|benchmark)$/.test(path),false,'System monitoring must never read raw patterns or benchmarks');
     assert.equal(fixtureRole==='Merchandiser'&&path==='/api/system/mining/config',false,'Merchandiser must not read System policy');
-    if (path === '/api/auth/refresh') {
+    const storefront = storefrontFixture(path, method);
+    if (storefront) {
+      code = storefront.status;
+      body = storefront.body;
+    } else if (path === '/api/auth/refresh') {
       body = { accessToken: 'browser-test-only-token', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
     } else if (path === '/api/auth/logout') {
       body = { message: 'Logged out' };
@@ -91,16 +108,31 @@ async function paused({requestId,request}){
       body = { userId: fixtureRole === 'System Admin' ? 1 : 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: ({ 'System Admin': 'SYSTEM_ADMIN', 'Store Admin': 'STORE_ADMIN', Merchandiser: 'MERCHANDISER', 'End-Customer': 'END_CUSTOMER' })[fixtureRole], storeId: fixtureRole === 'System Admin' ? null : 1, status: 'ACTIVE', emailVerified: true };
     } else if(path==='/api/users'){
       if(method==='POST'){while(state.holdAccountWrites)await sleep(20);const sent=JSON.parse(request.postData);assert.deepEqual(Object.keys(sent).sort(),['email','name','roleCode','storeId']);const created={...sent,userId:8,status:'PENDING_VERIFICATION',emailVerified:false};state.users.push(created);body=created;code=201;}
-      else if(state.usersError){code=503;body={error:'Accounts unavailable'};}else body=state.users;
+      else {
+        const page = Number(url.searchParams.get('page'));
+        const size = Number(url.searchParams.get('size'));
+        assert.equal(size,100);
+        if(state.usersError || page===state.usersErrorPage){code=503;body={error:'Users unavailable'};}
+        else body=state.users.slice(page*size,(page+1)*size);
+      }
     }
     else if(/^\/api\/users\/\d+(\/role|\/status)?$/.test(path)){
       if(method!=='GET')while(state.holdAccountWrites)await sleep(20);
       if(method!=='GET'&&(state.userSaveError||(state.userRoleError&&path.endsWith('/role')))){code=500;body={error:'Test account update failed'};}
       else if(method==='PATCH'&&path.endsWith('/status')&&state.activationBlocked&&JSON.parse(request.postData).status==='ACTIVE'){code=400;body={error:'Account must complete OTP activation first'};}
-      else {body=state.users.find(x=>x.userId===Number(path.split('/')[3]));if(method!=='GET')Object.assign(body,JSON.parse(request.postData));}
+      else {body=state.users.find(x=>x.userId===Number(path.split('/')[3]));if(!body){code=404;body={error:'Fixture account unavailable'};}else if(method!=='GET')Object.assign(body,JSON.parse(request.postData));}
 
     }
     else if(path==='/api/roles')body=[{code:'SYSTEM_ADMIN',display_name:'System Admin'},{code:'STORE_ADMIN',display_name:'Store Admin'},{code:'MERCHANDISER',display_name:'Merchandiser'},{code:'END_CUSTOMER',display_name:'End-Customer'}];
+    else if(path==='/api/system/layouts/capacity-policy'){
+      state.capacity??={version:1,totalPlacements:30,updatedBy:null,updatedAt:'2026-11-25T00:00:00Z',sections:Object.fromEntries(['EXPIRY','SEASONAL','BANNER','BUNDLE','CROSS_SELL','FBT','PROMOTION'].map(zone=>[zone,{maxBlocks:2,maxPlacements:6}]))};
+      if(method==='PUT'){
+        const {expectedVersion,...limits}=JSON.parse(request.postData);
+        assert.deepEqual({expectedVersion,...limits},{expectedVersion:1,totalPlacements:30,sections:{...state.capacity.sections,EXPIRY:{maxBlocks:3,maxPlacements:6}}});
+        state.capacity={...state.capacity,...limits,version:2};
+      }
+      body=state.capacity;
+    }
     else if(path==='/api/system/utility/lambda-policy'){
       if(method==='PUT'){const sent=JSON.parse(request.postData);assert.deepEqual(Object.keys(sent).sort(),['lambdaMax']);state.policy={...state.policy,...sent,version:state.policy.version+1};}body=state.policy;
     }
@@ -109,15 +141,28 @@ async function paused({requestId,request}){
     else if(path==='/api/system/mining/config'){
       if(method==='PUT'){
         const sent=JSON.parse(request.postData);
-        if(state.conflict){state.conflict=false;code=409;body={error:'Mining configuration version conflict'};}
-        else {assert.equal(sent.expectedVersion,state.config.version);state.config={...configuration,...sent,version:state.config.version+1};delete state.config.expectedVersion;body=state.config;}
+        if(state.configSaveError){
+          code=state.configSaveError;
+          body={error:'Fixture-only technical details (HTTP '+code+')'};
+        }else{
+          assert.equal(sent.expectedVersion,state.config.version);
+          state.config={...configuration,...sent,version:state.config.version+1};
+          delete state.config.expectedVersion;
+          if(state.loseConfigResponse){await cdp.call('Fetch.failRequest',{requestId,errorReason:'ConnectionReset'});return;}
+          body=state.invalidConfigResponse?{...state.config,version:sent.expectedVersion}:state.config;
+        }
         await sleep(120);
-      }else {while(state.holdConfig)await sleep(20);body=state.config;}
+      }else {
+        while(state.holdConfig)await sleep(20);
+        if(state.configReadError){code=503;body={error:'Fixture-only technical details (HTTP 503)'};}
+        else body=state.config;
+      }
     }else if((path==='/api/system/mining/requests'||path==='/api/mining/requests')&&method==='POST'){
       const sent=JSON.parse(request.postData);postBodies.push(request.postData);
       assert.deepEqual(Object.keys(sent).sort(),path.startsWith('/api/system/')?['requestKey','snapshotId','storeId']:['requestKey','snapshotId']);if(path==='/api/mining/requests')assert.equal(fixtureRole,'Merchandiser');
       state.compare=false;state.hasRequest=true;state.requestReads=0;
-      if(state.submitError){code=state.submitError.code;body={error:state.submitError.message};}else {
+      while (state.holdSubmit) await sleep(20);
+      if(state.submitError){code=state.submitError.code;body={error:state.submitError.message,code:state.submitError.errorCode};}else {
       if(state.failPost){state.failPost=false;await cdp.call('Fetch.failRequest',{requestId,errorReason:'ConnectionReset'});return;}
       code=202;body={...efimRequestFixture(),snapshotId:sent.snapshotId,requestKey:sent.requestKey};}
     }else {
@@ -127,6 +172,7 @@ async function paused({requestId,request}){
         if(path==='/api/mining/requests')while(state.storeHistory==='hold')await sleep(20);
         if(state.slowHistory&&storeId===1)await sleep(500);
         body=responsePage((storeId===1||state.mismatchStore2)&&state.hasRequest?(fixtureRole==='System Admin'?Array.from({length:state.systemHistoryCount},(_,index)=>({...requestFixture('COMPLETED'),requestId:17+state.systemHistoryCount-1-index})):[requestFixture('COMPLETED')]):[],url.searchParams);
+        if (path === '/api/mining/requests' && state.submissionHistory) body = responsePage(state.submissionHistory, url.searchParams);
         if(path==='/api/mining/requests'&&state.storeHistory==='empty')body=responsePage([],url.searchParams);
         if(path==='/api/mining/requests'&&state.storeHistory==='error'){code=503;body={error:'Fixture analysis history unavailable'};}
       }else if(/\/requests\/17\/progress$/.test(path)){
@@ -142,7 +188,10 @@ async function paused({requestId,request}){
         body=state.compare?[runFixture(status),{...runFixture(status),runId:43,algorithm:'EFIM'}]:[{...runFixture(status),algorithm:state.legacySingle?'HUI_MINER':'EFIM',runtimeMillis:status!=='COMPLETED'||state.missingRuntime?null:242,memoryMiB:status==='COMPLETED'?11.135678:null,patternCount:status==='COMPLETED'?25:null}];
       }
       else if(path.endsWith('/runs/42/patterns'))body=responsePage([{patternId:91,runId:42,productIds:[7,2],utility:12.123456,utilitySpmf:12,patternSize:2,supportCount:null}],url.searchParams);
-      else if(path.endsWith('/runs/42'))body={...runFixture('COMPLETED'),algorithm:state.compare||state.legacySingle?'HUI_MINER':'EFIM'};
+      else if(path.endsWith('/runs/42')){
+        while (state.holdRunDetail) await sleep(20);
+        body={...runFixture('COMPLETED'),algorithm:state.compare||state.legacySingle?'HUI_MINER':'EFIM'};
+      }
       else if(/^\/api\/products\/\d+$/.test(path))body={id:Number(path.split('/').at(-1)),name:'Product '+path.split('/').at(-1)};
       else if(path==='/api/transactions')body={content:state.noTransactions?[]:[{transactionId:1}],page:0,pageSize:1,totalElements:state.noTransactions?0:5};
       else {unexpected.push({method,path});code=500;body={error:'Unexpected test API route'};}
@@ -167,9 +216,137 @@ async function paused({requestId,request}){
   }
 }
 const artifactDirectory=process.env.PASPM_TEST_NO_ARTIFACTS === '1' ? null : mkdtempSync(join(base,'paspm-f05-redesign-preview-'));
+
+async function captureSettingsPage(name) {
+  if(!artifactDirectory)return;
+  await evaluate('window.scrollTo(0,0)');
+  const {cssContentSize}=await cdp.call('Page.getLayoutMetrics');
+  const {data}=await cdp.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,clip:{x:0,y:0,width:Math.ceil(cssContentSize.width),height:Math.ceil(cssContentSize.height),scale:1}});
+  writeFileSync(join(artifactDirectory,name+'.png'),Buffer.from(data,'base64'));
+}
 async function capture(name){assert.equal(await evaluate("/remaining runs|next available run|runs per week|runs per month/i.test(document.querySelector('main')?.innerText||'')"),false,'No invented quota UI');if (!artifactDirectory) return;await sleep(100);const shot=await cdp.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:!(/^(add-account|edit-)/.test(name))});writeFileSync(join(artifactDirectory,name+'.png'),Buffer.from(shot.data,'base64'));}
 async function select(label,value){assert.equal(await evaluate("(()=>{const e=document.querySelector('select[aria-label="+JSON.stringify(label)+"]');if(!e||e.disabled)return false;e.value="+JSON.stringify(value)+";e.dispatchEvent(new Event('change',{bubbles:true}));return true;})()"),true,'Select '+label);}
 const checks=[];
+async function checkRunAnalysisLayout(limitReached) {
+  for (const width of [320, 390, 820, 1440]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: width < 768 });
+    const layout = await evaluate(`(() => {
+      const panel = document.querySelector('section[aria-labelledby="mining-submit-title"]');
+      const row = panel.querySelector('form');
+      const button = row.querySelector('button[type=submit]');
+      const first = row.firstElementChild;
+      const alert = row.querySelector('[role=alert]');
+      const history = row.querySelector('button[type=button]');
+      const action = button ?? history;
+      const bounds = row.getBoundingClientRect();
+      return {
+        summary: panel.querySelector('h2 + p').textContent,
+        indicator: Boolean(panel.querySelector('h2 + p svg[aria-hidden=true]')),
+        guidance: panel.querySelector('h2 + p + p').textContent,
+        button: button?.textContent ?? null,
+        history: history?.textContent ?? null,
+        daily: !alert ? first.textContent : null,
+        icon: Boolean(action.querySelector('svg') || panel.querySelector('h2 svg')),
+        disabled: action.disabled,
+        aligned: widthOnSameRow(alert ?? first, action),
+        fits: row.scrollWidth <= row.clientWidth + 1 && Math.abs(action.getBoundingClientRect().right - bounds.right) <= 1,
+        alert: alert?.textContent ?? null,
+      };
+      function widthOnSameRow(left, right) {
+        const a = left.getBoundingClientRect(), b = right.getBoundingClientRect();
+        return a.right <= b.left && Math.abs(a.top + a.height / 2 - b.top - b.height / 2) <= 1;
+      }
+    })()`);
+    assert.equal(layout.summary, 'Snapshot #2 selected');
+    assert.equal(layout.indicator, true);
+    assert.equal(layout.guidance, 'Minimum Utility is managed by System Admin.');
+    assert.equal(layout.daily, limitReached ? null : 'Daily limit: 3 analysis requests');
+    assert.equal(layout.button, 'Run Analysis');
+    assert.equal(layout.history, null);
+    assert.equal(layout.icon, false);
+    assert.equal(layout.disabled, limitReached);
+    assert.ok(layout.fits, 'Action row fits at ' + width);
+    if (width >= 820) assert.ok(layout.aligned, 'Actions share a row at ' + width);
+    assert.deepEqual(layout.alert, limitReached ? 'Daily limit reached. You can run another analysis tomorrow.' : null);
+  }
+}
+async function checkRunPanelPlacement() {
+  const panel='section[aria-labelledby="mining-submit-title"]';
+  assert.equal(await evaluate(`document.querySelector('[aria-label="Mining workspace"]').nextElementSibling.matches(${JSON.stringify(panel)})`),true,'Submission is directly after tabs');
+  assert.equal(await evaluate(`(() => {
+    const submission = document.querySelector(${JSON.stringify(panel)});
+    const picker = document.querySelector('input[name=snapshotId]');
+    return getComputedStyle(submission).position === 'static' &&
+      Boolean(submission.compareDocumentPosition(picker) & Node.DOCUMENT_POSITION_FOLLOWING);
+  })()`), true, 'The original static panel is above the Snapshot Picker');
+  const before=postBodies.length;
+  await evaluate(`document.querySelector(${JSON.stringify(panel)}+' form').dispatchEvent(new Event('submit',{bubbles:true,cancelable:true}))`);
+  assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false,'No confirmation before selection');
+  await evaluate("document.querySelector('input[name=snapshotId][value=\"2\"]').click()");
+  await openConfirmation();
+  assert.match(await evaluate("document.querySelector('dialog[open]').innerText"), /Start an analysis using Snapshot #2\?/);
+  await click('Cancel');
+  assert.equal(postBodies.length,before,'Cancel does not submit');
+  await click('Analysis History');
+  await click('Run Analysis');
+  await openConfirmation();
+  await evaluate('history.back()');
+  await until("new URLSearchParams(location.search).get('view')==='history'&&!document.querySelector('dialog[open]')",'Browser Back closes the Run Analysis confirmation');
+  await evaluate('history.forward()');
+  await until("new URLSearchParams(location.search).get('view')==='setup'&&document.querySelector('main button[type=submit]')?.disabled===false",'Return to the selected snapshot');
+  assert.equal(await evaluate("!!document.querySelector('dialog[open]')"),false,'Forward does not revive confirmation');
+  assert.equal(postBodies.length,before,'Browser navigation does not submit');
+  checks.push('Run Analysis is above the Snapshot Picker; selection, cancel and Back/Forward validation');
+}
+async function checkDailyLimit() {
+  await textIncludes('Daily limit: 3 analysis requests');
+  await textIncludes('Minimum Utility is managed by System Admin.');
+  await evaluate(`(()=>{window.f05RealDate=Date;window.f05LimitNow='2026-12-20T16:59:30Z';
+    window.Date=class extends window.f05RealDate{constructor(...args){super(...(args.length?args:[window.f05LimitNow]));}};
+    window.dispatchEvent(new Event('focus'));
+  })()`);
+  await evaluate("document.querySelector('input[name=snapshotId]').click()");
+  await until("document.querySelector('main button[type=submit]')?.disabled===false", 'Selected snapshot enables Run Analysis');
+  await checkRunAnalysisLayout(false);
+  const before = postBodies.length;
+  state.submitError={code:429,errorCode:'MINING_DAILY_LIMIT_EXCEEDED',message:'Fixture-only daily quota'};
+  await submitMining();await textIncludes('Daily limit reached');
+  await checkRunAnalysisLayout(true);
+  assert.equal(postBodies.length, before + 1);
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.innerText==='Retry same submission')"),false);
+  assert.equal(await evaluate("Object.keys(sessionStorage).some(k=>k.startsWith('paspm:f05:efim:v3:'))"),false);
+  assert.equal(await evaluate("document.querySelector('input[name=snapshotId]').matches(':disabled')"),false,'Daily limit does not lock snapshot picker');
+  assert.equal(await evaluate("document.querySelector('main button[type=submit]')?.disabled"),true);
+  assert.equal(await evaluate("new URLSearchParams(location.search).get('view')"), 'setup');
+  await evaluate("window.f05LimitNow='2026-12-20T17:00:01Z';window.dispatchEvent(new Event('focus'))");
+  await until("document.querySelector('main button[type=submit]')?.disabled===false",'Run Analysis re-enabled at Store midnight');
+  await evaluate("window.Date=window.f05RealDate;window.dispatchEvent(new Event('focus'))");
+  await until("document.querySelector('main button[type=submit]')?.disabled===false",'Quota refreshed after returning to the current Store date');
+  state.submitError=null;
+  checks.push('Daily quota uses the exact error code, leaves the picker usable and disables Run Analysis until Store midnight');
+}
+
+async function checkQuotaOnOpen() {
+  const today = new Date().toISOString();
+  state.submissionHistory = ['FAILED', 'COMPLETED', 'RUNNING'].map((status, index) =>
+    ({ ...efimRequestFixture(status), requestedBy: 12, requestId: 19 - index, createdAt: today }));
+  const before = postBodies.length;
+  await session('Merchandiser','/mining?view=setup');
+  await textIncludes('Daily limit reached');
+  assert.equal(postBodies.length, before, 'Opening F05 must only read history');
+  assert.equal(await evaluate("document.querySelector('main button[type=submit]')?.disabled"),true);
+  // Once verified, exhaustion remains visible on reload even if the history read fails.
+  state.storeHistory = 'error';
+  if(initId){await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;}
+  await evaluate('window.quotaReloadMarker = true');
+  await cdp.call('Page.reload');
+  await until("!window.quotaReloadMarker&&!!document.querySelector('main form [role=alert]')",'Confirmed quota survives reload');
+  await textIncludes('You can run another analysis tomorrow.');
+  assert.equal(postBodies.length, before, 'Reload must not submit anything');
+  state.storeHistory = 'normal';
+  state.submissionHistory = null;
+  checks.push('Opening F05 checks persisted requests; a verified limit survives reload and a read error without any write');
+}
 try{
   await untilFile();
   const port=Number(readFileSync(join(profile,'DevToolsActivePort'),'utf8').split(/\r?\n/)[0]);
@@ -182,31 +359,164 @@ try{
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
 
 
+  if (process.argv.includes('--limits-only')) {
+    await checkQuotaOnOpen();
+    await session('Merchandiser','/mining?view=setup');
+    await textIncludes('Snapshot #2');
+    await textIncludes('Select a snapshot below.');
+    assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"), true);
+    await checkRunPanelPlacement();
+    await checkDailyLimit();
+    const submissionsBefore = postBodies.length;
+    state.failPost = false;
+    state.holdSubmit = true;
+    const panelSize = "(()=>{const panel=document.querySelector('[aria-labelledby=mining-submit-title]');return [panel.offsetHeight,panel.querySelector('button[type=submit]').offsetWidth];})()";
+    const size = await evaluate(panelSize);
+    await submitMining();
+    await until("!!document.querySelector('main button[aria-busy=true] svg')",'Submitting shows a spinner');
+    assert.deepEqual(await evaluate(panelSize), size, 'The panel and button keep their dimensions while submitting');
+    assert.equal(await evaluate("/Saved submission|Retry same submission|Discard saved attempt/.test(document.querySelector('[aria-labelledby=mining-submit-title]').innerText)"),false);
+    state.progressOverride = progressFixture('RUNNING');
+    state.holdRunDetail = true;
+    state.holdSubmit = false;
+    await textIncludes('Analysis submitted');
+    assert.equal(await evaluate("new URLSearchParams(location.search).get('view')"), 'history');
+    assert.equal(postBodies.length, submissionsBefore + 1, 'Confirm Run submits only once');
+    assert.equal(JSON.parse(postBodies.at(-1)).snapshotId, 2, 'Submission uses the selected snapshot');
+    await until("document.querySelector('dialog [aria-label=\"Analysis Progress\"] [role=status]')?.textContent==='Analyzing'",'Real Running progress');
+    const dialogHeight = await evaluate("document.querySelector('dialog').offsetHeight");
+    state.requestReads = 3;
+    state.progressOverride = progressFixture('COMPLETED');
+    await until("document.querySelector('dialog [aria-label=\"Analysis Progress\"] [role=status]')?.textContent==='Completed' && document.querySelector('dialog [data-analysis-body]').getAttribute('aria-busy')==='true'",'Completed progress with the result still loading');
+    assert.ok(await evaluate("document.querySelector('dialog').offsetHeight") >= dialogHeight, 'Overview does not collapse while loading results');
+    assert.equal(await evaluate("document.querySelector('dialog').innerText.includes('Loading analysis...')"), false);
+    state.holdRunDetail = false;
+    await until("[...document.querySelectorAll('dialog footer button')].some(b=>b.textContent==='View Recommendations'&&!b.disabled)",'Completed result enables View Recommendations');
+    state.progressOverride = null;
+    await evaluate("document.querySelector('[aria-label=\"Close analysis details\"]').click()");
+    await click('Run Analysis');
+    await click('New Analysis');
+    await until("document.querySelector('main button[type=submit]')?.disabled===false",'New Analysis restores the action');
+    checks.push('Confirm Run submits once, shows a stable spinner, and keeps the Overview intact while completed results load');
+    const today = new Date().toISOString();
+    state.submissionHistory = [19, 18].map(requestId => ({
+      ...efimRequestFixture('COMPLETED'), requestId, requestedBy: 12, createdAt: today,
+    }));
+    state.holdSubmit = true;
+    const beforeThird = postBodies.length;
+    await submitMining();
+    await until("!!document.querySelector('main button[aria-busy=true]')",'Submitting the next analysis');
+    for (let attempt = 0; attempt < 120 && postBodies.length === beforeThird; attempt++) await sleep(25);
+    assert.equal(postBodies.length, beforeThird + 1, 'Exactly one POST reaches the fixture');
+    state.submissionHistory.unshift({ ...efimRequestFixture(), ...JSON.parse(postBodies.at(-1)), requestedBy: 12, createdAt: today });
+    state.holdSubmit = false;
+    await textIncludes('Analysis submitted');
+    await until("!!document.querySelector('[aria-label=\"Close analysis details\"]')",'Accepted Analysis Overview');
+    await evaluate("document.querySelector('[aria-label=\"Close analysis details\"]').click()");
+    await click('Run Analysis');
+    await textIncludes('Daily limit reached');
+    assert.equal(await evaluate("document.querySelector('main button[type=submit]')?.disabled"), true);
+    assert.equal(postBodies.length, beforeThird + 1);
+    state.submissionHistory = null;
+    checks.push('The limit is refreshed after acceptance and disables the Run Analysis action');
+    await session('Store Admin','/mining?view=setup');
+    await textIncludes('Read-only access');
+    assert.equal(await evaluate('Boolean(document.querySelector("#mining-submit-title"))'),false);
+  } else {
   if(process.env.F05_CONVERSION_ONLY !== 'true') {
-  await session(null,'/admin/lambda-policy');await textIncludes('Sign in to your account');await session(null);await textIncludes('Sign in to your account');checks.push('guest direct routes return Login');
+  for(const route of ['/admin/lambda-policy','/mining']){
+    await session(null,route);
+    await until("document.querySelector('dialog[open] #login-modal-title')?.textContent==='Sign in to your account'",'Guest sees the sign-in dialog on '+route);
+  }
+  checks.push('guest direct routes return Login');
   state.holdConfig=true;await session('System Admin');await textIncludes('Loading...');
   state.holdConfig=false;await expectRoute('/admin/overview','Mining Overview');await textIncludes("Mining settings haven't been configured yet.");
   assert.equal(await evaluate("[...document.querySelectorAll('main form,main input')].filter(e=>e.getClientRects().length).length"),0);
   assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
-  assert.equal(await evaluate("(()=>{const a=document.getElementById('dashboard-global-config'),b=document.getElementById('mining-stores-title');return Boolean(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING);})()"),true);
-  await click('Mining Settings');await textIncludes('Configuration Version 0');
+  assert.equal(await evaluate("(()=>{const a=document.getElementById('dashboard-global-config'),b=document.querySelector('[data-history-store-trigger]');return Boolean(a.compareDocumentPosition(b)&Node.DOCUMENT_POSITION_FOLLOWING);})()"),true);
+  await textIncludes('No store selected');
+  assert.equal(await evaluate('[...document.querySelectorAll("main button")].find(e=>e.textContent.trim()==="View All History").disabled'),true);
+  await click('Manage Settings');await expectRoute('/admin/setup','Mining Settings');await textIncludes('Version 0');
+  await textIncludes('Updated by: Not recorded');
+  assert.equal(state.calls.some(c=>c.method==='GET'&&/^\/api\/users\/\d+$/.test(c.path)),false);
   for(const invalid of ['0','101','0.1234567','9007199254740993']){
-    await input('Minimum Utility Value',invalid);await click('Save Settings');
+    await input('Minimum Utility',invalid);assert.equal(await evaluate('document.querySelector("main button[type=submit]").disabled'),true);
     await until("document.querySelector('main [role=alert]')!==null",'invalid minimum utility');
   }
   assert.equal(state.calls.filter(x=>x.method==='PUT').length,0);
-  await input('Minimum Utility Value','0.5');await click('Save Settings');await textIncludes('Settings saved');
+  await input('Minimum Utility','0.5');await click('Save Settings');await textIncludes('Settings saved');
+  await textIncludes('Updated by: Administrator Fixture');
+  const updaterReads=()=>state.calls.filter(c=>c.method==='GET'&&/^\/api\/users\/\d+$/.test(c.path)).length;
+  const readsAfterSave=updaterReads();
   const savedWrites=state.calls.filter(x=>x.method==='PUT').length;
   assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"),true);
-  await input('Minimum Utility Value','1');await sleep(150);
+  await input('Minimum Utility','1');await sleep(150);
   assert.equal(state.calls.filter(x=>x.method==='PUT').length,savedWrites);
-  await click('Discard Changes');assert.equal(await evaluate("document.querySelector('input[aria-label=\"Minimum Utility Value\"]').value"),'0.5');
-  state.conflict=true;await input('Minimum Utility Value','1');await click('Save Settings');await textIncludes('HTTP 409');
-  const configReads=state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method==='GET').length;
-  await sleep(250);assert.equal(state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method==='GET').length,configReads);
-  assert.equal(await evaluate("document.querySelector('main button[type=submit]').disabled"),true);
-  await click('Refresh Configuration');await textIncludes('Configuration Version 1');
-  checks.push('global configuration loading/version zero, string validation, no-op Save, draft Reset and 409 manual recovery');
+  assert.equal(updaterReads(),readsAfterSave,'Editing the draft does not reload the updater');
+  await click('Discard Changes');assert.equal(await evaluate("document.querySelector('input#mining-threshold-value').value"),'0.5');
+  const configCalls=method=>state.calls.filter(x=>x.path==='/api/system/mining/config'&&x.method===method).length;
+  const draftValue=()=>evaluate("document.querySelector('#mining-threshold-value').value");
+  const saveDisabled=()=>evaluate("document.querySelector('main button[type=submit]').disabled");
+  const expectCurrent=async(version,threshold)=>await until(
+    "(()=>{const settings=document.querySelector('[aria-labelledby=mining-current-config]');return settings.innerText.replace(/\\s+/g,' ').includes("+JSON.stringify('Version '+version)+")&&settings.querySelector('dl > div:last-child dd')?.textContent==="+JSON.stringify(threshold)+"})()",
+    'Current Mining Settings version '+version+' at '+threshold);
+  const refreshDraft=async(accept=true)=>{
+    const dialog=new Promise(resolve=>cdp.on('Page.javascriptDialogOpening',resolve));
+    const action=click('Refresh');
+    await dialog;await cdp.call('Page.handleJavaScriptDialog',{accept});await action;
+  };
+  const expectNoTechnicalSaveMessage=async()=>assert.equal(await evaluate(
+    "Array.from(document.querySelectorAll('main [role=alert],main [role=status]')).some(e=>/HTTP|Fixture-only|Settings saved/.test(e.innerText))"),false);
+  for(const [status,message] of [[400,'The minimum utility settings were rejected'],[403,'You do not have permission to save mining settings.']]){
+    state.configSaveError=status;await input('Minimum Utility','1');await click('Save Settings');await textIncludes(message);
+    await expectCurrent(1,'0.5%');assert.equal(await draftValue(),'1');assert.equal(await saveDisabled(),false);await expectNoTechnicalSaveMessage();
+  }
+  state.configSaveError=409;
+  state.config={...state.config,version:2,minUtilValue:0.75};
+  const readsBeforeConflict=configCalls('GET'),writesBeforeConflict=configCalls('PUT');
+  await click('Save Settings');await textIncludes('Settings changed');await textIncludes('Refresh to review the latest settings before saving again.');
+  assert.equal(await evaluate("document.querySelector('[role=alert].bg-amber-50')?.querySelector('svg').getAttribute('aria-hidden')"),'true');
+  await expectCurrent(1,'0.5%');assert.equal(await draftValue(),'1');assert.equal(await saveDisabled(),true);
+  await refreshDraft(false);assert.equal(await draftValue(),'1');assert.equal(await saveDisabled(),true);await expectNoTechnicalSaveMessage();
+  assert.equal(configCalls('GET'),readsBeforeConflict);assert.equal(configCalls('PUT'),writesBeforeConflict+1);
+  state.configSaveError=undefined;await refreshDraft();await expectCurrent(2,'0.75%');
+  await until("document.querySelector('#mining-threshold-value').value==='0.75'",'Reviewed conflict settings');
+  state.loseConfigResponse=true;await input('Minimum Utility','0.625');const writesBeforeLoss=configCalls('PUT');
+  await click('Save Settings');await textIncludes('The connection was interrupted and the save could not be confirmed.');
+  await expectCurrent(2,'0.75%');assert.equal(await draftValue(),'0.625');assert.equal(await saveDisabled(),true);await expectNoTechnicalSaveMessage();
+  state.loseConfigResponse=false;state.configReadError=true;await refreshDraft();await textIncludes('Mining settings could not be loaded. Refresh to try again.');
+  await expectCurrent(2,'0.75%');assert.equal(await draftValue(),'0.625');assert.equal(await saveDisabled(),true);assert.equal(configCalls('PUT'),writesBeforeLoss+1);
+  state.configReadError=false;await refreshDraft();await expectCurrent(3,'0.625%');await textIncludes('No changes to save.');
+  state.invalidConfigResponse=true;await input('Minimum Utility','0.5');await click('Save Settings');await textIncludes('The save could not be confirmed.');
+  await expectCurrent(3,'0.625%');assert.equal(await draftValue(),'0.5');assert.equal(await saveDisabled(),true);await expectNoTechnicalSaveMessage();
+  state.invalidConfigResponse=false;await refreshDraft();await expectCurrent(4,'0.5%');await textIncludes('No changes to save.');
+  await textIncludes('Updated by: Administrator Fixture');
+  const otherAccount=state.users.find(u=>u.userId===5);
+  const previousName=otherAccount.name;
+  otherAccount.name=null;
+  state.config.changedBy=5;await click('Refresh');await textIncludes('Updated by: '+otherAccount.email);
+  state.config.changedBy=99;await click('Refresh');await textIncludes('Updated by: User unavailable');
+  assert.equal(await evaluate('document.querySelector("#mining-threshold-value").disabled'),false,'Name lookup failure leaves settings editable');
+  state.config.changedBy=1;otherAccount.name=previousName;await click('Refresh');await textIncludes('Updated by: Administrator Fixture');
+  await textIncludes('Version 4');
+  await textIncludes('About Minimum Utility');await textIncludes('Higher threshold');
+  assert.equal(await evaluate('document.querySelector("[data-threshold-unit]").textContent'),'%');
+  await input('Minimum Utility','0.500000');await textIncludes('No changes to save.');
+  assert.equal(await evaluate('document.querySelector("main button[type=submit]").disabled'),true);
+  const setMethod = mode => evaluate('(()=>{const select=document.querySelector("#mining-threshold-method");select.value='+JSON.stringify(mode)+';select.dispatchEvent(new Event("change",{bubbles:true}));})()');
+  await setMethod('ABSOLUTE');await textIncludes('Unsaved changes');
+  assert.equal(await evaluate('document.querySelector("[data-threshold-unit]")===null && document.querySelector("#mining-threshold-value").value==="0.500000"'),true,'Mode switch neither converts the draft nor adds a percent suffix');
+  await input('Minimum Utility','12345678901.123456');
+  assert.equal(await evaluate('document.querySelector("#mining-threshold-value").value'),'12345678901.123456');
+  await click('Discard Changes');await textIncludes('No changes to save.');
+  for(const width of [320,390,768,1440,1920]){
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Mining Settings fits '+width);
+    assert.equal(await evaluate('(()=>{const field=document.querySelector("#mining-threshold-method"),label=document.querySelector("form h3");return field.getBoundingClientRect().left>label.getBoundingClientRect().left+8})()'),width>=1024,'Settings columns at '+width);
+    if(width===390||width>=1440)await captureSettingsPage('mining-settings-'+width);
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  checks.push('global configuration loading/version zero, string validation, no-op Save, draft preservation and explicit recovery after conflict, connection loss or an unconfirmed save');
 
   // Monitoring UI: no Store means no Store request read, and empty history has no pager.
   const noStoreStart=state.calls.length;await session('System Admin','/admin/mining/history');await textIncludes('Select a store to view its mining history.');
@@ -218,8 +528,12 @@ try{
   await evaluate(`document.querySelector('button[aria-label="View details for analysis #17"]').click()`);await textIncludes('Analysis #17');await textIncludes('Analysis Results');
   await click('Close');await textIncludes('Page 3 of 3');
   state.singleStore=true;await session('System Admin','/admin/overview?storeId=1');await textIncludes('Selected store');
-  assert.equal(await evaluate(`document.querySelector('[aria-label="Store selection"]').querySelectorAll("button").length`),0);
-  await click('Refresh Overview');await textIncludes('Recent Analyses');assert.equal(await evaluate('new URLSearchParams(location.search).get("storeId")'),'1');
+  await click('Change Store');
+  await until('!!document.querySelector("dialog [aria-current=true]")','Single Store remains selected');
+  assert.equal(await evaluate('document.querySelectorAll("dialog [aria-current=true] button").length'),0);
+  await capture('overview-choose-store');
+  await click('Close');
+  await click('Refresh');await textIncludes('Recent Analyses');assert.equal(await evaluate('new URLSearchParams(location.search).get("storeId")'),'1');
   state.singleStore=false;state.systemHistoryCount=1;state.hasRequest=false;
   checks.push('System History without Store performs no Store read; empty pager hidden; 45 analyses paginate and retain page/Store through details; single selected Store has no redundant selection action; Overview refresh retains Store');
 
@@ -237,7 +551,21 @@ try{
   await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;await cdp.call('Page.reload');await textIncludes('Mining Overview');
   assert.equal(await evaluate('sessionStorage.getItem('+JSON.stringify(legacyKey)+')'),'legacy-pending');
   assert.equal(postBodies.length,systemPosts);
-  await click('Store A #1');await textIncludes('Recent Analyses');await capture('system-dashboard');
+  await evaluate("history.pushState({},'', '/admin/overview'); dispatchEvent(new PopStateEvent('popstate'))");
+  await textIncludes('No store selected');
+  await chooseOverviewStore('Store A');await until("!!document.querySelector('main button[aria-label^=\"View details for analysis\"]')",'Recent analyses loaded');const recentTable = 'document.querySelector("#recent-mining-title").closest("section").querySelector("table")';
+  assert.deepEqual(await evaluate('[...'+recentTable+'.tHead.rows[0].cells].map(cell=>cell.textContent)'),['Analysis','Sales Period','Status','Created On','Actions']);
+  assert.equal(await evaluate('(()=>{const table='+recentTable+',row=table.tBodies[0].rows[0],button=row.querySelector("button");return table.getAttribute("aria-label")==="Recent Analyses"&&table.tBodies[0].rows.length<=5&&row.cells[0].textContent.startsWith("Analysis #")&&row.cells[1].querySelectorAll("p").length===2&&row.cells[1].lastElementChild.textContent.startsWith("Snapshot #")&&row.cells[3].querySelector("time").dateTime&&button.textContent==="View Details"&&!button.querySelector("svg")&&getComputedStyle(row.lastElementChild).textAlign==="right"})()'),true,'Recent Analyses show history-style data and text-only actions');
+  await capture('system-dashboard');
+  for(const width of [320,390,768,1440]) {
+    await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
+    assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Overview fits '+width);
+    if(width===390)await capture('system-dashboard-mobile');
+  }
+  await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
+  await click('View All History');await expectRoute('/admin/mining/history','Mining History');
+  assert.equal(await evaluate('new URLSearchParams(location.search).get("storeId")'),'1');
+  await evaluate('history.back()');await expectRoute('/admin/overview','Mining Overview');
   await click('View Details');await textIncludes('Analysis Results');await until("document.querySelector('dialog [role=status]')?.textContent==='Analyzing'",'System running progress');await capture('progress-running');await until("document.querySelector('dialog [role=status]')?.textContent==='Completed'",'System completed progress');await capture('progress-completed');
   await noSystemDetailsDebug();assert.equal(await evaluate(visibleText+".includes('Open algorithm benchmark')"),false);
   const benchmarkCalls=()=>state.calls.filter(x=>x.path.endsWith('/benchmark')).length;assert.equal(benchmarkCalls(),0);
@@ -246,10 +574,10 @@ try{
   checks.push('System Admin has no Run action or submit form; all legacy run URLs redirect without POST, old pending drafts remain untouched; Dashboard/History/progress/run metrics remain available');
   await click('Mining Settings');await textIncludes('Current Mining Settings');await capture('system-mining-configuration');
   assert.equal(await evaluate("!!document.querySelector('select[aria-label=\"Default Algorithm\"]')"),false);
-  await input('Minimum Utility Value','1');await click('Save Settings');await textIncludes('Settings saved');
-  await click('Mining Overview');await click('Store A #1');await textIncludes('Recent Analyses');const globalBefore=JSON.stringify(state.config);
-  await click('Store B #2');await textIncludes('No analyses have been recorded for this store yet.');assert.equal(JSON.stringify(state.config),globalBefore);
-  state.mismatchStore2=true;await click('Refresh Overview');await textIncludes('invalid or mismatched page');state.mismatchStore2=false;
+  await input('Minimum Utility','1');await click('Save Settings');await textIncludes('Settings saved');
+  await click('Mining Overview');await chooseOverviewStore('Store A');await textIncludes('Recent Analyses');const globalBefore=JSON.stringify(state.config);
+  await chooseOverviewStore('Store B');await textIncludes('No analyses have been recorded for this store yet.');assert.equal(JSON.stringify(state.config),globalBefore);
+  state.mismatchStore2=true;await click('Refresh');await textIncludes('invalid or mismatched page');state.mismatchStore2=false;
   checks.push('Store switching preserves global settings and rejects foreign request data');
 
   await session('Merchandiser','/mining?view=setup');await textIncludes('Select Snapshot');await textIncludes('Snapshot #2');
@@ -265,17 +593,24 @@ try{
   state.snapshotCount=11;await click('Refresh snapshots');await textIncludes('Snapshot #11');await click('Next');await textIncludes('Snapshot #12');await until("document.querySelector('nav[aria-label=\"Snapshot pages\"] [aria-current=page]')?.innerText==='2'",'Snapshot page 2');assert.ok(state.calls.some(c=>c.path==='/api/mining/snapshots'&&c.search.includes('page=1')));await click('Previous');await textIncludes('Snapshot #2');state.snapshotCount=1;await click('Refresh snapshots');await until("document.querySelectorAll('input[name=snapshotId]').length===1",'One compact snapshot');assert.equal(await evaluate("!!document.querySelector('nav[aria-label=\"Snapshot pages\"]')"),false);await noStoreDebug();
   await textIncludes('01/09/2026');await textIncludes('30/09/2026');await textIncludes('27/10/2026');
   for(const count of [1,8,0]){state.snapshotWarnings=Array(count).fill('MISSING_PUSH_DAY');await click('Refresh snapshots');await until("document.querySelectorAll('input[name=snapshotId]').length===1",'Snapshot loaded');if(count)await textIncludes(count+(count===1?' warning':' warnings'));assert.equal(await evaluate("document.querySelector('[aria-label=\"Snapshot selection\"]').textContent.includes('MISSING_PUSH_DAY')"),false);}state.snapshotWarnings=['MISSING_PUSH_DAY'];
+  await checkDailyLimit();
   const storePostBefore=postBodies.length;
   await evaluate("document.querySelector('input[name=snapshotId]').click()");await openConfirmation();await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});await until("!document.querySelector('dialog[open]')",'Escape cancels analysis confirmation');assert.equal(postBodies.length,storePostBefore);await openConfirmation();await click('Cancel');assert.equal(postBodies.length,storePostBefore);await capture('merchandiser-run-mining');
   for(const width of [390,820,1440]){await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true);if(width===390)assert.equal(await evaluate("document.querySelector('aside').getBoundingClientRect().height<innerHeight/2"),true);await capture('merchandiser-run-'+width);}
   state.submitError={code:409,message:'Configure mining policy before execution'};await submitMining();await textIncludes('Contact a System Admin');assert.equal(postBodies.length,storePostBefore+1);
-  await click('Discard saved attempt');state.submitError={code:400,message:'Product 7 TWU exceeds SPMF int32 capacity'};await submitMining();await textIncludes('Use a smaller sales period');await click('Discard saved attempt');
-  state.submitError=null;state.failPost=true;await submitMining();await textIncludes('Outcome not confirmed');
+  state.submitError={code:400,message:'Product 7 TWU exceeds SPMF int32 capacity'};await submitMining();await textIncludes('Use a smaller sales period');
+  state.submitError=null;state.failPost=true;await submitMining();await textIncludes('Submission not confirmed.');
   assert.equal(postBodies.length,storePostBefore+3,'Double click sends one POST for this intent');
   const unknownBody=postBodies.at(-1),beforeReload=postBodies.length;
-  if(initId){await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;}await cdp.call('Page.reload');await textIncludes('Saved submission');assert.equal(postBodies.length,beforeReload);
-  await click('Retry same submission');await textIncludes('Analysis History');assert.equal(postBodies.at(-1),unknownBody);assert.deepEqual(Object.keys(JSON.parse(unknownBody)).sort(),['requestKey','snapshotId']);assert.match(JSON.parse(unknownBody).requestKey,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
-  await until("document.querySelector('[aria-label=\"Analysis Progress\"] [role=status]')?.innerText==='Completed'",'Real terminal progress');await click('View Details');await textIncludes('Product Combinations');await textIncludes('Utility Score');await textIncludes('Product 7');await textIncludes('Snapshot Warnings');await textIncludes('1 warning');await evaluate("[...document.querySelectorAll('summary')].find(e=>e.textContent.includes('Snapshot Warnings')).click()");await textIncludes('Some batches have no Push Day');await noStoreDebug();await capture('merchandiser-results');
+  if(initId){await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;}await cdp.call('Page.reload');await textIncludes('Submission not confirmed.');assert.equal(postBodies.length,beforeReload);
+  assert.equal(await evaluate("!!document.querySelector('main button[type=submit]')"),false,'Reload keeps a new submission locked');
+  assert.equal(await evaluate("/Saved submission|Retry same submission|Discard saved attempt/.test(document.querySelector('[aria-labelledby=mining-submit-title]').innerText)"),false);
+  assert.deepEqual(Object.keys(JSON.parse(unknownBody)).sort(),['requestKey','snapshotId']);assert.match(JSON.parse(unknownBody).requestKey,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
+  state.submissionHistory=[{...efimRequestFixture(),...JSON.parse(unknownBody),requestedBy:12}];
+  await click('View Analysis History');await textIncludes('Analysis submitted');
+  assert.equal(postBodies.length,beforeReload,'Recovery matched the existing key through GET without replay');
+  state.submissionHistory=null;
+  await until("document.querySelector('[aria-label=\"Analysis Progress\"] [role=status]')?.innerText==='Completed'",'Real terminal progress');await textIncludes('Product Combinations');await textIncludes('Utility Score');await textIncludes('Product 7');await textIncludes('Snapshot Warnings');await textIncludes('1 warning');await evaluate("[...document.querySelectorAll('summary')].find(e=>e.textContent.includes('Snapshot Warnings')).click()");await textIncludes('Some batches have no Push Day');await noStoreDebug();await capture('merchandiser-results');
   const merchantCalls=state.calls.filter(x=>x.path==='/api/mining/requests'&&x.method==='POST');assert.ok(merchantCalls.length>=3);
   state.progressOverride={...progressFixture('RUNNING'),stage:'SAVING',completedSteps:1,percent:50};await click('Refresh Details');await textIncludes('Saving Results');assert.equal(await evaluate("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"),'50');
   state.progressOverride={...progressFixture('RUNNING'),attemptNo:2,percent:0};await click('Refresh Details');await textIncludes('Analyzing');assert.equal(await evaluate("document.querySelector('[role=progressbar]').getAttribute('aria-valuenow')"),'0');
@@ -283,7 +618,7 @@ try{
   state.progressOverride=null;state.requestReads=5;
   checks.push('Merchandiser owns-Store two-field POST, no policy GET, no-policy/numeric errors, uncertain reload retains UUID without POST replay, real DTO percentage including recovery decrease and failure below 100%, results with nullable support');
 
-  await session('System Admin','/admin/lambda-policy');await textIncludes('Current Priority Strength Policy');await click('Priority Strength Policy');await textIncludes('Current Priority Strength Policy');await textIncludes('Lowering this limit');
+  await session('System Admin','/admin/lambda-policy');await textIncludes('Global Priority Strength');await click('Priority Strength Policy');await textIncludes('Global Priority Strength');await textIncludes('Lowering the limit may affect existing store settings.');
   assert.ok(state.calls.some(x=>x.path==='/api/system/utility/lambda-policy'));
   await input('Maximum Priority Strength (λ)','0.7');await click('Save Policy');await textIncludes('Priority Strength Policy updated');
   assert.deepEqual(state.policy,{scoringVersion:'W2_EXPIRY_SEASON_V1',lambdaMax:0.7,version:2});
@@ -291,23 +626,39 @@ try{
   await capture('lambda-desktop');
   checks.push('W2 Lambda global range, helper text, warning and lambdaMax-only GET/PUT contract');
 
-  state.usersError=true;await click('Users & Roles');await textIncludes('Accounts could not be loaded');
-  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('Account data unavailable')"),true);
-  state.usersError=false;state.users=[];await click('Retry accounts');await textIncludes('No accounts were returned');
-  state.users=sampleUsers.filter(x=>x.status!=='PENDING_VERIFICATION').map(x=>({...x}));await click('Refresh accounts');
+  state.usersError=true;await click('Users & Roles');await textIncludes('Users could not be loaded');
+  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('User data unavailable')"),true);
+  state.usersError=false;state.users=[];await click('Retry users');await textIncludes('No users were returned');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-account-value]')].map(e=>e.innerText)"),['0','0','0','0']);
+  for(const count of [20,21,100,121]){
+    state.users=Array.from({length:count},(_,i)=>({...sampleUsers[0],userId:i+1,name:'Paged User '+(i+1),email:'paged-'+(i+1)+'@example.invalid'}));
+    const before=state.calls.length;
+    await click('Refresh users');
+    await until('document.querySelector("[data-account-value]").innerText==='+JSON.stringify(String(count)),'Complete totals for '+count);
+    assert.equal(await evaluate('document.querySelectorAll("tbody tr button").length'),10);
+    assert.deepEqual(state.calls.slice(before).filter(c=>c.path==='/api/users').map(c=>new URLSearchParams(c.search).get('page')),count>=100?['0','1']:['0']);
+  }
+  await click('Next');await textIncludes('Paged User 11');
+  await until("document.querySelector('tbody th, tbody td')?.innerText.includes('Paged User 11')",'Second page starts with user 11');
+  await input('Search users','paged-121@example.invalid');await textIncludes('Paged User 121');
+  assert.equal(await evaluate('document.querySelectorAll("tbody tr button").length'),1);
+  await select('Filter by status','inactive');await textIncludes('No users match');await select('Filter by status','all');await input('Search users','');
+  state.usersErrorPage=1;await click('Refresh users');await textIncludes('User data unavailable');
+  assert.equal(await evaluate('document.querySelectorAll("tbody tr button").length'),0);
+  state.usersErrorPage=undefined;
+  state.users=sampleUsers.filter(x=>x.status!=='PENDING_VERIFICATION').map(x=>({...x}));await click('Refresh users');
   await until("document.querySelector('[data-account-value]')?.innerText==='3'",'Accounts without pending loaded');
-  assert.equal(await evaluate("Boolean(document.querySelector('[data-account-pending]'))"),false,'No pending badge when count is zero');
-  state.users=sampleUsers.map(x=>({...x}));await click('Refresh accounts');
+  assert.equal(await evaluate("[...document.querySelectorAll('[data-account-value]')].at(-1).innerText"),'0');
+  state.users=sampleUsers.map(x=>({...x}));await click('Refresh users');
   await until("document.querySelector('[data-account-value]')?.innerText==='4'",'Mixed account states loaded');
-  await textIncludes('Store Staff Accounts');
-  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-account-statistics] [data-account-value]')].map(e=>e.innerText)"),['4','2','1','2']);
+  await textIncludes('Awaiting activation.');
+  assert.deepEqual(await evaluate("[...document.querySelectorAll('[data-account-statistics] [data-account-value]')].map(e=>e.innerText)"),['4','2','1','1']);
   await textIncludes('Pending Activation');
-  assert.equal(await evaluate("!document.querySelector('[data-account-statistics]').innerText.toLowerCase().includes('pending')"),true);
-  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('awaiting activation')||document.querySelector('[data-account-statistics]').innerText.includes('Account Overview')"),false);
+  assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('Store Staff Accounts')||document.querySelector('[data-account-statistics]').innerText.includes('Account Overview')"),false);
   assert.equal(await evaluate("document.querySelectorAll('tbody img').length"),0,'Owner-only avatars keep initials in account management');
   assert.equal(state.calls.some(x=>/\/users\/\d+\/avatar/.test(x.path)),false,'Never request another account avatar');
   assert.equal(await evaluate("[...document.querySelectorAll('tbody tr')].every(row=>!row.querySelector('button svg')&&row.querySelectorAll('button').length===1&&row.querySelector('button').innerText==='Edit')"),true);
-  await input('Search accounts','missing-account');await textIncludes('No accounts match');await input('Search accounts','');
+  await input('Search users','missing-account');await textIncludes('No users match');await input('Search users','');
   await select('Filter by role','store');assert.equal(await evaluate("document.querySelectorAll('tbody tr button').length"),1);
   await select('Filter by role','all');await select('Filter by status','inactive');assert.equal(await evaluate("document.querySelectorAll('tbody tr button').length"),1);
   await select('Filter by status','pending_verification');assert.equal(await evaluate("document.querySelectorAll('tbody tr button').length"),1);await select('Filter by status','all');
@@ -324,8 +675,8 @@ try{
   };
   const currentStatus="document.querySelector('[role=dialog] section dd')?.innerText.trim()";
   await openAccount('Store Staff');assert.equal(await evaluate(currentStatus),'Active');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').disabled"),false);
-  const activeStart=userWrites().length;await select('Account Status','Inactive');await textIncludes('signs this account out');
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').disabled"),false);
+  const activeStart=userWrites().length;await select('User Status','Inactive');await textIncludes('signs this account out');
   state.holdAccountWrites=true;
   await evaluate("(()=>{const b=document.querySelector('[role=dialog] button[type=submit]');b.click();b.click();})()");
   await until("document.querySelector('[role=dialog] button[type=submit]').disabled",'Save in flight');
@@ -334,40 +685,40 @@ try{
   assert.equal(await evaluate("document.activeElement===document.querySelector('[role=dialog]')"),true);
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog]'))"),true);
-  state.holdAccountWrites=false;await textIncludes('Account changes saved');
+  state.holdAccountWrites=false;await textIncludes('User changes saved');
   assert.equal(state.users.find(x=>x.userId===6).status,'INACTIVE');
   assert.deepEqual(userWrites().slice(activeStart).map(x=>[x.method,x.path,JSON.parse(x.body)]),[['PATCH','/api/users/6/status',{status:'INACTIVE'}]]);
   checks.push('ACTIVE disable waits for backend; duplicate Save and Escape while writing are blocked');
 
   await openAccount('Merchandiser Fixture');assert.equal(await evaluate(currentStatus),'Inactive');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').disabled"),false);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').disabled"),false);
   await capture('edit-inactive-verified-desktop');
-  const reactivateStart=userWrites().length;await select('Account Status','Active');await click('Save Changes');await textIncludes('Account changes saved');
+  const reactivateStart=userWrites().length;await select('User Status','Active');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(reactivateStart).map(x=>[x.method,x.path,JSON.parse(x.body)]),[['PATCH','/api/users/5/status',{status:'ACTIVE'}]]);
   assert.equal(state.users.find(x=>x.userId===5).status,'ACTIVE');
 
   state.users.find(x=>x.userId===5).status='INACTIVE';state.activationBlocked=true;
-  await openAccount('Merchandiser Fixture');await select('Account Status','Active');await click('Save Changes');await textIncludes('Account must complete OTP activation first');
+  await openAccount('Merchandiser Fixture');await select('User Status','Active');await click('Save Changes');await textIncludes('Account must complete OTP activation first');
   assert.equal(await evaluate(currentStatus),'Inactive');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').value"),'Active');
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').value"),'Active');
   assert.equal(await evaluate("Boolean(document.querySelector('[role=dialog]'))"),true);
   state.activationBlocked=false;await click('Cancel');
   checks.push('verified INACTIVE reactivates with PATCH ACTIVE; backend password eligibility refusal keeps draft and actual status');
 
   await openAccount('Customer Fixture');assert.equal(await evaluate(currentStatus),'Pending Activation');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"]').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"]').disabled"),true);
   await textIncludes('Activate account');await capture('edit-pending-desktop');
-  const pendingStart=userWrites().length;await input('Full Name','Pending Customer');await click('Save Changes');await textIncludes('Account changes saved');
+  const pendingStart=userWrites().length;await input('Full Name','Pending Customer');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(pendingStart).map(x=>[x.method,x.path]),[['PUT','/api/users/7']]);
   assert.equal(state.users.find(x=>x.userId===7).status,'PENDING_VERIFICATION');
   await openAccount('Merchandiser Fixture');
-  const nameStart=userWrites().length;await input('Full Name','Merchandiser Updated');await click('Save Changes');await textIncludes('Account changes saved');
+  const nameStart=userWrites().length;await input('Full Name','Merchandiser Updated');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(nameStart).map(x=>[x.method,x.path]),[['PUT','/api/users/5']]);
   assert.equal(state.users.find(x=>x.userId===5).status,'INACTIVE');
   checks.push('pending status and verification stay distinct; name-only edits never PATCH status or PUT role');
 
-  await openAccount('Store Staff');await select('Account Role','Merchandiser');await chooseStore('2');
-  const accessStart=userWrites().length;await click('Save Changes');await textIncludes('Account changes saved');
+  await openAccount('Store Staff');await select('User Role','Merchandiser');await chooseStore('2');
+  const accessStart=userWrites().length;await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(accessStart).map(x=>[x.method,x.path,JSON.parse(x.body)]),[['PUT','/api/users/6/role',{roleCode:'MERCHANDISER',storeId:2}]]);
   assert.equal(state.users.find(x=>x.userId===6).status,'INACTIVE');
   await openAccount('Store Staff');await input('Full Name','Edited Store Staff');await chooseStore('1');state.userRoleError=true;
@@ -375,32 +726,32 @@ try{
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Full Name\"]').value"),'Edited Store Staff');
   assert.equal(await evaluate("document.querySelector('select[aria-label=\"Assigned Store\"]').value"),'1');
   assert.equal(state.users.find(x=>x.userId===6).storeId,2);
-  const retryStart=userWrites().length;state.userRoleError=false;await click('Save Changes');await textIncludes('Account changes saved');
+  const retryStart=userWrites().length;state.userRoleError=false;await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(partialStart,retryStart).map(x=>x.path),['/api/users/6','/api/users/6/role']);
   assert.deepEqual(userWrites().slice(retryStart).map(x=>x.path),['/api/users/6/role']);
   checks.push('Role/Store updates leave status unchanged; partial failure preserves draft and retries only unconfirmed changes');
 
   await openAccount('Administrator Fixture');
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Role\"]').disabled"),true);
-  assert.equal(await evaluate("document.querySelector('select[aria-label=\"Account Status\"] option[value=Inactive]').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Role\"]').disabled"),true);
+  assert.equal(await evaluate("document.querySelector('select[aria-label=\"User Status\"] option[value=Inactive]').disabled"),true);
   assert.equal(await evaluate("document.querySelector('[role=dialog] button[type=submit]').disabled"),true);
-  await evaluate("document.querySelector('button[aria-label=\"Close account dialog\"]').focus()");
+  await evaluate("document.querySelector('button[aria-label=\"Close user dialog\"]').focus()");
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9,modifiers:8});
   assert.equal(await evaluate("document.activeElement.innerText"),'Cancel');
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
-  assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"),'Close account dialog');
+  assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"),'Close user dialog');
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
   await until("!document.querySelector('[role=dialog]')",'Escape closes idle modal');
   await until("document.activeElement.getAttribute('aria-label')==='Edit Administrator Fixture'",'Focus restored');
   await openAccount('Administrator Fixture');const selfStart=userWrites().length;
-  await input('Full Name','Administrator Updated');await click('Save Changes');await textIncludes('Account changes saved');
+  await input('Full Name','Administrator Updated');await click('Save Changes');await textIncludes('User changes saved');
   assert.deepEqual(userWrites().slice(selfStart).map(x=>[x.method,x.path]),[['PUT','/api/users/1']]);
   assert.equal(state.users.find(x=>x.userId===1).roleCode,'SYSTEM_ADMIN');
   checks.push('current System Admin keeps active access; focus trap, Escape and focus restoration work');
 
   const usesTypeAhead = process.platform === 'darwin';
   accountKeyboardFixture = usesTypeAhead;
-  await click('Add Account');await chooseStore('1');
+  await click('Add User');await chooseStore('1');
   const invalidStart=userWrites().length;
   await click('Create & Send Invitation');
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Full Name\"]').validity.valueMissing"),true);
@@ -410,14 +761,14 @@ try{
   assert.equal(await evaluate("document.querySelector('input[aria-label=\"Email Address\"]').validity.typeMismatch"),true);
   assert.equal(userWrites().length,invalidStart,'Invalid email must not POST');
   await input('Email Address','invited@example.invalid');await chooseStore('1');
-  await select('Account Role','System Admin');await textIncludes('does not require a Store assignment');
+  await select('User Role','System Admin');await textIncludes('does not require a Store assignment');
   assert.equal(await evaluate("Boolean(document.querySelector('select[aria-label=\"Assigned Store\"]'))"),false);
-  await select('Account Role','Merchandiser');await chooseStore('1');
+  await select('User Role','Merchandiser');await chooseStore('1');
   assert.equal(await evaluate("document.querySelector('[role=dialog]').getBoundingClientRect().width>=540&&document.querySelector('[role=dialog]').getBoundingClientRect().width<=600"),true);
   assert.equal(await evaluate("[...document.querySelectorAll('[role=dialog] select')].every(s=>getComputedStyle(s).appearance==='none'&&s.parentElement.querySelectorAll('svg.lucide-chevron-down').length===1&&s.getBoundingClientRect().height>=44)"),true,'One custom chevron per native select');
   await textIncludes('Invitation email');
   assert.equal(await evaluate("document.querySelector('[role=dialog]').innerText.includes('Email activation required')"),false);
-  await evaluate("document.querySelector('select[aria-label=\"Account Role\"]').focus()");
+  await evaluate("document.querySelector('select[aria-label=\"User Role\"]').focus()");
   await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   await cdp.call('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
   assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"),'Assigned Store','Native role to Store keyboard traversal');
@@ -441,12 +792,12 @@ try{
   await evaluate("(()=>{const b=document.querySelector('[role=dialog] button[type=submit]');b.click();b.click();})()");
   await until("document.querySelector('[role=dialog] button[type=submit]').disabled",'Invitation in flight');
   assert.equal(userWrites().length,inviteStart+1);state.holdAccountWrites=false;
-  await textIncludes('Account created. An activation invitation was sent');
+  await textIncludes('User created. An activation invitation was sent');
   assert.equal(state.users.at(-1).status,'PENDING_VERIFICATION');assert.equal(state.users.at(-1).emailVerified,false);
   assert.deepEqual(JSON.parse(userWrites().at(-1).body),{name:'Invited Fixture',email:'invited@example.invalid',roleCode:'MERCHANDISER',storeId:1});
   for(const width of [1024,820,390]){
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
-    await click('Add Account');await input('Full Name','Mobile Draft');await input('Email Address','mobile@example.invalid');await chooseStore('1');
+    await click('Add User');await input('Full Name','Mobile Draft');await input('Email Address','mobile@example.invalid');await chooseStore('1');
     assert.equal(await evaluate("(()=>{const r=document.querySelector('[role=dialog]').getBoundingClientRect();return r.width<=innerWidth-23&&r.height<=innerHeight-23&&r.top>=0;})()"),true);
     assert.equal(await evaluate("[...document.querySelectorAll('[role=dialog] select')].every(s=>{const r=s.getBoundingClientRect(),i=s.parentElement.querySelector('svg').getBoundingClientRect();return getComputedStyle(s).appearance==='none'&&i.right<r.right&&i.right>r.right-40&&Math.abs(i.top+i.height/2-r.top-r.height/2)<1;})"),true,'Mobile/tablet chevrons stay inside and centered');
     await capture('add-account-'+width);await click('Cancel');
@@ -465,7 +816,8 @@ try{
     ['/admin/mining/history?storeId=1&requestId=17','Analysis Results','history'],
     ['/admin/benchmark?storeId=1&requestId=17&runId=42','Analysis Results','legacy-history'],
     ['/admin/users','User Management','users'],
-    ['/admin/lambda-policy','Current Priority Strength Policy','lambda']
+    ['/admin/lambda-policy','Global Priority Strength','lambda'],
+    ['/admin/layout-capacity-policy','Total placements per layout','capacity']
   ];
   for(const width of [1440,1024,820,390]){
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
@@ -474,12 +826,57 @@ try{
       assert.equal(await evaluate("document.documentElement.scrollWidth<=innerWidth+1"),true,'No page overflow '+name+' '+width);
       assert.equal(await evaluate("document.querySelectorAll('main h1').length"),1,'One page heading '+name);
       assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
+      if(name==='capacity'){
+        await textIncludes('Limits apply independently to Layout A and Layout B.');
+        assert.equal(await evaluate("document.querySelector('#total-placements').hasAttribute('aria-describedby')"),false);
+        assert.equal(await evaluate("!!document.querySelector('#capacity-total-help')"),false);
+        const triggers='document.querySelectorAll("thead button[popovertarget]")';
+        const open='document.querySelector("[popover]:popover-open")';
+        await evaluate(`${triggers}[0].closest('table').scrollIntoView({block:'center'})`);
+        const height=await evaluate("document.querySelector('table').offsetHeight");
+        assert.equal(await evaluate(`${triggers}.length`),3);
+        const help=[
+          'An area of the store layout where products are organized and displayed.',
+          'The maximum number of product groups allowed in this section.',
+          'The maximum number of product placements in this section. Repeated products count separately.'
+        ];
+        for(const [index,description] of help.entries()){
+          await evaluate(`${triggers}[${index}].click()`);
+          await until(`${open}?.innerText.includes(${JSON.stringify(description)})`,'Capacity column help');
+          assert.equal(await evaluate("document.querySelectorAll('[popover]:popover-open').length"),1);
+          await until(`(()=>{const bounds=${open}.getBoundingClientRect();return bounds.left>=0&&bounds.right<=innerWidth&&bounds.top>=0&&bounds.bottom<=innerHeight})()`,'Popover fits viewport');
+        }
+        assert.equal(await evaluate("document.querySelector('table').offsetHeight"),height);
+        if(process.env.PASPM_CAPACITY_PREVIEW==='1'&&(width===1440||width===390)){
+          const shot=await cdp.call('Page.captureScreenshot',{format:'png'});
+          writeFileSync(join(base,`paspm-layout-capacity-${width}.png`),Buffer.from(shot.data,'base64'));
+        }
+        await evaluate(`${triggers}[2].click()`);
+        await until(`!${open}`,'Second click closes help');
+        await evaluate(`${triggers}[0].focus()`);
+        await cdp.call('Input.dispatchKeyEvent',{type:'rawKeyDown',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await cdp.call('Input.dispatchKeyEvent',{type:'keyUp',key:' ',code:'Space',windowsVirtualKeyCode:32});
+        await until(`!!${open}`,'Keyboard opens help');
+        await cdp.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape',code:'Escape',windowsVirtualKeyCode:27});
+        await until(`!${open}`,'Escape closes help');
+        await evaluate(`${triggers}[1].click()`);
+        await until(`!!${open}`,'Reopens help');
+        await cdp.call('Input.dispatchMouseEvent',{type:'mousePressed',x:1,y:1,button:'left',clickCount:1});
+        await cdp.call('Input.dispatchMouseEvent',{type:'mouseReleased',x:1,y:1,button:'left',clickCount:1});
+        await until(`!${open}`,'Outside click closes help');
+        if(width===1440){
+          await input('Expiry Priority maximum blocks','3');
+          await click('Discard Changes');
+          assert.equal(await evaluate("document.querySelector('[aria-label=\"Expiry Priority maximum blocks\"]').value"),'2');
+          await input('Expiry Priority maximum blocks','3');await click('Save Policy');await textIncludes('Updated to policy version 2.');
+        }
+      }
       if(name==='users')assert.equal(await evaluate("(()=>{const heights=[...document.querySelectorAll('[data-account-statistics] article')].map(e=>e.getBoundingClientRect().height);return heights.length===4&&Math.max(...heights)-Math.min(...heights)<1;})()"),true,'Four equally tall KPI cards');
       if(name==='users'){
-        assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.toLowerCase().includes('pending')"),false,'KPI cards never show pending information');
+        assert.ok(await evaluate("!!document.querySelector('[data-account-statistics] [aria-label=\"Pending Activation\"] .lucide-clock')"));
         assert.equal(await evaluate("[...document.querySelectorAll('[data-account-statistics] article')].every(e=>!e.innerText.includes('Loaded list only'))"),true);
         assert.equal(await evaluate("document.querySelector('[data-account-statistics]').innerText.includes('Statistics reflect the loaded account list, not system-wide totals.')"),false,'Loaded-list scope sentence is hidden');
-        assert.equal(await evaluate("[...document.querySelectorAll('[data-account-statistics] article')].every(e=>e.title.includes('not a system-wide total')&&e.getAttribute('aria-label').includes('loaded account list only'))"),true,'Loaded-list scope remains in accessible labels and tooltips');
+        assert.equal(await evaluate("[...document.querySelectorAll('[data-account-statistics] article')].every(e=>e.getAttribute('aria-label')===e.querySelector('h3').textContent)"),true,'KPI accessible labels match their visible titles');
       }
       if(width===390||width===1440)await capture(name+'-'+width);
       if(width<768)assert.equal(await evaluate("document.querySelector('aside').getBoundingClientRect().height<innerHeight/2"),true,'Mobile navigation must leave content accessible');
@@ -572,17 +969,20 @@ try{
   await textIncludes('Signed out successfully.');
   checks.push('Store Admin read-only and legacy HUI/dual-run rendering; Merchandiser reads and F03 permissions; Customer/admin isolation, back/forward and Logout preserved');
 
+  }
   assert.equal(state.calls.some(x=>x.path.endsWith('/benchmark')),false);
   assert.equal(state.calls.some(x=>x.method==='POST'&&x.path==='/api/system/mining/requests'),false);
   assert.equal(state.calls.some(x=>/quota|usage-limit|remaining-runs/i.test(x.path)),false);
   assert.deepEqual(unexpected,[]);assert.deepEqual(browserErrors,[]);
-  assert.ok(state.calls.filter(x=>x.method!=='GET').every(x=>x.path==='/api/auth/refresh'||x.path==='/api/auth/logout'||x.path==='/api/system/mining/config'||x.path==='/api/mining/requests'||x.path==='/api/system/utility/lambda-policy'||/^\/api\/users(?:\/\d+(?:\/role|\/status)?)?$/.test(x.path)));
+  assert.ok(state.calls.filter(x=>x.method!=='GET').every(x=>x.path==='/api/auth/refresh'||x.path==='/api/auth/logout'||x.path==='/api/system/mining/config'||x.path==='/api/mining/requests'||x.path==='/api/system/utility/lambda-policy'||x.path==='/api/system/layouts/capacity-policy'||/^\/api\/users(?:\/\d+(?:\/role|\/status)?)?$/.test(x.path)));
   console.log(JSON.stringify({result:'PASS (test-only HTTP fixtures)',checks,interceptedApiCalls:state.calls.length,manualPosts:postBodies.length,realBackendWrites:0,artifactDirectory},null,2));
 }catch(e){
   try{await capture('failure');}catch{}
   console.log(JSON.stringify({result:'FAIL',error:e.stack,browserErrors,unexpected,checks,diagnostics:await evaluate("({url:location.href,ready:document.readyState,root:document.getElementById('root')?.innerText.slice(0,300)})").catch(()=>null),artifactDirectory},null,2));
   process.exitCode=1;
 }finally{
+  state.holdSubmit = false;
+  state.holdRunDetail = false;
   state.storeHistory='normal';
   if(cdp){try{await cdp.call('Browser.close');}catch{}cdp.ws.close();}
   if(processChrome.exitCode===null){await Promise.race([new Promise(r=>processChrome.once('exit',r)),sleep(3000)]);}

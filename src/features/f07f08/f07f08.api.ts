@@ -278,6 +278,8 @@ async function allPages<T>(path: string, signal?: AbortSignal): Promise<Page<T>>
 
 export const f07f08Api = {
   policy: (signal?: AbortSignal) => request<LayoutPolicy>('/api/layouts/policy', { signal }),
+  recommendationProbe: (miningRunId: number, snapshotId: number, signal?: AbortSignal) =>
+    request<Page<RecommendationOption>>(`/api/layouts/recommendations?miningRunId=${encodeURIComponent(miningRunId)}&snapshotId=${encodeURIComponent(snapshotId)}&page=0&pageSize=1`, { signal }),
   recommendations: (scope: RecommendationScope, signal?: AbortSignal) => allPages<RecommendationOption>('miningRunId' in scope
     ? `/api/layouts/recommendations?miningRunId=${encodeURIComponent(scope.miningRunId)}`
     : `/api/layouts/recommendations?snapshotId=${encodeURIComponent(scope.snapshotId)}`, signal),
@@ -302,8 +304,8 @@ export const f07f08Api = {
   createPriorityCampaign: (body: { name: string; source: CampaignSource; priorityMode: PriorityMode;
     miningRunId?: number; recommendationIds?: number[] }) =>
     request<CampaignView>('/api/campaigns/priority', json('POST', body)),
-  prioritySuggestions: (layoutId: number, signal?: AbortSignal) =>
-    request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions?mode=COMBINED`, { signal }),
+  prioritySuggestions: (layoutId: number, signal?: AbortSignal, mode?: PriorityMode) =>
+    request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions${mode ? `?mode=${mode}` : ''}`, { signal }),
   createCampaign: (name: string, miningRunId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, recommendationIds })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),

@@ -1,9 +1,9 @@
 import { authService, type AuthUser } from '../../services/authService';
 import { f06Api, F06ApiError } from './f06.api';
-import { readRecommendationProductNames, recommendationReadError } from './f06.browse';
+import { readRecommendationProductNames } from './f06.products';
+import { recommendationError } from './f06.errors';
 import type { Decimal, RecExpiryPage, RecPolicy, RecPolicyRequest } from './f06.types';
 import { INT32_MAX, recommendationInteger, validatePolicy } from './f06.validation';
-import { missingPushDayWarning } from './f06.expiry.presentation';
 
 type Role = AuthUser['role'] | null;
 const role = (): Role => authService.getCurrentUser()?.role ?? null;
@@ -92,7 +92,7 @@ export class RecommendationRules extends ScopedF06<RulesState> {
         const changed = policy.version !== this.state.policy.version || this.state.needsReload;
         this.update({ loading: false, latest: changed ? policy : null, needsReload: changed });
       } else this.update({ policy, draft, loading: false, needsReload: false, error: '' });
-    } catch (error) { if (job.current()) this.update({ loading: false, error: recommendationReadError(error) }); }
+    } catch (error) { if (job.current()) this.update({ loading: false, error: recommendationError(error) }); }
   };
   edit = (field: keyof RuleInputs, value: string) => {
     if (!this.allowed() || this.state.role !== 'Store Admin' || !this.state.draft || this.state.saving) return;
@@ -106,7 +106,7 @@ export class RecommendationRules extends ScopedF06<RulesState> {
     if (!this.allowed() || this.state.role !== 'Store Admin' || this.state.saving || this.state.loading || this.state.needsReload || this.state.latest || !this.state.policy || !this.state.draft) return;
     let request: RecPolicyRequest;
     try { request = parseRuleInputs(this.state.draft, this.state.policy.version); }
-    catch (error) { this.update({ error: recommendationReadError(error), notice: '' }); return; }
+    catch (error) { this.update({ error: recommendationError(error), notice: '' }); return; }
     const job = this.job('save'); this.update({ saving: true, error: '', notice: '' });
     try {
       const policy = await f06Api.updateConfig(request, job.signal); const draft = ruleInputs(policy);
@@ -114,7 +114,7 @@ export class RecommendationRules extends ScopedF06<RulesState> {
     } catch (error) {
       if (!job.current()) return;
       const reconcile = !(error instanceof F06ApiError) || error.status === null || error.status === 409 || error.status === 200 || error.status >= 500;
-      this.update({ saving: false, needsReload: reconcile, error: `${recommendationReadError(error)}${reconcile ? ' Save was not confirmed. Your edits are retained. Compare the current rules below before saving again; no automatic retry was made.' : ''}` });
+      this.update({ saving: false, needsReload: reconcile, error: `${recommendationError(error)}${reconcile ? ' Save was not confirmed. Your edits are retained. Compare the current rules below before saving again; no automatic retry was made.' : ''}` });
       if (reconcile) await this.refresh();
     }
   };
@@ -131,7 +131,7 @@ export class RecommendationExpiry extends ScopedF06<ExpiryState> {
   applyFilter = async (productId?: number, pageSize = 20) => {
     if (!this.allowed()) return;
     try { if (productId !== undefined) recommendationInteger(productId, 'productId', 1, INT32_MAX); recommendationInteger(pageSize, 'pageSize', 1, 100); }
-    catch (error) { this.update({ error: recommendationReadError(error) }); return; }
+    catch (error) { this.update({ error: recommendationError(error) }); return; }
     this.update({ productId, pageSize, page: 0 }); await this.refresh();
   };
   setPage = async (page: number) => {
@@ -148,14 +148,18 @@ export class RecommendationExpiry extends ScopedF06<ExpiryState> {
     try {
       const data = await f06Api.listExpiryPush({ ...(productId === undefined ? {} : { productId }), page, pageSize }, job.signal);
       if (!job.current()) return;
-      if(productId!==undefined&&data.items.some(batch=>batch.productId!==productId))throw new F06ApiError(200,'Mismatched expiry product was rejected.');
       const last = Math.max(0, Math.ceil(data.totalElements / data.pageSize) - 1);
       if (data.page > last) { this.update({ page: last }); await this.refresh(); return; }
       this.update({ data, loading: false });
       const namesJob = this.job('names');
-      const ids=[...new Set([...data.items.map(item=>item.productId),...data.warnings.map(message=>missingPushDayWarning(message)?.productId).filter((id):id is number=>id!==undefined)])].slice(0,100);
-      const names = await readRecommendationProductNames(ids, namesJob.signal, this.nameCache,this.imageCache);
-      if (namesJob.current()) this.update({ names,images:Object.fromEntries(this.imageCache) });
-    } catch (error) { if (job.current()) this.update({ loading: false, error: recommendationReadError(error) }); }
+      const ids=[...new Set(data.items.map(item=>item.productId))].slice(0,100);
+      try {
+        const names = await readRecommendationProductNames(ids, namesJob.signal, this.nameCache, this.imageCache);
+        if (namesJob.current()) this.update({ names, images: Object.fromEntries(this.imageCache) });
+      } finally {
+        this.finishJob('names', namesJob.signal);
+      }
+    } catch (error) { if (job.current()) this.update({ loading: false, error: recommendationError(error) }); }
+    finally { this.finishJob('expiry', job.signal); }
   };
 }

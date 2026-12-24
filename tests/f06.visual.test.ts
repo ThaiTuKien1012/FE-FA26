@@ -59,7 +59,7 @@ test('All suggestions has one native full-card action per record and no per-sugg
   assert.equal((html.match(/<button/g)??[]).length,5);
   for(const item of items)assert.ok(html.includes(`data-candidate-id="${item.recommendationId}"`));
   for(const label of ['Bundle','Cross-sell','Banner','Frequently Bought Together'])assert.ok(html.includes(label));
-  assert.equal(/Each type is a separate|Suggestion #|Snapshot #/.test(html),false);assert.ok(!html.includes('View Details'));assert.ok(html.includes('Open recommendation:'));assert.ok(html.includes('data-status='));
+  assert.equal(/Each type is a separate|Suggestion #|Snapshot #/.test(html),false);assert.ok(html.includes('>View Details</button>'));assert.ok(html.includes('View Details for'));assert.ok(html.includes('data-status='));
   assert.equal(JSON.stringify(items),before);
 });
 
@@ -118,5 +118,5 @@ test('view generated results is a scoped ranked GET without generation, mining o
   t.mock.method(authService,'request',async()=>Response.json({id:31,name:'Milk'}));
   t.mock.method(f06Api,'generate',async()=>{throw Error('Generation must not run');});
   const workflow=new RecommendationBrowser();t.after(workflow.stop);workflow.start();await flush();await workflow.showGeneratedResults(42);
-  assert.deepEqual(calls.filter(params=>(params as RecListParams).pageSize===20).at(-1),{page:0,pageSize:20,miningRunId:42,type:'BUNDLE'});assert.equal(calls.length,2);assert.equal(workflow.getSnapshot().mode,'ranked');assert.equal(workflow.getSnapshot().miningRunId,42);
+  assert.deepEqual(calls.filter(params=>(params as RecListParams).pageSize===20).at(-1),{page:0,pageSize:20,miningRunId:42,type:'BUNDLE'});assert.equal(calls.length,3);assert.equal(workflow.getSnapshot().mode,'ranked');assert.equal(workflow.getSnapshot().miningRunId,42);
 });

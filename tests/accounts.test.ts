@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import type { TestContext } from 'node:test';
 import { authService } from '../src/services/authService';
-import { accountChanges, accountDraft, canChangeAccountStatus, createAccountPayload, mapAccount, planAccountUpdate, saveAccountUpdate } from '../src/features/users/account-management';
+import { accountChanges, accountDraft, canChangeAccountStatus, createAccountPayload, listAllAccounts, mapAccount, planAccountUpdate, saveAccountUpdate } from '../src/features/users/account-management';
 import type { UserAccount } from '../src/types/users';
 
 const dto=(status='ACTIVE',verified=true)=>({userId:6,name:'Account Fixture',email:'account@example.invalid',roleCode:'STORE_ADMIN',storeId:1,status,emailVerified:verified,avatarUrl:null});
@@ -117,3 +117,39 @@ test('invitations send only existing DTO fields and validate real Store IDs',()=
   for(const storeId of ['','0','1.5','2147483648'])assert.throws(()=>createAccountPayload({...draft,storeId}),/assigned Store/);
 });
 
+
+test('user listing follows Backend pages to completion at the default and maximum boundaries', async t => {
+  actor(t);
+  for (const count of [0, 20, 21, 100, 121, 200]) {
+    const urls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (url: RequestInfo | URL) => {
+      urls.push(String(url));
+      const offset = (urls.length - 1) * 100;
+      return Response.json(Array.from({length: Math.max(0, Math.min(100, count - offset))},
+        (_, i) => ({...dto(), userId: offset + i + 1})));
+    });
+    const users = await listAllAccounts(new AbortController().signal);
+    assert.equal(users.length, count);
+    assert.deepEqual(urls, Array.from({length: Math.floor(count / 100) + 1}, (_, page) => '/api/users?page=' + page + '&size=100'));
+  }
+});
+
+test('user listing rejects incomplete or overlapping pages and stops on cancellation or session change', async t => {
+  actor(t);
+  const full = Array.from({length:100}, (_,i) => ({...dto(), userId:i+1}));
+  for (const result of ['error','overlap','abort','session']) {
+    let calls = 0;
+    let epoch = 'fixture-first';
+    const controller = new AbortController();
+    t.mock.method(authService, 'getSessionId', () => epoch);
+    t.mock.method(globalThis, 'fetch', async () => {
+      calls++;
+      if (result === 'abort') controller.abort();
+      if (result === 'session') epoch = 'fixture-second';
+      if (calls === 1) return Response.json(full);
+      return result === 'overlap' ? Response.json([full[99]]) : Response.json({error:'Page unavailable'},{status:503});
+    });
+    await assert.rejects(listAllAccounts(controller.signal));
+    assert.equal(calls,result === 'abort' || result === 'session' ? 1 : 2);
+  }
+});

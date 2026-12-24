@@ -87,8 +87,6 @@ export function buildHomeModel(stores: StoreSummary[], results: StoreData[]): Ho
   };
 }
 
-export const homeSavedKey = (product: Pick<HomeProduct, 'storeSlug' | 'productId'>) => `${product.storeSlug}/${product.productId}`;
-
 export function normalizeSearch(value: string): string {
   return value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase().trim();
 }
@@ -102,15 +100,22 @@ export function matchingProductNames<T extends Pick<StoreProduct, 'name'>>(produ
     .slice(0, limit);
 }
 
-export type HomeFilter = { query: string; category: string | null; storeSlug: string | null; savedOnly: boolean };
+export type HomeFilter = { query: string; category: string | null; storeSlug: string | null;
+  priceRange?: 'all' | 'under50' | '50to100' | '100to200' | 'over200';
+  inStockOnly?: boolean; sort?: 'default' | 'priceAsc' | 'priceDesc' | 'name';
+};
 
-export function filterHomeProducts(products: HomeProduct[], filter: HomeFilter, saved: string[]): HomeProduct[] {
+export function filterHomeProducts(products: HomeProduct[], filter: HomeFilter): HomeProduct[] {
   const query = normalizeSearch(filter.query);
+  const bounds = { all: [0, Infinity], under50: [0, 50000], '50to100': [50000, 100000], '100to200': [100000, 200000], over200: [200000, Infinity] };
+  const [min, max] = bounds[filter.priceRange ?? 'all'];
   return products.filter(product =>
     (filter.category === null || product.category?.name === filter.category)
     && (filter.storeSlug === null || product.storeSlug === filter.storeSlug)
-    && (!filter.savedOnly || saved.includes(homeSavedKey(product)))
-    && (!query || normalizeSearch(`${product.name} ${product.description ?? ''} ${product.category?.name ?? ''} ${product.storeName}`).includes(query)));
+    && (!filter.inStockOnly || product.availability === 'AVAILABLE')
+    && product.sellingPrice >= min && product.sellingPrice < max
+    && (!query || normalizeSearch(`${product.name} ${product.description ?? ''} ${product.category?.name ?? ''} ${product.storeName}`).includes(query)))
+    .sort((a, b) => filter.sort === 'priceAsc' ? a.sellingPrice - b.sellingPrice : filter.sort === 'priceDesc' ? b.sellingPrice - a.sellingPrice : filter.sort === 'name' ? a.name.localeCompare(b.name, 'en') : Number(a.availability !== 'AVAILABLE') - Number(b.availability !== 'AVAILABLE'));
 }
 
 export type HomeCategory = { name: string; storeCount: number; imageUrl: string | null };

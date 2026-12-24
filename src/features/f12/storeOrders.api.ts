@@ -46,17 +46,21 @@ export function createStoreOrdersApi(request: (url: string, init?: RequestInit) 
 export function storeOrderError(error: unknown): string {
   if (error instanceof StoreOrderError) {
     if (error.status === 401) return 'Sign in again to view Store orders.';
-    if (error.status === 403) return 'Your account cannot perform this order action.';
+    if (error.status === 403) return 'Only a Store Admin can change order status. You can still view this order.';
     if (error.status === 404) return 'Order not found.';
     if (error.status === 409) {
       if (error.code === 'ORDER_VERSION_CONFLICT') return 'This order changed. Review its current status before trying again.';
-      if (error.code === 'ORDER_STATUS_CONFLICT') return 'The order cannot move to that status. Review its current status.';
+      if (error.code === 'ORDER_STATUS_CONFLICT') return 'This order can no longer move to that status. It may have changed or its pickup hold expired. The current status has been reloaded.';
       if (error.code === 'INSUFFICIENT_SELLABLE_STOCK') return 'The reserved items are no longer available. Refresh the order before trying again.';
       if (error.code === 'PAYMENT_REVIEW_REQUIRED') return 'This order has a transfer attempt that needs review. It cannot be completed at pickup.';
       return 'The order update could not be applied. Review its current status.';
     }
   }
   return 'Could not reach Store orders. Try again.';
+}
+
+export function isStoreOrderForbidden(error: unknown): boolean {
+  return error instanceof StoreOrderError && error.status === 403;
 }
 
 export function isStoreOrderConflict(error: unknown): boolean {

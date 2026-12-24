@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createStoreOrdersApi } from '../src/features/f12/storeOrders.api';
-import { nextOrderStatus, storeOrdersLocation, storeOrdersPath, statusUpdate } from '../src/features/f12/storeOrders.model';
+import { createStoreOrdersApi, isStoreOrderConflict, isStoreOrderForbidden, storeOrderError } from '../src/features/f12/storeOrders.api';
+import { canCancelOrder, nextOrderStatus, orderActions, storeOrdersLocation, storeOrdersPath, statusUpdate } from '../src/features/f12/storeOrders.model';
 import { ROLE_PERMISSIONS } from '../src/services/authService';
 import { getScreenFromPathname } from '../src/utils/navigationRouter';
 
@@ -19,19 +19,42 @@ test('F12 staff orders preserves page and signed Long ID and rejects malformed U
   assert.deepEqual(storeOrdersLocation('?page=107374183&order=0'), { page: 0, orderId: null });
 });
 
-test('F12 staff orders offers only the next legal action for each role', () => {
-  for (const role of ['Store Admin', 'Merchandiser'] as const) {
-    assert.equal(nextOrderStatus(role, 'CONFIRMED'), 'PREPARING');
-    assert.equal(nextOrderStatus(role, 'PREPARING'), 'READY');
-    assert.equal(nextOrderStatus(role, 'COMPLETED'), null);
-    assert.equal(nextOrderStatus(role, 'PENDING_PAYMENT'), null);
+test('F12 staff orders shows Merchandiser no status actions (read-only, DEC-20261219-01)', () => {
+  for (const [status, payment] of [['PENDING_PAYMENT', 'UNPAID'], ['PREPARING', 'UNPAID'], ['READY', 'UNPAID'],
+      ['CONFIRMED', 'PAID'], ['PREPARING', 'PAID'], ['READY', 'PAID']]) {
+    assert.deepEqual(orderActions('Merchandiser', status, payment), []);
+    assert.equal(nextOrderStatus('Merchandiser', status, payment), null);
+    assert.equal(canCancelOrder('Merchandiser', status, payment), false);
   }
-  assert.equal(nextOrderStatus('Store Admin', 'READY'), 'COMPLETED');
-  assert.equal(nextOrderStatus('Merchandiser', 'READY'), null);
-  assert.equal(nextOrderStatus('Store Admin', 'PENDING_PAYMENT', 'UNPAID'), 'COMPLETED');
-  assert.equal(nextOrderStatus('Merchandiser', 'PENDING_PAYMENT', 'UNPAID'), null);
-  assert.equal(nextOrderStatus('Store Admin', 'PENDING_PAYMENT', 'REVIEW_REQUIRED'), null);
-  assert.equal(nextOrderStatus('System Admin', 'CONFIRMED'), null);
+  assert.deepEqual(orderActions('System Admin', 'CONFIRMED', 'PAID'), []);
+});
+
+test('F12 staff orders offers Store Admin only the next valid action for each state', () => {
+  assert.deepEqual(orderActions('Store Admin', 'PENDING_PAYMENT', 'UNPAID'), ['PREPARING', 'CANCELLED']);
+  assert.deepEqual(orderActions('Store Admin', 'PREPARING', 'UNPAID'), ['READY', 'CANCELLED']);
+  assert.deepEqual(orderActions('Store Admin', 'READY', 'UNPAID'), ['COMPLETED', 'CANCELLED']);
+  assert.deepEqual(orderActions('Store Admin', 'CONFIRMED', 'PAID'), ['PREPARING']);
+  assert.deepEqual(orderActions('Store Admin', 'PREPARING', 'PAID'), ['READY']);
+  assert.deepEqual(orderActions('Store Admin', 'READY', 'PAID'), ['COMPLETED']);
+  assert.equal(nextOrderStatus('Store Admin', 'PENDING_PAYMENT', 'UNPAID'), 'PREPARING');
+  assert.equal(canCancelOrder('Store Admin', 'CONFIRMED', 'PAID'), false);
+  for (const status of ['COMPLETED', 'CANCELLED', 'EXPIRED']) {
+    for (const payment of ['UNPAID', 'PAID', 'REFUNDED']) assert.deepEqual(orderActions('Store Admin', status, payment), []);
+  }
+  assert.deepEqual(orderActions('Store Admin', 'PENDING_PAYMENT', 'REVIEW_REQUIRED'), []);
+});
+
+test('F12 staff orders explains 403 and status conflicts', async () => {
+  for (const [status, code, expected] of [
+    [403, undefined, 'Only a Store Admin can change order status. You can still view this order.'],
+    [409, 'ORDER_STATUS_CONFLICT', 'This order can no longer move to that status. It may have changed or its pickup hold expired. The current status has been reloaded.'],
+  ] as const) {
+    const api = createStoreOrdersApi(async () => Response.json(code ? { code } : { error: 'Permission denied' }, { status }));
+    const error = await api.advance({ orderId: '1', version: '0', status: 'PREPARING', key: 'k' }).catch(e => e);
+    assert.equal(storeOrderError(error), expected);
+    assert.equal(isStoreOrderForbidden(error), status === 403);
+    assert.equal(isStoreOrderConflict(error), status === 409);
+  }
 });
 
 test('F12 staff orders reads paginated bare arrays with exact signed Long identifiers', async () => {
@@ -67,15 +90,15 @@ test('F12 staff order status sends the exact version and status once and preserv
   assert.equal(calls, 1);
 });
 
-test('pickup completion sends version zero and reuses the existing status API', async () => {
+test('pickup completion of a READY unpaid order reuses the existing status API', async () => {
   const api = createStoreOrdersApi(async (url, init) => {
     assert.equal(url, '/api/store/orders/32/status');
     assert.equal(init?.method, 'PATCH');
-    assert.equal(init?.body, '{"expectedVersion":0,"status":"COMPLETED"}');
+    assert.equal(init?.body, '{"expectedVersion":2,"status":"COMPLETED"}');
     assert.equal(new Headers(init?.headers).get('Idempotency-Key'), 'pickup-key');
     return Response.json({ orderId: 32, fulfillmentStatus: 'COMPLETED', paymentStatus: 'PAID' });
   });
-  assert.equal((await api.advance({ orderId: '32', version: '0', status: 'COMPLETED', key: 'pickup-key' })).paymentStatus, 'PAID');
+  assert.equal((await api.advance({ orderId: '32', version: '2', status: 'COMPLETED', key: 'pickup-key' })).paymentStatus, 'PAID');
 });
 
 test('F12 staff order detail preserves a missing or foreign Store response', async () => {

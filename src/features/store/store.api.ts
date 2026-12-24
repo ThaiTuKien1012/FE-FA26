@@ -29,9 +29,17 @@ export class F02ApiError extends Error {
   constructor(public status: number, message: string, public code?: string, public reason?: string, public campaigns: ProductDeleteCampaign[] = []) { super(message); }
 }
 
+export const ACTIVE_CATEGORY_LIMIT = 30;
+export const STORE_PRODUCT_LIMIT = 500;
+export const isCatalogConflict = (error: unknown, code: string) =>
+  error instanceof F02ApiError && error.status === 409 && error.code === code;
+
 export const needsProductNameConfirmation = (error: unknown) => error instanceof F02ApiError && error.status === 409 && error.code === 'PRODUCT_NAME_CONFIRMATION_REQUIRED';
 
 export function f02ErrorMessage(error: unknown): string {
+  if (isCatalogConflict(error, 'CATEGORY_ACTIVE_LIMIT_EXCEEDED')) return 'The active category limit has been reached. Deactivate an active category to free a slot, or save this category as Inactive.';
+  if (isCatalogConflict(error, 'PRODUCT_STORE_LIMIT_EXCEEDED')) return 'The 500-product limit has been reached. Delete a product to free a slot. Inactive products still count.';
+  if (isCatalogConflict(error, 'INVENTORY_BATCH_RESERVED')) return 'Some stock in this batch is reserved for customer orders. Check Store Orders or try again after the reservation is released.';
   const message = error instanceof Error ? error.message : 'Unable to complete the request. Please try again.';
   if (error instanceof TypeError && /fetch|network|load failed/i.test(message)) return 'Unable to connect to the server. Please check your connection and try again.';
   if (/Cannot require expiry while a batch has no expiry date/i.test(message)) return 'Cannot enable expiry tracking because some existing batches have no expiry date.';

@@ -130,7 +130,8 @@ async function fixture({ requestId, request }) {
       state.review = path.endsWith('/approve') ? 'APPROVED' : 'REJECTED'; state.version++; body = item();
       if (state.mode === 'lost') return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionClosed' });
     }
-  } else if (path === '/api/recommendations/config') {
+  } else if (path === '/api/layouts/recommendations' && request.method === 'GET') { responseCode = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
+  else if (path === '/api/recommendations/config') {
     if (request.method === 'PUT') {
       assert.equal(state.role, 'STORE_ADMIN'); const input = JSON.parse(request.postData);
       assert.deepEqual(Object.keys(input).sort(), ['expectedVersion','maxBundleSize','minConfidence','minSupportCount','minSupportRatio','minimumSellableQuantity']);

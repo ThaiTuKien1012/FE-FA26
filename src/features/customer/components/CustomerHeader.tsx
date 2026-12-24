@@ -1,6 +1,6 @@
 import { customerOrdersPath } from '../customerRoutes';
 import { useState } from 'react';
-import { ArrowRight, Heart, Menu, Search, SearchX, ShoppingCart, UserRound, X } from 'lucide-react';
+import { ArrowRight, Menu, Search, SearchX, ShoppingCart, UserRound, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { AppWordmark } from '../../../components/common/AppLogo';
 import { AvatarDropdown } from '../../../components/common/AvatarDropdown';
@@ -20,9 +20,6 @@ interface CustomerHeaderProps {
   query: string;
   setQuery?: (value: string) => void;
   onSearch?: () => void;
-  savedCount: number;
-  savedOnly: boolean;
-  toggleSavedOnly?: () => void;
   cartCount: number | null;
   openCart?: () => void;
   onLogin: () => void;
@@ -39,7 +36,7 @@ interface CustomerHeaderProps {
   onSuggestionSelect?: (suggestion: CustomerSearchSuggestion) => void;
 }
 
-export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnly, toggleSavedOnly, cartCount, openCart, onLogin, showSignInLabel, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, brandVariant = 'compact', searchSuggestions = [], onSuggestionSelect }: CustomerHeaderProps) {
+export function CustomerHeader({ query, setQuery, onSearch, cartCount, openCart, onLogin, showSignInLabel, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, brandVariant = 'compact', searchSuggestions = [], onSuggestionSelect }: CustomerHeaderProps) {
   const [searchFocused, setSearchFocused] = useState(false);
   return (<>
       {searchFocused && <button type="button" tabIndex={-1} className="customer-search-backdrop" aria-label={english ? 'Close search suggestions' : 'Đóng gợi ý tìm kiếm'} onClick={() => { setSearchFocused(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} />}
@@ -72,10 +69,7 @@ export function CustomerHeader({ query, setQuery, onSearch, savedCount, savedOnl
           </div>}
         </form>}
         <div className={`fm-header-actions flex items-center gap-4 max-[1100px]:gap-3 max-[800px]:gap-2 ${setQuery ? "" : "ml-auto"}`}>
-          {(toggleSavedOnly || openCart) && <div className="customer-header-utilities" role="group" aria-label={english ? 'Shopping actions' : 'Thao tác mua sắm'}>
-            {toggleSavedOnly && <button type="button" className={`customer-header-action fm-saved-trigger ${savedOnly ? 'is-active' : ''}`} aria-label={`${english ? 'Saved products' : 'Sản phẩm đã lưu'} (${savedCount})`} aria-pressed={savedOnly} onClick={toggleSavedOnly}>
-              <Heart size={22} fill={savedOnly ? 'currentColor' : 'none'} />{savedCount > 0 && <span className="customer-header-count">{savedCount}</span>}
-            </button>}
+          {openCart && <div className="customer-header-utilities" role="group" aria-label={english ? 'Shopping actions' : 'Thao tác mua sắm'}>
             {openCart && <button type="button" className="customer-header-action fm-cart-trigger" aria-label={cartCount === null ? (english ? 'Choose a store to view your cart' : 'Chọn cửa hàng để xem giỏ hàng') : `${english ? 'Open cart' : 'Mở giỏ hàng'} (${cartCount})`} onClick={openCart}>
               <ShoppingCart size={23} />{cartCount !== null && cartCount > 0 && <span className="customer-header-count">{cartCount}</span>}
             </button>}

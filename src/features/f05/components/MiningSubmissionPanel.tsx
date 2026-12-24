@@ -1,73 +1,192 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { CircleCheck, Loader2 } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
 import { authService } from '../../../services/authService';
 import { SessionDialog } from '../../../components/common/SessionDialog';
 import { analysisErrorMessage } from '../f05.presentation';
 import { F05ApiError } from '../f05.api';
-import { clearPendingSubmission, readPendingSubmission, sendSubmission, type MiningSubmission } from '../f05.submission';
-import { miningButton, miningErrorMessage, miningPrimaryButton } from '../f05.display';
+import { clearPendingSubmission, isDailyAnalysisLimit, MiningSubmissionNotSent, readPendingSubmission, sendSubmission, type MiningSubmission } from '../f05.submission';
+import { miningButton, miningPrimaryButton } from '../f05.display';
 import type { RequestView, SnapshotView } from '../f05.types';
+import { nextStoreMidnight } from '../../f03/f03.calendar';
+import { storeToday } from '../../f03/f03.presentation';
+
+import { DAILY_ANALYSIS_LIMIT, readLimitDay, readSubmissionStatus, recordLimitDay } from '../f05.submission-status';
 
 export function restoreMiningSubmission(userId: string) {
   try { return { pending: readPendingSubmission(userId), error: '' }; }
-  catch { return { pending: null, error: 'The saved attempt is unreadable. Check Analysis History, then explicitly discard it before starting another request.' }; }
+  catch { return { pending: null, error: 'The saved submission could not be read.' }; }
 }
-function MerchandiserSubmissionPanel({ user, selected, storeId, confirmedStore, onAccepted, onLocked, onHistory }: {
+
+function submissionScope() {
+  const user = authService.getCurrentUser();
+  return JSON.stringify([authService.getSessionId() || authService.getToken(), user?.id, user?.role, user?.storeId]);
+}
+
+function wasRejected(error: unknown) {
+  if (!(error instanceof F05ApiError)) return false;
+  // These failures are returned before the Backend persists a new request.
+  return error.status === 400 || error.status === 401 || error.status === 403 || error.status === 404 ||
+    (error.status === 409 && /configure mining policy|lambda policy changed/i.test(error.message));
+}
+
+function MerchandiserSubmissionPanel({ user, selected, storeId, confirmedStore, onAccepted, onLocked, onHistory, onNew, hidden }: {
   user: AuthUser; selected: SnapshotView | null; storeId: number | null; confirmedStore: boolean;
+  hidden?: boolean;
   onAccepted: (request: RequestView) => void; onLocked: (locked: boolean) => void; onHistory: () => void;
+  onNew?: () => void;
 }) {
-  const [restored] = useState(() => restoreMiningSubmission(user.id));
-  const [pending, setPending] = useState<MiningSubmission | null>(restored.pending), [error, setError] = useState(restored.error);
-  const [submitting, setSubmitting] = useState(false), [confirming, setConfirming] = useState(false), [receipt, setReceipt] = useState<RequestView | null>(null);
+  const userId = user.id;
+  const [restored] = useState(() => restoreMiningSubmission(userId));
+  const [pending, setPending] = useState(restored.pending);
+  const [error, setError] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [confirmationSnapshotId, setConfirmationSnapshotId] = useState<number | null>(null);
+  const [receipt, setReceipt] = useState<RequestView | null>(null);
+  const [limitDay, setLimitDay] = useState(() => readLimitDay(userId, storeId));
+  const [checkedDay, setCheckedDay] = useState<string | null>(null);
+  const [revision, setRevision] = useState(0);
+  const today = storeToday();
   const busy = useRef(false), acknowledged = useRef(false), alive = useRef(true);
-  // The owning workspace is keyed by user/role/Store; suppress late writes to another session.
+  const callbacks = useRef({ onAccepted, onLocked });
+  callbacks.current = { onAccepted, onLocked };
+  const limitReached = limitDay === today;
+  const waitingForOutcome = !submitting && Boolean(pending || restored.error);
+  const canRun = !hidden && selected?.status === 'READY' && selected.storeId === storeId && confirmedStore &&
+    checkedDay === today && !limitReached && !submitting && !waitingForOutcome && !receipt;
+  const openConfirmation = canRun && confirmationSnapshotId === selected.snapshotId;
+
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
-  useEffect(() => { setConfirming(false); }, [selected?.snapshotId, storeId]);
-  const scope = () => JSON.stringify([authService.getSessionId() || authService.getToken(), authService.getCurrentUser()?.id, authService.getCurrentUser()?.role, authService.getCurrentUser()?.storeId]);
-  const transmit = async (payload: MiningSubmission) => {
-    if (busy.current || acknowledged.current) return;
-    busy.current = true; setSubmitting(true); setError(''); onLocked(true);
-    const identity = scope();
+  useEffect(() => { setConfirmationSnapshotId(null); }, [hidden, selected?.snapshotId, storeId, today]);
+  useEffect(() => {
+    const recheck = () => setRevision(current => current + 1);
+    const timer = window.setTimeout(recheck, nextStoreMidnight());
+    window.addEventListener('focus', recheck);
+    return () => { window.clearTimeout(timer); window.removeEventListener('focus', recheck); };
+  }, [today]);
+
+  const markLimitReached = useCallback((day: string) => {
+    setLimitDay(day);
+    if (storeId !== null) recordLimitDay(userId, storeId, day);
+  }, [storeId, userId]);
+
+  const releasePending = useCallback((payload: MiningSubmission) => {
     try {
-      const response = await sendSubmission(user.id, payload);
-      if (!alive.current || identity !== scope()) return;
-      acknowledged.current = true; setReceipt(response);
-      try { clearPendingSubmission(user.id); setPending(null); onLocked(false); }
-      catch { setError('The analysis was accepted, but its saved submission could not be cleared. Check History before another submission.'); }
-      onAccepted(response);
-    } catch (e) {
-      if (alive.current && identity === scope()) setError((e instanceof F05ApiError && (e.status === null || e.status === 200 || e.status === 202) ? 'Outcome not confirmed. Check Analysis History before retrying the same request. ' : '') + analysisErrorMessage(e));
-    } finally { busy.current = false; if (alive.current) setSubmitting(false); }
+      clearPendingSubmission(userId, storeId ?? undefined, payload);
+      setPending(null);
+      callbacks.current.onLocked(false);
+      return true;
+    } catch {
+      setError('Could not clear the saved submission. Check Analysis History or contact System Admin.');
+      return false;
+    }
+  }, [storeId, userId]);
+
+  const accept = useCallback((response: RequestView, payload: MiningSubmission) => {
+    if (acknowledged.current) return;
+    acknowledged.current = true;
+    setReceipt(response);
+    releasePending(payload);
+    callbacks.current.onAccepted(response);
+  }, [releasePending]);
+
+  useEffect(() => {
+    if (submitting || storeId === null || !confirmedStore) return;
+    const controller = new AbortController();
+    const identity = submissionScope();
+    const isCurrent = () => !controller.signal.aborted && identity === submissionScope();
+    void readSubmissionStatus(userId, storeId, today, acknowledged.current ? null : pending, controller.signal)
+      .then(result => {
+        if (!isCurrent()) return;
+        if (result.limitReached) markLimitReached(today);
+        if (result.accepted && pending) accept(result.accepted, pending);
+      })
+      .catch(() => { /* Keep the last confirmed limit and any unresolved request. */ })
+      .finally(() => { if (isCurrent()) setCheckedDay(today); });
+    return () => controller.abort();
+  }, [accept, confirmedStore, markLimitReached, pending, revision, storeId, submitting, today, userId]);
+
+  const confirm = async () => {
+    if (!selected || !openConfirmation || today !== storeToday() || busy.current || acknowledged.current) return;
+    setConfirmationSnapshotId(null);
+    if (!globalThis.crypto?.randomUUID) {
+      setError('A secure connection is required to submit an analysis. Open PASPM using HTTPS or contact System Admin.');
+      return;
+    }
+    const payload = { requestKey: crypto.randomUUID(), snapshotId: selected.snapshotId };
+    const identity = submissionScope();
+    const isCurrent = () => alive.current && identity === submissionScope();
+    busy.current = true;
+    setSubmitting(true);
+    setPending(payload);
+    setError('');
+    onLocked(true);
+    try {
+      const response = await sendSubmission(userId, payload);
+      if (isCurrent()) accept(response, payload);
+    } catch (failure) {
+      if (!isCurrent()) return;
+      if (isDailyAnalysisLimit(failure)) {
+        markLimitReached(today);
+        releasePending(payload);
+      } else if (wasRejected(failure)) {
+        if (releasePending(payload)) setError(analysisErrorMessage(failure));
+      } else if (failure instanceof MiningSubmissionNotSent) {
+        try {
+          const saved = readPendingSubmission(userId);
+          if (saved && saved.requestKey !== payload.requestKey) setPending(saved);
+          else if (releasePending(payload)) setError('Could not save the submission in this browser. Try again.');
+        } catch { /* Retain the lock when the pending key cannot be verified. */ }
+      }
+    } finally {
+      busy.current = false;
+      if (isCurrent()) setSubmitting(false);
+    }
   };
-  const confirm = () => {
-    if (busy.current || pending || receipt || acknowledged.current || !selected || !confirmedStore || selected.storeId !== storeId) return;
-    if (selected.status !== 'READY') { setError('Select a READY snapshot before running an analysis.'); return; }
-    setConfirming(false);
-    if (!crypto?.randomUUID) { setError('A secure connection is required to submit an analysis. Open PASPM using HTTPS or contact System Admin.'); return; }
-    const payload: MiningSubmission = { requestKey: crypto.randomUUID(), snapshotId: selected.snapshotId };
-    setPending(payload); void transmit(payload);
+
+  const viewHistory = () => {
+    setRevision(current => current + 1);
+    onHistory();
   };
-  const discard = () => {
-    if (busy.current) return;
-    try { clearPendingSubmission(user.id); setPending(null); setReceipt(null); setError(''); setConfirming(false); acknowledged.current = false; onLocked(false); }
-    catch (e) { setError(miningErrorMessage(e)); }
+
+  const newAnalysis = () => {
+    if (pending && !releasePending(pending)) return;
+    setReceipt(null);
+    setError('');
+    acknowledged.current = false;
+    onNew?.();
   };
-  return <section aria-labelledby="mining-submit-title" className="rounded-2xl border border-[#E7E2D8] bg-white p-5 sm:p-6">
+
+  return <section hidden={hidden} aria-labelledby="mining-submit-title" className="rounded-2xl border border-[#E7E2D8] bg-white p-5 sm:p-6">
     <h2 id="mining-submit-title" className="text-lg font-semibold">Run Analysis</h2>
-    <p className="mt-2 text-sm text-[#6D7974]">{selected ? 'Snapshot #' + selected.snapshotId + ' selected.' : 'Select a READY snapshot above.'} Minimum Utility is managed by System Admin.</p>
-    <form onSubmit={event => { event.preventDefault(); if (!busy.current && !pending && !receipt && !acknowledged.current && selected && confirmedStore) setConfirming(true); }} className="mt-4">
-      <button type="submit" disabled={submitting || Boolean(pending || receipt || error === restored.error && restored.error) || !selected || selected.status !== 'READY' || !confirmedStore} className={miningPrimaryButton}>{submitting ? 'Submitting...' : 'Run Analysis'}</button>
+    {selected
+      ? <p className="mt-2 flex items-center gap-2 text-sm font-medium text-[#1E3A2F]"><CircleCheck size={16} aria-hidden="true" className="shrink-0 text-[#356B54]" />Snapshot #{selected.snapshotId} selected</p>
+      : <p className="mt-2 text-sm text-[#6D7974]">Select a snapshot below.</p>}
+    <p className="mt-1 text-sm text-[#6D7974]">Minimum Utility is managed by System Admin.</p>
+    <form onSubmit={event => { event.preventDefault(); if (canRun && !busy.current && !acknowledged.current) setConfirmationSnapshotId(selected.snapshotId); }} className="mt-4 flex flex-wrap items-center justify-between gap-3 border-t border-[#E7E2D8] pt-4">
+      {limitReached && !submitting ? <>
+        <p role="alert" className="min-w-0 flex-[1_1_14rem] text-sm text-amber-800">Daily limit reached. You can run another analysis tomorrow.</p>
+        <button type="submit" disabled className="ml-auto inline-flex min-h-10 w-36 shrink-0 cursor-not-allowed items-center justify-center whitespace-nowrap rounded-xl border border-gray-200 bg-gray-100 px-4 py-2.5 text-sm font-semibold text-gray-500">Run Analysis</button>
+      </> : <>
+        <p className="text-sm text-[#6D7974]">Daily limit: {DAILY_ANALYSIS_LIMIT} analysis requests</p>
+        {receipt ? <button type="button" className={miningPrimaryButton + ' ml-auto'} onClick={newAnalysis}>New Analysis</button>
+          : waitingForOutcome ? null
+          : <button type="submit" disabled={!canRun} aria-busy={submitting} className={miningPrimaryButton + ' ml-auto w-36 min-h-10 whitespace-nowrap'}>
+            {submitting ? <><Loader2 aria-hidden="true" className="mr-1.5 h-4 w-4 shrink-0 animate-spin motion-reduce:animate-none" />Submitting...</> : 'Run Analysis'}
+          </button>}
+      </>}
     </form>
-    {confirming && selected && <SessionDialog title="Confirm Analysis" onCancel={() => setConfirming(false)}><p>Start an analysis using Snapshot #{selected.snapshotId}?</p><p className="mt-2">READY snapshots are checked before analysis starts. Acceptance does not guarantee completion.</p><div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" className={miningButton} onClick={() => setConfirming(false)}>Cancel</button><button type="button" className={miningPrimaryButton} onClick={confirm}>Confirm Run</button></div></SessionDialog>}
-    {error && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
-    {pending && !receipt && <div className="mt-4 space-y-3 rounded-xl bg-[#FAF8F5] p-4 text-sm"><h3 className="font-semibold">Saved submission · Snapshot #{pending.snapshotId}</h3><p>No automatic retry is sent. Check Analysis History first; retrying reuses the same saved submission.</p><div className="flex flex-wrap gap-2"><button type="button" className={miningButton} onClick={onHistory}>Check Analysis History</button><button type="button" className={miningButton} disabled={submitting} onClick={() => void transmit(pending)}>Retry same submission</button></div></div>}
-    {receipt && <p role="status" className="mt-4 rounded-xl bg-[#EDF5F0] p-3 text-sm">Analysis #{receipt.requestId} accepted. Acceptance does not mean analysis has completed.</p>}
-    {(pending || receipt || Boolean(restored.error && error === restored.error)) && <><button type="button" disabled={submitting} className={miningButton + ' mt-4'} onClick={discard}>{receipt ? 'Start another analysis' : 'Discard saved attempt'}</button>{!receipt && <p className="mt-2 text-xs text-amber-900">Discarding does not cancel server work. A new submission may start another analysis.</p>}</>}
+    {openConfirmation && <SessionDialog title="Confirm Analysis" onCancel={() => setConfirmationSnapshotId(null)}><p>Start an analysis using Snapshot #{confirmationSnapshotId}?</p><p className="mt-2">READY snapshots are checked before analysis starts. Acceptance does not guarantee completion.</p><div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" className={miningButton} onClick={() => setConfirmationSnapshotId(null)}>Cancel</button><button type="button" className={miningPrimaryButton} onClick={() => void confirm()}>Confirm Run</button></div></SessionDialog>}
+    {waitingForOutcome && !receipt && <div className="mt-3 flex flex-wrap items-center gap-3">
+      <p role="status" className="text-sm text-[#6D7974]">{restored.error || 'Submission not confirmed.'}</p>
+      {!limitReached && <button type="button" className={miningButton + ' ml-auto'} onClick={viewHistory}>View Analysis History</button>}
+    </div>}
+    {error && !submitting && (!waitingForOutcome || receipt) && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   </section>;
 }
 
 // This is a Frontend business restriction, independent of Backend capabilities.
 export function MiningSubmissionPanel(props: Parameters<typeof MerchandiserSubmissionPanel>[0]) {
-  if(props.user.role!=='Merchandiser')return null;
-  return <MerchandiserSubmissionPanel {...props}/>;
+  if (props.user.role !== 'Merchandiser') return null;
+  return <MerchandiserSubmissionPanel {...props} />;
 }

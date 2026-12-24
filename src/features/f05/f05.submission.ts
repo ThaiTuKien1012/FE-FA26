@@ -5,6 +5,7 @@ import { validateRequestKey } from './f05.http';
 import { parseSafeMiningJson } from './f05.numbers';
 import type { StoreMiningRequest, RequestView } from './f05.types';
 export type MiningSubmission = StoreMiningRequest;
+export class MiningSubmissionNotSent extends Error {}
 // New EFIM namespace never reads or replays old comparison/algorithm drafts.
 function owner(userId: string) {
   const user=authService.getCurrentUser();
@@ -35,10 +36,18 @@ export function readPendingSubmission(userId:string,storeId?:number):MiningSubmi
   return payload;
 }
 const active=new Map<string,{body:string;promise:Promise<RequestView>}>();
-export function clearPendingSubmission(userId:string,storeId?:number):void {
+export const isDailyAnalysisLimit = (error: unknown) =>
+  error instanceof F05ApiError && error.status === 429 && error.code === 'MINING_DAILY_LIMIT_EXCEEDED';
+
+export function clearPendingSubmission(userId:string,storeId?:number,expected?:MiningSubmission):void {
   const store=target(userId,storeId);
   if(store===null)return;
   const storageKey=key(userId,store);if(active.has(storageKey))throw new Error('Wait for the current submission before clearing its saved key.');
+  if (expected) {
+    const saved = readPendingSubmission(userId, store);
+    if (!saved) return;
+    if (serialize(saved) !== serialize(expected)) throw new Error('A different submission is saved. Its key was retained.');
+  }
   sessionStorage.removeItem(storageKey);
   if(sessionStorage.getItem(namespace(userId)+':store')===String(store))sessionStorage.removeItem(namespace(userId)+':store');
 }
@@ -49,7 +58,14 @@ export function sendSubmission(userId:string,payload:MiningSubmission):Promise<R
     const previous=readPendingSubmission(userId);
     if(previous&&serialize(previous)!==body)throw new Error('Resolve or explicitly discard the saved attempt before creating a different submission.');
     sessionStorage.setItem(storageKey,body);sessionStorage.setItem(namespace(userId)+':store',String(store));
-  } catch(e) {throw new Error((e instanceof Error?e.message:'Session storage is unavailable.')+' No new request was sent.');}
-  const promise=f05Api.createRequest(payload).finally(()=>active.delete(storageKey));
+  } catch(e) {throw new MiningSubmissionNotSent((e instanceof Error?e.message:'Session storage is unavailable.')+' No new request was sent.');}
+  const session = authService.getSessionId() || authService.getToken();
+  const promise=f05Api.createRequest(payload).finally(()=>active.delete(storageKey)).catch(error=>{
+    if(isDailyAnalysisLimit(error) && (authService.getSessionId() || authService.getToken()) === session) {
+      try { clearPendingSubmission(userId, store, payload); }
+      catch { /* Keep the original rejection. The UI can report a storage failure. */ }
+    }
+    throw error;
+  });
   active.set(storageKey,{body,promise});return promise;
 }

@@ -92,6 +92,26 @@ export async function accountRequest(path:string,init:RequestInit={}):Promise<un
   return data;
 }
 
+export async function listAllAccounts(signal: AbortSignal): Promise<UserAccount[]> {
+  const size = 100;
+  const session = authService.getSessionId() || authService.getToken();
+  const users = new Map<string, UserAccount>();
+  for (let page = 0; ; page++) {
+    signal.throwIfAborted();
+    if ((authService.getSessionId() || authService.getToken()) !== session) {
+      throw new Error('Your session changed. Reload users before continuing.');
+    }
+    const data = await accountRequest(`/api/users?page=${page}&size=${size}`, { signal });
+    if (!Array.isArray(data) || data.length > size) throw new Error('The server returned an invalid user list.');
+    for (const entry of data) {
+      const user = mapAccount(entry);
+      if (users.has(user.id)) throw new Error('The user list changed while loading. Retry to load the complete list.');
+      users.set(user.id, user);
+    }
+    if (data.length < size) return [...users.values()];
+  }
+}
+
 export async function saveAccountUpdate(current:UserAccount,draft:AccountDraft,actorId:string,onConfirmed:(user:UserAccount)=>void):Promise<UserAccount> {
   const operations=planAccountUpdate(current,draft,actorId);
   let confirmed=current;

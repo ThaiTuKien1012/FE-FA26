@@ -6,6 +6,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { authService, type AuthUser } from '../src/services/authService';
 import { f05Api } from '../src/features/f05/f05.api';
 import { f06Api, F06ApiError } from '../src/features/f06/f06.api';
+import { f07f08Api } from '../src/features/f07f08/f07f08.api';
 import { RecommendationBrowser, readRecommendationProductNames } from '../src/features/f06/f06.browse';
 import type { RecListParams, RecPage, RecView } from '../src/features/f06/f06.types';
 import { F06RecommendationTable } from '../src/features/f06/components/F06RecommendationTable';
@@ -34,6 +35,7 @@ function setup(t: TestContext, role: AuthUser['role'] = 'Merchandiser') {
   t.mock.method(authService, 'getSessionId', () => sessionId);
   t.mock.method(authService, 'subscribe', (callback: () => void) => { notify = callback; return () => { notify = () => {}; }; });
   t.mock.method(globalThis, 'fetch', async () => { throw new Error('Unexpected live fetch'); });
+  t.mock.method(f07f08Api, 'recommendationProbe', async () => { throw new Error('Layout readiness is outside the product lookup fixture'); });
   const products = t.mock.method(authService, 'request', async (input: RequestInfo | URL) => {
     const id = Number(String(input).split('/').at(-1)); return Response.json({ id, name: 'Product ' + id });
   });
@@ -80,7 +82,7 @@ test('opening group candidates retains cached product images; explicit refresh r
 for (const role of ['Merchandiser', 'Store Admin'] as const) test(`${role} selects a completed F05 run even with failed request comparison and reads server ranks`, async t => {
   const f = setup(t, role); f.list.mock.mockImplementation(async (params: RecListParams = {}) => resultPage(params, [recommendation({ rank: params.miningRunId ? 21 : null })]));
   await startSelected(f.workflow); f.workflow.setMode('ranked'); await flush();
-  assert.equal(f.list.mock.callCount(), 2, 'one run-wide availability read and one filtered page; no obsolete per-type counts');
+  assert.equal(f.list.mock.callCount(), 3, 'run-wide total, approved count and one filtered page; no obsolete per-type counts');
   await f.workflow.selectRequest(17); await f.workflow.selectRun(42);
   assert.equal(f.list.mock.calls.at(-1)!.arguments[0]?.miningRunId, 42);
   assert.ok(table(f.workflow.getSnapshot().list!).includes('data-rank="21"'));
@@ -91,7 +93,7 @@ test('ranked source selection ignores incomplete runs and supports empty/error/m
   const f = setup(t); f.runs.mock.mockImplementation(async () => [runFixture('RUNNING')]);
   await startSelected(f.workflow); f.workflow.setMode('ranked'); await flush();
   await f.workflow.selectRequest(17); await f.workflow.selectRun(42);
-  assert.equal(f.workflow.getSnapshot().miningRunId, null); assert.equal(f.list.mock.callCount(), 2);
+  assert.equal(f.workflow.getSnapshot().miningRunId, null); assert.equal(f.list.mock.callCount(), 3);
   f.requests.mock.mockImplementation(async () => ({ items: [], page: 0, pageSize: 20, totalElements: 0 }));
   await f.workflow.loadRequests(); assert.equal(f.workflow.getSnapshot().requests?.items.length, 0);
   f.requests.mock.mockImplementation(async () => { throw new F06ApiError(403, 'Source access denied'); });
@@ -100,17 +102,17 @@ test('ranked source selection ignores incomplete runs and supports empty/error/m
 test('filters reset page to zero and pagination uses backend totalElements/pageSize', async t => {
   const f = setup(t); f.list.mock.mockImplementation(async (params: RecListParams = {}) => resultPage(params, [recommendation()], 45));
   await startSelected(f.workflow); await f.workflow.setPage(1);
-  await f.workflow.applyFilters({ snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 10 });
-  assert.deepEqual(f.list.mock.calls.at(-1)!.arguments[0], { miningRunId:42,snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 10, page: 0 });
+  await f.workflow.applyFilters({ snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 20 });
+  assert.deepEqual(f.list.mock.calls.at(-1)!.arguments[0], { miningRunId:42,snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 20, page: 0 });
   const html = renderToStaticMarkup(createElement(F06DashboardContent, { state: f.workflow.getSnapshot(), workflow: f.workflow }));
-  assert.match(html,/>45<\/strong> recommendations/); assert.ok(html.includes('Page 1 of 5'));
+  assert.ok(html.includes('Page 1 of 3'));
   assert.match(html, /<button[^>]*>Next<svg/);
   await f.workflow.applyFilters({ pageSize: 20,type:'BUNDLE' }); assert.equal(f.workflow.getSnapshot().page, 0);
 });
 test('invalid filter values do not issue a list request', async t => {
   const f = setup(t); await startSelected(f.workflow);
   for (const filters of [{ snapshotId: 2147483648 }, { snapshotId: 1.5 }, { pageSize: 101 }]) await f.workflow.applyFilters(filters);
-  assert.equal(f.list.mock.callCount(), 2); assert.match(f.workflow.getSnapshot().error, /selection/);
+  assert.equal(f.list.mock.callCount(), 3); assert.match(f.workflow.getSnapshot().error, /selection/);
 });
 test('empty/loading/error list states stay distinct and do not display stale rows', async t => {
   const f = setup(t); const pending = deferred<RecPage>(); f.list.mock.mockImplementation((params:RecListParams={}) => params.type?pending.promise:Promise.resolve(resultPage(params)));
@@ -128,7 +130,7 @@ test('ranked 409 retains backend message and recommends narrower filters without
   f.list.mock.mockImplementation(async () => { throw new F06ApiError(409, 'Rank scope exceeds 10000 candidates'); });
   await f.workflow.selectRun(42); await flush();
   assert.match(f.workflow.getSnapshot().availabilityError, /Choose another analysis/);
-  assert.equal(f.list.mock.callCount(), 3); await f.workflow.refresh(); assert.equal(f.list.mock.callCount(), 4);
+  assert.equal(f.list.mock.callCount(), 4); await f.workflow.refresh(); assert.equal(f.list.mock.callCount(), 5);
 });
 test('detail success loads optional product names using GET only; source evidence/history stay intact', async t => {
   const f = setup(t); await startSelected(f.workflow); await f.workflow.openDetail(62);
@@ -137,7 +139,7 @@ test('detail success loads optional product names using GET only; source evidenc
   assert.deepEqual(f.products.mock.calls.map(call => String(call.arguments[0])), ['/api/products/31', '/api/products/32']);
   assert.equal(f.workflow.getSnapshot().detailLoading, false);
   const html = content(f.workflow.getSnapshot().detail!);
-  for (const label of ['Analysis information','Stock at creation','Recommended products']) assert.ok(html.includes(label));
+  for (const label of ['Analysis information','Product information at generation','Recommended products']) assert.ok(html.includes(label));
 });
 test('missing evidence is unavailable, null expiry risk is N/A and real utility zero remains zero', t => {
   setup(t); const item = recommendation({ utility: 0, type: 'CROSS_SELL', anchorProductId: 31, evidence: { totalTransactions: 0, supportCount: null, supportRatio: null, anchorSupportCount: null, confidence: null, status: 'EVIDENCE_UNAVAILABLE' } });
@@ -251,9 +253,9 @@ test('available product names precede IDs and unknown products retain a clear re
 test('friendly filter options keep exact backend enum values and the drawer keeps primary and collapsed historical sections', t => {
   const f=setup(t);const state={...f.workflow.getSnapshot(),sourceRun:runFixture('COMPLETED'),miningRunId:42,request:requestFixture(),runTotal:1};const html=renderToStaticMarkup(createElement(F06DashboardContent,{state,workflow:f.workflow}));
   assert.ok(html.includes('value="APPROVED">Approved</option>')); assert.ok(html.includes('id="f06-type-CROSS_SELL"'));
-  assert.ok(html.includes('Items per page')); assert.equal(html.includes('f06-analysis-scope'),false); assert.ok(html.includes('Selected analysis'));
+  assert.equal(html.includes('Items per page'),false); assert.equal(html.includes('f06-analysis-scope'),false); assert.ok(html.includes('Selected analysis'));
   const detail = content(recommendation());
-  for (const title of ['Products in this suggestion','Why this recommendation?','Stock at creation','Analysis information']) assert.ok(detail.includes(title));
+  for (const title of ['Products in this suggestion','Why this recommendation?','Product information at generation','Analysis information']) assert.ok(detail.includes(title));
 });
 
 test('not-ready wording follows review and availability without replacing the server readiness flag', () => {
@@ -271,7 +273,7 @@ test('mobile cards preserve important data and confidence is only shown when app
   const html = table(resultPage({}, [bundle]));
   assert.ok(html.includes('aria-label="Product recommendation cards"')); assert.ok(html.includes('data-product-group'));
   for (const text of ['these products']) assert.ok(html.includes(text));
-  assert.ok(html.includes('data-status="PENDING_REVIEW"'));assert.ok(!html.includes('View Details'));assert.ok(html.includes('Open recommendation:'));assert.equal(/Suggestion #|Snapshot #|Historical utility/.test(html),false);
+  assert.ok(html.includes('data-status="PENDING_REVIEW"'));assert.ok(html.includes('>View Details</button>'));assert.ok(html.includes('View Details for'));assert.equal(/Suggestion #|Snapshot #|Historical utility/.test(html),false);
   const options=renderToStaticMarkup(createElement(F06RecommendationOptions,{items:[bundle],onSelect:()=>{}}));
   assert.ok(options.includes('Needs review'));assert.ok(options.includes('View Details'));
   assert.equal(content(bundle).includes('>Add-on purchase rate</dt>'), false);
@@ -288,7 +290,7 @@ test('Store Admin list stays focused on business status and preserves backend ev
   assert.equal(html.includes('Snapshot #'),false);
   assert.ok(html.includes('Approved'));assert.ok(html.includes('Currently unavailable'));const options=renderToStaticMarkup(createElement(F06RecommendationOptions,{items:[item],onSelect:()=>{}}));assert.ok(options.includes('Approved'));assert.ok(options.includes('Currently unavailable'));
   const dashboard=renderToStaticMarkup(createElement(F06DashboardContent,{state:{...f.workflow.getSnapshot(),sourceRun:runFixture('COMPLETED'),request:requestFixture(),miningRunId:42,runTotal:1},workflow:f.workflow}));
-  for(const id of ['f06-type-BUNDLE','f06-filter-size'])assert.ok(dashboard.includes(id));assert.equal(dashboard.includes('f06-analysis-scope'),false);assert.equal(dashboard.includes('Generate New'),false);
+  assert.ok(dashboard.includes('f06-type-BUNDLE'));assert.equal(dashboard.includes('f06-filter-size'),false);assert.equal(dashboard.includes('f06-analysis-scope'),false);assert.equal(dashboard.includes('Generate New'),false);
   assert.equal(dashboard.includes('f06-filter-type'),false); assert.ok(dashboard.includes('f06-filter-review'));
   assert.equal(JSON.stringify(item), original);
 });
@@ -298,7 +300,7 @@ test('Store Admin drawer retains captured stock and utility in collapsed Analysi
   const html = renderToStaticMarkup(createElement(F06RecommendationDetailContent, { item, compact: true }));
   assert.match(html, /<details[^>]*><summary[^>]*>[\s\S]*?Analysis information/);
   assert.ok(html.includes('Historical utility'));assert.doesNotMatch(html,/Review History/);
-  assert.ok(html.includes('Stock at creation'));for(const label of ['Input hash','Matrix hash','Rule version','Fingerprint'])assert.equal(html.includes(label),false);assert.equal(item.sources[0].inputHash,'input');
+  assert.ok(html.includes('Product information at generation'));for(const label of ['Input hash','Matrix hash','Rule version','Fingerprint'])assert.equal(html.includes(label),false);assert.equal(item.sources[0].inputHash,'input');
 });
 
 test('Store Admin list names are deduplicated, cached across pages/details and never block results', async t => {
