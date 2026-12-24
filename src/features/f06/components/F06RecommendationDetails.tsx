@@ -28,35 +28,48 @@ export function F06EligibilityCheck({title,check,names={},children}:{title:strin
   </section>;
 }
 function Percent({value}:{value:Parameters<typeof detailPercentage>[0]}){const percent=detailPercentage(value);return <span title={'Recorded value: '+percent.exact}>{percent.display}</span>;}
+function GenerationValue({saved,changed,checkedAt,sameDisplay,alignRight=false,stockChanged=false}:{saved:ReactNode;changed?:ReactNode;checkedAt:string;sameDisplay?:boolean;alignRight?:boolean;stockChanged?:boolean}){
+ return <>
+  <div className={'flex flex-wrap items-center gap-x-1.5 gap-y-1 break-words '+(alignRight?'justify-end':'')}>
+   <span className={'min-w-0 '+(changed!==undefined?'text-[#6D7974]':'')} data-saved-value>{saved}</span>
+   {changed!==undefined&&<><span aria-hidden="true" className="text-xs text-[#6D7974]">→</span><span className="sr-only"> changed to </span><span className="min-w-0" data-current-value>{changed}</span></>}
+   {stockChanged&&<span className="ml-auto rounded-full bg-[#F4DFCF] px-2 py-0.5 text-xs font-medium text-[#984018]">Stock changed</span>}
+  </div>
+  {changed!==undefined&&<p className="mt-0.5 break-words text-xs font-normal text-[#6D7974]">{sameDisplay&&'Change below display precision. '}Checked <time dateTime={checkedAt}>{miningDate(checkedAt)}</time></p>}
+ </>;
+}
 function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<number,string>}){
  const checks=[{label:'At generation',check:item.generationEligibility},{label:'Current check',check:item.currentEligibility}];
  const [atGeneration,currentCheck]=checks.map(({check})=>new Map(check.products.map(product=>[product.productId,product])));
  const stock=(quantity:number|undefined)=>quantity===undefined?'Unavailable':recommendationNumber(quantity)+(quantity===1?' unit':' units');
  const currentCheckedAt=item.currentEligibility.checkedAt;
- return <section aria-label="Product information at generation" className="space-y-2">
-  <h4 className="text-sm font-semibold">Product information at generation</h4>
-  <p className="text-xs text-[#6D7974]">Captured <time dateTime={item.generationEligibility.checkedAt}>{miningDate(item.generationEligibility.checkedAt)}</time></p>
+ return <section aria-label="Product information at generation" className="space-y-3">
+  <h4 className="text-base font-semibold text-[#243B30]">Product information at generation</h4>
+  <p className="text-sm text-[#6D7974]">Recorded on <time dateTime={item.generationEligibility.checkedAt}>{miningDate(item.generationEligibility.checkedAt)}</time></p>
   {item.productIds.map(id=>{
    const name=names[id]||'Product name unavailable';
    const before=atGeneration.get(id),after=currentCheck.get(id);
    const beforeScore=detailExpiryScore(before?.expiryPriorityScore),afterScore=detailExpiryScore(after?.expiryPriorityScore);
    const scoreChanged=before&&after&&detailExpiryScoreChanged(before.expiryPriorityScore,after.expiryPriorityScore);
+   const stockChanged=before!==undefined&&after!==undefined&&before.sellableQuantity!==after.sellableQuantity;
    const rows:[string,ReactNode,ReactNode?,boolean?][]=[
     ['Expiry Priority Score',beforeScore,scoreChanged?afterScore:undefined,scoreChanged&&beforeScore===afterScore],
-    ['Sellable stock',stock(before?.sellableQuantity),before&&after&&before.sellableQuantity!==after.sellableQuantity?stock(after.sellableQuantity):undefined],
-    ['Availability',before?<RecommendationBadge status={before.status}/>:'Unavailable',before&&after&&before.status!==after.status?<RecommendationBadge status={after.status}/>:undefined],
+    ['Sellable stock',stock(before?.sellableQuantity),stockChanged?stock(after.sellableQuantity):undefined],
    ];
-   return <div key={id} data-product-at-generation={id} className="min-w-0 rounded-xl border border-[#E7E2D8] bg-[#F5F6F3] px-3">
-    <h5 className="break-words py-2.5 text-sm font-semibold text-[#243B30]">{name}</h5>
-    <dl className="text-xs tabular-nums">
-     {rows.map(([metric,saved,changed,sameDisplay])=><div key={metric} data-generation-metric={metric} className="grid grid-cols-[minmax(0,2fr)_minmax(0,3fr)] items-baseline gap-x-2 border-t border-[#E7E2D8] py-1.5">
-      <dt className="break-words font-medium text-[#586C60]">{metric}</dt>
-      <dd className="min-w-0 text-[#243B30] [&_[data-status]]:max-w-full [&_[data-status]]:whitespace-normal [&_[data-status]]:px-1.5 [&_[data-status]]:py-0.5 [&_[data-status]]:[overflow-wrap:anywhere]">
-       <div className="flex flex-wrap items-center gap-x-1.5 gap-y-1 break-words">
-        <span className="min-w-0" data-saved-value>{saved}</span>
-        {changed!==undefined&&<><span aria-hidden="true" className="text-[#6D7974]">→</span><span className="sr-only"> changed to </span><span className="min-w-0 font-medium" data-current-value>{changed}</span></>}
-       </div>
-       {changed!==undefined&&<p className="mt-0.5 break-words text-[#6D7974]">{sameDisplay&&'Change below display precision. '}Checked <time dateTime={currentCheckedAt}>{miningDate(currentCheckedAt)}</time></p>}
+   const availabilityChanged=before&&after&&before.status!==after.status;
+   return <div key={id} data-product-at-generation={id} className="min-w-0 rounded-2xl bg-[#F2F4F1] p-3.5">
+    <header className="flex items-start justify-between gap-2">
+     <h5 className="min-w-0 break-words text-base font-semibold text-[#243B30]">{name}</h5>
+     <div data-generation-metric="Availability" className="max-w-3/5 min-w-0 text-right text-xs text-[#243B30] [&_[data-status]]:max-w-full [&_[data-status]]:whitespace-normal [&_[data-status]]:px-1.5 [&_[data-status]]:py-0.5 [&_[data-status]]:[overflow-wrap:anywhere]">
+      <span className="sr-only">Availability at generation</span>
+      <GenerationValue saved={before?<RecommendationBadge status={before.status}/>:'Unavailable'} changed={availabilityChanged?<RecommendationBadge status={after.status}/>:undefined} checkedAt={currentCheckedAt} alignRight/>
+     </div>
+    </header>
+    <dl className="mt-3 grid grid-cols-2 gap-3 tabular-nums">
+     {rows.map(([metric,saved,changed,sameDisplay])=><div key={metric} data-generation-metric={metric} className="min-w-0">
+      <dt className="break-words text-sm text-[#586C60]">{metric}</dt>
+      <dd className="mt-2 min-w-0 text-base font-semibold text-[#243B30] sm:text-lg">
+       <GenerationValue saved={saved} changed={changed} sameDisplay={sameDisplay} checkedAt={currentCheckedAt} stockChanged={metric==='Sellable stock'&&stockChanged}/>
       </dd>
      </div>)}
     </dl>
@@ -65,7 +78,7 @@ function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<
      const warnings=[...new Set(product.warnings)].map(message=>recommendationWarning(message,names));
      if(product.expiryStatus==='MISSING_METADATA'&&!warnings.length)warnings.push('Required expiry information needs checking.');
      if(product.productStatus!=='ACTIVE')warnings.unshift(label(product.productStatus)+' product');
-     return warnings.length>0&&<ul key={checks[index].label} className="space-y-1 border-t border-[#E7E2D8] px-1 py-2 text-xs text-amber-900">
+     return warnings.length>0&&<ul key={checks[index].label} className="mt-2 space-y-1 text-xs text-amber-900">
       {warnings.map((warning,indexOfWarning)=><li key={indexOfWarning}><span className="font-semibold">{checks[index].label}: </span>{warning}</li>)}
      </ul>;
     })}

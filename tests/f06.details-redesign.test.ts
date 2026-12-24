@@ -23,8 +23,9 @@ test('metric captions use real counts, equal columns and directional evidence',(
 
 test('analysis accordion stays collapsed and keeps stock warnings and check times',()=>{
  const item=recommendation(),before=JSON.stringify(item),html=render(h(F06RecommendationDetailContent,{item,names:{31:'Milk',32:'Bread'}}));const analysis=html.slice(html.indexOf('<details'));
- for(const text of ['lucide-chart-column','lucide-chevron-down','Historical utility','Analysis date','Product information at generation','Utility score is not revenue or profit.','bg-[#F5F6F3]','grid-cols-2'])assert.ok(analysis.includes(text),text);
- assert.doesNotMatch(analysis,/<details[^>]* open|data-current-value|<table/);assert.equal((analysis.match(/data-status="ELIGIBLE"/g)||[]).length,2);
+ for(const text of ['lucide-chart-column','lucide-chevron-down','Historical utility','Analysis date','Product information at generation','Utility score is not revenue or profit.','bg-[#F2F4F1]','grid-cols-2'])assert.ok(analysis.includes(text),text);
+ assert.doesNotMatch(analysis,/<details[^>]* open|data-current-value|Stock changed|<table/);assert.equal((analysis.match(/data-status="ELIGIBLE"/g)||[]).length,2);
+ assert.equal((analysis.match(/<header[^>]*>[\s\S]*?data-generation-metric="Availability"[\s\S]*?<\/header>/g)||[]).length,2);
  assert.equal((analysis.match(/<time /g)||[]).length,1);assert.equal(JSON.stringify(item),before);
  const changed={...item,generationEligibility:{...eligibility(),products:eligibility().products.map((p,i)=>i===0?{...p,status:'INELIGIBLE' as const,warnings:['Historical stock warning']}:p)}};const alternate=render(h(F06RecommendationDetailContent,{item:changed})).split('<details')[1];assert.ok(alternate.includes('data-status="INELIGIBLE"'));assert.ok(alternate.includes('Historical stock warning'));
 });
@@ -45,11 +46,13 @@ test('comparison pairs by product ID across reordered and missing entries, prese
  const [milk,bread]=[31,32].map(id=>analysis.split('data-product-at-generation="'+id+'"')[1].split('</dl>')[0]);
  assert.match(milk,/data-saved-value="true">0\.1235[\s\S]*?data-current-value="true">0\.375/);
  assert.match(milk,/data-saved-value="true">10 units[\s\S]*?data-current-value="true">0 units/);
+ assert.match(milk,/Stock changed/);
  assert.match(milk,/data-status="ELIGIBLE"[\s\S]*data-status="INELIGIBLE"/);
+ assert.match(milk,/<header[^>]*>[\s\S]*?data-status="INELIGIBLE"[\s\S]*?<time [^>]*>[\s\S]*?<\/header>/);
  assert.equal((milk.match(/<time /g)||[]).length,3);
  assert.match(bread,/data-saved-value="true">0<\/span>/);
  assert.match(bread,/data-saved-value="true">10 units<\/span>/);
- assert.doesNotMatch(bread,/data-current-value|<time/);
+ assert.doesNotMatch(bread,/data-current-value|Stock changed|<time/);
  assert.equal(item.generationEligibility.products[1].expiryPriorityScore,0.123456);
 });
 
@@ -61,6 +64,7 @@ test('score changes use exact numeric equality even when values round to the sam
  assert.equal((html.match(/data-current-value=/g)||[]).length,1);
  assert.match(html,/data-saved-value="true">0\.1235[\s\S]*?data-current-value="true">0\.1235/);
  assert.match(html,/Change below display precision/);
+ assert.doesNotMatch(html,/Stock changed/);
 });
 
 test('analysis lists bounded season warnings and omits diagnostic explanations',()=>{
