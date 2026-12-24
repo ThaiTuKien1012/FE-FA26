@@ -107,8 +107,10 @@ test('rule explanations keep actual values, two FBT conditions, exact percent pr
 test('Selling Priority shows exact relevant batches, complete product total and retains the original recommendation evidence',()=>{
   const item=recommendation(),before=JSON.stringify(item),products={31:ready(page({productId:31},[batch(),{...batch(31,240),remainingQuantity:1,expiryDate:'2026-11-27'}],8)),32:ready(page({productId:32},[],0))};
   const html=render(createElement(F06SellingPriorityContent,{ids:item.productIds,names:{31:'Milk',32:'Cookies'},products,refresh:()=>{}}));
-  assert.ok(html.includes('Selling Priority'));assert.ok(html.includes('Batch #239'));assert.ok(html.includes('Batch #240'));assert.ok(html.includes('1 unit remaining'));assert.ok(html.includes('Showing 2 of 8 due batches'));assert.equal(html.includes('Cookies'),false);
+  assert.ok(html.includes('Expiring Soon'));assert.ok(html.includes('title="Batch #239"'));assert.ok(html.includes('title="Batch #240"'));assert.ok(html.includes('Lot 2'));assert.ok(html.includes('aria-label="Refresh expiry status"'));assert.ok(html.includes('1 unit remaining'));assert.ok(html.includes('Showing 2 of 8 due batches'));assert.equal(html.includes('Cookies'),false);
   assert.equal(JSON.stringify(item),before);assert.equal(render(createElement(F06SellingPriorityContent,{ids:[32],products,refresh:()=>{}})),'');
+  assert.match(render(createElement(F06SellingPriorityContent,{ids:[32],products:{},refresh:()=>{}})), /Checking expiry status/);
+  assert.match(render(createElement(F06SellingPriorityContent,{ids:[32],products:{32:{status:'error',data:null,readAt:0}},refresh:()=>{}})), /expiry information is unavailable/);
   const tiles=render(createElement(F06ProductTiles,{ids:[31,32],names:{31:'Milk',32:'Cookies'},expiryPriority:new Set([31])}));assert.equal((tiles.match(/data-expiry-product=/g)??[]).length,1);assert.ok(tiles.includes('data-expiry-product="31"'));
 });
 test('rules retain all five exact values in four groups, proper units and no technical version heading',()=>{
