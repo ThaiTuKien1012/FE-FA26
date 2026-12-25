@@ -1,3 +1,4 @@
+import { MANUAL_REFUND_ENABLED } from '../../config/features';
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
@@ -242,7 +243,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
         </div>
       </div>}
       <OrderAmounts order={order} />
-      {!readOnly && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
+      {MANUAL_REFUND_ENABLED && !readOnly && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
         && <RefundForm order={order} reload={resource.reload} onRecorded={() => setFeedback({ success: 'Manual refund recorded. No provider refund was sent.' })} />}
     </>}
   </section>;

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
-import { BANK_TRANSFER_ENABLED } from '../src/config/features';
+import { BANK_TRANSFER_ENABLED, MANUAL_REFUND_ENABLED } from '../src/config/features';
 import { createCustomerApi } from '../src/features/customer/customer.api';
 import { createPaymentOperationsApi } from '../src/features/f12/paymentOperations.api';
 import { ROLE_PERMISSIONS } from '../src/services/authService';
@@ -18,9 +18,13 @@ test('payment operations have no route, permission or menu entry while bank tran
   for (const entry of entries) assert.match(entry, /BANK_TRANSFER_ENABLED &&/);
 });
 
-test('the staff order detail keeps the manual refund', () => {
+test('the manual refund form is off by default and has its own flag', () => {
+  assert.equal(MANUAL_REFUND_ENABLED, false); // off unless VITE_PASPM_MANUAL_REFUND=true
   assert.equal(getScreenFromPathname('/store/orders'), 'store-orders');
-  assert.match(readFileSync(new URL('../src/features/f12/StoreOrdersView.tsx', import.meta.url), 'utf8'), /Record a manual refund/);
+  const view = readFileSync(new URL('../src/features/f12/StoreOrdersView.tsx', import.meta.url), 'utf8');
+  assert.match(view, /\{MANUAL_REFUND_ENABLED && !readOnly[^\n]*\n\s*&& <RefundForm/);
+  assert.equal(view.split('<RefundForm').length, 2);
+  assert.doesNotMatch(view, /BANK_TRANSFER_ENABLED/);
 });
 
 test('customer payment read keeps scoped order ID and nullable transfer details', async () => {
