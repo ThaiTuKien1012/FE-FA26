@@ -54,6 +54,7 @@ async function fill(selector, value) {
 }
 const navigate = path => evaluate(`history.pushState({}, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`);
 
+const manualRefund = process.env.VITE_PASPM_MANUAL_REFUND === 'true';
 const state = {
   role: 'MERCHANDISER', nextWrite: 'conflict', nextRead: 'normal', reads: 0, writes: [],
   order: { orderId: 320, fulfillmentStatus: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 18000,
@@ -221,12 +222,15 @@ try {
   assert.equal(state.writes.length, pickupWrites + 3);
   assert.equal(state.writes.at(-1).expectedVersion, 2);
   assert.equal(state.order.paymentStatus, 'PAID');
-  await fill('input[type="number"]', '5000');
-  await fill('input[maxlength="500"]', 'Returned item');
-  await fill('input[maxlength="128"]', 'RF-1');
-  await click('button', 'Record refund');
-  await has('Manual refund recorded.');
-  assert.equal(state.order.paymentStatus, 'PARTIALLY_REFUNDED');
+  assert.equal(await evaluate("/refund/i.test(document.querySelector('main').innerText)"), manualRefund, 'the refund form follows its own flag');
+  if (manualRefund) {
+    await fill('input[type="number"]', '5000');
+    await fill('input[maxlength="500"]', 'Returned item');
+    await fill('input[maxlength="128"]', 'RF-1');
+    await click('button', 'Record refund');
+    await has('Manual refund recorded.');
+    assert.equal(state.order.paymentStatus, 'PARTIALLY_REFUNDED');
+  }
   if (evidence) await mkdir(evidence, { recursive: true });
   for (const width of [390, 768, 1280, 1440]) {
     await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
@@ -237,7 +241,7 @@ try {
     }
   }
   assert.deepEqual(browserErrors, []);
-  console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser read only, Store Admin completion, unpaid pickup through PREPARING and READY, manual refund, missing order, responsive 390/768/1280/1440.');
+  console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser read only, Store Admin completion, unpaid pickup through PREPARING and READY, refund form behind its own flag, missing order, responsive 390/768/1280/1440.');
 } finally {
   ws?.close();
   if (chrome.exitCode === null && chrome.signalCode === null) {
