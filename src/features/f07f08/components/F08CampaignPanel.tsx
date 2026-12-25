@@ -11,7 +11,7 @@ import { LayoutStatus } from './F07LayoutDesigner';
 const nextDay = (date: string) => { const day = new Date(date + 'T00:00:00Z'); day.setUTCDate(day.getUTCDate() + 1); return day.toISOString().slice(0, 10); };
 interface Props {
   campaign: CampaignView; a: LayoutView; b: LayoutView; reports: CampaignReport[]; snapshot?: LayoutSnapshot;
-  merchant: boolean; storeAdmin: boolean; busy: boolean; dirty: boolean; active: ActiveLayout | null; feedbackError: string; feedbackNotice: string;
+  merchant: boolean; storeAdmin: boolean; busy: boolean; dirty: boolean; active: ActiveLayout | null;
   embedded?: boolean;
   onDecide: (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => void;
   onAction: (kind: 'publish' | 'withdraw' | 'activate' | 'end' | 'rollback') => void;
@@ -19,7 +19,7 @@ interface Props {
   onSimulate: (start: string, end: string) => void; onDesign: () => void;
 }
 
-export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, storeAdmin, busy, dirty, active, feedbackError, feedbackNotice, embedded, onDecide, onAction, onReject, onSimulate, onDesign }: Props) {
+export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, storeAdmin, busy, dirty, active, embedded, onDecide, onAction, onReject, onSimulate, onDesign }: Props) {
   const [start, setStart] = useState('');
   const [end, setEnd] = useState('');
   const [reportId, setReportId] = useState<number | null>(null);
@@ -48,7 +48,6 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         {merchant && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}>Withdraw to edit</button>}
         <button className="f07-button" onClick={onDesign}>Review selected Layout {selected?.role ?? (campaign.decision === 'CHOOSE_B' ? 'B' : 'A')} <ArrowUpRight size={15} /></button>
       </div>
-      {feedbackError && <p role="alert" className="f07-alert">{feedbackError}</p>}
     </div>
     {reports.length > 0 && <details className="f07-panel f08-live-reports"><summary>Past analysis</summary><label className="f07-field">Saved reports<select aria-label="Saved simulation reports" value={report?.reportId} onChange={e => setReportId(Number(e.target.value))}>{reports.map(item => <option key={item.reportId} value={item.reportId}>Report #{item.reportId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>{report && <F08ReportDetails report={report} snapshotUtility={snapshotUtility} />}</details>}
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
@@ -78,8 +77,6 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       </div>
       {storeAdmin && <div className="f08-live-manage"><button className="f07-button" disabled={disabled} onClick={() => onAction('end')}>End campaign</button>
         <button className="f07-button" disabled={disabled} onClick={() => onAction('rollback')}><RotateCcw size={15} />Restore previous campaign</button></div>}
-      {feedbackError && <p role="alert" className="f07-alert">{feedbackError}</p>}
-      {feedbackNotice && <p role="status" className="f07-success">{feedbackNotice}</p>}
     </div>
     {reports.length > 0 && <details className="f07-panel f08-live-reports">
       <summary>Past analysis</summary>
@@ -89,8 +86,13 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   const SimulationContainer = embedded ? 'details' : 'div';
-  return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="F08 Campaign and simulation">
-    {!(embedded && canChoose) && <div className="f07-panel f07-campaign-card">
+  return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="Campaign and simulation">
+    {embedded && campaign.status === 'ENDED' && <div className="f07-panel f08-review-card">
+      <h2>Campaign ended</h2>
+      <p>This campaign is no longer visible to customers.</p>
+      <div><button type="button" className="f07-button" onClick={onDesign}>View products <ArrowUpRight size={15} /></button></div>
+    </div>}
+    {!(embedded && (canChoose || campaign.status === 'ENDED')) && <div className="f07-panel f07-campaign-card">
       <div className="f07-campaign-heading"><div><h2>{embedded ? 'Choose a layout to send for review' : campaign.name}</h2>{embedded && <p className="f07-muted">Store Admin will review your choice before it goes live.</p>}</div>{!embedded && <LayoutStatus value={campaign.status} />}</div>
       {!embedded && <p className="f07-muted">{active?.defaultLayout ? 'The default layout is active on the storefront.' : 'Active storefront campaign: ' + active?.campaign?.name}</p>}
       {dirty && <p role="status" className="f07-warning">Save or discard your Layout B changes before making campaign decisions.</p>}
@@ -114,7 +116,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         {merchant && campaign.status === 'DRAFT' && <button className="f07-button f07-primary" disabled={disabled || !campaign.decision || !selected?.valid || selected.status !== 'READY'} onClick={() => onAction('publish')}><Send size={14} />{embedded ? 'Send to Store Admin' : 'Publish campaign'}</button>}
         {campaign.status === 'ENDED' && <p className="f07-muted">This campaign is no longer shown in your store. {active?.defaultLayout ? 'Your store is showing its usual product catalogue.' : `Customers are now seeing ${active?.campaign?.name ?? 'another campaign'}.`} To show a new layout, create a new campaign.</p>}
         {!merchant && campaign.status === 'DRAFT' && <p className="f07-muted">Waiting for a Merchandiser to choose and publish a layout.</p>}
-      </div>{feedbackError && <p role="alert" className="f07-alert">{feedbackError}</p>}{feedbackNotice && <p role="status" className="f07-success">{feedbackNotice}</p>}</div></div>
+      </div></div></div>
     </div>}
     <SimulationContainer className="f07-panel f07-campaign-card f08-simulation-panel">
       {embedded && <summary>Compare with past sales (optional)</summary>}

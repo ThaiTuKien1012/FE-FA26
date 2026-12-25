@@ -60,7 +60,7 @@ async function request<T>(path: string, access: Access = 'read', init: RequestIn
     const fallback: Record<number, string> = { 400: 'Check the information and try again.', 401: 'Your session needs attention. Please sign in again.', 403: 'Access denied. Your account does not have permission.', 404: 'This item is unavailable in your store.', 405: 'This action is no longer supported.', 409: 'The data changed. Reload before trying again.' };
     throw new F03ApiError(response.status, data?.error || data?.message || fallback[response.status] || 'Unable to complete the request. Please try again.', data?.code);
   }
-  if (response.ok && parseError) throw new F03ApiError(502, parseError instanceof Error ? parseError.message : 'Invalid F03 response.');
+  if (response.ok && parseError) throw new F03ApiError(502, parseError instanceof Error ? parseError.message : 'Invalid response.');
   if (empty) return undefined as T;
   if (!data || typeof data !== 'object') throw new F03ApiError(502, 'The server returned an unreadable response. Refresh to try again.');
   return data as T;

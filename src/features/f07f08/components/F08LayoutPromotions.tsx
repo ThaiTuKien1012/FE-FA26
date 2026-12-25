@@ -1,13 +1,15 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { BadgePercent, Plus } from 'lucide-react';
+import { formatDateTime } from '../../../utils/dateTime';
 import { formatWholeVnd } from '../../../utils/money';
 import { storeApi, type F02Product } from '../../store/store.api';
 import type { LayoutView } from '../f07f08.api';
-import { previewPromotionPrice, promotionApi, promotionPayload, promotionTargets, promotionTimeInput, type PromotionDraft, type PromotionRecord } from '../f08.promotions';
+import { namePromotions, previewPromotionPrice, promotionApi, promotionLabel, promotionPayload, promotionTargets, promotionTimeInput, type PromotionDraft, type PromotionRecord } from '../f08.promotions';
 
 interface Props {
   campaignId: number; layouts: LayoutView[]; selectedLayoutId: number | null;
   editable: boolean; disabled: boolean; canFindProduct: (role: 'A' | 'B') => boolean; onFindProduct: (role: 'A' | 'B') => void;
+  quickOffer?: { targetKey: string; onClose: () => void; onSaved: () => void };
 }
 
 const empty: PromotionDraft = {
@@ -17,10 +19,9 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : Str
 const money = (value: number | null) => value === null ? '—' : formatWholeVnd(value);
 const offerLabel = (record: PromotionRecord) => record.discountType === 'PERCENT' ? `${record.discountValue}% off`
   : record.discountType === 'FIXED_AMOUNT' ? `${formatWholeVnd(record.discountValue)} off` : `Fixed price ${formatWholeVnd(record.discountValue)}`;
-const formatUtc = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
-const timeLabel = (instant: string) => `${formatUtc.format(new Date(instant))} UTC`;
+const timeLabel = (instant: string) => formatDateTime(instant, 'Asia/Ho_Chi_Minh');
 
-export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled, canFindProduct, onFindProduct }: Props) {
+export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled, canFindProduct, onFindProduct, quickOffer }: Props) {
   const titleId = useId();
   const dialog = useRef<HTMLDialogElement>(null);
   const [layoutId, setLayoutId] = useState(selectedLayoutId ?? layouts[0]?.layoutId);
@@ -29,7 +30,7 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
   const [listRevision, setListRevision] = useState(0);
   const [editing, setEditing] = useState<PromotionRecord>();
   const [draft, setDraft] = useState(empty);
-  const [targetKey, setTargetKey] = useState('');
+  const [targetKey, setTargetKey] = useState(quickOffer?.targetKey ?? '');
   const [error, setError] = useState('');
   const [formError, setFormError] = useState('');
   const [status, setStatus] = useState('');
@@ -43,6 +44,7 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
   const visible = records.filter(record => record.layoutId === layoutId);
 
   useEffect(() => {
+    if (quickOffer) return;
     let mounted = true;
     setListing(true);
     setError('');
@@ -50,7 +52,13 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
       .catch(cause => { if (mounted) setError(message(cause)); })
       .finally(() => { if (mounted) setListing(false); });
     return () => { mounted = false; };
-  }, [campaignId, listRevision]);
+  }, [campaignId, listRevision, quickOffer]);
+
+  const isQuickOffer = Boolean(quickOffer);
+  useEffect(() => {
+    const element = dialog.current;
+    if (isQuickOffer && element && !element.open) element.showModal();
+  }, [isQuickOffer]);
 
   useEffect(() => {
     if (selectedLayoutId !== null) setLayoutId(selectedLayoutId);
@@ -88,6 +96,11 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     dialog.current?.showModal();
   }
 
+  function closeOffer() {
+    dialog.current?.close();
+    quickOffer?.onClose();
+  }
+
   async function editOffer(record: PromotionRecord) {
     setError('');
     setPending(true);
@@ -114,8 +127,13 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
       const saved = await promotionApi.save(campaignId, promotionPayload(layoutId, target, draft, editing), editing);
       setRecords(previous => editing ? previous.map(record => record.promotionId === saved.promotionId ? saved : record) : [...previous, saved]);
       setStatus('Offer saved.');
-      dialog.current?.close();
-    } catch (cause) { setFormError(message(cause)); }
+      quickOffer?.onSaved();
+      closeOffer();
+    } catch (cause) {
+      // A quick offer has no list on screen; read the offers so that the message can name them.
+      const known = quickOffer ? await promotionApi.list(campaignId).catch(() => records) : records;
+      setFormError(namePromotions(message(cause), known, layouts));
+    }
     finally { setPending(false); }
   }
 
@@ -130,7 +148,7 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     finally { setPending(false); }
   }
 
-  return <section className="f07-panel f07-campaign-card" aria-label="Layout Promotions">
+  const list = <>
     <div className="f07-panel-heading"><div><h2>Layout Promotions</h2>
       <p className="f07-muted">Eligible offers apply on the selected active layout.</p></div>
       {editable && <div className="f07-actions">
@@ -150,12 +168,10 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     {error && <div role="alert" className="f07-warning">{error} <button type="button" className="f07-button" disabled={listing || pending || disabled} onClick={() => setListRevision(value => value + 1)}>Reload offers</button></div>}
     {status && <p role="status" className="f07-check-status is-valid">{status}</p>}
     <div className="f07-library-list">{visible.map(record => {
-      const recordTarget = targets.find(item => item.productId === record.productId && item.blockNo === record.blockNo);
-      const targetLabel = recordTarget?.label ?? (record.productId ? `Product #${record.productId}` : `Bundle Block ${record.blockNo}`);
       return <article key={record.promotionId} className="f07-library-card">
-        <div className="f07-card-heading"><strong>{targetLabel}</strong>
+        <div className="f07-card-heading"><strong>{promotionLabel(record, layouts)}</strong>
           <span className="f07-type f07-tone-amber">{offerLabel(record)}</span></div>
-        <p className="f07-muted">{timeLabel(record.startsAt)} to {timeLabel(record.endsAt)}</p>
+        <p className="f07-muted">{timeLabel(record.startsAt)} to {timeLabel(record.endsAt)} (Vietnam time)</p>
         {record.referencePrice !== null && <p className="f07-muted">Standard {money(record.referencePrice)} · Offer {money(record.finalPrice)}</p>}
         {record.allowBelowCost && <p className="f07-muted">{record.approvedBy != null ? 'Below-cost offer approved.' : 'Store Admin approval required for below-cost pricing.'} {record.belowCostReason}</p>}
         {editable && !record.activatedAt && <div className="f07-actions">
@@ -170,12 +186,16 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
       onClick={() => void check()} disabled={pending || disabled}>Check saved offers</button>
       {validation?.valid && <span role="status" className="f07-check-status is-valid">Saved offers passed validation.</span>}
     </div>}
-    {validation && !validation.valid && <ul role="alert" className="f07-validation">{validation.errors.map(error => <li key={error}>{error}</li>)}</ul>}
-    <dialog ref={dialog} className="f07-modal f07-panel" aria-labelledby={titleId}
-      onCancel={event => { if (pending) event.preventDefault(); }}>
+    {validation && !validation.valid && <ul role="alert" className="f07-validation">{validation.errors.map(error => <li key={error}>{namePromotions(error, records, layouts)}</li>)}</ul>}
+  </>;
+
+  const offerDialog = <dialog ref={dialog} className="f07-modal f07-panel" aria-labelledby={titleId}
+      onCancel={event => { event.preventDefault(); if (!pending) closeOffer(); }}>
       <form onSubmit={event => { event.preventDefault(); void save(); }}>
         <div className="f07-panel-heading"><h2 id={titleId}><BadgePercent size={18} /> {editing ? 'Edit offer' : 'Add promotion offer'}</h2></div>
-        <label className="f07-field">Offer target<select autoFocus required value={targetKey} disabled={pending || disabled} onChange={event => {
+        {quickOffer ? <p className="f07-offer-target">
+          <span>Layout {layout?.role}</span><strong>{target?.label}</strong>
+        </p> : <label className="f07-field">Offer target<select autoFocus required value={targetKey} disabled={pending || disabled} onChange={event => {
           setTargetKey(event.target.value); change('discountType', 'PERCENT');
         }}><option value="">Choose a saved Product or Bundle</option>
           {(['PRODUCT', 'BUNDLE'] as const).map(type => {
@@ -184,8 +204,8 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
               {group.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}
             </optgroup>;
           })}
-        </select></label>
-        {layout && canFindProduct(layout.role) && !targets.some(item => item.type === 'PRODUCT') && <button type="button" className="f07-button"
+        </select></label>}
+        {!quickOffer && layout && canFindProduct(layout.role) && !targets.some(item => item.type === 'PRODUCT') && <button type="button" className="f07-button"
           disabled={pending || disabled} onClick={() => { dialog.current?.close(); onFindProduct(layout.role); }}>Find product for offer</button>}
         <div className="f07-form-grid">
           <label className="f07-field">Discount type<select value={draft.discountType} disabled={pending || disabled}
@@ -194,16 +214,16 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
             {target?.type === 'PRODUCT' && <option value="FIXED_AMOUNT">Fixed amount</option>}
             {target?.type === 'BUNDLE' && <option value="FIXED_PRICE">Fixed price</option>}
           </select></label>
-          <label className="f07-field">Discount value<input required min="0" step="0.01" type="number" disabled={pending || disabled}
+          <label className="f07-field">Discount value<input autoFocus={isQuickOffer} required min="0" step="0.01" type="number" disabled={pending || disabled}
             value={draft.discountValue} onChange={event => change('discountValue', event.target.value)} /></label>
-          <label className="f07-field">Starts at (UTC)<input required type="datetime-local" step="1" disabled={pending || disabled}
+          <label className="f07-field">Starts at (Vietnam time)<input required type="datetime-local" step="1" disabled={pending || disabled}
             value={draft.startsAt} onChange={event => change('startsAt', event.target.value)} /></label>
-          <label className="f07-field">Ends at (UTC)<input required type="datetime-local" step="1" disabled={pending || disabled}
+          <label className="f07-field">Ends at (Vietnam time)<input required type="datetime-local" step="1" disabled={pending || disabled}
             value={draft.endsAt} onChange={event => change('endsAt', event.target.value)} /></label>
         </div>
         {target && !currentPrices && <p role="status" className="f07-muted">Loading catalogue prices…</p>}
         {currentPrices?.error && <p className="f07-muted">{currentPrices.error} The server will validate saved pricing.</p>}
-        {preview && <p className="f07-readonly">Standard <strong>{money(preview.standardPrice)}</strong> · Estimated offer <strong>{money(preview.estimatedPrice)}</strong></p>}
+        {preview && <p className="f07-readonly">Current price <strong>{money(preview.standardPrice)}</strong> → Estimated offer <strong>{money(preview.estimatedPrice)}</strong></p>}
         {preview?.belowCost && <p className="f07-warning" role="status">Estimated price is below cost. A reason and Store Admin approval at activation are required.</p>}
         {previewError && <p className="f07-warning" role="alert">{previewError}</p>}
         <label className="f07-muted"><input type="checkbox" checked={draft.allowBelowCost} disabled={pending || disabled}
@@ -212,12 +232,17 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
           value={draft.belowCostReason} onChange={event => change('belowCostReason', event.target.value)} /></label>}
         {formError && <p className="f07-warning" role="alert">{formError}</p>}
         <div className="f07-actions f08-reject-actions">
-          <button type="button" className="f07-button" disabled={pending} onClick={() => dialog.current?.close()}>Cancel</button>
+          <button type="button" className="f07-button" disabled={pending} onClick={closeOffer}>Cancel</button>
           <button type="submit" className="f07-button f07-primary" disabled={!target || Boolean(previewError) || pending || disabled}>
             {pending ? 'Saving…' : editing ? 'Update offer' : 'Create offer'}
           </button>
         </div>
       </form>
-    </dialog>
+    </dialog>;
+
+  if (quickOffer) return offerDialog;
+  return <section className="f07-panel f07-campaign-card" aria-label="Layout Promotions">
+    {list}
+    {offerDialog}
   </section>;
 }

@@ -21,7 +21,7 @@ export function f04Message(message:string|null|undefined,depth=0):string {
   if(/exception|\bSQL\b|\bJDBC\b|JdbcTemplate|Hibernate|stack trace|\bat [\w.$]+\(|<\/?[a-z][^>]*>|\bJSON\b/i.test(message)||/[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+/.test(message)||/[{\[]\s*["{\[]/.test(message))return unreadable;
   const text=message.replace(/\(?\bHTTP\s+\d{3}\)?\s*[:·-]?\s*/gi,'').trim()
     .replace(/\bf03Eligible\b/g,'Product analysis').replace(/\b(?:source_order_id|sourceOrderId)\b/g,'Order ID').replace(/\b(?:occurred_at|occurredAt)\b/g,'Sale date and time')
-    .replace(/\b(?:unit_price|unitPrice)\b/g,'Unit price').replace(/\b(?:unit_cost|unitCost)\b/g,'Unit cost').replace(/^sku:/,'SKU:').replace(/\bbackend\b/gi,'system');
+    .replace(/\b(?:unit_price|unitPrice)\b/g,'Unit price').replace(/\b(?:unit_cost|unitCost)\b/g,'Unit cost').replace(/^sku:/,'SKU:').replace(/\bbackend\b/gi,'system').replace(/\bapproved F04 template\b/g,'approved template');
   return text||'The request could not be completed. Refresh and try again.';
 }
 

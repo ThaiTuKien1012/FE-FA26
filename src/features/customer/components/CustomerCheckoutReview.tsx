@@ -1,5 +1,7 @@
+import { CustomerAmountRows } from './CustomerAmountRows';
 import { useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, X } from 'lucide-react';
+import { createPortal } from 'react-dom';
+import { AlertCircle, ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError } from '../customer.api';
 import { isQuoteExpired } from '../customerCheckout';
@@ -79,7 +81,16 @@ export function CustomerCheckoutReview({ store, available }: { store: string; av
   return <div className="customer-checkout">
     <button type="button" className="customer-checkout-open" disabled={!available || pending}
       onClick={() => quote ? dialog.current?.showModal() : void loadQuote()}>{pending && !quote ? 'Preparing order…' : 'Checkout'} <ArrowRight size={18} aria-hidden="true" /></button>
-    {error && !quote && <p role="alert" className="customer-checkout-error">{error}</p>}
+    {error && !quote && createPortal(
+      <div className="fixed right-4 top-4 z-[1100] flex w-[min(480px,calc(100%-2rem))] items-start gap-2.5 rounded-xl border border-[#E8D0D0] bg-[#F8EEEE] p-3.5 text-sm leading-5 text-[#A63D40] shadow-lg">
+        <AlertCircle size={20} aria-hidden="true" className="shrink-0" />
+        <p role="alert" className="min-w-0 flex-1">{error}</p>
+        <button type="button" aria-label="Dismiss checkout notification" onClick={() => setError('')} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-black/5 focus-visible:outline-2">
+          <X size={16} aria-hidden="true" />
+        </button>
+      </div>,
+      document.body
+    )}
     <dialog ref={dialog} className="customer-checkout-dialog" aria-labelledby="checkout-heading">
       {quote && <>
         <header className="customer-checkout-heading"><div><span>CHECK YOUR ORDER</span><h2 id="checkout-heading" ref={heading} tabIndex={-1}>Review your order</h2>
@@ -88,11 +99,10 @@ export function CustomerCheckoutReview({ store, available }: { store: string; av
         <div className="customer-checkout-body">
           <section aria-label="Items in this order"><h3>Your items <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
-              <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span></div><strong>{money(item.lineTotal)}</strong>
+              <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>{item.discountAmount > 0 && <span>Discount −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
           <section className="customer-checkout-totals" aria-label="Order total">
-            <div><span>Subtotal</span><strong>{money(quote.subtotal)}</strong></div>
-            {quote.savings > 0 && <div><span>Discount</span><strong>−{money(quote.savings)}</strong></div>}
+            <CustomerAmountRows subtotal={quote.totalAmount} savings={quote.savings} />
             <div className="customer-checkout-grand-total"><span>Pay at pickup</span><strong>{money(quote.totalAmount)}</strong></div>
           </section>
           <p className="customer-checkout-expiry">Confirm by <time dateTime={quote.expiresAt}>{formatDateTime(quote.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</time>.</p>

@@ -37,3 +37,7 @@
   .customer-carts-item-image img{width:44px;height:44px}
   .customer-carts-overview.is-compact .customer-carts-store-footer{align-items:center;flex-direction:row}
 }
+.customer-carts-store-amounts{display:grid;gap:3px;color:#70877b;font-size:13px}
+.customer-carts-store-amounts>div{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:2px 14px}
+.customer-carts-store-amounts strong{white-space:nowrap;font-weight:600}
+.customer-carts-store-amounts .is-total strong{color:#07545a;font-size:18px;font-weight:700}

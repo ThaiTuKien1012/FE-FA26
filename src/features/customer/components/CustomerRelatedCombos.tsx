@@ -2,7 +2,8 @@ import { ArrowRight, PackageOpen } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
 import type { Placement } from '../customer.types';
 import { placementInteractionSource, recordCustomerInteraction, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
-import { customerBundlePrice, formatCustomerMoney } from '../customerMoney';
+import { customerBundleOffer, customerBundlePrice, formatCustomerMoney } from '../customerMoney';
+import { CustomerOfferDetails } from './CustomerOfferDetails';
 import { StoreImage } from './CustomerMedia';
 import { comboTitle } from './CustomerPlacementModules';
 
@@ -38,6 +39,7 @@ export function CustomerRelatedCombos({ combos, storeSlug, user, onBundle, onPro
           <h3>{title}</h3>
           <p>{products.length} items in this combo</p>
           <div className="customer-related-combo-total"><span>Combo total</span><strong>{formatCustomerMoney(customerBundlePrice(placement))}</strong></div>
+          <CustomerOfferDetails offer={customerBundleOffer(placement)} />
           <button type="button" className="customer-related-combo-cta" onClick={() => {
             const source = placementInteractionSource(storeSlug, placement);
             recordCustomerInteraction(user, 'CLICK', source);

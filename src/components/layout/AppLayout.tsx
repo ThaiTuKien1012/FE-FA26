@@ -1,7 +1,8 @@
+import { BANK_TRANSFER_ENABLED } from '../../config/features';
 import React, { useEffect, useState } from 'react';
 import {
   Package, BarChart3, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
-  Layers, Store, LayoutGrid, LayoutDashboard, LayoutTemplate, Settings, Upload, History, ReceiptText, Menu, X,
+  Layers, Store, LayoutGrid, LayoutDashboard, LayoutTemplate, Settings, Upload, History, ReceiptText, Tag, Menu, X,
   type LucideIcon
 } from 'lucide-react';
 import { ActiveNavScreen } from '../../types/mining';
@@ -71,7 +72,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   const isStoreAdmin = role === 'Store Admin';
   const isMerchandiser = role === 'Merchandiser';
   const isCustomer = role === 'End-Customer';
-  const compactPlanner = currentScreen === 'profile' || !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'f11-dashboard' || currentScreen === 'store-orders' || currentScreen === 'payment-operations' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
+  const compactPlanner = currentScreen === 'profile' || !isSystemAdmin && (currentScreen.startsWith('f03-') || currentScreen === 'f07-f08-workspace' || currentScreen === 'promotion-offers' || currentScreen === 'f11-dashboard' || currentScreen === 'store-orders' || currentScreen === 'payment-operations' || currentScreen === 'f05-mining' && (isStoreAdmin || isMerchandiser));
   const [plannerNavOpen, setPlannerNavOpen] = useState(false);
   useEffect(() => { setPlannerNavOpen(false); }, [currentScreen]);
 
@@ -113,7 +114,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <SidebarSection title="STORE">
                 <SidebarItem screen="my-store" label="My Store" icon={Store} active={currentScreen === 'my-store'} onNavigate={onNavigate} />
                 <SidebarItem screen="store-orders" label="Store Orders" icon={ReceiptText} active={currentScreen === 'store-orders'} onNavigate={onNavigate} />
-                {isStoreAdmin && <SidebarItem screen="payment-operations" label="Payment Operations" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
+                {BANK_TRANSFER_ENABLED && isStoreAdmin && <SidebarItem screen="payment-operations" label="Payment Operations" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
                 <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutDashboard} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
               </SidebarSection>
             )}
@@ -124,6 +125,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
+                  <SidebarItem screen="promotion-offers" label="Promotion Offers" icon={Tag} active={currentScreen === 'promotion-offers'} onNavigate={onNavigate} />
                 </SidebarSection>
                 <SidebarSection title="TRANSACTION REVIEW">
                   <SidebarItem screen="f04-import-history" label="Import History" icon={History} active={currentScreen === 'f04-import-history'} onNavigate={onNavigate} />
@@ -149,6 +151,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                   <SidebarItem screen="f05-mining" label="Product Analysis" icon={BarChart3} active={currentScreen === 'f05-mining'} onNavigate={onNavigate} />
                   <SidebarItem screen="f06-recommendations" label="Recommendations" icon={Zap} active={currentScreen === 'f06-recommendations'} onNavigate={onNavigate} />
                   <SidebarItem screen="f07-f08-workspace" label="Layouts & Campaigns" icon={LayoutGrid} active={currentScreen === 'f07-f08-workspace'} onNavigate={onNavigate} />
+                  <SidebarItem screen="promotion-offers" label="Promotion Offers" icon={Tag} active={currentScreen === 'promotion-offers'} onNavigate={onNavigate} />
                 </SidebarSection>
               </>
             )}
@@ -161,7 +164,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <SidebarSection title="SYSTEM MANAGEMENT">
                   <SidebarItem screen="admin-stores" label="Store Management" icon={Store} active={currentScreen === 'admin-stores'} onNavigate={onNavigate} />
                   <SidebarItem screen="users" label="Users & Roles" icon={Users} active={currentScreen === 'users'} onNavigate={onNavigate} />
-                  <SidebarItem screen="payment-operations" label="Payment Reconciliation" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />
+                  {BANK_TRANSFER_ENABLED && <SidebarItem screen="payment-operations" label="Payment Reconciliation" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
                 </SidebarSection>
                 <SidebarSection title="ANALYTICS MANAGEMENT">
                   <SidebarItem screen="lambda-policy" label="Priority Strength Policy" icon={SlidersHorizontal} active={currentScreen === 'lambda-policy'} onNavigate={onNavigate} />

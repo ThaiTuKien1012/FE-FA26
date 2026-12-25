@@ -14,7 +14,7 @@ export type StoreProduct = {
   imageUrl: string | null;
   unit: string;
   sellingPrice: number;
-  promotion?: PromotionOffer;
+  promotion?: PromotionOffer | null;
   category: { categoryId: number; name: string } | null;
   availability: Availability;
 };
@@ -25,7 +25,7 @@ export type Placement = {
   products: StoreProduct[];
   bundleKey?: string;
   interactionKey?: string;
-  promotion?: PromotionOffer;
+  promotion?: PromotionOffer | null;
   /** CROSS_SELL anchor (BE DEC-20261130-05). Older backends omit it; absent and null mean "no single anchor". */
   anchorProductId?: number | null;
 };
@@ -67,6 +67,7 @@ export type CartLine = {
   unit: string | null;
   quantity: number;
   unitPrice: number | null;
+  discountAmount?: number;
   lineTotal: number | null;
   state: Availability | 'NO_LONGER_AVAILABLE';
   addedFromBundle?: boolean;
@@ -78,7 +79,9 @@ export type CartView = {
   currency: 'VND';
   updatedAt: string | null;
   items: CartLine[];
+  /** Already reduced by `savings`. Null when an item has no current price. */
   subtotal: number | null;
+  savings?: number;
 };
 export type BundleComponent = { productId: number; requested: number; added: number };
 export type BundleAddResult = { cart: CartView; components: BundleComponent[] };
@@ -109,6 +112,7 @@ export type CheckoutQuote = {
   quotedAt: string;
   expiresAt: string;
   items: CheckoutLine[];
+  /** Already reduced by `savings`. */
   subtotal: number;
   savings: number;
   totalAmount: number;

@@ -1,3 +1,4 @@
+import { CustomerAmountRows } from './CustomerAmountRows';
 import { useCallback, useRef } from 'react';
 import { ArrowLeft, ArrowRight, ShoppingBag, Store } from 'lucide-react';
 import { customerApi, isStoreSlug } from '../customer.api';
@@ -77,7 +78,8 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
           <CustomerCartContents state={cart} onLogin={navigation.onLogin} showSubtotal={false} showSuggestions={false} onContinueShopping={() => navigation.onStore(storeSlug)} english />
         </section><aside className="customer-cart-summary" aria-label="Cart summary"><span className="customer-cart-eyebrow">SUMMARY</span><h2>Cart summary</h2>
           <p>{selected?.name ?? 'Your store'}</p><div><span>Items</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
-          <div><span>Subtotal</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Loading…' : 'Unavailable'}</strong></div>
+          <CustomerAmountRows subtotal={cart.cart?.subtotal} savings={cart.cart?.savings} />
+          <div><span>Amount to pay</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Loading…' : 'Unavailable'}</strong></div>
           <p className="customer-cart-summary-note">Prices reflect the current cart at this store.</p>
           <CustomerCheckoutReview key={storeSlug} store={storeSlug} available={!cart.pending && Boolean(cart.cart?.items.length) && cart.cart?.subtotal != null} />
           <button type="button" className="customer-cart-continue" onClick={() => navigation.onStore(storeSlug)}>Continue shopping <ArrowRight size={18} /></button>

@@ -24,11 +24,11 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   // Form fields
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [verificationToken, setVerificationToken] = useState(''); // memory only; never stored
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(false);
 
   // States
   const [isLoading, setIsLoading] = useState(false);
@@ -69,8 +69,10 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setIsLoading(true);
     try {
       const res = await authService.requestRegistration(email);
-      if (res.success) {
+      if (res.continueToCode) {
         setSuccessNotice(res.message);
+        setOtp('');
+        setVerificationToken('');
         setStep(2);
         setResendCooldown(60); // 60s cooldown according to backend otp-cooldown-seconds
       } else {
@@ -98,6 +100,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     try {
       const res = await authService.verifyOtp(email, otp);
       if (res.success) {
+        setVerificationToken(res.verificationToken ?? '');
         setSuccessNotice('Email verified. Complete your account.');
         setStep(3);
       } else {
@@ -116,9 +119,10 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const res = await authService.resendOtp(email, 'SELF_REGISTER');
-      if (res.success) {
-        setSuccessNotice('A new verification code has been sent to your email.');
+      // Not /otp/resend: it sends nothing when an earlier code of an unfinished registration was already accepted.
+      const res = await authService.requestRegistration(email);
+      if (res.continueToCode) {
+        setSuccessNotice(res.success ? 'A new verification code has been sent to your email.' : res.message);
         setResendCooldown(60);
       } else {
         setErrorMessage(res.message);
@@ -151,23 +155,26 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       return;
     }
 
-    if (!agreeTerms) {
-      fields.setError('reg-terms', authCopy.required);
-      return;
-    }
-
     setIsLoading(true);
     try {
       const res = await authService.completeRegistration({
         email,
         name: fullName,
-        password
+        password,
+        verificationToken
       });
 
       if (res.success) {
         setPassword('');
         setConfirmPassword('');
+        setVerificationToken('');
         setCompleted(true);
+      } else if (res.verificationRequired) {
+        // The accepted code cannot be used again, so go back to the code step; "Resend code" requests a new one.
+        setVerificationToken('');
+        setOtp('');
+        setStep(2);
+        setErrorMessage(res.message);
       } else {
         setErrorMessage(res.message);
       }
@@ -360,21 +367,6 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         {isPasswordMatch ? '✓ Passwords match' : '✕ Passwords do not match'}
                       </p>
                     )}
-                  </div>
-
-                  <div className="pt-1">
-                    <label className="flex items-start gap-2 cursor-pointer select-none">
-                      <input id="reg-terms" {...fields.input('reg-terms')}
-                        type="checkbox" required
-                        checked={agreeTerms}
-                        onChange={(e) => setAgreeTerms(e.target.checked)}
-                        className="mt-0.5 rounded text-[#1E3A2F]"
-                      />
-                      <span className="text-[11px] text-slate-600">
-                        I agree to the system’s Terms of Service and Privacy Policy.
-                      </span>
-                    </label>
-                    {fields.message('reg-terms')}
                   </div>
 
                   <button

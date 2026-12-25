@@ -3,8 +3,7 @@ import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
-import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
-import { placementProducts } from '../customerPlacements';
+import { homeCategories, homePrioritySections, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -60,18 +59,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   };
   const activeHeroStore = selectedStore;
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
-  const prioritySections = ([
-    { type: 'EXPIRY', title: 'Enjoy soon' },
-    { type: 'SEASONAL', title: 'In season' },
-  ] as const).map(({ type, title }) => ({
-    type,
-    title,
-    products: placementProducts(selectedHome?.home, type).map(({ product }) => ({
-      ...product,
-      storeSlug: selectedHome?.store.storeSlug ?? '',
-      storeName: selectedHome?.store.name ?? '',
-    })),
-  })).filter(section => section.products.length > 0);
+  const prioritySections = homePrioritySections(selectedHome);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
   const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>
@@ -109,7 +97,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       <div className={`freshora-nav-links ${menuOpen ? 'is-open' : ''}`}>
         {[['Shop', 'fm-products']].map(([label, id]) =>
           <a key={id} href={`#${id}`} onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>{label}</a>)}
-        <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
         <div className="freshora-store-menu-wrap freshora-category-menu-wrap">
           <button type="button" className={categoryMenuOpen ? 'is-active' : ''} aria-expanded={categoryMenuOpen} aria-controls="freshora-category-menu" onClick={() => { setCategoryMenuOpen(open => !open); setStoreMenuOpen(false); }}>Categories</button>
           {categoryMenuOpen && <div id="freshora-category-menu" className="freshora-store-menu freshora-category-menu" aria-label="Choose a category">
@@ -121,6 +108,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             </div>
           </div>}
         </div>
+        <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
+        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
         <div className="freshora-store-menu-wrap">
           <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
           {storeMenuOpen && <div id="freshora-store-menu" className="freshora-store-menu" role="menu" aria-label="Choose a store">
@@ -132,7 +121,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             {!stores.length && <p>No stores are open right now.</p>}
           </div>}
         </div>
-        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
       </div>
     </nav></div>
     <main id="fm-main">

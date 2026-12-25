@@ -3,6 +3,7 @@ import { ArrowUpRight, Plus } from 'lucide-react';
 import type { StoreProduct } from '../customer.types';
 import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { englishUnitLabel, unitLabel } from '../data/customerLocale';
+import { CustomerOfferDetails } from './CustomerOfferDetails';
 import { ProductImage } from './CustomerMedia';
 import '../customer-shopping.css';
 
@@ -59,6 +60,7 @@ export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLa
         <div className="fm-product-price mb-[11px] flex flex-wrap items-baseline gap-1">
           <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(customerProductPrice(product))}</strong>
           <span className="text-[9px] text-[#65796d]">/ {english ? englishUnitLabel(product.unit) : unitLabel(product.unit)}</span>
+          <CustomerOfferDetails offer={product.promotion} />
         </div>
         {showAvailability && <p className="mb-2 text-xs text-[#4d6658]">{english ? (unavailable ? 'Out of stock' : 'In stock') : (unavailable ? 'Hết hàng' : 'Còn hàng')}</p>}
         {onAdd ? <button className="fm-add-cart flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full bg-[#088178] px-2 py-2 text-[10px] text-white hover:bg-[#06685f] disabled:cursor-not-allowed disabled:opacity-50"

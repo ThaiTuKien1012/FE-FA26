@@ -1,3 +1,4 @@
+import { BANK_TRANSFER_ENABLED } from '../config/features';
 import { authCopy, authResponseMessage } from '../features/auth/authMessages';
 import { AuthSession, SessionError } from './authSession';
 import { SystemRole } from '../types/users';
@@ -55,9 +56,10 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'f05-mining',
       'f06-recommendations',
       'f07-f08-workspace',
+      'promotion-offers',
       'f11-dashboard',
       'store-orders',
-      'payment-operations',
+      ...(BANK_TRANSFER_ENABLED ? ['payment-operations' as const] : []),
       'profile'
     ]
   },
@@ -77,7 +79,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'admin-mining-history',
       'lambda-policy',
       'layout-capacity-policy',
-      'payment-operations',
+      ...(BANK_TRANSFER_ENABLED ? ['payment-operations' as const] : []),
       'profile'
     ]
   },
@@ -96,6 +98,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'f05-mining',
       'f06-recommendations',
       'f07-f08-workspace',
+      'promotion-offers',
       'f11-dashboard',
       'store-orders',
       'profile'
@@ -138,6 +141,7 @@ export const SCREEN_OWNER_MAP: Partial<Record<ActiveNavScreen, ScreenOwnerInfo>>
   'f11-dashboard': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Store Dashboard', allowedRoles: ['Merchandiser', 'Store Admin'] },
   'store-orders': { primaryRole: 'Store Admin', roleKey: 'store-admin', title: 'Store Orders', allowedRoles: ['Store Admin', 'Merchandiser'] },
   'payment-operations': { primaryRole: 'Store Admin', roleKey: 'store-admin', title: 'Payment Operations', allowedRoles: ['Store Admin', 'System Admin'] },
+  'promotion-offers': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Promotion Offers', allowedRoles: ['Merchandiser', 'Store Admin'] },
   'f07-f08-workspace': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Layouts & Campaigns', allowedRoles: ['Merchandiser', 'Store Admin'] },
   // Store Admin Core Modules
   'store-inventory': {
@@ -371,32 +375,36 @@ class AuthService extends AuthSession<AuthUser> {
   }
 
   /**
-   * Request OTP for registration (Backend: POST /api/auth/register)
+   * Request OTP for registration (Backend: POST /api/auth/register).
+   * An unfinished registration continues the same way as a new one. A 429 still allows the code step (`continueToCode`).
    */
-  public async requestRegistration(email: string): Promise<{ success: boolean; message: string }> {
+  public async requestRegistration(email: string): Promise<{ success: boolean; continueToCode: boolean; message: string }> {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase() })
       });
-      return { success: res.ok, message: res.ok ? 'Check your email for a verification code.' : await authResponseMessage('register', res) };
+      return { success: res.ok, continueToCode: res.ok || res.status === 429, message: res.ok ? 'Check your email for a verification code.' : await authResponseMessage('register', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, continueToCode: false, message: authCopy.network };
     }
   }
 
   /**
    * Verify OTP (Backend: POST /api/auth/otp/verify)
+   * `verificationToken` is single-use and short-lived. Keep it in memory only and pass it to `completeRegistration`.
    */
-  public async verifyOtp(email: string, otp: string): Promise<{ success: boolean; message: string }> {
+  public async verifyOtp(email: string, otp: string): Promise<{ success: boolean; message: string; verificationToken?: string }> {
     try {
       const res = await fetch('/api/auth/otp/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim() })
       });
-      return { success: res.ok, message: res.ok ? 'Email verified.' : await authResponseMessage('verify', res) };
+      if (!res.ok) return { success: false, message: await authResponseMessage('verify', res) };
+      const body = await res.json().catch(() => null);
+      return { success: true, message: 'Email verified.', verificationToken: typeof body?.verificationToken === 'string' ? body.verificationToken : undefined };
     } catch {
       return { success: false, message: authCopy.network };
     }
@@ -421,7 +429,7 @@ class AuthService extends AuthSession<AuthUser> {
   /**
    * Complete registration (Backend: POST /api/auth/register/complete)
    */
-  public async completeRegistration(payload: { email: string; name: string; password: string }): Promise<{ success: boolean; message: string }> {
+  public async completeRegistration(payload: { email: string; name: string; password: string; verificationToken: string }): Promise<{ success: boolean; verificationRequired: boolean; message: string }> {
     try {
       const res = await fetch('/api/auth/register/complete', {
         method: 'POST',
@@ -429,12 +437,15 @@ class AuthService extends AuthSession<AuthUser> {
         body: JSON.stringify({
           email: payload.email.trim().toLowerCase(),
           name: payload.name.trim(),
-          password: payload.password
+          password: payload.password,
+          verificationToken: payload.verificationToken
         })
       });
-      return { success: res.ok, message: res.ok ? 'Account registration completed successfully.' : await authResponseMessage('complete', res) };
+      if (res.ok) return { success: true, verificationRequired: false, message: 'Account registration completed successfully.' };
+      const verificationRequired = (await res.clone().json().catch(() => null))?.code === 'VERIFICATION_REQUIRED';
+      return { success: false, verificationRequired, message: await authResponseMessage('complete', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, verificationRequired: false, message: authCopy.network };
     }
   }
 

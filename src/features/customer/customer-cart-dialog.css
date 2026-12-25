@@ -61,3 +61,5 @@
   .fm-cart-dialog.is-multi-store{width:calc(100% - 20px)}
   .fm-cart-dialog.is-multi-store .fm-cart-dialog-body{max-height:calc(100dvh - 195px)}
 }
+.fm-cart-dialog-amount{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:8px;font-size:14px}
+.fm-cart-dialog-amount strong{font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap}

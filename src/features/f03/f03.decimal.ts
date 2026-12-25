@@ -6,10 +6,10 @@ const decimalKeys = new Set(['alpha','beta','gamma','lambda','lambdaMin','lambda
 export function decimalText(value: F03Decimal): string {
   const source = String(value);
   const m = /^(-?)(\d+)(?:\.(\d+))?(?:[eE]([+-]?\d+))?$/.exec(source);
-  if (!m) throw new Error('Invalid F03 decimal.');
+  if (!m) throw new Error('Invalid number.');
   const [, sign, whole, fraction = '', exponent = '0'] = m;
   const point = BigInt(whole.length) + BigInt(exponent);
-  if (point < -1000n || point > 1000n) throw new Error('F03 decimal exponent exceeds the supported contract range.');
+  if (point < -1000n || point > 1000n) throw new Error('The number is outside the supported range.');
   const digits = whole + fraction, n = Number(point); // bounded string index only
   const expanded = n <= 0 ? '0.' + '0'.repeat(-n) + digits : n >= digits.length ? digits + '0'.repeat(n-digits.length) : digits.slice(0,n)+'.'+digits.slice(n);
   const [integer, decimals = ''] = expanded.split('.');
@@ -43,7 +43,7 @@ export function parseF03Json(source: string): unknown {
       const numeric=Number(text);
       return decimalText(numeric)===text?numeric:text;
     }
-    if(!/^-?\d+$/.test(text) || BigInt(text)>9007199254740991n || BigInt(text)<-9007199254740991n) throw new Error('The server returned an unsafe F03 integer. No rounded ID or count was used.');
+    if(!/^-?\d+$/.test(text) || BigInt(text)>9007199254740991n || BigInt(text)<-9007199254740991n) throw new Error('The server returned an unsafe integer. No rounded ID or count was used.');
     return Number(text);
   });
 }

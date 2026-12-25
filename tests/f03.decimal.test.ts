@@ -25,8 +25,8 @@ for (const [raw, text] of [
 test('Nulls, strings, marker-like keys and unsafe integers are handled deliberately', () => {
   assert.equal(utilityNumber((parseF03Json('{"weightValue":null}') as any).weightValue),'Unavailable');
   assert.deepEqual(parseF03Json('{"warnings":["12345678901.123456"],"productIds":[1,2]}'),{warnings:['12345678901.123456'],productIds:[1,2]});
-  for(const key of ['snapshotId','totalElements','version','productId']) assert.throws(()=>parseF03Json('{"'+key+'":9007199254740993}'),/unsafe F03 integer/);
-  assert.throws(()=>parseF03Json('{"snapshotId":1.5}'),/unsafe F03 integer/);
+  for(const key of ['snapshotId','totalElements','version','productId']) assert.throws(()=>parseF03Json('{"'+key+'":9007199254740993}'),/unsafe integer/);
+  assert.throws(()=>parseF03Json('{"snapshotId":1.5}'),/unsafe integer/);
   assert.throws(()=>parseF03Json('{"weightValue":NaN}'));
   assert.deepEqual(parseF03Json('{"\\u0000f03-number":0,"weightValue":0.333333333333333333}'),{'\0f03-number':0,weightValue:'0.333333333333333333'});
 });

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { RefreshCw } from 'lucide-react';
+import { Check, Clock, RefreshCw } from 'lucide-react';
+import { MANUAL_REFUND_ENABLED } from '../../config/features';
 import { formatDateTime } from '../../utils/dateTime';
-import { formatWholeVnd } from '../../utils/money';
+import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
@@ -13,7 +14,11 @@ const action = 'inline-flex min-h-11 items-center justify-center rounded-lg bord
 const primary = 'min-h-11 rounded-lg bg-[#356b54] px-4 text-sm font-semibold text-white hover:bg-[#2d604a] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
 const actionLabels = { PREPARING: 'Start preparing', READY: 'Mark ready', COMPLETED: 'Complete order', CANCELLED: 'Cancel order' };
 const danger = 'min-h-11 rounded-lg border border-[#e3b6b0] bg-white px-4 text-sm font-semibold text-[#9b211a] hover:bg-[#fbf1ef] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
-const localDateTime = (value: string) => formatDateTime(value, 'Asia/Ho_Chi_Minh');
+const storeTimeZone = 'Asia/Ho_Chi_Minh';
+const localDateTime = (value: string) => formatDateTime(value, storeTimeZone);
+const localTime = new Intl.DateTimeFormat('en-GB', {
+  timeZone: storeTimeZone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
+});
 
 function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
   const [attempt, setAttempt] = useState(0);
@@ -71,11 +76,24 @@ function OrderProgress({ status }: { status: string }) {
   const steps: StoreOrderStatus[] = terminal ? [first, status] : [first, 'PREPARING', 'READY', 'COMPLETED'] as const;
   const active = steps.findIndex(step => step === status);
   if (active < 0) return null;
-  return <ol aria-label="Order progress" className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-    {steps.map((step, index) => <li key={step} aria-current={index === active ? 'step' : undefined}
-      className={`border-t-2 pt-2 text-xs ${index <= active ? 'border-[#356B54] font-semibold text-[#1e3a2f]' : 'border-[#e7e2d8] text-[#57534e]'}`}>
-      {step === 'PENDING_PAYMENT' && status !== step ? 'Order placed' : fulfillment[step].label}
-    </li>)}
+  return <ol aria-label="Order progress" className="flex">
+    {steps.map((step, index) => {
+      const completed = index < active;
+      const current = index === active;
+      const marker = current
+        ? terminal ? 'border-[#9b211a] bg-[#9b211a] text-white ring-red-100' : 'border-[#1e3a2f] bg-[#1e3a2f] text-white ring-[#edf5f0]'
+        : completed ? 'border-[#356b54] bg-[#356b54] text-white' : 'border-[#e7e2d8] bg-white text-[#57534e]';
+      return <li key={step} aria-current={current ? 'step' : undefined}
+        className={`relative flex min-w-0 flex-1 flex-col items-center gap-2 px-0.5 text-center text-xs sm:px-1 ${index <= active ? 'font-semibold text-[#1e3a2f]' : 'text-[#57534e]'}`}>
+        {index > 0 && <span aria-hidden="true" className={`absolute -left-1/2 top-4 h-0.5 w-full -translate-y-1/2 ${index <= active ? 'bg-[#356b54]' : 'bg-[#e7e2d8]'}`}/>}
+        <span aria-hidden="true" className={`relative z-10 grid size-8 shrink-0 place-items-center rounded-full border ${marker} ${current ? 'ring-4' : ''}`}>
+          {completed || (step === 'COMPLETED' && current) ? <Check className="size-4"/> : index + 1}
+        </span>
+        <span className="max-w-full wrap-break-word">{step === 'PENDING_PAYMENT' && status !== step ? 'Order placed' : fulfillment[step].label}
+          {completed && <span className="sr-only"> (completed)</span>}
+        </span>
+      </li>;
+    })}
   </ol>;
 }
 
@@ -102,10 +120,10 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
       <button type="button" aria-label="Refresh orders" title="Refresh orders" className={action.replace('px-4', 'w-11')}
         disabled={resource.loading} onClick={resource.reload}><RefreshCw aria-hidden="true" className="size-4"/></button>
     </header>
-    <nav aria-label="Filter orders by status" className="flex flex-wrap gap-1 rounded-xl border border-[#e7e2d8] bg-[#F4F7F4] p-1.5">
+    <nav aria-label="Filter orders by status" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-[#F4F7F4] p-1.5 sm:grid-cols-4 lg:grid-cols-8">
       {[undefined, ...storeOrderStatuses].map(option => <a key={option ?? 'all'} href={storeOrdersPath(0, null, option)}
         onClick={follow} aria-current={status === option ? 'page' : undefined}
-        className="rounded-lg px-3 py-2 text-sm font-medium text-[#243B30] hover:bg-white focus-visible:outline-2 aria-[current=page]:bg-[#1E3A2F] aria-[current=page]:text-white">
+        className="flex min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2 text-center text-sm font-medium text-[#243B30] hover:bg-white focus-visible:outline-2 aria-[current=page]:bg-[#1E3A2F] aria-[current=page]:text-white">
         {option ? fulfillment[option].label : 'All orders'}
       </a>)}
     </nav>
@@ -139,10 +157,11 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
 }
 
 function OrderAmounts({ order }: { order: OrderDetail }) {
+  const amounts = amountsWithDiscount(order.totalAmount, order.savings)!;
   const totals = [
-    ['Subtotal', order.subtotal],
-    ['Discounts', order.savings],
-    ['Total', order.totalAmount],
+    ['Before discount', amounts.before],
+    ['Discount', amounts.discount],
+    ['Order total', amounts.toPay],
     ['Paid', order.paidAmount],
   ] as const;
   return <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
@@ -162,7 +181,7 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
     <section className={panel}><h3 className="mb-3 text-lg font-semibold">Payment Summary</h3>
       <PaymentStatus order={order}/>
       <dl className="mt-4 space-y-3 text-sm">
-        {totals.map(([label, value]) => <div key={label} className={`flex flex-wrap justify-between gap-x-3 ${label === 'Total' ? 'border-t border-[#e7e2d8] pt-3 text-base' : ''}`}>
+        {totals.map(([label, value]) => <div key={label} className={`flex flex-wrap justify-between gap-x-3 ${label === 'Order total' ? 'border-t border-[#e7e2d8] pt-3 text-base' : ''}`}>
           <dt className="text-[#57534e]">{label}</dt><dd className="font-semibold tabular-nums">{formatWholeVnd(value)}</dd>
         </div>)}
       </dl>
@@ -307,27 +326,28 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           <div className="mb-1 flex flex-wrap items-center gap-3"><h1 className="break-all text-2xl font-semibold">Order #{order.orderId}</h1><FulfillmentBadge status={order.fulfillmentStatus}/></div>
           <time className="text-sm text-[#57534e]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
         </div>
-        {!holdExpired && next && <div className="flex flex-wrap gap-2">
+        {!holdExpired && (cancellable || next) && <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {cancellable && <button type="button" disabled={pending} className={danger}
+            onClick={() => { setFeedback({}); setConfirming('CANCELLED'); }}>Cancel order</button>}
           {next && <button type="button" disabled={pending} className={primary}
             onClick={() => { if (collectsPayment) { setFeedback({}); setConfirming('COMPLETED'); } else void apply(next); }}>
             {pending ? 'Updating order…' : collectsPayment ? 'Collect payment & complete' : actionLabels[next]}
           </button>}
-
         </div>}
         {readOnly && <p className="text-sm text-[#57534e]">View only. A Store Admin updates the order status.</p>}
       </div>
       <OrderProgress status={order.fulfillmentStatus}/>
-      {newOrder && !holdExpired && <p className="text-sm text-[#57534e]">Reserved until {localDateTime(order.expiresAt)} unless preparation starts. Payment is collected at pickup.</p>}
+      {newOrder && !holdExpired && <p className="flex w-fit items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+        <Clock aria-hidden="true" className="size-4 shrink-0"/>
+        <span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span>
+      </p>}
       {holdExpired && <p role="status" className="text-sm text-[#9b211a]">This order's hold has expired. Refresh the order to check its status.</p>}
       {holdExpired && <button type="button" className={action} onClick={resource.reload}>Refresh order</button>}
       </div>
       {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
       <OrderAmounts order={order} />
-      {!holdExpired && cancellable && <div className="flex justify-end">
-        <button type="button" disabled={pending} className={danger} onClick={() => { setFeedback({}); setConfirming('CANCELLED'); }}>Cancel order</button>
-      </div>}
-      {!readOnly && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
+      {MANUAL_REFUND_ENABLED && !readOnly && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
         && <RefundForm order={order} reload={resource.reload} onRecorded={() => setFeedback({ success: 'Manual refund recorded. No provider refund was sent.' })} />}
     </>}
   </section>;
