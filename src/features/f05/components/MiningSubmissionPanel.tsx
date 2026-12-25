@@ -106,14 +106,8 @@ function MerchandiserSubmissionPanel({ user, selected, storeId, confirmedStore, 
     return () => controller.abort();
   }, [accept, confirmedStore, markLimitReached, pending, revision, storeId, submitting, today, userId]);
 
-  const confirm = async () => {
-    if (!selected || !openConfirmation || today !== storeToday() || busy.current || acknowledged.current) return;
-    setConfirmationSnapshotId(null);
-    if (!globalThis.crypto?.randomUUID) {
-      setError('A secure connection is required to submit an analysis. Open PASPM using HTTPS or contact System Admin.');
-      return;
-    }
-    const payload = { requestKey: crypto.randomUUID(), snapshotId: selected.snapshotId };
+  const submit = async (payload: MiningSubmission) => {
+    if (busy.current || acknowledged.current) return;
     const identity = submissionScope();
     const isCurrent = () => alive.current && identity === submissionScope();
     busy.current = true;
@@ -143,6 +137,19 @@ function MerchandiserSubmissionPanel({ user, selected, storeId, confirmedStore, 
       if (isCurrent()) setSubmitting(false);
     }
   };
+
+  const confirm = () => {
+    if (!selected || !openConfirmation || today !== storeToday() || busy.current || acknowledged.current) return;
+    setConfirmationSnapshotId(null);
+    if (!globalThis.crypto?.randomUUID) {
+      setError('A secure connection is required to submit an analysis. Open PASPM using HTTPS or contact System Admin.');
+      return;
+    }
+    void submit({ requestKey: crypto.randomUUID(), snapshotId: selected.snapshotId });
+  };
+
+  // The saved request keeps its key, so the Backend returns the first request instead of starting a second one.
+  const tryAgain = () => { if (pending) void submit(pending); };
 
   const viewHistory = () => {
     setRevision(current => current + 1);
@@ -176,10 +183,13 @@ function MerchandiserSubmissionPanel({ user, selected, storeId, confirmedStore, 
           </button>}
       </>}
     </form>
-    {openConfirmation && <SessionDialog title="Confirm Analysis" onCancel={() => setConfirmationSnapshotId(null)}><p>Start an analysis using Snapshot #{confirmationSnapshotId}?</p><p className="mt-2">READY snapshots are checked before analysis starts. Acceptance does not guarantee completion.</p><div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" className={miningButton} onClick={() => setConfirmationSnapshotId(null)}>Cancel</button><button type="button" className={miningPrimaryButton} onClick={() => void confirm()}>Confirm Run</button></div></SessionDialog>}
+    {openConfirmation && <SessionDialog title="Confirm Analysis" onCancel={() => setConfirmationSnapshotId(null)}><p>Start an analysis using Snapshot #{confirmationSnapshotId}?</p><p className="mt-2">READY snapshots are checked before analysis starts. Acceptance does not guarantee completion.</p><div className="mt-4 flex flex-wrap justify-end gap-2"><button type="button" className={miningButton} onClick={() => setConfirmationSnapshotId(null)}>Cancel</button><button type="button" className={miningPrimaryButton} onClick={confirm}>Confirm Run</button></div></SessionDialog>}
     {waitingForOutcome && !receipt && <div className="mt-3 flex flex-wrap items-center gap-3">
       <p role="status" className="text-sm text-[#6D7974]">{restored.error || 'Submission not confirmed.'}</p>
-      {!limitReached && <button type="button" className={miningButton + ' ml-auto'} onClick={viewHistory}>View Analysis History</button>}
+      {!limitReached && <div className="ml-auto flex flex-wrap gap-2">
+        <button type="button" className={miningButton} onClick={viewHistory}>View Analysis History</button>
+        {pending && <button type="button" className={miningPrimaryButton} onClick={tryAgain}>Try again</button>}
+      </div>}
     </div>}
     {error && !submitting && (!waitingForOutcome || receipt) && <p role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-800">{error}</p>}
   </section>;
