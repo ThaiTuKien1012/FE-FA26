@@ -87,7 +87,12 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
   </section>;
   const SimulationContainer = embedded ? 'details' : 'div';
   return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="F08 Campaign and simulation">
-    {!(embedded && canChoose) && <div className="f07-panel f07-campaign-card">
+    {embedded && campaign.status === 'ENDED' && <div className="f07-panel f08-review-card">
+      <h2>Campaign ended</h2>
+      <p>This campaign is no longer visible to customers.</p>
+      <div><button type="button" className="f07-button" onClick={onDesign}>View products <ArrowUpRight size={15} /></button></div>
+    </div>}
+    {!(embedded && (canChoose || campaign.status === 'ENDED')) && <div className="f07-panel f07-campaign-card">
       <div className="f07-campaign-heading"><div><h2>{embedded ? 'Choose a layout to send for review' : campaign.name}</h2>{embedded && <p className="f07-muted">Store Admin will review your choice before it goes live.</p>}</div>{!embedded && <LayoutStatus value={campaign.status} />}</div>
       {!embedded && <p className="f07-muted">{active?.defaultLayout ? 'The default layout is active on the storefront.' : 'Active storefront campaign: ' + active?.campaign?.name}</p>}
       {dirty && <p role="status" className="f07-warning">Save or discard your Layout B changes before making campaign decisions.</p>}
