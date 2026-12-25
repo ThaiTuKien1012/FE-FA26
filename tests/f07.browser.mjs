@@ -295,6 +295,14 @@ try {
   assert.ok(calls.some(c => c.path === '/api/products/1'), 'Images come from the authorized Product API');
   checks.push('F06 source library and F07 placements share real Product images; missing images keep a fallback');
   await capture('f07-draft-desktop');
+  const editorIsSideBySide = "(document.querySelector('.f07-library').getBoundingClientRect().right <= document.querySelector('.f07-board').getBoundingClientRect().left)";
+  assert.equal(await evaluate(editorIsSideBySide), true, 'Desktop product library sits beside the layout canvas');
+  await call('Emulation.setDeviceMetricsOverride', { width: 960, height: 1100, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate("document.querySelector('.f07-library').getBoundingClientRect().bottom <= document.querySelector('.f07-board').getBoundingClientRect().top"), true,
+    'Editor stacks when the sidebar leaves too little room for two columns');
+  assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth + 2'), false, 'No tablet page overflow');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
+  checks.push('Desktop columns collapse within the available tablet content width');
   const manualVersion = b.version;
   await click('Save Layout B'); await until("document.body.innerText.includes('Layout B saved.')");
   const writes = () => calls.filter(item => item.path.endsWith('/placements'));
@@ -332,9 +340,12 @@ try {
   assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))"), false, '400 preserves draft');
   const writesBeforeConflict = writes().length;
   conflict = true; await click('Save Layout B');
-  await until("document.body.innerText.includes('Latest saved state loaded')");
+  await until(`document.querySelector('.f07-toast [role="alert"]')?.textContent.includes('Latest saved state loaded')`);
   await until("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))");
   assert.equal(writes().length, writesBeforeConflict + 1, '409 must not replay writes');
+  assert.equal(await evaluate(`[...document.querySelectorAll('.f07-alert')].some(node => node.textContent.includes('Latest saved state loaded'))`), false);
+  await evaluate(`document.querySelector('.f07-toast button[aria-label="Dismiss notification"]').click()`);
+  await until("!document.querySelector('.f07-toast')");
   checks.push('400 retains edits, 409 reloads current server state without retrying the write');
   await click('Layout A'); assert.equal(await evaluate("document.querySelector('[aria-label=\"Add recommendation 101\"]')===null||document.querySelector('[aria-label=\"Add recommendation 101\"]').disabled"), true);
   await capture('f07-baseline'); await click('Layout B');
@@ -439,7 +450,7 @@ try {
   }
   rejectConflict = true;
   await fillFeedback('  Review the bundle quantities.  '); await submitRejection();
-  await until("document.body.innerText.includes('Latest saved state loaded')");
+  await until(`document.querySelector('.f07-toast [role="alert"]')?.textContent.includes('Latest saved state loaded')`);
   assert.equal(rejectionWrites(), 1);
   assert.equal(rejections.length, 0);
   const banner = "document.querySelector('[aria-labelledby=f08-active-feedback-title]')";

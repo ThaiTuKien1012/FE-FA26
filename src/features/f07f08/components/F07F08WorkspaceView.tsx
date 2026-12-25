@@ -70,6 +70,7 @@ export function F07F08WorkspaceView() {
   const publishDialog = useRef<HTMLDialogElement>(null);
   const [activationApproval, setActivationApproval] = useState<{ campaignId: number; version: number } | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [createError, setCreateError] = useState('');
   const [rejection, setRejection] = useState<{ campaignId: number; version: number } | null>(null);
   const [rejectionFeedback, setRejectionFeedback] = useState('');
   const [rejectionError, setRejectionError] = useState('');
@@ -354,6 +355,7 @@ export function F07F08WorkspaceView() {
     if (!operational && (!analysis || (!modern && !isAnalysisSelectable(analysis))
       || createRecommendations?.miningRunId !== analysis.miningRunId)) return;
     const recommendationIds = operational ? [] : initialRecommendationIds(createRecommendations?.items ?? [], layoutEditorPolicy(policy, modern, 'B'));
+    setCreateError('');
     void run(async () => {
       const created = modern ? await f07f08Api.createPriorityCampaign({
         name: name.trim(), source: campaignSource, priorityMode,
@@ -365,7 +367,7 @@ export function F07F08WorkspaceView() {
         : 'Campaign created. No approved recommendations of this Analysis fit Layout B yet.');
     }, e => {
       // Creation errors stay in the dialog; they never reload the selected campaign.
-      setError(message(e, true));
+      setCreateError(message(e, true));
       if (shouldReloadAnalyses(e)) void loadAnalyses();
       // Availability can change after opening the dialog even if the Analysis stays valid.
       const failure = e as { status?: number; code?: string };
@@ -548,15 +550,18 @@ export function F07F08WorkspaceView() {
   if (!user || !['Merchandiser', 'Store Admin'].includes(user.role)) return <p role="alert">Sign in with a Store staff account to view layouts.</p>;
   return <div className="f07-workspace">
     <header className="f07-page-heading">
-      <div><button type="button" className="f07-source-link" onClick={() => openF06()}>← Recommendations</button><h1>{bundle?.campaign.source != null ? merchant ? 'Set up your store display' : 'Store display' : tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1></div>
+      <div><button type="button" className="f07-source-link" onClick={() => openF06()}>← Recommendations</button><h1 className="text-2xl font-semibold sm:text-3xl">{bundle?.campaign.source != null ? merchant ? 'Set up your store display' : 'Store display' : tab === 'layout' ? 'Design layout' : 'Campaign review'}</h1></div>
       <div className="f07-actions">
         {(tab === 'campaign' || bundle?.campaign.source === 'ANALYSIS') && bundle && <button className="f07-button" disabled={working} onClick={openCampaignAnalytics}>Campaign analytics</button>}
         <button className="f07-button" disabled={working} onClick={refresh}><RefreshCw size={15} />Refresh</button>
-        {merchant && <button ref={createFocus} className="f07-button" disabled={working} onClick={() => requestDiscard(() => setCreateOpen(true))}><Plus size={16} />New campaign</button>}
+        {merchant && <button ref={createFocus} className="f07-button f07-primary" disabled={working} onClick={() => requestDiscard(() => setCreateOpen(true))}><Plus size={16} />New campaign</button>}
       </div>
     </header>
-    {error && <div role="alert" className="f07-alert"><AlertCircle size={17} /><span>{error}</span></div>}
-    {notice && <div role="status" className="f07-toast"><CheckCircle2 size={20} aria-hidden="true" /><span>{notice}</span><button type="button" aria-label="Dismiss notification" onClick={() => setNotice('')}><X size={18} /></button></div>}
+    {(error || notice) && <div className="f07-toast" data-kind={error ? 'error' : 'success'}>
+      {error ? <AlertCircle size={20} aria-hidden="true" /> : <CheckCircle2 size={20} aria-hidden="true" />}
+      <p role={error ? 'alert' : 'status'} aria-atomic="true">{error || notice}</p>
+      <button type="button" aria-label="Dismiss notification" onClick={() => error ? setError('') : setNotice('')}><X size={16} aria-hidden="true" /></button>
+    </div>}
     {dirty && <div role="status" className="f07-unsaved-banner"><AlertCircle size={18} /><div><strong>Unsaved changes</strong><span>Save Layout {side} before leaving.</span></div></div>}
     {loading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading your layouts…</p> : <>
       <div className={`f07-context ${tab === 'campaign' && bundle?.campaign.status === 'ACTIVE' ? 'f07-context-live' : ''}`}><div><label className="f07-context-label" htmlFor="f07-campaign">Campaign</label><select id="f07-campaign" aria-label="Working campaign" value={selectedId ?? ''} disabled={working || !campaigns.length} onChange={e => chooseCampaign(Number(e.target.value))}>{!campaigns.length && <option value="">No campaigns yet</option>}{campaigns.map(item => <option key={item.campaignId} value={item.campaignId}>{item.name} · #{item.campaignId}{merchant && item.status === 'DRAFT' && item.unresolvedRejection ? ' · Changes requested' : ''}</option>)}</select></div><div className="f07-context-meta">{bundle && <LayoutStatus value={bundle.campaign.status} />}</div>{bundle && <details className="f07-context-details"><summary>Campaign details</summary><span data-campaign-source>{campaignSourceLabel(bundle.campaign)}</span><span>{active?.defaultLayout ? 'Store: default layout' : 'Live on store: ' + (active?.campaign?.name || '—')}</span></details>}</div>
@@ -608,13 +613,13 @@ export function F07F08WorkspaceView() {
           </> : undefined} onAutoFill={autoFill}
           onReset={() => requestDiscard(() => setPlacements((targetLayout ?? bundle.b).placements))} />
         {bundle.campaign.source === 'OPERATIONAL' && <F08CampaignRejectionHistory campaignId={bundle.campaign.campaignId} version={bundle.campaign.version} hideEmpty collapsed />}
-        {bundle.campaign.source === 'ANALYSIS' && <div id="f07-campaign-review"><F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice="" embedded onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => {
+        {bundle.campaign.source === 'ANALYSIS' && <div id="f07-campaign-review"><F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} embedded onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => {
           if (storeAdmin && selectedLayout && side !== selectedLayout.role) {
             setSide(selectedLayout.role); setPlacements(selectedLayout.placements);
           }
           document.querySelector('.f07-designer')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }} /></div>}
-        </div> : <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} feedbackError={error} feedbackNotice="" onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => setTab('layout')} />
+        </div> : <F08CampaignPanel campaign={bundle.campaign} a={bundle.a} b={bundle.b} reports={bundle.reports} snapshot={snapshots.find(item => item.snapshotId === bundle.campaign.snapshotId)} dirty={dirty} busy={working} merchant={merchant} storeAdmin={storeAdmin} active={active} onDecide={decide} onAction={campaignAction} onReject={openRejection} onSimulate={simulate} onDesign={() => setTab('layout')} />
       ) : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry or seasonal products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
     {activationApproval && <SessionDialog title="Approve below-cost pricing"
@@ -625,10 +630,10 @@ export function F07F08WorkspaceView() {
         <button type="button" className="f07-button f07-primary" disabled={busy} onClick={() => campaignAction('activate', true)}>Approve and activate</button>
       </div>
     </SessionDialog>}
-    <dialog ref={dialog} className="f07-modal f07-panel" onCancel={event => { if (busy) event.preventDefault(); else setCreateOpen(false); }} onClose={() => { setCreateOpen(false); createFocus.current?.focus(); }}>
+    <dialog ref={dialog} className="f07-modal f07-panel" onCancel={event => { if (busy) event.preventDefault(); else setCreateOpen(false); }} onClose={() => { setCreateOpen(false); setCreateError(''); createFocus.current?.focus(); }}>
       <form onSubmit={create}><div className="f07-panel-heading"><div><h2>Create a campaign</h2></div><button type="button" className="f07-icon-button" aria-label="Close create campaign" disabled={busy} onClick={() => setCreateOpen(false)}><X size={18} /></button></div><p className="f07-muted">{campaignSource === 'OPERATIONAL' && policy?.phase3Capacity ? 'Create Layout A using eligible priority products.' : 'Choose a completed Analysis and optionally start Layout B with its approved recommendations.'}</p>
-        {error && !isNoTransactionDataMessage(error) && <p role="alert" className="f07-alert">{error}</p>}
-        {error && isNoTransactionDataMessage(error) && <NoTransactionDataPanel />}
+        {createError && !isNoTransactionDataMessage(createError) && <p role="alert" className="f07-alert">{createError}</p>}
+        {createError && isNoTransactionDataMessage(createError) && <NoTransactionDataPanel />}
         <label className="f07-field">Campaign name<input autoFocus required maxLength={150} value={name} disabled={busy} onChange={e => setName(e.target.value)} placeholder="e.g. Weekend essentials" /></label>
         {policy?.phase3Capacity && <>
           <label className="f07-field">Campaign source<select value={campaignSource} onChange={e => setCampaignSource(e.target.value as CampaignSource)}>

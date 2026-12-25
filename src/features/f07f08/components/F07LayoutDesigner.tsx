@@ -418,24 +418,30 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                     .map(({ row, index }, displayIndex) => <Fragment key={placementIdentity(row)}>
                     {zone.zone === 'CROSS_SELL' && displayIndex === (group.products.some(item => item.productId === anchor) ? 1 : 0)
                       && <p className="f07-cross-sell-targets">{anchor === null ? 'Products' : 'Recommended Products'}</p>}
-                    <div className={row.productId === anchor ? 'f07-anchor-placement' : undefined} data-placement-id={placementIdentity(row)} draggable={edit}
+                    <div className={`f07-placement${row.productId === anchor ? ' f07-anchor-placement' : ''}`} data-placement-id={placementIdentity(row)} draggable={edit}
                     onDragStart={event => { event.dataTransfer.setData('text/plain', String(placementIdentity(row))); setDragged({ kind: 'placed', placementId: placementIdentity(row) }); }} onDragEnd={() => { setDragged(null); setDropTarget(null); }}>
-                    {row.productId === anchor && <small className="f07-anchor-row-label">Anchor placement</small>}
-                    <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} />
-                    {row.priorityEvidence ? <small>Original rank #{row.priorityEvidence.rankingPosition} · {row.priorityEvidence.referenceDate}</small>
-                      : row.sourceRecommendationId === null && <small>Added individually</small>}
-                    {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
-                    {edit && <div className="f07-actions">
-                      {editableZone(row.zone) && <select aria-label={`Zone for product ${row.productId}`} value={row.zone} onChange={event => { if (editableZone(event.target.value)) apply(movePlacement(placements, placementIdentity(row), event.target.value)); }}>
-                        {editableZones.filter(item => editableZone(item.zone)).map(item => <option key={item.zone} value={item.zone}>{ZONE_LABELS[item.zone]}</option>)}
-                      </select>}
-                      {(editableZone(row.zone) || row.zone === 'PROMOTION') && <select aria-label={`Block for product ${row.productId}`} value={row.blockNo} onChange={event => { if (editableZone(row.zone) || row.zone === 'PROMOTION') apply(movePlacement(placements, placementIdentity(row), row.zone, Number(event.target.value))); }}>
-                        {groups.map(item => <option key={item.blockNo} value={item.blockNo}>Block {item.blockNo}</option>)}
-                        <option value={groups.at(-1)!.blockNo + 1}>New block</option>
-                      </select>}
-                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} up`} disabled={index === 0} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), -1))}><ArrowUp size={14} /></button>
-                      <button className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), 1))}><ArrowDown size={14} /></button>
-                      <button className="f07-icon-button" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => placementIdentity(item) !== placementIdentity(row))); }}><Trash2 size={14} /></button>
+                    <div className="f07-placement-details">
+                      {row.productId === anchor && <small className="f07-anchor-row-label">Anchor placement</small>}
+                      <ProductTile id={row.productId} name={details.names[row.productId] ?? row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} />
+                      {row.priorityEvidence ? <small>Original rank #{row.priorityEvidence.rankingPosition} · {row.priorityEvidence.referenceDate}</small>
+                        : row.sourceRecommendationId === null && <small>Added individually</small>}
+                      {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
+                    </div>
+                    {edit && <div className="f07-placement-controls">
+                      {(editableZone(row.zone) || row.zone === 'PROMOTION') && <div className="f07-placement-destination">
+                        {editableZone(row.zone) && <select aria-label={`Zone for product ${row.productId}`} value={row.zone} onChange={event => { if (editableZone(event.target.value)) apply(movePlacement(placements, placementIdentity(row), event.target.value)); }}>
+                          {editableZones.filter(item => editableZone(item.zone)).map(item => <option key={item.zone} value={item.zone}>{ZONE_LABELS[item.zone]}</option>)}
+                        </select>}
+                        <select aria-label={`Block for product ${row.productId}`} value={row.blockNo} onChange={event => { if (editableZone(row.zone) || row.zone === 'PROMOTION') apply(movePlacement(placements, placementIdentity(row), row.zone, Number(event.target.value))); }}>
+                          {groups.map(item => <option key={item.blockNo} value={item.blockNo}>Block {item.blockNo}</option>)}
+                          <option value={groups.at(-1)!.blockNo + 1}>New block</option>
+                        </select>
+                      </div>}
+                      <div className="f07-placement-actions">
+                        <button title="Move up" className="f07-icon-button" aria-label={`Move product ${row.productId} up`} disabled={index === 0} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), -1))}><ArrowUp size={14} /></button>
+                        <button title="Move down" className="f07-icon-button" aria-label={`Move product ${row.productId} down`} disabled={index === group.products.length - 1} onClick={() => onChange(shiftPlacement(placements, placementIdentity(row), 1))}><ArrowDown size={14} /></button>
+                        <button title="Remove product" className="f07-icon-button f07-button-danger" aria-label={`Remove product ${row.productId}`} onClick={() => { setFeedback(''); onChange(placements.filter(item => placementIdentity(item) !== placementIdentity(row))); }}><Trash2 size={14} /></button>
+                      </div>
                     </div>}
                   </div></Fragment>)}</div>
                 </article>; })}{!groups.length && <div className="f07-zone-placeholder"><Plus size={20} /><span>{edit ? 'Add a product to this zone' : 'No blocks in this zone'}</span></div>}</div>}
