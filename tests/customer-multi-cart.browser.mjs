@@ -63,6 +63,9 @@ async function respond({ requestId, request }) {
   if (!url.pathname.startsWith('/api/')) return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }),
   });
+  if (request.method === 'POST' && url.pathname === '/api/storefront/demo-a/checkout/quotes') {
+    return page.call('Fetch.fulfillRequest', { requestId, responseCode: 502, body: '' });
+  }
   let body;
   if (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/refresh') {
     body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
@@ -131,9 +134,18 @@ try {
   await page.evaluate('document.querySelector(".customer-carts-store button").click()');
   await until('location.pathname + location.search === "/cart?store=demo-a" && document.querySelector(".customer-cart-items")?.innerText.includes("Bread from A")', 'Store A cart editor');
   assert.equal(await page.evaluate('document.querySelector(".customer-cart-items").innerText.includes("Milk from B")'), false);
+  const checkout = 'document.querySelector(".customer-checkout-open")';
+  await until(`${checkout} && !${checkout}.disabled`, 'Checkout is available');
+  const buttonHeight = await page.evaluate(`${checkout}.getBoundingClientRect().height`);
+  await page.evaluate(`${checkout}.click()`);
+  const dismiss = `document.querySelector('[aria-label="Dismiss checkout notification"]')`;
+  await until(`${dismiss}?.parentElement.querySelector('[role="alert"]')?.textContent.includes('temporarily unavailable')`, 'checkout error toast');
+  assert.equal(await page.evaluate(`${checkout}.getBoundingClientRect().height`), buttonHeight);
+  await page.evaluate(`${dismiss}.click()`);
+  await until(`!${dismiss}`, 'checkout toast dismissed');
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
-  process.stdout.write('PASS: Store B quick cart and /cart show both stores; editing opens the selected store cart.\n');
+  process.stdout.write('PASS: Store B quick cart and /cart show both stores; editing opens the selected store cart; a failed checkout quote shows a dismissible toast.\n');
   ws.close();
 } finally {
   chrome.kill();
