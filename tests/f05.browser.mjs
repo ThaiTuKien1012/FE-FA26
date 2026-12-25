@@ -601,6 +601,8 @@ try{
   state.submitError={code:400,message:'Product 7 TWU exceeds SPMF int32 capacity'};await submitMining();await textIncludes('Use a smaller sales period');
   state.submitError=null;state.failPost=true;await submitMining();await textIncludes('Submission not confirmed.');
   assert.equal(postBodies.length,storePostBefore+3,'Double click sends one POST for this intent');
+  state.failPost=true;await click('Try again');await until("[...document.querySelectorAll('button')].some(b=>b.innerText==='Try again')&&document.body.innerText.includes('Submission not confirmed.')",'Try again returns after a second failure');
+  assert.equal(postBodies.length,storePostBefore+4);assert.equal(postBodies.at(-1),postBodies.at(-2),'Try again reuses the saved request and its key');
   const unknownBody=postBodies.at(-1),beforeReload=postBodies.length;
   if(initId){await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;}await cdp.call('Page.reload');await textIncludes('Submission not confirmed.');assert.equal(postBodies.length,beforeReload);
   assert.equal(await evaluate("!!document.querySelector('main button[type=submit]')"),false,'Reload keeps a new submission locked');

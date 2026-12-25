@@ -170,3 +170,13 @@ test('Run Analysis stays disabled without a selected READY snapshot from the con
   assert.match(button(snapshot(),false),/ disabled=""/);
   assert.match(button(snapshot()),/ disabled=""/, 'wait for the initial quota check even with a READY snapshot');
 });
+test('an unconfirmed submission offers Try again and history, and cannot start a different run',t=>{
+  setup(t);const data=storage(t);
+  data.set('paspm:f05:efim:v3:Merchandiser:'+encodeURIComponent(user.id)+':store:1',JSON.stringify({requestKey:payload.requestKey,snapshotId:2}));
+  const props={user:{...user,role:'Merchandiser' as const},storeId:1,selected:snapshot(),confirmedStore:true,onAccepted:()=>{},onLocked:()=>{},onHistory:()=>{}};
+  const html=renderToStaticMarkup(createElement(MiningSubmissionPanel,props));
+  for(const label of ['Submission not confirmed.','View Analysis History','Try again'])assert.ok(html.includes(label),label);
+  assert.equal(html.includes('type="submit"'),false);
+  data.clear();
+  assert.equal(renderToStaticMarkup(createElement(MiningSubmissionPanel,props)).includes('Try again'),false);
+});
