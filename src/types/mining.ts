@@ -96,6 +96,7 @@ export type ActiveNavScreen =
   | 'store-orders'
   | 'payment-operations'
   | 'f07-f08-workspace' // F07 layouts and F08 campaigns
+  | 'promotion-offers'
   | 'customer-home'
   | 'customer-orders'
   | 'customer-cart'
