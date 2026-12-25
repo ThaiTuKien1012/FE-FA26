@@ -2,7 +2,8 @@ import { ArrowRight, PackageOpen } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
 import type { StoreData } from '../customerHomeModel';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
-import { customerBundlePrice, formatCustomerMoney } from '../customerMoney';
+import { customerBundleOffer, customerBundlePrice, formatCustomerMoney } from '../customerMoney';
+import { CustomerOfferDetails } from './CustomerOfferDetails';
 import { StoreImage } from './CustomerMedia';
 import { homeBundlePlacements } from './CustomerHomeBundles';
 
@@ -34,6 +35,7 @@ export function CustomerHomeBundleCards({ bundles, user, onBundle, onProduct }: 
           <h3>{title}{products.length > 2 ? ` + ${products.length - 2} more` : ''}</h3>
           <p className="customer-home-bundle-count">{products.length} {products.length === 1 ? 'item' : 'items'} in this combo</p>
           <div className="customer-home-bundle-summary"><span>Combo total</span><strong>{formatCustomerMoney(customerBundlePrice(placement))}</strong></div>
+          <CustomerOfferDetails offer={customerBundleOffer(placement)} />
           <p className="customer-home-bundle-availability">{available === 0 ? 'Out of stock' : available < products.length ? `${available} of ${products.length} items available` : 'All items available'}</p>
           <button type="button" className="customer-home-bundle-cta" aria-label={`View combo: ${title}`} onClick={() => {
             const source = placementInteractionSource(store.storeSlug, placement);

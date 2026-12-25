@@ -57,6 +57,9 @@ async function until(page, expression, label) {
   while (Date.now() < end) { if (await page.evaluate(expression)) return; await sleep(50); }
   throw new Error('UI timeout: ' + label);
 }
+// The home page of a guest or shopper, with no account dialog over it (sign-in opens as a dialog on this page).
+const guestHome = "location.pathname === '/customer-home' && !document.querySelector('dialog[open]') && [...document.querySelectorAll('#fm-main button')].some(b => b.innerText.trim() === 'View products')";
+const closeLogin = page => page.evaluate("document.querySelector('dialog[open] [aria-label=\"Close sign in\"]').click()");
 const has = (page, text) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, text);
 async function noLegacyNotice(page) {
   assert.equal(await page.evaluate("!!document.querySelector('[data-session-notice]') || document.body?.innerText.includes('Session recovery cancelled. Please sign in.')"), false);
@@ -107,10 +110,11 @@ async function fixture(page, { requestId, request }) {
       else { code = 202; body = { message: 'Verification email sent' }; }
     } else if (path === '/api/auth/otp/verify' && method === 'POST') {
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456' });
-      body = { message: 'Account verified' };
+      body = { message: 'Account verified', verificationToken: 'fixture-verification-token' };
     } else if (path === '/api/auth/register/complete' && method === 'POST') {
-      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', name: 'Registration Fixture', password: 'FixturePassword12' });
-      body = { message: 'Registration complete' };
+      assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', name: 'Registration Fixture', password: 'FixturePassword12', verificationToken: 'fixture-verification-token' });
+      if (state.verificationRequired) { code = 400; body = { error: 'Controlled raw verification error', code: 'VERIFICATION_REQUIRED' }; }
+      else body = { message: 'Registration complete' };
     }
     else if (path === '/api/auth/password-reset/request' && method === 'POST') {
       code = 202; body = { message: 'Controlled backend success payload' };
@@ -291,6 +295,13 @@ async function checkLoginModal(page) {
   await input(page,'#reg-name','Registration Fixture');
   await input(page,'#reg-password','FixturePassword12');
   await input(page,'#reg-confirm','FixturePassword12');
+  state.verificationRequired=true; // the setup time ran out: verify again without losing the name and password
+  await page.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
+  await has(page,'Your email verification has expired.');
+  state.verificationRequired=false;
+  await input(page,'#reg-otp','123456');
+  await click(page,'Verify code');
+  await until(page,"document.querySelector('#reg-name')?.value==='Registration Fixture'",'Account setup keeps the name');
   await page.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
   await inspect('register-success','Account created',3);
   await click(page,'Back to sign in');
@@ -479,10 +490,10 @@ try {
   } else {
   if (!process.argv.includes('--production')) {
     await navigate(first, '/');
-    await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'fresh guest opens the existing home');
+    await until(first, guestHome, 'fresh guest opens the existing home');
     assert.equal(await first.evaluate("!!document.querySelector('#identifier')"), false);
     await reload(first);
-    await until(first, "[...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'guest home survives refresh');
+    await until(first, guestHome, 'guest home survives refresh');
     await input(first, 'input[type=search]', 'no-fixture-match');
     await has(first, 'No products found');
     await input(first, 'input[type=search]', 'Fixture oat milk');
@@ -493,24 +504,21 @@ try {
     await first.evaluate("(()=>{const e=document.querySelector('select[aria-label=\"Choose store\"]');Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype,'value').set.call(e,'fixture-store');e.dispatchEvent(new Event('change',{bubbles:true}));})()");
     await until(first, "document.querySelector('select[aria-label=\"Choose store\"]').value==='fixture-store' && document.querySelectorAll('#fm-products .fm-product').length===1", 'guest filters by store and category');
     const guestCalls = calls.length;
-    await first.evaluate("[...document.querySelectorAll('a')].find(a=>a.textContent.trim()==='Visit store').click()");
-    await until(first, "location.pathname==='/storefront' && !!document.querySelector('.fm-add-cart:not(:disabled)')", 'guest opens available Store products');
-    await first.evaluate("document.querySelector('.fm-add-cart:not(:disabled)').click()");
+    await first.evaluate("document.querySelector('#fm-products .fm-add-cart:not(:disabled)').click()");
     await until(first, "location.pathname==='/login' && new URLSearchParams(location.search).get('returnStore')==='fixture-store'", 'guest purchase requires sign-in and keeps Store');
     assert.equal(calls.slice(guestCalls).some(call => call.path.includes('/cart')), false, 'Guest never sends a cart read or write');
-    await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back home after purchase sign-in');
+    await closeLogin(first);
+    await until(first, guestHome, 'back home after purchase sign-in');
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 500 });
       await click(first, 'Sign in'); await has(first, 'Sign in to your account');
-      await until(first, "!!document.querySelector('[data-purpose=login-card] a[href=\"/customer-home\"]')", 'homepage link');
       // Let the existing entrance animation settle before measuring.
       await sleep(350);
       assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Login fits ' + width);
-      assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-purpose=login-card] a').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.height>=44})()"), true, 'Homepage link fits and has a touch target at ' + width);
-      await capture(first, 'login-home-link-' + width);
-      await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'Login back to guest home');
+      assert.equal(await first.evaluate("(()=>{const r=document.querySelector('.login-modal-close').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=36&&r.height>=36})()"), true, 'Close button fits at ' + width);
+      await capture(first, 'login-close-' + width);
+      await closeLogin(first);
+      await until(first, guestHome, 'Login back to guest home');
       assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
     }
     await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -539,8 +547,8 @@ try {
       await has(first, 'Signed out successfully.');
       await sleep(400); // Confirm the signed-out destination stays stable.
       await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' inactivity dialog sign-out returns Login');
-      await first.evaluate("document.querySelector('[data-purpose=login-card] a').click()");
-      await until(first, "location.pathname === '/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", role + ' Login back to Homepage');
+      await closeLogin(first);
+      await until(first, guestHome, role + ' Login back to Homepage');
       assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'Leaving Login clears the sign-out toast');
     }
     checks.push('All four roles: Sign out, Profile sign-out-all and inactivity dialog Sign out return Login with confirmed notices; Back to home opens Guest Homepage and clears the toast');
@@ -557,10 +565,10 @@ try {
     await navigate(first, '/login'); await has(first, 'Sign in to your account');
     assert.equal(await first.evaluate("!document.querySelector('.login-card input[type=checkbox],.login-card [role=alert]') && document.querySelector('.login-primary').innerText==='Sign in' && !document.querySelector('.login-primary svg')"), true, 'Default Login has no early errors, checkbox or primary arrow');
     assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-card')).backgroundColor==='rgb(255, 255, 255)' && getComputedStyle(document.querySelector('.login-card h1')).textAlign==='center' && document.querySelector('#identifier').getBoundingClientRect().height>=44 && document.querySelector('#identifier').getBoundingClientRect().height<=48"), true);
-    await first.evaluate("document.querySelector('.login-back').focus()");
+    await first.evaluate("document.querySelector('.login-modal-close').focus()");
     await first.call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
     await first.call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-    assert.equal(await first.evaluate("document.activeElement.id"), 'identifier', 'Back link tabs to Email');
+    assert.equal(await first.evaluate("document.activeElement.id"), 'identifier', 'Close button tabs to Email');
     await first.evaluate("document.querySelector('.login-primary').focus()");
     assert.equal(await first.evaluate("getComputedStyle(document.activeElement).outlineWidth==='2px'"), true, 'Keyboard focus indicator');
     const primaryBounds = await first.evaluate("(()=>{const r=document.querySelector('.login-primary').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
@@ -569,18 +577,18 @@ try {
     await first.call('Input.dispatchMouseEvent', { type: 'mousePressed', ...primaryBounds, button: 'left', clickCount: 1 });
     assert.equal(await first.evaluate("getComputedStyle(document.querySelector('.login-primary')).boxShadow.includes('inset')"), true, 'Primary active state');
     await first.call('Input.dispatchMouseEvent', { type: 'mouseReleased', ...primaryBounds, button: 'left', clickCount: 1 });
-    await click(first, 'Sign in');
+    await first.evaluate("document.querySelector('.login-primary').click()");
     await until(first, "document.querySelector('#identifier-error')?.textContent==='Please enter your email address.' && document.querySelector('#passcode-error')?.textContent==='Please enter your password.'", 'required field feedback');
     assert.equal(await first.evaluate("document.activeElement.id"), 'identifier', 'First invalid field is focused');
     assert.equal(await first.evaluate("document.querySelector('#identifier').getAttribute('aria-invalid')"), 'true', 'First invalid field is marked invalid');
     await until(first, "getComputedStyle(document.querySelector('#identifier')).backgroundColor==='rgb(255, 248, 246)'", 'First invalid field has error styling after transition');
     assert.equal(await first.evaluate("getComputedStyle(document.querySelector('#identifier')).backgroundColor"), 'rgb(255, 248, 246)', 'First invalid field has error styling');
     await capture(first, 'login-field-validation');
-    await input(first, '#identifier', 'invalid'); await click(first, 'Sign in');
+    await input(first, '#identifier', 'invalid'); await first.evaluate("document.querySelector('.login-primary').click()");
     await until(first, "document.querySelector('#identifier-error')?.textContent==='Please enter a valid email address.' && document.querySelector('#identifier').getAttribute('aria-describedby')==='identifier-error'", 'invalid email feedback');
     await input(first, '#identifier', 'fixture@example.invalid'); await input(first, '#passcode', 'FixturePassword12');
     state.rejectLogin = true;
-    await click(first, 'Sign in');
+    await first.evaluate("document.querySelector('.login-primary').click()");
     await until(first, "document.querySelector('#login-email-feedback strong')?.textContent==='Invalid credentials' && document.querySelector('#login-email-feedback p')?.textContent==='Incorrect email or password. Please try again.'", 'generic login error');
     assert.ok(!(await first.evaluate('document.body.innerText')).includes('Controlled account-specific backend text'));
     await saveEvidence('after-login-error');
@@ -687,7 +695,7 @@ try {
     await first.evaluate("document.querySelector('.auth-flow-card a[href=\"/login\"]').click()");
     await has(first, 'Sign in to your account');
     await first.evaluate("document.querySelector('a[href=\"/customer-home\"]').click()");
-    await until(first, "location.pathname==='/customer-home' && [...document.querySelectorAll('a')].some(b => b.textContent.trim() === 'Visit store')", 'back to guest home');
+    await until(first, guestHome, 'back to guest home');
     await navigate(first, '/activate?email=fixture@example.invalid&code=invalid');
     await has(first, 'This verification link is invalid.'); await assertBackLinks();
     await saveEvidence('after-invalid-verification-link');

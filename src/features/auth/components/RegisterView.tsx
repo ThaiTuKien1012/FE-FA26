@@ -24,6 +24,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   // Form fields
   const [email, setEmail] = useState('');
   const [otp, setOtp] = useState('');
+  const [verificationToken, setVerificationToken] = useState(''); // memory only; never stored
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
@@ -71,6 +72,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       if (res.continueToCode) {
         setSuccessNotice(res.message);
         setOtp('');
+        setVerificationToken('');
         setStep(2);
         setResendCooldown(60); // 60s cooldown according to backend otp-cooldown-seconds
       } else {
@@ -98,6 +100,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     try {
       const res = await authService.verifyOtp(email, otp);
       if (res.success) {
+        setVerificationToken(res.verificationToken ?? '');
         setSuccessNotice('Email verified. Complete your account.');
         setStep(3);
       } else {
@@ -157,13 +160,21 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       const res = await authService.completeRegistration({
         email,
         name: fullName,
-        password
+        password,
+        verificationToken
       });
 
       if (res.success) {
         setPassword('');
         setConfirmPassword('');
+        setVerificationToken('');
         setCompleted(true);
+      } else if (res.verificationRequired) {
+        // The accepted code cannot be used again, so go back to the code step; "Resend code" requests a new one.
+        setVerificationToken('');
+        setOtp('');
+        setStep(2);
+        setErrorMessage(res.message);
       } else {
         setErrorMessage(res.message);
       }

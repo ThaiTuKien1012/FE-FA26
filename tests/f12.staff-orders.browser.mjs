@@ -60,7 +60,7 @@ const state = {
     createdAt: '2026-12-04T13:30:00Z', expiresAt: '2026-12-04T13:45:00Z', version: 1 },
 };
 const summary = () => ({ ...state.order });
-const detail = () => ({ ...summary(), currency: 'VND', subtotal: 20000, savings: 2000, paidAmount: 18000,
+const detail = () => ({ ...summary(), currency: 'VND', subtotal: 18000, savings: 2000, paidAmount: 18000,
   items: [{ productId: 5, name: 'Fixture oranges', quantity: 2, unitPrice: 10000, discountAmount: 2000, lineTotal: 18000 }] });
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);

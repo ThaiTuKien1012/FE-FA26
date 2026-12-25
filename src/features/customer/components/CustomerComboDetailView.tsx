@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CircleAlert, PackageOpen, ShoppingBag } from 'lucide-react';
+import { CustomerOfferDetails } from './CustomerOfferDetails';
 import type { CustomerNavigation } from './CustomerStorefrontView';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerApi } from '../customer.api';
-import { customerBundlePrice, formatCustomerMoney } from '../customerMoney';
+import { customerBundleOffer, customerBundlePrice, formatCustomerMoney } from '../customerMoney';
 import { isCombo } from '../customerRecommendationPlacements';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
@@ -84,6 +85,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
             <h2>Everything in this combo</h2>
             <ul>{products.map(product => <li key={product.productId}><button onClick={() => openProduct(product.productId)}>{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of stock</small>}</li>)}</ul>
             <div className="customer-combo-total"><span>Combined price</span><strong>{formatCustomerMoney(total)}</strong></div>
+            <CustomerOfferDetails offer={customerBundleOffer(placement)} />
             <p className="customer-combo-stock">{available === products.length ? 'All items available' : `${available} of ${products.length} items available`}</p>
             {cart.needsReload && <div className="customer-combo-cart-reload" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{cart.signInRequired ? 'Sign in to continue.' : 'Refresh your cart before adding this combo.'}</span><button type="button" onClick={cart.signInRequired ? onLogin : () => void cart.load()}>{cart.signInRequired ? 'Sign in' : 'Refresh cart'}</button></div>}
             <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked} onClick={() => { recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source); addCombo(); }}><ShoppingBag size={18} />{!placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo'}</button>

@@ -89,7 +89,7 @@ async function fixture({ requestId, request }) {
     assert.equal(role, 'MERCHANDISER');
     const value = JSON.parse(request.postData);
     assert.deepEqual([value.layoutId, value.type, value.productId, value.blockNo], [2, 'PRODUCT', 19, 1]);
-    assert.equal(value.startsAt, '2027-01-01T08:00:00.000Z');
+    assert.equal(value.startsAt, '2027-01-01T01:00:00.000Z', '08:00 Vietnam time is sent as UTC');
     code = 201;
     body = promotion = { ...value, promotionId: 1, version: 1, activatedAt: null, referencePrice: null, finalPrice: null, approvedBy: null };
   }
@@ -234,7 +234,7 @@ try {
   await until("performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')");
   assert.equal(await evaluate('(async()=> (await ' + service + ".login({email:'fixture@example.invalid',password:'fixture'})).success)()"), true);
   await go('/layouts-campaigns?snapshotId=2&miningRunId=44');
-  await until("document.body.innerText.includes('The F06 source uses Analysis #44. This campaign uses Analysis #42.')", 'Analysis mismatch guidance');
+  await until("document.body.innerText.includes('The selected recommendations use Analysis #44. This campaign uses Analysis #42.')", 'Analysis mismatch guidance');
   await until("document.querySelector('[data-campaign-source]')?.textContent.startsWith('Analysis #42 · completed ')", 'campaign shows its Analysis source');
   assert.equal(await evaluate('document.querySelector(".f07-source-link")?.tagName'), 'BUTTON', 'Back navigation stays inside the current signed-in app');
   await click('New campaign');

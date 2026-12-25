@@ -301,7 +301,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     </div>
   </div>;
 
-  return <section className="f07-designer" aria-label="F07 Layout Simulator">
+  return <section className="f07-designer" aria-label="Layout Simulator">
     {!priority && editableLayout && <F07LayoutScores a={a} b={b} dirtyB={role === 'B' && dirty}
       distinctProductsB={role === 'B' ? distinctCount : undefined} />}
     {(duplicates.length > 0 || (editableLayout && hasValidationErrors && (placements.length > 0 || validationRequested))) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
@@ -406,7 +406,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               {canEdit && reason && <p className="f07-block-reason">{reason}</p>}
             </article>;
           })}
-          {!shown.length && <p className="f07-muted">{recommendations.length ? 'No groups match your search.' : 'No approved F06 groups are available for this Analysis. Review recommendations in F06 first.'}</p>}
+          {!shown.length && <p className="f07-muted">{recommendations.length ? 'No groups match your search.' : 'No approved groups are available for this Analysis. Review them in Recommendations first.'}</p>}
         </div>
         </section>}
         {editableLayout && role === 'B' && <section className="f07-source-section" aria-label="Manual snapshot product source" hidden={Boolean(priority) && productSource !== 'individual'}>
@@ -444,7 +444,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             </p>}
           </div>
         </div>
-        {!priority && role === 'B' && editableLayout && <p className="f07-board-help">Groups added from F06 appear here. Check their order before saving.</p>}
+        {!priority && role === 'B' && editableLayout && <p className="f07-board-help">Recommended groups you add appear here. Check their order before saving.</p>}
         <div className="f07-toolbar">{priority?.hasLayoutB !== false && <div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A{priority?.reviewRole === 'A' ? ' · Selected' : priority?.reviewRole === 'B' ? ' · Comparison' : ''}</button><button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B{priority?.reviewRole === 'B' ? ' · Selected' : priority?.reviewRole === 'A' ? ' · Comparison' : ''}</button></div>}<LayoutStatus value={current.status} /></div>
         {priority?.reviewRole && <p className={`f07-review-hint ${role === priority.reviewRole ? 'is-selected' : ''}`} role="status">{role === priority.reviewRole
           ? `Layout ${role} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent to Store Admin for review'}. Store actions apply to this layout.`
@@ -454,7 +454,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {priority && campaignStatus === 'DRAFT' && placements.length === 0 && <div className="f07-readonly" role="status">{canEdit
           ? 'Choose a product source and add your first product.'
           : 'No products have been added yet.'}</div>}
-        {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
+        {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">
           {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : priority && !editableLayout

@@ -50,8 +50,8 @@ export function preselectedAnalysisId(options: readonly AnalysisOption[], reques
 export function requestedAnalysisWarning(options: readonly AnalysisOption[], requestedRunId: number | null): string | null {
   if (requestedRunId === null) return null;
   const requested = options.find(item => item.miningRunId === requestedRunId);
-  if (!requested) return `Analysis #${requestedRunId} from F06 cannot be used: it has not completed or its snapshot is not ready. Choose another Analysis.`;
-  if (!isAnalysisSelectable(requested)) return `Analysis #${requestedRunId} from F06 has no approved recommendations yet. Approve recommendations in F06 or choose another Analysis.`;
+  if (!requested) return `Analysis #${requestedRunId} from Recommendations cannot be used: it has not completed or its snapshot is not ready. Choose another Analysis.`;
+  if (!isAnalysisSelectable(requested)) return `Analysis #${requestedRunId} has no approved recommendations yet. Approve them in Recommendations or choose another Analysis.`;
   return null;
 }
 

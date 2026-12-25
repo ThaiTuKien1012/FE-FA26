@@ -14,6 +14,35 @@ export interface PromotionRecord {
   referencePrice: number | null; referenceCost: number | null; finalPrice: number | null; approvedBy: number | null;
 }
 
+type OfferTarget = Pick<PromotionRecord, 'layoutId' | 'productId' | 'blockNo'>;
+type NamedLayout = Pick<LayoutView, 'layoutId' | 'placements'>;
+
+function bundleLabel(placements: LayoutView['placements'], blockNo: number): string {
+  const names = placements.filter(row => row.zone === 'BUNDLE' && row.blockNo === blockNo).map(row => row.productName);
+  return names.length ? `${names.join(' + ')} (Bundle Block ${blockNo})` : `Bundle Block ${blockNo}`;
+}
+
+/** The product or bundle an offer is for, as people know it. */
+export function promotionLabel(record: OfferTarget, layouts: readonly NamedLayout[]): string {
+  const placements = layouts.find(layout => layout.layoutId === record.layoutId)?.placements ?? [];
+  if (record.productId === null) return bundleLabel(placements, record.blockNo);
+  return placements.find(row => row.productId === record.productId)?.productName ?? 'a product no longer on this layout';
+}
+
+/** The Backend names an offer by its id ("Promotion 4 …"). Say which product or bundle it is instead. */
+export function namePromotions(text: string, records: readonly (OfferTarget & Pick<PromotionRecord, 'promotionId'>)[],
+  layouts: readonly NamedLayout[]): string {
+  const offer = (id: string) => {
+    const record = records.find(item => item.promotionId === Number(id));
+    return record ? promotionLabel(record, layouts) : 'another campaign';
+  };
+  const product = (id: string) => layouts.flatMap(layout => layout.placements).find(row => row.productId === Number(id))?.productName ?? 'another product';
+  return text
+    .replace(/\bPromotions (\d+) and (\d+)\b/g, (_, first, second) => `The offers for ${offer(first)} and ${offer(second)}`)
+    .replace(/\bPromotion (\d+)\b/g, (_, id) => `The offer for ${offer(id)}`)
+    .replace(/\boverlap for product\(s\) \[([\d, ]+)\]/g, (_, ids: string) => `overlap for ${ids.split(/,\s*/).map(product).join(', ')}`);
+}
+
 export function promotionTargets(layout: Pick<LayoutView, 'role' | 'placements'>): Target[] {
   const rows = layout.placements.filter(row => row.valid);
   const targets: Target[] = rows.filter(row => row.zone === 'PROMOTION').map(row => ({
@@ -28,7 +57,7 @@ export function promotionTargets(layout: Pick<LayoutView, 'role' | 'placements'>
     }
     for (const [blockNo, ids] of bundles) {
       if (ids.size >= 2 && ids.size <= 4 && layout.placements.filter(row => row.zone === 'BUNDLE' && row.blockNo === blockNo).every(row => row.valid)) {
-        targets.push({ key: `bundle:${blockNo}`, type: 'BUNDLE', productId: null, blockNo, label: `Bundle Block ${blockNo}`, componentIds: [...ids] });
+        targets.push({ key: `bundle:${blockNo}`, type: 'BUNDLE', productId: null, blockNo, label: bundleLabel(layout.placements, blockNo), componentIds: [...ids] });
       }
     }
   }
@@ -65,16 +94,21 @@ export function previewPromotionPrice(target: Target, products: readonly { selli
   return { standardPrice: standard / 100, estimatedPrice: estimate / 100, belowCost: estimate < cost };
 }
 
+// Offer times are entered and shown in Vietnam time (UTC+07:00, no daylight saving) and sent as UTC instants.
+const VIETNAM_OFFSET_MS = 7 * 60 * 60 * 1000;
+const vietnamIso = (date: Date) => new Date(date.valueOf() + VIETNAM_OFFSET_MS).toISOString();
+
+/** An instant as the Vietnam time value of a datetime-local input. */
 export function promotionTimeInput(instant: string): string {
-  return new Date(instant).toISOString().slice(0, 19).replace(/:00$/, '');
+  return vietnamIso(new Date(instant)).slice(0, 19).replace(/:00$/, '');
 }
 
 function utc(value: string, original?: string) {
   if (original && value === promotionTimeInput(original)) return original;
-  const date = new Date(value + 'Z');
+  const date = new Date(value + '+07:00');
   if (!/^\d{4}-\d\d-\d\dT\d\d:\d\d(?::\d\d)?$/.test(value)
-    || !Number.isFinite(date.valueOf()) || date.toISOString().slice(0, value.length) !== value) {
-    throw new Error('Enter a valid UTC time.');
+    || !Number.isFinite(date.valueOf()) || vietnamIso(date).slice(0, value.length) !== value) {
+    throw new Error('Enter a valid time.');
   }
   return date.toISOString();
 }

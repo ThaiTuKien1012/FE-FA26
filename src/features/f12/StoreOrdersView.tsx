@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState, type MouseEvent } from 'react';
 import { formatDateTime } from '../../utils/dateTime';
-import { formatWholeVnd } from '../../utils/money';
+import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
@@ -87,10 +87,11 @@ function StoreOrderList({ page, follow }: { page: number; follow: Follow }) {
 }
 
 function OrderAmounts({ order }: { order: OrderDetail }) {
+  const amounts = amountsWithDiscount(order.totalAmount, order.savings)!;
   const totals = [
-    ['Subtotal', order.subtotal],
-    ['Discounts', order.savings],
-    ['Total', order.totalAmount],
+    ['Before discount', amounts.before],
+    ['Discount', amounts.discount],
+    ['Order total', amounts.toPay],
     ['Paid', order.paidAmount],
   ] as const;
   return <>

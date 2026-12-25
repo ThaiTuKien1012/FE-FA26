@@ -1,3 +1,4 @@
+import { CustomerAmountRows } from './CustomerAmountRows';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, X } from 'lucide-react';
@@ -98,11 +99,10 @@ export function CustomerCheckoutReview({ store, available }: { store: string; av
         <div className="customer-checkout-body">
           <section aria-label="Items in this order"><h3>Your items <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
-              <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span></div><strong>{money(item.lineTotal)}</strong>
+              <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>{item.discountAmount > 0 && <span>Discount −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
           <section className="customer-checkout-totals" aria-label="Order total">
-            <div><span>Subtotal</span><strong>{money(quote.subtotal)}</strong></div>
-            {quote.savings > 0 && <div><span>Discount</span><strong>−{money(quote.savings)}</strong></div>}
+            <CustomerAmountRows subtotal={quote.totalAmount} savings={quote.savings} />
             <div className="customer-checkout-grand-total"><span>Pay at pickup</span><strong>{money(quote.totalAmount)}</strong></div>
           </section>
           <p className="customer-checkout-expiry">Confirm by <time dateTime={quote.expiresAt}>{formatDateTime(quote.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</time>.</p>

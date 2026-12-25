@@ -37,14 +37,14 @@ describe('Analysis picker', () => {
     expect(analysisOptionLabel(options[0])).toContain('no approved recommendations');
     expect(isAnalysisSelectable(options[1])).toBe(true);
   });
-  it('preselects the F06 Analysis when usable, otherwise the newest selectable one', () => {
+  it('preselects the requested Analysis when usable, otherwise the newest selectable one', () => {
     expect(preselectedAnalysisId(options, 214)).toBe(214);
     expect(requestedAnalysisWarning(options, 214)).toBeNull();
     expect(preselectedAnalysisId(options, null)).toBe(215);
     expect(preselectedAnalysisId(options, 216)).toBe(215);
-    expect(requestedAnalysisWarning(options, 216)).toMatch(/Analysis #216 from F06 has no approved recommendations/);
+    expect(requestedAnalysisWarning(options, 216)).toMatch(/Analysis #216 has no approved recommendations/);
     expect(preselectedAnalysisId(options, 999)).toBe(215);
-    expect(requestedAnalysisWarning(options, 999)).toMatch(/Analysis #999 from F06 cannot be used/);
+    expect(requestedAnalysisWarning(options, 999)).toMatch(/Analysis #999 from Recommendations cannot be used/);
     expect(preselectedAnalysisId([options[0]], null)).toBeNull();
   });
 });

@@ -1,3 +1,4 @@
+import { amountsWithDiscount } from '../../../utils/money';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Package, ShoppingBag, Store } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
@@ -131,6 +132,7 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
   const key = useRef('');
   const working = useRef(false);
   const visibleOrder = cancelled ?? order;
+  const amounts = amountsWithDiscount(order.totalAmount, order.savings);
   const eligible = !expires && canCancelOrder(visibleOrder);
 
   useEffect(() => {
@@ -174,6 +176,10 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
       <dl className="customer-orders-detail-stats">
         <OrderStatuses order={visibleOrder} />
+        {amounts && amounts.discount > 0 && <>
+          <div><dt className={muted}>Before discount</dt><dd className="font-semibold">{money(amounts.before)}</dd></div>
+          <div><dt className={muted}>Discount</dt><dd className="font-semibold">−{money(amounts.discount)}</dd></div>
+        </>}
         <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
       </dl>
       <div className="mt-4 rounded-xl border border-[#e2ebe5] p-4" aria-label="Payment details">

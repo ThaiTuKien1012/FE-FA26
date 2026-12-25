@@ -8,6 +8,7 @@ import { customerPath } from '../customerRoutes';
 import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
+import { CustomerOfferDetails } from './CustomerOfferDetails';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerRelatedCombos } from './CustomerRelatedCombos';
@@ -92,6 +93,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             <h1>{product.name}</h1>
             <button type="button" className="customer-product-store-link" onClick={() => onStore(storeSlug)}><Store size={16} /> {storeName} <ArrowRight size={15} /></button>
             <div className="customer-product-price"><strong>{money(customerProductPrice(product))}</strong><span>/ {unitNames[product.unit] ?? product.unit}</span></div>
+            <CustomerOfferDetails offer={product.promotion} />
             <div className={`customer-product-stock ${product.availability === 'AVAILABLE' ? 'is-available' : 'is-unavailable'}`}><span />{product.availability === 'AVAILABLE' ? 'In stock' : 'Out of stock'}</div>
             <div className="customer-product-quantity-row"><span>Quantity</span><div className="customer-product-quantity"><button type="button" onClick={() => setQuantity(value => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="Decrease quantity"><Minus size={17} /></button><strong>{quantity}</strong><button type="button" onClick={() => setQuantity(value => Math.min(99, value + 1))} disabled={quantity >= 99 || product.availability !== 'AVAILABLE'} aria-label="Increase quantity"><Plus size={17} /></button></div></div>
             <button type="button" className="customer-product-add" onClick={() => addToCart(product, quantity, currentSource)} disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}><ShoppingBag size={20} />{product.availability === 'AVAILABLE' ? 'Add to cart' : 'Out of stock'}<ArrowRight size={19} /></button>

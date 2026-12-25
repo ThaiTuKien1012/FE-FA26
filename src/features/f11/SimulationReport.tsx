@@ -9,7 +9,7 @@ const percent = new Intl.NumberFormat('en-GB', { style: 'percent', maximumFracti
 const metrics: Array<{ label: string; help: string; read: (layout: SavedLayout) => SavedMetric | undefined }> = [
   { label: 'Hit rate', help: 'Share of evaluation transactions containing at least one product shown in the layout.', read: layout => layout.hitRate },
   { label: 'Bundle conversion', help: 'Share of evaluation transactions in the offline replay that contained all products from a layout bundle. This measures historical co-purchase.', read: layout => layout.bundleConversion },
-  { label: 'Captured utility', help: 'Share of historical Base Utility from products shown in the layout. It measures neither revenue nor the F03 Weighted Utility Score.', read: layout => layout.capturedUtility },
+  { label: 'Captured utility', help: 'Share of historical Base Utility from products shown in the layout. It measures neither revenue nor the Weighted Utility Score.', read: layout => layout.capturedUtility },
   { label: 'Priority coverage', help: 'Share of distinct displayed products with a frozen snapshot priority weight above one.', read: layout => ({ rate: layout.priorityCoverage, denominator: layout.priorityCoverageDenominator }) },
 ];
 

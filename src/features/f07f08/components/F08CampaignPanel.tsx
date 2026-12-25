@@ -86,7 +86,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   const SimulationContainer = embedded ? 'details' : 'div';
-  return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="F08 Campaign and simulation">
+  return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="Campaign and simulation">
     {embedded && campaign.status === 'ENDED' && <div className="f07-panel f08-review-card">
       <h2>Campaign ended</h2>
       <p>This campaign is no longer visible to customers.</p>

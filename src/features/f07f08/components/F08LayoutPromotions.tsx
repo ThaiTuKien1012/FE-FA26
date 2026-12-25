@@ -1,9 +1,10 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { BadgePercent, Plus } from 'lucide-react';
+import { formatDateTime } from '../../../utils/dateTime';
 import { formatWholeVnd } from '../../../utils/money';
 import { storeApi, type F02Product } from '../../store/store.api';
 import type { LayoutView } from '../f07f08.api';
-import { previewPromotionPrice, promotionApi, promotionPayload, promotionTargets, promotionTimeInput, type PromotionDraft, type PromotionRecord } from '../f08.promotions';
+import { namePromotions, previewPromotionPrice, promotionApi, promotionLabel, promotionPayload, promotionTargets, promotionTimeInput, type PromotionDraft, type PromotionRecord } from '../f08.promotions';
 
 interface Props {
   campaignId: number; layouts: LayoutView[]; selectedLayoutId: number | null;
@@ -18,8 +19,7 @@ const message = (cause: unknown) => cause instanceof Error ? cause.message : Str
 const money = (value: number | null) => value === null ? '—' : formatWholeVnd(value);
 const offerLabel = (record: PromotionRecord) => record.discountType === 'PERCENT' ? `${record.discountValue}% off`
   : record.discountType === 'FIXED_AMOUNT' ? `${formatWholeVnd(record.discountValue)} off` : `Fixed price ${formatWholeVnd(record.discountValue)}`;
-const formatUtc = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' });
-const timeLabel = (instant: string) => `${formatUtc.format(new Date(instant))} UTC`;
+const timeLabel = (instant: string) => formatDateTime(instant, 'Asia/Ho_Chi_Minh');
 
 export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, editable, disabled, canFindProduct, onFindProduct, quickOffer }: Props) {
   const titleId = useId();
@@ -129,7 +129,11 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
       setStatus('Offer saved.');
       quickOffer?.onSaved();
       closeOffer();
-    } catch (cause) { setFormError(message(cause)); }
+    } catch (cause) {
+      // A quick offer has no list on screen; read the offers so that the message can name them.
+      const known = quickOffer ? await promotionApi.list(campaignId).catch(() => records) : records;
+      setFormError(namePromotions(message(cause), known, layouts));
+    }
     finally { setPending(false); }
   }
 
@@ -164,12 +168,10 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     {error && <div role="alert" className="f07-warning">{error} <button type="button" className="f07-button" disabled={listing || pending || disabled} onClick={() => setListRevision(value => value + 1)}>Reload offers</button></div>}
     {status && <p role="status" className="f07-check-status is-valid">{status}</p>}
     <div className="f07-library-list">{visible.map(record => {
-      const recordTarget = targets.find(item => item.productId === record.productId && item.blockNo === record.blockNo);
-      const targetLabel = recordTarget?.label ?? (record.productId ? `Product #${record.productId}` : `Bundle Block ${record.blockNo}`);
       return <article key={record.promotionId} className="f07-library-card">
-        <div className="f07-card-heading"><strong>{targetLabel}</strong>
+        <div className="f07-card-heading"><strong>{promotionLabel(record, layouts)}</strong>
           <span className="f07-type f07-tone-amber">{offerLabel(record)}</span></div>
-        <p className="f07-muted">{timeLabel(record.startsAt)} to {timeLabel(record.endsAt)}</p>
+        <p className="f07-muted">{timeLabel(record.startsAt)} to {timeLabel(record.endsAt)} (Vietnam time)</p>
         {record.referencePrice !== null && <p className="f07-muted">Standard {money(record.referencePrice)} · Offer {money(record.finalPrice)}</p>}
         {record.allowBelowCost && <p className="f07-muted">{record.approvedBy != null ? 'Below-cost offer approved.' : 'Store Admin approval required for below-cost pricing.'} {record.belowCostReason}</p>}
         {editable && !record.activatedAt && <div className="f07-actions">
@@ -184,7 +186,7 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
       onClick={() => void check()} disabled={pending || disabled}>Check saved offers</button>
       {validation?.valid && <span role="status" className="f07-check-status is-valid">Saved offers passed validation.</span>}
     </div>}
-    {validation && !validation.valid && <ul role="alert" className="f07-validation">{validation.errors.map(error => <li key={error}>{error}</li>)}</ul>}
+    {validation && !validation.valid && <ul role="alert" className="f07-validation">{validation.errors.map(error => <li key={error}>{namePromotions(error, records, layouts)}</li>)}</ul>}
   </>;
 
   const offerDialog = <dialog ref={dialog} className="f07-modal f07-panel" aria-labelledby={titleId}
@@ -214,9 +216,9 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
           </select></label>
           <label className="f07-field">Discount value<input autoFocus={isQuickOffer} required min="0" step="0.01" type="number" disabled={pending || disabled}
             value={draft.discountValue} onChange={event => change('discountValue', event.target.value)} /></label>
-          <label className="f07-field">Starts at (UTC)<input required type="datetime-local" step="1" disabled={pending || disabled}
+          <label className="f07-field">Starts at (Vietnam time)<input required type="datetime-local" step="1" disabled={pending || disabled}
             value={draft.startsAt} onChange={event => change('startsAt', event.target.value)} /></label>
-          <label className="f07-field">Ends at (UTC)<input required type="datetime-local" step="1" disabled={pending || disabled}
+          <label className="f07-field">Ends at (Vietnam time)<input required type="datetime-local" step="1" disabled={pending || disabled}
             value={draft.endsAt} onChange={event => change('endsAt', event.target.value)} /></label>
         </div>
         {target && !currentPrices && <p role="status" className="f07-muted">Loading catalogue prices…</p>}

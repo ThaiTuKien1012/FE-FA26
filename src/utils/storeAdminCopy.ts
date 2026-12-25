@@ -26,5 +26,5 @@ export function storeAdminMessage(message: string): string {
   if (/\b(?:SQLException|JdbcTemplate|Hibernate|NullPointerException|JsonMappingException|stack trace)\b|\bat [\w.$]+\([^)]*\.java:\d+\)/i.test(message)) {
     return 'A service error prevented this action from being confirmed. Refresh the details before trying again, or contact your administrator.';
   }
-  return message.replace(/\bf03Eligible\b/g, 'Analysis eligibility').replace(/\bsource_order_id\b/g, 'Order ID').replace(/\boccurred_at\b/g, 'Sale date and time').replace(/\bunit_price\b/g, 'Unit price').replace(/\bunit_cost\b/g, 'Unit cost').replace(/^sku:/, 'SKU:');
+  return message.replace(/\bf03Eligible\b/g, 'Analysis eligibility').replace(/\bsource_order_id\b/g, 'Order ID').replace(/\boccurred_at\b/g, 'Sale date and time').replace(/\bunit_price\b/g, 'Unit price').replace(/\bunit_cost\b/g, 'Unit cost').replace(/^sku:/, 'SKU:').replace(/\bapproved F04 template\b/g, 'approved template');
 }
