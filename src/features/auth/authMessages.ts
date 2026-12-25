@@ -9,6 +9,8 @@ export const authCopy = {
   passwordLength: 'Enter at least 12 characters.',
   passwordMismatch: 'Passwords do not match.',
   invalidLink: 'This verification link is invalid. Enter your email and verification code below.',
+  registerCooldown: 'A verification code was sent to this email recently. Enter it below, or request a new one when the timer ends.',
+  registerLimited: 'Too many attempts. If you already have a code, enter it below. Otherwise, wait and try again later.',
   resetRequested: "If an account exists for this email, we've sent a verification code.",
   googleUnavailable: 'Google sign-in is currently unavailable. Please use your email and password.',
   storeInactive: 'Your store is inactive. Contact your system administrator for help.',
@@ -23,6 +25,8 @@ export function authRequestMessage(requested: AuthAction, status: number | null,
   if (status === 401 && action === 'login') return 'Invalid email or password.';
   if (status === 429) {
     if (action === 'login') return 'Too many sign-in attempts. Please wait a few minutes and try again.';
+    // Both answers keep the person on the code step: an earlier code may still be valid.
+    if (action === 'register') return code === 'OTP_COOLDOWN' ? authCopy.registerCooldown : authCopy.registerLimited;
     if (action === 'resend' || action === 'reset-request') return 'Please wait before requesting another code.';
     return 'Too many attempts. Please wait and try again.';
   }

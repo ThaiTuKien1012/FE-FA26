@@ -28,7 +28,6 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [agreeTerms, setAgreeTerms] = useState(false);
 
   // States
   const [isLoading, setIsLoading] = useState(false);
@@ -69,8 +68,9 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setIsLoading(true);
     try {
       const res = await authService.requestRegistration(email);
-      if (res.success) {
+      if (res.continueToCode) {
         setSuccessNotice(res.message);
+        setOtp('');
         setStep(2);
         setResendCooldown(60); // 60s cooldown according to backend otp-cooldown-seconds
       } else {
@@ -116,9 +116,10 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setIsLoading(true);
     setErrorMessage(null);
     try {
-      const res = await authService.resendOtp(email, 'SELF_REGISTER');
-      if (res.success) {
-        setSuccessNotice('A new verification code has been sent to your email.');
+      // Not /otp/resend: it sends nothing when an earlier code of an unfinished registration was already accepted.
+      const res = await authService.requestRegistration(email);
+      if (res.continueToCode) {
+        setSuccessNotice(res.success ? 'A new verification code has been sent to your email.' : res.message);
         setResendCooldown(60);
       } else {
         setErrorMessage(res.message);
@@ -148,11 +149,6 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
     if (!isPasswordMatch) {
       fields.setError('reg-confirm', authCopy.passwordMismatch);
-      return;
-    }
-
-    if (!agreeTerms) {
-      fields.setError('reg-terms', authCopy.required);
       return;
     }
 
@@ -360,21 +356,6 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         {isPasswordMatch ? '✓ Passwords match' : '✕ Passwords do not match'}
                       </p>
                     )}
-                  </div>
-
-                  <div className="pt-1">
-                    <label className="flex items-start gap-2 cursor-pointer select-none">
-                      <input id="reg-terms" {...fields.input('reg-terms')}
-                        type="checkbox" required
-                        checked={agreeTerms}
-                        onChange={(e) => setAgreeTerms(e.target.checked)}
-                        className="mt-0.5 rounded text-[#1E3A2F]"
-                      />
-                      <span className="text-[11px] text-slate-600">
-                        I agree to the system’s Terms of Service and Privacy Policy.
-                      </span>
-                    </label>
-                    {fields.message('reg-terms')}
                   </div>
 
                   <button

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { authService } from '../src/services/authService';
 import { authCopy, authRequestMessage, authResponseMessage, type AuthAction } from '../src/features/auth/authMessages';
 
 const scenarios: [string, AuthAction, number | null, string | undefined, string][] = [
@@ -16,6 +17,8 @@ const scenarios: [string, AuthAction, number | null, string | undefined, string]
   ['activation OTP failure shares 400', 'activate', 400, undefined, 'This code could not be verified. Check it or request a new one.'],
   ['invalid request 400', 'login', 400, undefined, 'Check the information you entered and try again.'],
   ['registration conflict 409', 'register', 409, undefined, 'This email is already registered.'],
+  ['registration inside the code cooldown (REG-01)', 'register', 429, 'OTP_COOLDOWN', authCopy.registerCooldown],
+  ['registration over the attempt limit does not claim that a code was sent', 'register', 429, undefined, authCopy.registerLimited],
   ['unclassified status', 'verify', 404, undefined, 'The request could not be completed. Please try again.'],
   ['Google sign-in 503 says Google is unavailable (TC-F01-012)', 'google', 503, undefined, 'Google sign-in is currently unavailable. Please use your email and password.'],
   ['Google sign-in keeps the generic sign-in errors', 'google', 401, undefined, 'Invalid email or password.'],
@@ -47,6 +50,22 @@ test('each auth screen announces its error and notice areas', () => {
     assert.match(source, /role="alert"/, `${view} has an alert area`);
     assert.match(source, /role="status"|\? 'status'|\? 'status' :/, `${view} has a status area`);
   }
+});
+
+test('registration goes on to the code step for 202 and 429, and stops for 409 (REG-01)', async t => {
+  const answer = async (status: number, body: object) => {
+    t.mock.method(globalThis, 'fetch', async () => new Response(JSON.stringify(body), { status }));
+    const { continueToCode, message } = await authService.requestRegistration('person@example.invalid');
+    return { continueToCode, message };
+  };
+  assert.equal((await answer(202, { message: 'Verification email sent' })).continueToCode, true);
+  assert.deepEqual(await answer(429, { error: 'Wait', code: 'OTP_COOLDOWN' }), { continueToCode: true, message: authCopy.registerCooldown });
+  assert.deepEqual(await answer(409, { error: 'Email already exists' }), { continueToCode: false, message: 'This email is already registered.' });
+});
+
+test('registration does not ask to accept documents that do not exist', () => {
+  const source = readFileSync(new URL('../src/features/auth/components/RegisterView.tsx', import.meta.url), 'utf8');
+  assert.doesNotMatch(source, /reg-terms|Terms of Service|Privacy Policy|agreeTerms/);
 });
 
 test('reset confirmation copy is generic for eligible and ineligible accounts', () => {
