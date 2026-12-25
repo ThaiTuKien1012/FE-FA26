@@ -103,7 +103,8 @@ async function fixture(page, { requestId, request }) {
     if (storefront) { code = storefront.status; body = storefront.body; }
     else if (path === '/api/auth/register' && method === 'POST') {
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid' });
-      code = 202; body = { message: 'Verification email sent' };
+      if (state.registerCooldown) { code = 429; body = { error: 'Controlled raw cooldown error', code: 'OTP_COOLDOWN' }; }
+      else { code = 202; body = { message: 'Verification email sent' }; }
     } else if (path === '/api/auth/otp/verify' && method === 'POST') {
       assert.deepEqual(JSON.parse(request.postData), { email: 'fixture@example.invalid', otp: '123456' });
       body = { message: 'Account verified' };
@@ -279,7 +280,10 @@ async function checkLoginModal(page) {
   await click(page,'Create an account');
   await inspect('create-account','Create your account',3);
   await input(page,'#reg-email','fixture@example.invalid');
+  state.registerCooldown=true; // REG-01: a recent code does not block the person
   await click(page,'Send verification code');
+  await has(page,'A verification code was sent to this email recently.');
+  state.registerCooldown=false;
   await inspect('register-code','Verify your email',3);
   await input(page,'#reg-otp','123456');
   await click(page,'Verify code');
@@ -287,7 +291,6 @@ async function checkLoginModal(page) {
   await input(page,'#reg-name','Registration Fixture');
   await input(page,'#reg-password','FixturePassword12');
   await input(page,'#reg-confirm','FixturePassword12');
-  await page.evaluate("document.querySelector('#reg-terms').click()");
   await page.evaluate("document.querySelector('#reg-password').form.requestSubmit()");
   await inspect('register-success','Account created',3);
   await click(page,'Back to sign in');
@@ -700,7 +703,6 @@ try {
     await has(first, 'Verify your email'); await input(first, '#reg-otp', '123456'); await click(first, 'Verify code');
     await has(first, 'Complete your account');
     await input(first, '#reg-name', 'Registration Fixture'); await input(first, '#reg-password', 'FixturePassword12'); await input(first, '#reg-confirm', 'FixturePassword12');
-    await first.evaluate("document.querySelector('#reg-terms').click()");
     // Registration must return to Login even when login would succeed.
     state.rejectLogin = false;
     const loginRequestsBeforeRegistration = calls.filter(c => c.path === '/api/auth/login').length;

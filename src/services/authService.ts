@@ -371,18 +371,19 @@ class AuthService extends AuthSession<AuthUser> {
   }
 
   /**
-   * Request OTP for registration (Backend: POST /api/auth/register)
+   * Request OTP for registration (Backend: POST /api/auth/register).
+   * An unfinished registration continues the same way as a new one. A 429 still allows the code step (`continueToCode`).
    */
-  public async requestRegistration(email: string): Promise<{ success: boolean; message: string }> {
+  public async requestRegistration(email: string): Promise<{ success: boolean; continueToCode: boolean; message: string }> {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase() })
       });
-      return { success: res.ok, message: res.ok ? 'Check your email for a verification code.' : await authResponseMessage('register', res) };
+      return { success: res.ok, continueToCode: res.ok || res.status === 429, message: res.ok ? 'Check your email for a verification code.' : await authResponseMessage('register', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, continueToCode: false, message: authCopy.network };
     }
   }
 
