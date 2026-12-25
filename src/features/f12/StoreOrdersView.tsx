@@ -39,10 +39,11 @@ function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
 
 function OrderStatuses({ order }: { order: OrderSummary }) {
   const unpaid = order.paymentStatus === 'UNPAID';
-  const pending = order.fulfillmentStatus === 'PENDING_PAYMENT' && unpaid;
+  const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
+  const pending = order.fulfillmentStatus === 'PENDING_PAYMENT' && unpaid && !transfer;
   return <dl className="flex flex-wrap gap-x-5 gap-y-2 text-sm">
     <div><dt className="text-[#57534e]">Order status</dt><dd className="font-semibold">{pending ? 'New order' : order.fulfillmentStatus.replaceAll('_', ' ')}</dd></div>
-    <div><dt className="text-[#57534e]">Payment</dt><dd className="font-semibold">{unpaid && ['PENDING_PAYMENT', 'PREPARING', 'READY'].includes(order.fulfillmentStatus) ? 'Pay at pickup' : order.paymentStatus.replaceAll('_', ' ')}</dd></div>
+    <div><dt className="text-[#57534e]">Payment</dt><dd className="font-semibold">{transfer ? `SePay · ${order.paymentStatus.replaceAll('_', ' ')}` : unpaid && ['PENDING_PAYMENT', 'PREPARING', 'READY'].includes(order.fulfillmentStatus) ? 'Pay at pickup' : order.paymentStatus.replaceAll('_', ' ')}</dd></div>
   </dl>;
 }
 
@@ -164,12 +165,12 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
   const lastUpdate = useRef<StatusUpdate | null>(null);
   const order = resource.data;
   const readOnly = role !== 'Store Admin' || forbidden;
-  const next = order && !readOnly ? nextOrderStatus(role, order.fulfillmentStatus, order.paymentStatus) : null;
-  const cancellable = !!order && !readOnly && canCancelOrder(role, order.fulfillmentStatus, order.paymentStatus);
+  const next = order && !readOnly ? nextOrderStatus(role, order.fulfillmentStatus, order.paymentStatus, order.paymentMethod) : null;
+  const cancellable = !!order && !readOnly && canCancelOrder(role, order.fulfillmentStatus, order.paymentStatus, order.paymentMethod);
   const unpaid = order?.paymentStatus === 'UNPAID';
   const newOrder = order?.fulfillmentStatus === 'PENDING_PAYMENT' && unpaid;
   const holdExpired = newOrder && !(Date.parse(order.expiresAt) > Date.now());
-  const collectsPayment = next === 'COMPLETED' && unpaid;
+  const collectsPayment = next === 'COMPLETED' && unpaid && order?.paymentMethod !== 'SEPAY_TRANSFER';
 
   async function apply(status: NextStatus) {
     if (!order || inFlight.current) return;
@@ -224,7 +225,11 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
         {readOnly && <p className="text-sm text-[#57534e]">View only. A Store Admin updates the order status.</p>}
       </div>
       <OrderStatuses order={order} />
-      {newOrder && !holdExpired && <p className="text-sm text-[#57534e]">Reserved until {localDateTime(order.expiresAt)} unless preparation starts. Payment is collected at pickup.</p>}
+      {newOrder && !holdExpired && <p className="text-sm text-[#57534e]">
+        {order.paymentMethod === 'SEPAY_TRANSFER'
+          ? `Awaiting bank transfer until ${localDateTime(order.expiresAt)}. Preparation starts after payment is confirmed.`
+          : `Reserved until ${localDateTime(order.expiresAt)} unless preparation starts. Payment is collected at pickup.`}
+      </p>}
       {holdExpired && <p role="status" className="text-sm text-[#9b211a]">This order's hold has expired. Refresh the order to check its status.</p>}
       {confirming === 'COMPLETED' && collectsPayment && <div className="rounded-xl border border-[#d3e9df] bg-[#f5faf5] p-4" role="group" aria-label="Confirm payment at pickup">
         <p className="font-semibold">Have you received {formatWholeVnd(order.totalAmount)} and handed over this order?</p>
