@@ -87,7 +87,10 @@ export type BundleComponent = { productId: number; requested: number; added: num
 export type BundleAddResult = { cart: CartView; components: BundleComponent[] };
 
 
+export type PaymentMethod = 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER';
+
 export type OrderSummary = {
+  paymentMethod?: PaymentMethod;
   orderId: string;
   fulfillmentStatus: string;
   paymentStatus: string;
@@ -126,6 +129,9 @@ export type OrderDetail = OrderSummary & {
 };
 
 export type PaymentView = {
+  paymentMethod?: PaymentMethod;
+  fulfillmentStatus?: string;
+  qrUrl?: string | null;
   orderId: string;
   paymentStatus: string;
   attemptStatus: string | null;

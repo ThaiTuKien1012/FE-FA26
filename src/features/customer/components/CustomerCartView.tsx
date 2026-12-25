@@ -81,7 +81,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
           <CustomerAmountRows subtotal={cart.cart?.subtotal} savings={cart.cart?.savings} />
           <div><span>Amount to pay</span><strong className="customer-cart-subtotal">{cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Loading…' : 'Unavailable'}</strong></div>
           <p className="customer-cart-summary-note">Prices reflect the current cart at this store.</p>
-          <CustomerCheckoutReview key={storeSlug} store={storeSlug} available={!cart.pending && Boolean(cart.cart?.items.length) && cart.cart?.subtotal != null} />
+          <CustomerCheckoutReview key={storeSlug} store={storeSlug} onCartChanged={cart.load} available={!cart.pending && Boolean(cart.cart?.items.length) && cart.cart?.subtotal != null} />
           <button type="button" className="customer-cart-continue" onClick={() => navigation.onStore(storeSlug)}>Continue shopping <ArrowRight size={18} /></button>
         </aside>{(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">
           <CustomerSuggestionRail id="cart-cross-sell-title" title="You May Also Need" storeSlug={storeSlug} products={crossSell} user={navigation.user}
