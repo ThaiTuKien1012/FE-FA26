@@ -1,3 +1,4 @@
+import { CustomerAmountRows } from './CustomerAmountRows';
 import { useEffect, useState, type RefObject } from 'react';
 import { ArrowRight, X } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
@@ -45,6 +46,7 @@ export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin,
   const combinedSubtotal = overview.data?.failedStores.length === 0 && carts.every(cart => cart.subtotal !== null)
     ? carts.reduce((total, cart) => total + (cart.subtotal ?? 0), 0)
     : null;
+  const combinedSavings = carts.reduce((total, cart) => total + (cart.savings ?? 0), 0);
   return <dialog ref={dialogRef} aria-labelledby="customer-cart-title"
     className={`fm-dialog fm-cart-dialog${showOverview ? ' is-multi-store' : ''}`}
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
@@ -61,10 +63,12 @@ export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin,
     </div>
     <div className="fm-cart-dialog-footer">
       {showOverview ? <div className="customer-carts-overview-footer">
-        <div className="customer-carts-overview-total"><span>Total</span><strong>{combinedSubtotal === null ? 'Unavailable' : formatCustomerMoney(combinedSubtotal)}</strong></div>
+        <CustomerAmountRows subtotal={combinedSubtotal} savings={combinedSavings} className="fm-cart-dialog-amount" />
+        <div className="customer-carts-overview-total"><span>Amount to pay</span><strong>{combinedSubtotal === null ? 'Unavailable' : formatCustomerMoney(combinedSubtotal)}</strong></div>
         <p className="customer-carts-checkout-note">Checkout separately at each store.</p>
       </div>
-        : state.cart && <div className="fm-cart-dialog-subtotal"><span>{english ? 'Subtotal' : 'Tạm tính'}</span><strong>{state.cart.subtotal === null ? (english ? 'Unavailable' : 'Chưa có giá') : formatCustomerMoney(state.cart.subtotal)}</strong></div>}
+        : state.cart && <><CustomerAmountRows subtotal={state.cart.subtotal} savings={state.cart.savings} className="fm-cart-dialog-amount" english={english} />
+          <div className="fm-cart-dialog-subtotal"><span>{english ? 'Amount to pay' : 'Cần thanh toán'}</span><strong>{state.cart.subtotal === null ? (english ? 'Unavailable' : 'Chưa có giá') : formatCustomerMoney(state.cart.subtotal)}</strong></div></>}
       {!showOverview && onFullCart && <button type="button" onClick={() => { close(); onFullCart(); }} className="fm-cart-dialog-full-cart">{english ? 'View full cart' : 'Mở trang giỏ hàng'}<ArrowRight size={18} /></button>}
     </div>
   </dialog>;

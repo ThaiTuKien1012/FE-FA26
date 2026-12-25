@@ -3,8 +3,7 @@ import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
-import { homeCategories, matchingProductNames, type HomeProduct } from '../customerHomeModel';
-import { placementProducts } from '../customerPlacements';
+import { homeCategories, homePrioritySections, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -60,18 +59,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   };
   const activeHeroStore = selectedStore;
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
-  const prioritySections = ([
-    { type: 'EXPIRY', title: 'Enjoy soon' },
-    { type: 'SEASONAL', title: 'In season' },
-  ] as const).map(({ type, title }) => ({
-    type,
-    title,
-    products: placementProducts(selectedHome?.home, type).map(({ product }) => ({
-      ...product,
-      storeSlug: selectedHome?.store.storeSlug ?? '',
-      storeName: selectedHome?.store.name ?? '',
-    })),
-  })).filter(section => section.products.length > 0);
+  const prioritySections = homePrioritySections(selectedHome);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
   const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>

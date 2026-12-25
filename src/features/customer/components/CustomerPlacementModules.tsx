@@ -1,11 +1,12 @@
 import type { MouseEvent, ReactNode } from 'react';
 import { ArrowRight, Package, Plus, ShoppingBag } from 'lucide-react';
 import type { BundleComponent, PlacedProduct, Placement, StoreProduct } from '../customer.types';
-import { customerBundlePrice, customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
+import { customerBundleOffer, customerBundlePrice, customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import type { AuthUser } from '../../../services/authService';
 import { placementInteractionSource, recordCustomerInteraction, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerPath } from '../customerRoutes';
 import { unitLabel } from '../data/customerLocale';
+import { CustomerOfferDetails } from './CustomerOfferDetails';
 import { ProductImage, StoreImage } from './CustomerMedia';
 import '../customer-recommendations.css';
 
@@ -46,6 +47,7 @@ export function CustomerFeaturedBanners({ storeSlug, products, user, onProduct }
           {product.category?.name && <span className="customer-reco-kicker">{product.category.name}</span>}
           <h3><a href={customerPath(storeSlug, String(product.productId))} onClick={open}>{product.name}</a></h3>
           <p className="customer-reco-price"><strong>{money(customerProductPrice(product))}</strong> / {unitLabel(product.unit)}</p>
+          <CustomerOfferDetails offer={product.promotion} />
           <p className="customer-reco-stock">{availabilityText(product)}</p>
           <a className="customer-reco-link" href={customerPath(storeSlug, String(product.productId))} onClick={open}>
             View product<span className="sr-only">: {product.name}</span> <ArrowRight size={16} aria-hidden="true" /></a>
@@ -88,6 +90,7 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
       })}</ul>
       {available > 0 && available < products.length && <p className="customer-reco-note">Only in-stock products can be added.</p>}
       <p className="customer-combo-card-total"><span>Bundle total</span><strong>{money(total)}</strong></p>
+      <CustomerOfferDetails offer={customerBundleOffer(placement)} />
       <div className="customer-combo-card-actions">
         <button type="button" className="customer-reco-primary" disabled={!placement.bundleKey || available === 0 || (Boolean(user) && blocked)} onClick={() => {
           recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
@@ -135,6 +138,7 @@ export function CustomerSuggestionItem({ storeSlug, product, placement, user, bl
     <div className="customer-suggestion-copy">
       <h3><a href={href} onClick={open}>{product.name}</a></h3>
       <p className="customer-reco-price"><strong>{money(customerProductPrice(product))}</strong> / {unitLabel(product.unit)}</p>
+      <CustomerOfferDetails offer={product.promotion} />
       <p className="customer-reco-stock">{availabilityText(product)}</p>
     </div>
     <button type="button" className="customer-suggestion-add" disabled={blocked || product.availability !== 'AVAILABLE'}

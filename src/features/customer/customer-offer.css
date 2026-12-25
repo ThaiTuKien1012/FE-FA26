@@ -1,0 +1,8 @@
+.customer-offer{display:flex;flex-basis:100%;flex-wrap:wrap;gap:2px 12px;margin:6px 0 0;color:#5c7267;font-size:12px;line-height:1.45;text-align:left}
+.customer-offer p{margin:0;font-size:inherit;color:inherit}
+.customer-offer b{font-weight:500}
+.customer-offer s{white-space:nowrap}
+.customer-offer em{color:#ad392e;font-style:normal;font-weight:700;white-space:nowrap}
+.customer-offer time{white-space:nowrap}
+.customer-offer-period{flex-basis:100%}
+.customer-home-bundle-body>.customer-offer,.customer-related-combo-content>.customer-offer{flex:none;margin:0 0 14px}

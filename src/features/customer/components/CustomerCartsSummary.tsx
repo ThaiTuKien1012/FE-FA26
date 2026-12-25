@@ -1,3 +1,4 @@
+import { CustomerAmountRows } from './CustomerAmountRows';
 import { ArrowRight } from 'lucide-react';
 import type { CartView } from '../customer.types';
 import { customerCartsItemCount } from '../customerCartOverview';
@@ -18,7 +19,10 @@ export function CustomerCartsSummary({ carts, onOpenCart, compact = false }: {
         <span className="customer-carts-item-name"><strong>{line.name ?? 'Product no longer available'}</strong><small>{compact ? `Quantity: ${line.quantity}` : `${line.quantity} × ${formatCustomerMoney(line.unitPrice)}`}</small></span>
         <strong className="customer-carts-item-price">{formatCustomerMoney(line.lineTotal)}</strong>
       </li>)}</ul>
-      <div className="customer-carts-store-footer">{!compact && <span>Subtotal <strong>{formatCustomerMoney(cart.subtotal)}</strong></span>}
+      <div className="customer-carts-store-footer">{!compact && <div className="customer-carts-store-amounts">
+          <CustomerAmountRows subtotal={cart.subtotal} savings={cart.savings} />
+          <div className="is-total"><span>Amount to pay</span> <strong>{formatCustomerMoney(cart.subtotal)}</strong></div>
+        </div>}
         <button type="button" onClick={() => onOpenCart(cart.store.storeSlug)}>{compact ? 'View cart' : 'Review cart'} <ArrowRight size={17} aria-hidden="true" /></button>
       </div>
     </section>)}

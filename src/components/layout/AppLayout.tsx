@@ -1,3 +1,4 @@
+import { BANK_TRANSFER_ENABLED } from '../../config/features';
 import React, { useEffect, useState } from 'react';
 import {
   Package, BarChart3, SlidersHorizontal, LogOut, ShoppingBag, Users, Zap,
@@ -113,7 +114,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
               <SidebarSection title="STORE">
                 <SidebarItem screen="my-store" label="My Store" icon={Store} active={currentScreen === 'my-store'} onNavigate={onNavigate} />
                 <SidebarItem screen="store-orders" label="Store Orders" icon={ReceiptText} active={currentScreen === 'store-orders'} onNavigate={onNavigate} />
-                {isStoreAdmin && <SidebarItem screen="payment-operations" label="Payment Operations" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
+                {BANK_TRANSFER_ENABLED && isStoreAdmin && <SidebarItem screen="payment-operations" label="Payment Operations" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
                 <SidebarItem screen="f11-dashboard" label="Store Dashboard" icon={LayoutDashboard} active={currentScreen === 'f11-dashboard'} onNavigate={onNavigate} />
               </SidebarSection>
             )}
@@ -161,7 +162,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
                 <SidebarSection title="SYSTEM MANAGEMENT">
                   <SidebarItem screen="admin-stores" label="Store Management" icon={Store} active={currentScreen === 'admin-stores'} onNavigate={onNavigate} />
                   <SidebarItem screen="users" label="Users & Roles" icon={Users} active={currentScreen === 'users'} onNavigate={onNavigate} />
-                  <SidebarItem screen="payment-operations" label="Payment Reconciliation" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />
+                  {BANK_TRANSFER_ENABLED && <SidebarItem screen="payment-operations" label="Payment Reconciliation" icon={ReceiptText} active={currentScreen === 'payment-operations'} onNavigate={onNavigate} />}
                 </SidebarSection>
                 <SidebarSection title="ANALYTICS MANAGEMENT">
                   <SidebarItem screen="lambda-policy" label="Priority Strength Policy" icon={SlidersHorizontal} active={currentScreen === 'lambda-policy'} onNavigate={onNavigate} />

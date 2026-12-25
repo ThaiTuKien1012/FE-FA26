@@ -11,6 +11,7 @@ export const authCopy = {
   invalidLink: 'This verification link is invalid. Enter your email and verification code below.',
   registerCooldown: 'A verification code was sent to this email recently. Enter it below, or request a new one when the timer ends.',
   registerLimited: 'Too many attempts. If you already have a code, enter it below. Otherwise, wait and try again later.',
+  verificationRequired: 'Your email verification has expired. Request a new code to continue.',
   resetRequested: "If an account exists for this email, we've sent a verification code.",
   googleUnavailable: 'Google sign-in is currently unavailable. Please use your email and password.',
   storeInactive: 'Your store is inactive. Contact your system administrator for help.',
@@ -34,6 +35,7 @@ export function authRequestMessage(requested: AuthAction, status: number | null,
     // F01 uses the same status for invalid, expired, consumed and exhausted challenges.
     return 'This code could not be verified. Check it or request a new one.';
   }
+  if (status === 400 && action === 'complete' && code === 'VERIFICATION_REQUIRED') return authCopy.verificationRequired;
   if (status === 409 && action === 'register') return 'This email is already registered.';
   if (status === 403) return 'Access denied.';
   if (status === 400) return 'Check the information you entered and try again.';

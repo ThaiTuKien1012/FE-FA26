@@ -151,7 +151,7 @@ export function recoHome(origin: string, store: StoreSummary, anchors: boolean) 
     zones: [
       { name: 'BANNER', placements: [block('BANNER', 1, [607, 608]), block('BANNER', 2, [609, 607]), block('BANNER', 3, [610])] },
       { name: 'BUNDLE', placements: [block('BUNDLE', 1, [601, 602], { bundleKey: 'reco-combo-1',
-        // An effective bundle offer on the wire: the customer pages must not display it (pending the PR #57 audit).
+        // An effective bundle offer on the wire: the customer pages show its prices and period (FR-09.6).
         promotion: { referencePrice: 47000.5, discountAmount: 2350, promotionalPrice: 44650.5, startsAt: '2026-11-01T00:00:00Z', endsAt: '2027-01-01T00:00:00Z' } }),
         block('BUNDLE', 2, [603, 604, 606], { bundleKey: 'reco-combo-2' }), block('BUNDLE', 3, [605])] },
       { name: 'CROSS_SELL', placements: [block('CROSS_SELL', 1, [601, 603, 605], { anchorProductId: 601 }),

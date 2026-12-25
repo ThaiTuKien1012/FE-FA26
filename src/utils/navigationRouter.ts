@@ -1,4 +1,5 @@
 import { ActiveNavScreen } from '../types/mining';
+import { BANK_TRANSFER_ENABLED } from '../config/features';
 
 export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'login': '/login',
@@ -12,7 +13,7 @@ export const SCREEN_TO_PATH: Partial<Record<ActiveNavScreen, string>> = {
   'f06-recommendations': '/recommendations',
   'f11-dashboard': '/store/dashboard',
   'store-orders': '/store/orders',
-  'payment-operations': '/payments/operations',
+  ...(BANK_TRANSFER_ENABLED ? { 'payment-operations': '/payments/operations' } : {}),
   'f07-f08-workspace': '/layouts-campaigns',
   'customer-storefront': '/storefront',
   'customer-home': '/customer-home',

@@ -1,16 +1,26 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { BANK_TRANSFER_ENABLED } from '../src/config/features';
 import { createCustomerApi } from '../src/features/customer/customer.api';
 import { createPaymentOperationsApi } from '../src/features/f12/paymentOperations.api';
 import { ROLE_PERMISSIONS } from '../src/services/authService';
 import { getScreenFromPathname } from '../src/utils/navigationRouter';
 
-test('payment operations are routed only to Store and System Admin', () => {
-  assert.equal(getScreenFromPathname('/payments/operations'), 'payment-operations');
-  assert(ROLE_PERMISSIONS['Store Admin'].allowedScreens.includes('payment-operations'));
-  assert(ROLE_PERMISSIONS['System Admin'].allowedScreens.includes('payment-operations'));
-  assert(!ROLE_PERMISSIONS.Merchandiser.allowedScreens.includes('payment-operations'));
-  assert(!ROLE_PERMISSIONS['End-Customer'].allowedScreens.includes('payment-operations'));
+test('payment operations have no route, permission or menu entry while bank transfer is off', () => {
+  assert.equal(BANK_TRANSFER_ENABLED, false); // off unless VITE_PASPM_BANK_TRANSFER=true
+  assert.equal(getScreenFromPathname('/payments/operations'), null);
+  assert.equal(getScreenFromPathname('/payment-operations'), null);
+  for (const role of Object.values(ROLE_PERMISSIONS)) assert(!role.allowedScreens.includes('payment-operations'));
+  const layout = readFileSync(new URL('../src/components/layout/AppLayout.tsx', import.meta.url), 'utf8');
+  const entries = layout.split('\n').filter(line => line.includes('screen="payment-operations"'));
+  assert.equal(entries.length, 2);
+  for (const entry of entries) assert.match(entry, /BANK_TRANSFER_ENABLED &&/);
+});
+
+test('the staff order detail keeps the manual refund', () => {
+  assert.equal(getScreenFromPathname('/store/orders'), 'store-orders');
+  assert.match(readFileSync(new URL('../src/features/f12/StoreOrdersView.tsx', import.meta.url), 'utf8'), /Record a manual refund/);
 });
 
 test('customer payment read keeps scoped order ID and nullable transfer details', async () => {

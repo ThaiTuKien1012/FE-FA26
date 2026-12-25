@@ -19,6 +19,8 @@ const scenarios: [string, AuthAction, number | null, string | undefined, string]
   ['registration conflict 409', 'register', 409, undefined, 'This email is already registered.'],
   ['registration inside the code cooldown (REG-01)', 'register', 429, 'OTP_COOLDOWN', authCopy.registerCooldown],
   ['registration over the attempt limit does not claim that a code was sent', 'register', 429, undefined, authCopy.registerLimited],
+  ['setup without a valid verification asks for a new code', 'complete', 400, 'VERIFICATION_REQUIRED', authCopy.verificationRequired],
+  ['another setup error keeps the generic text', 'complete', 400, undefined, 'Check the information you entered and try again.'],
   ['unclassified status', 'verify', 404, undefined, 'The request could not be completed. Please try again.'],
   ['Google sign-in 503 says Google is unavailable (TC-F01-012)', 'google', 503, undefined, 'Google sign-in is currently unavailable. Please use your email and password.'],
   ['Google sign-in keeps the generic sign-in errors', 'google', 401, undefined, 'Invalid email or password.'],
@@ -61,6 +63,23 @@ test('registration goes on to the code step for 202 and 429, and stops for 409 (
   assert.equal((await answer(202, { message: 'Verification email sent' })).continueToCode, true);
   assert.deepEqual(await answer(429, { error: 'Wait', code: 'OTP_COOLDOWN' }), { continueToCode: true, message: authCopy.registerCooldown });
   assert.deepEqual(await answer(409, { error: 'Email already exists' }), { continueToCode: false, message: 'This email is already registered.' });
+});
+
+test('the verification token goes from the code step to account setup, and a refused setup asks to verify again', async t => {
+  const sent: unknown[] = [];
+  let answer = new Response(JSON.stringify({ message: 'Account verified', verificationToken: 'fixture-token' }), { status: 200 });
+  t.mock.method(globalThis, 'fetch', async (_url: string, options: RequestInit) => { sent.push(JSON.parse(String(options.body))); return answer; });
+  assert.deepEqual(await authService.verifyOtp('Person@example.invalid ', '123456'), { success: true, message: 'Email verified.', verificationToken: 'fixture-token' });
+
+  const setup = { email: 'Person@example.invalid', name: ' Person ', password: 'FixturePassword12', verificationToken: 'fixture-token' };
+  answer = new Response(JSON.stringify({ message: 'Registration complete' }), { status: 200 });
+  assert.deepEqual(await authService.completeRegistration(setup), { success: true, verificationRequired: false, message: 'Account registration completed successfully.' });
+  assert.deepEqual(sent[1], { email: 'person@example.invalid', name: 'Person', password: 'FixturePassword12', verificationToken: 'fixture-token' });
+
+  answer = new Response(JSON.stringify({ error: 'Raw backend text', code: 'VERIFICATION_REQUIRED' }), { status: 400 });
+  assert.deepEqual(await authService.completeRegistration(setup), { success: false, verificationRequired: true, message: authCopy.verificationRequired });
+  answer = new Response(JSON.stringify({ error: 'Raw backend text' }), { status: 400 });
+  assert.equal((await authService.completeRegistration(setup)).verificationRequired, false);
 });
 
 test('registration does not ask to accept documents that do not exist', () => {

@@ -132,8 +132,8 @@ async function moduleChecks(selector, label) {
   assert.deepEqual(small, [], label + ': actions are at least 44 × 44 px');
   const text = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].map(e=>e.innerText).join('\\n')`);
   assert.ok(text.length > 0, label + ' is shown');
-  for (const banned of [/%/, /\b(discount|savings|best seller|original price)\b/i, /giảm/i, /tiết kiệm/i, /khuyến mãi/i, /bán chạy/i, /phổ biến/i, /dành riêng cho bạn/i, /giá gốc/i])
-    assert.doesNotMatch(text, banned, label + ' makes no discount or popularity claim');
+  for (const banned of [/%/, /\b(savings|best seller|original price)\b/i, /giảm/i, /tiết kiệm/i, /khuyến mãi/i, /bán chạy/i, /phổ biến/i, /dành riêng cho bạn/i, /giá gốc/i])
+    assert.doesNotMatch(text, banned, label + ' makes no invented price or popularity claim');
   for (const price of text.match(/[\d.]+ ₫/g) ?? []) assert.match(price, /^\d{1,3}(\.\d{3})* ₫$/, label + ' shows whole đồng: ' + price);
 }
 
@@ -287,7 +287,8 @@ try {
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
   assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
-  for (const hidden of ['2.350', '47.000 ₫', '47.001 ₫']) assert.ok(!combo1.includes(hidden), 'only the bundle offer total is displayed: ' + hidden);
+  for (const shown of ['Standard price', '47.001 ₫', 'Discount', '−2.350 ₫', '01/11/2026 07:00', '(Vietnam time)']) assert.ok(combo1.includes(shown), 'bundle offer shows the values of the API (FR-09.6): ' + shown);
+  assert.ok(!combo2.includes('Discount'), 'a bundle without an offer shows only the standard total');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
     await moduleShot(`store-guest-bundles-${width}`, '.customer-store-combos');

@@ -86,7 +86,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   const SimulationContainer = embedded ? 'details' : 'div';
-  return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="F08 Campaign and simulation">
+  return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="Campaign and simulation">
     {!(embedded && canChoose) && <div className="f07-panel f07-campaign-card">
       <div className="f07-campaign-heading"><div><h2>{embedded ? 'Choose a layout to send for review' : campaign.name}</h2>{embedded && <p className="f07-muted">Store Admin will review your choice before it goes live.</p>}</div>{!embedded && <LayoutStatus value={campaign.status} />}</div>
       {!embedded && <p className="f07-muted">{active?.defaultLayout ? 'The default layout is active on the storefront.' : 'Active storefront campaign: ' + active?.campaign?.name}</p>}

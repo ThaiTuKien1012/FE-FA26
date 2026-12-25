@@ -255,7 +255,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     setProductQuery(value); setPage(0); setProductError(''); setResults(null);
   }
 
-  return <section className="f07-designer" aria-label="F07 Layout Simulator">
+  return <section className="f07-designer" aria-label="Layout Simulator">
     {editableLayout && <F07LayoutScores a={a} b={priority?.hasLayoutB === false ? null : b} dirtyB={role === 'B' && dirty} distinctProductsB={role === 'B' ? distinctCount : undefined} />}
     {editableLayout && hasValidationErrors && (placements.length > 0 || validationRequested) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
       <h2 id="f07-layout-validation-title">Check Layout {role}</h2>
@@ -318,7 +318,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
           </div>}
         </section>}
         {role === 'B' && <section className="f07-source-section" aria-label="Approved recommendation sources">
-        <div className="f07-source-heading"><div><span className="f07-eyebrow">FROM F06 · APPROVED</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
+        <div className="f07-source-heading"><div><span className="f07-eyebrow">APPROVED RECOMMENDATIONS</span><h3>Recommended groups</h3></div><span>{recommendations.length} groups</span></div>
         <p className="f07-library-help">Add a whole group to keep its products together. You can adjust their position in the layout on the right.</p>
         <label className="f07-search"><Search size={16} /><input aria-label="Search recommendations" value={query} onChange={e => setQuery(e.target.value)} placeholder="Find a product or recommendation…" /></label>
         <label className="f07-field">Recommendation type<select aria-label="Filter recommendation type" value={filter} onChange={e => setFilter(e.target.value as typeof filter)}><option value="ALL">All types ({recommendations.length})</option>{ZONES.map(type => <option key={type} value={type}>{ZONE_LABELS[type]}</option>)}</select></label>
@@ -350,7 +350,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               {canEdit && reason && <p className="f07-block-reason">{reason}</p>}
             </article>;
           })}
-          {!shown.length && <p className="f07-muted">{recommendations.length ? 'No groups match your search.' : 'No approved F06 groups are available for this Analysis. Review recommendations in F06 first.'}</p>}
+          {!shown.length && <p className="f07-muted">{recommendations.length ? 'No groups match your search.' : 'No approved groups are available for this Analysis. Review them in Recommendations first.'}</p>}
         </div>
         </section>}
         {editableLayout && role === 'B' && <section className="f07-source-section" aria-label="Manual snapshot product source">
@@ -379,7 +379,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
 
       <div className="f07-board f07-panel">
         <div className="f07-board-heading"><div><h2>{priority ? editableLayout ? 'Arrange products' : 'Products in this layout' : 'Layout Canvas'}</h2>{!historicBaseline && <p className="f07-muted">{distinctCount} products</p>}</div></div>
-        {role === 'B' && editableLayout && <p className="f07-board-help">Groups added from F06 appear here. Check their order and save your changes before continuing.</p>}
+        {role === 'B' && editableLayout && <p className="f07-board-help">Recommended groups you add appear here. Check their order and save your changes before continuing.</p>}
         <div className="f07-toolbar"><div className="f07-segment" role="group" aria-label="Choose layout"><button aria-pressed={role === 'A'} onClick={() => setRole('A')}>Layout A{priority?.reviewRole === 'A' ? ' · Selected' : priority?.reviewRole === 'B' ? ' · Comparison' : ''}</button>{priority?.hasLayoutB !== false && <button aria-pressed={role === 'B'} onClick={() => setRole('B')}>Layout B{priority?.reviewRole === 'B' ? ' · Selected' : priority?.reviewRole === 'A' ? ' · Comparison' : ''}</button>}</div><LayoutStatus value={current.status} /></div>
         {priority?.reviewRole && <p className={`f07-review-hint ${role === priority.reviewRole ? 'is-selected' : ''}`} role="status">{role === priority.reviewRole
           ? `Layout ${role} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent to Store Admin for review'}. Store actions apply to this layout.`
@@ -389,7 +389,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {priority && campaignStatus === 'DRAFT' && placements.length === 0 && <div className="f07-readonly" role="status">{canEdit
           ? 'This layout has no products yet. Choose eligible products from the list on the left. If none are available, you can leave this campaign in Draft and create a new campaign with a different priority source.'
           : 'This layout has no products yet and cannot be sent for review or shown in the store. A Merchandiser must add eligible products. If none are available, they can leave this campaign in Draft and create a new one.'}</div>}
-        {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved F06 recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
+        {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         <div className="f07-canvas">
           {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : editableZones).map(zone => {
