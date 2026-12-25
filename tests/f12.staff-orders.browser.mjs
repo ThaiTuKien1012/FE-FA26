@@ -78,7 +78,8 @@ async function fixture({ requestId, request }) {
   else if (pathname === '/api/store/orders') {
     assert.equal(url.searchParams.get('pageSize'), '20');
     const page = url.searchParams.get('page');
-    data = page === '0' ? [summary(), ...Array.from({ length: 19 }, (_, index) => ({ ...summary(), orderId: 319 - index }))]
+    const status = url.searchParams.get('status');
+    data = status && status !== state.order.fulfillmentStatus ? [] : page === '0' ? [summary(), ...Array.from({ length: 19 }, (_, index) => ({ ...summary(), orderId: 319 - index }))]
       : page === '1' ? [{ ...summary(), orderId: 300 }] : [];
   } else if (pathname === '/api/store/orders/320') {
     state.reads += 1;
@@ -110,7 +111,11 @@ async function fixture({ requestId, request }) {
       state.nextWrite = 'normal';
       return call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
     } else {
-      assert.equal(update.status, { PENDING_PAYMENT: 'PREPARING', CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
+      if (update.status === 'CANCELLED') {
+        assert.equal(state.role, 'STORE_ADMIN');
+        assert.equal(state.order.fulfillmentStatus, 'PENDING_PAYMENT');
+        assert.equal(state.order.paymentStatus, 'UNPAID');
+      } else assert.equal(update.status, { PENDING_PAYMENT: 'PREPARING', CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
       if (update.status === 'COMPLETED') assert.equal(state.role, 'STORE_ADMIN');
       state.order.fulfillmentStatus = update.status;
       if (state.order.paymentStatus === 'UNPAID' && update.status === 'COMPLETED') state.order.paymentStatus = 'PAID';
@@ -158,8 +163,23 @@ try {
   await has('Order #300');
   await click('a', 'Previous page');
   await has('Order #320');
+  await click('a', 'Expired');
+  await has('No orders match this status.');
+  assert.equal(await evaluate('location.search'), '?status=EXPIRED');
+  await evaluate(`document.querySelector('button[aria-label="Refresh orders"]').click()`);
+  await has('No orders match this status.');
+  await click('a', 'Confirmed');
+  await has('Order #320');
+  await click('a', 'Next page');
+  await has('Order #300');
+  assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
+  await click('a', 'All orders');
+  await has('Order #320');
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 900, deviceScaleFactor: 1, mobile: true });
+  assert.ok(await evaluate('document.documentElement.scrollWidth <= innerWidth'));
+  await call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
   state.nextRead = 'error';
-  await evaluate("document.querySelector('a[aria-label=\"View order #320\"]').click()");
+  await evaluate("document.querySelector('a[aria-label=\"View Details for order #320\"]').click()");
   await has('Could not reach Store orders.');
   await click('button', 'Retry loading');
   await has('Fixture oranges');
@@ -206,12 +226,18 @@ try {
   await navigate('/store/orders?order=320');
   await has('Pay at pickup');
   const pickupWrites = state.writes.length;
+  await click('button', 'Cancel order');
+  await has('Cancel order #320?');
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), true);
+  await click('button', 'Keep order');
+  assert.equal(state.writes.length, pickupWrites);
   await click('button', 'Start preparing');
   await has('Order updated to PREPARING.');
   await click('button', 'Mark ready');
   await has('Order updated to READY.');
   await click('button', 'Collect payment & complete');
-  await has('Have you received');
+  await has('Amount to collect');
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), true);
   assert.equal(state.writes.length, pickupWrites + 2, 'opening the confirmation must not update the order');
   await click('button', 'Not yet');
   assert.equal(state.writes.length, pickupWrites + 2, 'canceling the confirmation must not update the order');
@@ -236,6 +262,16 @@ try {
       await writeFile(join(evidence, `staff-order-detail-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
     }
   }
+  state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
+    paidAmount: 0, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+  await navigate('/store/orders');
+  await has('Order #320');
+  await navigate('/store/orders?order=320');
+  await click('button', 'Cancel order');
+  await click('dialog button', 'Cancel order');
+  await has('Order cancelled. Reserved items were released.');
+  assert.equal(state.writes.at(-1).status, 'CANCELLED');
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false);
   assert.deepEqual(browserErrors, []);
   console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser read only, Store Admin completion, unpaid pickup through PREPARING and READY, manual refund, missing order, responsive 390/768/1280/1440.');
 } finally {

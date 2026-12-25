@@ -2,19 +2,26 @@ import { customerOrderId } from '../customer/customerRoutes';
 import type { SystemRole } from '../../types/users';
 
 export const storeOrderPageSize = 20;
+export const storeOrderStatuses = ['PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED', 'EXPIRED'] as const;
+export type StoreOrderStatus = typeof storeOrderStatuses[number];
 
 export function storeOrdersLocation(search: string) {
   const params = new URLSearchParams(search);
   const rawPage = params.get('page') ?? '0';
   const page = Number(rawPage);
   const maxPage = Math.floor(2_147_483_647 / storeOrderPageSize);
-  return { page: /^\d+$/.test(rawPage) && page <= maxPage ? page : 0, orderId: customerOrderId(params.get('order')) };
+  return {
+    page: /^\d+$/.test(rawPage) && page <= maxPage ? page : 0,
+    orderId: customerOrderId(params.get('order')),
+    status: storeOrderStatuses.find(status => status === params.get('status')),
+  };
 }
 
-export function storeOrdersPath(page: number, orderId: string | null = null) {
+export function storeOrdersPath(page: number, orderId: string | null = null, status?: StoreOrderStatus) {
   const params = new URLSearchParams();
   if (page > 0) params.set('page', String(page));
   if (orderId) params.set('order', orderId);
+  if (status) params.set('status', status);
   return params.size ? '/store/orders?' + params : '/store/orders';
 }
 

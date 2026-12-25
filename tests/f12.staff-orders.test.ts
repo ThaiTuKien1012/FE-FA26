@@ -14,9 +14,12 @@ test('F12 staff orders is a private route for both Store staff roles only', () =
 });
 
 test('F12 staff orders preserves page and signed Long ID and rejects malformed URLs', () => {
+  assert.equal(storeOrdersLocation('?status=EXPIRED').status, 'EXPIRED');
+  assert.equal(storeOrdersLocation('?status=unknown').status, undefined);
+  assert.equal(storeOrdersPath(1, null, 'READY'), '/store/orders?page=1&status=READY');
   assert.equal(storeOrdersPath(2, '9007199254740993'), '/store/orders?page=2&order=9007199254740993');
-  assert.deepEqual(storeOrdersLocation('?page=2&order=9007199254740993'), { page: 2, orderId: '9007199254740993' });
-  assert.deepEqual(storeOrdersLocation('?page=107374183&order=0'), { page: 0, orderId: null });
+  assert.deepEqual(storeOrdersLocation('?page=2&order=9007199254740993'), { page: 2, orderId: '9007199254740993', status: undefined });
+  assert.deepEqual(storeOrdersLocation('?page=107374183&order=0'), { page: 0, orderId: null, status: undefined });
 });
 
 test('F12 staff orders shows Merchandiser no status actions (read-only, DEC-20261219-01)', () => {
@@ -60,11 +63,11 @@ test('F12 staff orders explains 403 and status conflicts', async () => {
 test('F12 staff orders reads paginated bare arrays with exact signed Long identifiers', async () => {
   const signal = new AbortController().signal;
   const api = createStoreOrdersApi(async (url, init) => {
-    assert.equal(url, '/api/store/orders?page=2&pageSize=20');
+    assert.equal(url, '/api/store/orders?page=2&pageSize=20&status=READY');
     assert.deepEqual(init, { signal });
     return new Response('[{"orderId":9007199254740993,"version":2}]');
   });
-  assert.deepEqual(await api.list(2, 20, signal), [{ orderId: '9007199254740993', version: '2' }]);
+  assert.deepEqual(await api.list(2, 20, signal, 'READY'), [{ orderId: '9007199254740993', version: '2' }]);
 });
 
 test('F12 staff order status retries keep the key for the same version and status', () => {

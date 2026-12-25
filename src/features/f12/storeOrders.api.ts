@@ -2,7 +2,7 @@ import { authService } from '../../services/authService';
 import { readInt64Json } from '../customer/customer.api';
 import { customerOrderId } from '../customer/customerRoutes';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
-import type { StatusUpdate } from './storeOrders.model';
+import type { StatusUpdate, StoreOrderStatus } from './storeOrders.model';
 
 class StoreOrderError extends Error {
   constructor(readonly status: number, readonly code?: string) {
@@ -22,8 +22,9 @@ const ordersPath = '/api/store/orders';
 
 export function createStoreOrdersApi(request: (url: string, init?: RequestInit) => Promise<Response>) {
   return {
-    async list(page: number, pageSize: number, signal?: AbortSignal) {
+    async list(page: number, pageSize: number, signal?: AbortSignal, status?: StoreOrderStatus) {
       const query = new URLSearchParams({ page: String(page), pageSize: String(pageSize) });
+      if (status) query.set('status', status);
       const orders = await readOrderResponse<OrderSummary[]>(await request(ordersPath + '?' + query, { signal }));
       if (!Array.isArray(orders)) throw new StoreOrderError(502);
       return orders;
