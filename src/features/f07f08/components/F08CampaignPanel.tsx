@@ -40,9 +40,9 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
   const canChoose = merchant && campaign.status === 'DRAFT';
   if (campaign.status === 'PUBLISHED') return <section className="f08-live-view" aria-label="Published campaign">
     <div className="f07-panel f08-live-card f08-review-card">
-      <div className="f08-live-heading"><span className="f08-live-dot" aria-hidden="true" /><span>Ready for your store</span></div>
+      <div className="f08-live-heading"><span>Awaiting Store Admin approval</span></div>
       <h2>{campaign.name}</h2>
-      <p>Layout {selected?.role ?? (campaign.decision === 'CHOOSE_B' ? 'B' : 'A')} was selected for this campaign. Review its products before showing it in your store.{campaign.layoutBId !== null && storeAdmin ? ` Layout ${selected?.role === 'A' ? 'B' : 'A'} is available for comparison.` : ''}</p>
+      <p>Layout {selected?.role ?? (campaign.decision === 'CHOOSE_B' ? 'B' : 'A')} was sent for review. {storeAdmin ? 'Review the products before showing this layout in the store.' : 'Customers can see it once Store Admin approves and activates it.'}</p>
       <div className="f07-actions">
         {storeAdmin && <><button className="f07-button f07-primary" disabled={disabled} onClick={() => onAction('activate')}><Play size={15} />Show in store</button><button className="f07-button" disabled={disabled} onClick={onReject}>Reject campaign</button></>}
         {merchant && <button className="f07-button" disabled={disabled} onClick={() => onAction('withdraw')}>Withdraw to edit</button>}
@@ -85,7 +85,6 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
     </details>}
     <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
-  const SimulationContainer = embedded ? 'details' : 'div';
   return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="Campaign and simulation">
     {embedded && campaign.status === 'ENDED' && <div className="f07-panel f08-review-card">
       <h2>Campaign ended</h2>
@@ -118,13 +117,12 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         {!merchant && campaign.status === 'DRAFT' && <p className="f07-muted">Waiting for a Merchandiser to choose and publish a layout.</p>}
       </div></div></div>
     </div>}
-    <SimulationContainer className="f07-panel f07-campaign-card f08-simulation-panel">
-      {embedded && <summary>Compare with past sales (optional)</summary>}
-      <div className="f07-panel-heading"><div><span className="f07-eyebrow">OFFLINE EVALUATION</span><h2>A/B simulation</h2></div><FlaskConical size={22} /></div>
-      <p className="f07-muted">Estimate using past purchases</p>
+    <details className="f07-panel f07-campaign-card f08-simulation-panel">
+      <summary>Compare with past sales (optional)</summary>
+      <p className="f07-muted">See how the two saved layouts would have matched historical purchases.</p>
       {merchant && <form onSubmit={event => { event.preventDefault(); if (datesValid && !simulationReason) onSimulate(start, end); }}>
-        {snapshot && <p className="f07-muted">Training: {snapshot.rangeStart} – {snapshot.rangeEnd}. Evaluation starts from {minimumDate}.</p>}
-        <div className="f07-date-grid"><label className="f07-field">Evaluation start<input aria-label="Evaluation start" type="date" min={minimumDate} required value={start} disabled={simulationDatesDisabled} onChange={e => setStart(e.target.value)} /></label><label className="f07-field">Evaluation end<input aria-label="Evaluation end" type="date" min={start || minimumDate} required value={end} disabled={simulationDatesDisabled} onChange={e => setEnd(e.target.value)} /></label></div>
+        {snapshot && <p className="f07-muted">Choose sales dates starting on or after {minimumDate}. The layouts were built using data through {snapshot.rangeEnd}.</p>}
+        <div className="f07-date-grid"><label className="f07-field">Sales period start<input aria-label="Evaluation start" type="date" min={minimumDate} required value={start} disabled={simulationDatesDisabled} onChange={e => setStart(e.target.value)} /></label><label className="f07-field">Sales period end<input aria-label="Evaluation end" type="date" min={start || minimumDate} required value={end} disabled={simulationDatesDisabled} onChange={e => setEnd(e.target.value)} /></label></div>
         <button className="f07-button f07-primary" disabled={!!simulationReason || !datesValid} aria-describedby={simulationReason ? 'f08-simulation-status' : undefined}><FlaskConical size={15} />Run offline simulation</button>
         {simulationReason && <p id="f08-simulation-status" role="status" className="f07-muted">{simulationReason}</p>}
       </form>}
@@ -133,8 +131,8 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         <div className="f07-actions"><span className="f07-status">{report.simulated ? 'SIMULATED' : 'REPORT'}</span><small className="f07-muted">{report.evaluationCount} evaluation transactions</small><small className="f07-muted" data-report-source>Source: {reportSourceLabel(report)}</small></div>
         {!currentReport && <p className="f07-warning">Historical report: A/B versions differ from the current layouts.</p>}
         <F08ReportDetails report={report} snapshotUtility={snapshotUtility} />
-      </> : <div className="f07-empty"><FlaskConical size={28} /><strong>No simulation reports yet</strong><p>{merchant ? 'Choose an evaluation period after training to compare the two ready layouts.' : 'Saved simulation reports from your Merchandiser will appear here.'}</p></div>}
-    </SimulationContainer>
+      </> : <p className="f07-muted">No saved comparisons yet.</p>}
+    </details>
     <F08CampaignRejectionHistory hideEmpty={embedded} collapsed={embedded} key={campaign.campaignId} campaignId={campaign.campaignId} version={campaign.version} />
   </section>;
 }

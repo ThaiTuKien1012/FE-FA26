@@ -38,8 +38,10 @@ test('unsaved changes, in-progress actions and unready or invalid layouts block 
   assert.match(simulationUnavailableReason({ ...state, dirty: true })!, /Save or discard/);
   assert.match(simulationUnavailableReason({ ...state, busy: true })!, /current action/);
   for (const role of ['a', 'b'] as const) {
-    assert.match(simulationUnavailableReason({ ...state, [role]: { ...state[role], status: 'DRAFT' } })!, /READY/);
-    assert.match(simulationUnavailableReason({ ...state, [role]: { ...state[role], valid: false } })!, /validation/);
+    assert.equal(simulationUnavailableReason({ ...state, [role]: { ...state[role], status: 'DRAFT' } }),
+      `Mark Layout ${role.toUpperCase()} ready before comparing.`);
+    assert.equal(simulationUnavailableReason({ ...state, [role]: { ...state[role], valid: false } }),
+      `Resolve the issues in Layout ${role.toUpperCase()} before comparing.`);
   }
 });
 

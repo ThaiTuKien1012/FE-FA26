@@ -11,13 +11,14 @@ const chromePath = process.env.F07_TEST_CHROME || (process.platform === 'darwin'
 const artifacts = mkdtempSync(join(tmpdir(), 'paspm-f07-browser-'));
 const chrome = spawn(chromePath, ['--headless=new', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + artifacts, 'about:blank'], { stdio: 'ignore' });
 const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
-let ws, serial = 0;
+let ws, serial = 0, interceptedDrag;
 const pending = new Map(), errors = [], calls = [], unexpected = [], checks = [];
 let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noAnalyses = false, noTransactions = false, rejectCreate = false, createError = null;
 const reports = [], rejections = [];
 let operationalCampaign = null;
-let promotion = null, requireBelowCost = false, invalidPromotion = false;
-let rejectConflict = false;
+const promotions = new Map();
+let nextPromotionId = 1, requireBelowCost = false, invalidPromotion = false;
+let rejectConflict = false, rejectUnsellable = false;
 let nextPlacementId = 1000;
 const names = ['Sữa tươi nguyên chất', 'Cà phê rang xay', 'Trà xanh thanh mát', 'Bánh quy bơ', 'Mật ong hoa nhãn', 'Gạo thơm', 'Dầu ăn thực vật', 'Nước cam tươi', 'Sữa chua', 'Ngũ cốc'];
 const product = id => ({ id, sku: 'SKU-' + id, name: names[id - 1] || 'Product ' + id,
@@ -50,11 +51,41 @@ const call = (method, params = {}) => new Promise((resolve, reject) => { const i
 async function evaluate(expression) { const result = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true }); if (result.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description || result.exceptionDetails.text); return result.result?.value; }
 async function until(expression, label = expression) { for (let i = 0; i < 150; i++) { if (await evaluate(expression)) return; await sleep(80); } throw new Error('UI timeout: ' + label); }
 async function click(label) { const expr = '[...document.querySelectorAll("button")].find(b=>b.getClientRects().length&&!b.disabled&&(b.getAttribute("aria-label")===' + JSON.stringify(label) + '||b.textContent.trim()===' + JSON.stringify(label) + '))'; await until('(()=>{const button=' + expr + ';if(!button)return false;button.click();return true;})()', 'Click ' + label); }
+async function removeProduct(id) {
+  await evaluate(`document.querySelector('summary[aria-label="Actions for product ${id}"]').click()`);
+  await click(`Remove product ${id}`);
+}
 async function go(path) { await call('Page.navigate', { url: origin + path }); await sleep(500); }
 async function capture(name) { const shot = await call('Page.captureScreenshot', { format: 'png' }); writeFileSync(join(artifacts, name + '.png'), Buffer.from(shot.data, 'base64')); }
-async function checkScoreDescriptions(viewport) {
-  const cards = await evaluate(`Array.from(document.querySelectorAll('.f07-layout-counts > div')).map(card => card.getBoundingClientRect().width > 0 && card.querySelector('strong')?.textContent.includes('products'))`);
-  assert.deepEqual(cards, [true, true], `Both layout counts remain readable on ${viewport}`);
+async function dragProductBelow(sourceId, targetId) {
+  const { start, end } = await evaluate(`(() => {
+    const row = id => document.querySelector('[aria-label="Remove product ' + id + '"]').closest('[data-placement-id]');
+    const source = row(${sourceId});
+    source.scrollIntoView({ block: 'center' });
+    const label = source.querySelector('.f07-product strong').getBoundingClientRect();
+    const target = row(${targetId}).getBoundingClientRect();
+    const start = { x: label.left + 12, y: (label.top + label.bottom) / 2 };
+    if (!source.contains(document.elementFromPoint(start.x, start.y))) throw new Error('The product row is covered at the drag start');
+    return { start,
+      end: { x: target.right - 80, y: target.bottom - 4 } };
+  })()`);
+  interceptedDrag = undefined;
+  await call('Input.setInterceptDrags', { enabled: true });
+  await call('Input.dispatchMouseEvent', { type: 'mouseMoved', ...start });
+  await call('Input.dispatchMouseEvent', { type: 'mousePressed', button: 'left', buttons: 1, clickCount: 1, ...start });
+  for (const distance of [8, 16, 24]) {
+    await call('Input.dispatchMouseEvent', { type: 'mouseMoved', button: 'left', buttons: 1, x: start.x + distance, y: start.y });
+    if (interceptedDrag) break;
+  }
+  for (let i = 0; i < 30 && !interceptedDrag; i++) await sleep(40);
+  assert.ok(interceptedDrag, 'Dragging the product name starts a native row drag');
+  const drag = type => call('Input.dispatchDragEvent', { type, ...end, data: interceptedDrag });
+  await drag('dragEnter');
+  await drag('dragOver');
+  await until(`document.querySelector('[aria-label="Remove product ${targetId}"]').closest('[data-placement-id]').dataset.dropSide === 'after'`);
+  await drag('drop');
+  await call('Input.dispatchMouseEvent', { type: 'mouseReleased', button: 'left', buttons: 0, clickCount: 1, ...end });
+  await call('Input.setInterceptDrags', { enabled: false });
 }
 async function fixture({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname;
@@ -79,27 +110,37 @@ async function fixture({ requestId, request }) {
   else if (/^\/api\/layouts\/\d+\/priority-suggestions$/.test(path)) {
     body = { policyVersion: 'fixture', referenceDate: '2026-12-24', expiry: [], seasonal: [] };
   }
-  else if (path === '/api/products') body = { content: [product(19)], totalPages: 1 };
+  else if (path === '/api/products') {
+    const search = url.searchParams.get('search');
+    const id = url.searchParams.get('page') === '1' ? 20 : 19;
+    body = { content: [product(search ? 19 : id)], totalPages: search ? 1 : 2 };
+  }
   else if (path === '/api/campaigns/1/promotions/validation') {
     assert.ok(['1', '2'].includes(url.searchParams.get('layoutId')));
     body = invalidPromotion ? { valid: false, errors: ['Promotion periods overlap.'] } : { valid: true, errors: [] };
   }
-  else if (path === '/api/campaigns/1/promotions' && request.method === 'GET') body = promotion ? [promotion] : [];
+  else if (path === '/api/campaigns/1/promotions' && request.method === 'GET') body = [...promotions.values()];
   else if (path === '/api/campaigns/1/promotions' && request.method === 'POST') {
     assert.equal(role, 'MERCHANDISER');
     const value = JSON.parse(request.postData);
-    assert.deepEqual([value.layoutId, value.type, value.productId, value.blockNo], [2, 'PRODUCT', 19, 1]);
-    assert.equal(value.startsAt, '2027-01-01T01:00:00.000Z', '08:00 Vietnam time is sent as UTC');
+    assert.deepEqual([value.layoutId, value.productId, value.blockNo], value.type === 'BUNDLE' ? [2, null, 1] : [2, 19, 1]);
+    assert.equal(value.startsAt, promotions.size ? '2027-01-03T01:00:00.000Z' : '2027-01-01T01:00:00.000Z',
+      '08:00 Vietnam time is sent as UTC');
     code = 201;
-    body = promotion = { ...value, promotionId: 1, version: 1, activatedAt: null, referencePrice: null, finalPrice: null, approvedBy: null };
+    body = { ...value, promotionId: nextPromotionId++, version: 1, activatedAt: null, referencePrice: null, finalPrice: null, approvedBy: null };
+    promotions.set(body.promotionId, body);
   }
-  else if (path === '/api/campaigns/1/promotions/1') {
+  else if (/^\/api\/campaigns\/1\/promotions\/\d+$/.test(path)) {
+    const id = Number(path.split('/').at(-1));
+    let promotion = promotions.get(id);
+    assert.ok(promotion, 'A saved offer exists at its own ID');
     if (request.method === 'PUT') {
       const value = JSON.parse(request.postData);
       assert.equal(value.expectedVersion, promotion.version);
       promotion = { ...promotion, ...value, version: promotion.version + 1 };
+      promotions.set(id, promotion);
     }
-    if (request.method === 'DELETE') { promotion = null; code = 204; }
+    if (request.method === 'DELETE') { promotions.delete(id); code = 204; }
     body = promotion;
   }
   else if (path === '/api/layouts/policy') body = policy;
@@ -151,7 +192,9 @@ async function fixture({ requestId, request }) {
       assert.ok(row.blockNo > 0 && row.position > 0);
     }
     if (invalidSave) { invalidSave = false; code = 400; body = { error: 'Fixture validation rejected the placement' }; }
-    else if (conflict || value.expectedVersion !== b.version) {
+    else if (rejectUnsellable) {
+      rejectUnsellable = false; code = 409; body = { error: 'Product is not currently sellable' };
+    } else if (conflict || value.expectedVersion !== b.version) {
       if (conflict) b.version++;
       conflict = false; code = 409; body = { error: 'Layout version is stale' };
     } else {
@@ -226,6 +269,10 @@ try {
   const target = (await (await fetch('http://127.0.0.1:' + port + '/json/list')).json()).find(tab => tab.type === 'page');
   ws = new WebSocket(target.webSocketDebuggerUrl);
   await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
+  ws.addEventListener('message', event => {
+    const data = JSON.parse(event.data);
+    if (data.method === 'Input.dragIntercepted') interceptedDrag = data.params.data;
+  });
   ws.addEventListener('message', event => { const data = JSON.parse(event.data); if (data.id) { const promise = pending.get(data.id); pending.delete(data.id); if (promise) data.error ? promise.reject(data.error) : promise.resolve(data.result); } else if (data.method === 'Fetch.requestPaused') void fixture(data.params).catch(error => errors.push(error.message)); else if (data.method === 'Runtime.exceptionThrown') errors.push(data.params.exceptionDetails.exception?.description || data.params.exceptionDetails.text); else if (data.method === 'Page.javascriptDialogOpening') void call('Page.handleJavaScriptDialog', { accept: true }); });
   await call('Runtime.enable'); await call('Page.enable'); await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
@@ -236,6 +283,26 @@ try {
   await go('/layouts-campaigns?snapshotId=2&miningRunId=44');
   await until("document.body.innerText.includes('The selected recommendations use Analysis #44. This campaign uses Analysis #42.')", 'Analysis mismatch guidance');
   await until("document.querySelector('[data-campaign-source]')?.textContent.startsWith('Analysis #42 · completed ')", 'campaign shows its Analysis source');
+  const selectorHeight = await evaluate("document.querySelector('.f07-campaign-selector').offsetHeight");
+  await click('More actions');
+  await until("document.querySelector('#f07-campaign-actions')?.textContent.includes('Refresh campaign')");
+  assert.equal(await evaluate("document.querySelector('.f07-campaign-selector').offsetHeight"), selectorHeight);
+  await capture('campaign-actions-menu');
+  await evaluate("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))");
+  assert.equal(await evaluate("document.activeElement.getAttribute('aria-label')"), 'More actions');
+  await click('More actions');
+  await evaluate("document.querySelector('.f07-page-heading').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))");
+  await until("!document.querySelector('#f07-campaign-actions')");
+  await click('Details');
+  await until("document.querySelector('dialog[open] [data-campaign-source]')?.textContent.includes('Analysis #42')");
+  assert.equal(await evaluate("document.querySelector('.f07-campaign-selector').offsetHeight"), selectorHeight);
+  await capture('campaign-details-panel');
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate("Math.abs(document.querySelector('.f07-campaign-details-dialog').getBoundingClientRect().bottom - innerHeight) <= 1"), true);
+  await capture('campaign-details-mobile');
+  await click('Close campaign details');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
+
   assert.equal(await evaluate('document.querySelector(".f07-source-link")?.tagName'), 'BUTTON', 'Back navigation stays inside the current signed-in app');
   await click('New campaign');
   await until('document.querySelector("dialog select[aria-label=Analysis]")?.value === "44"', 'F07 preselects the F06 Analysis');
@@ -273,7 +340,10 @@ try {
   await go('/layouts-campaigns');
   await until("Boolean(document.querySelector('[aria-label=\"Add recommendation 101\"]'))");
   await until("Boolean(document.querySelector('[aria-label=\"Add manual product 11\"]'))");
-  await until("document.querySelectorAll('.f07-layout-counts strong')[1]?.textContent.includes('0 products')");
+  await until("document.querySelector('.f07-board-heading p')?.textContent.includes('0 products')");
+  await click('Choose products for Featured products');
+  await until("document.activeElement.getAttribute('aria-label') === 'Search snapshot products'");
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Manual product zone\"]').value"), 'BANNER');
   await click('Add recommendation 101');
   await until(`document.querySelector('.f07-library .f07-duplicate-tag[href="#f07-layout-b-BUNDLE-1"]')?.textContent.includes('Already in Block 1')`);
   await click('Add recommendation 101');
@@ -289,16 +359,57 @@ try {
     const row = document.querySelector('[data-placement-id="${repeated[1]}"]');
     const button = row?.querySelector('[aria-label="Remove product 1"]');
     if (!button) return false;
+    row.querySelector('summary').click();
     button.click();
     return true;
   })()`);
   assert.equal(await evaluate(`document.querySelectorAll('[aria-label="Remove product 1"]').length`), 1);
-  await click('Remove product 8');
+  await removeProduct(8);
   checks.push('the same product can be placed in two BUNDLE blocks and removing one occurrence keeps the other');
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add product 8 from recommendation 105\"]').disabled"), false);
-  await click('Remove product 2');
+  await removeProduct(2);
   await click('Add recommendation 102'); await click('Add recommendation 103'); await click('Add recommendation 104'); await click('Add recommendation 106');
-  await click('Move product 9 down');
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Move product 9 up\"]')"), false);
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Block for product 9\"]').getClientRects().length"), 0, 'Repeated destination labels stay hidden');
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Remove product 9\"]').getClientRects().length"), 0, 'The remove action is hidden until the menu opens');
+  assert.match(await evaluate("document.querySelector('.f07-bundle-zone .f07-block-heading strong')?.textContent"), /^Bundle /);
+  await evaluate("document.querySelector('[aria-label=\"Actions for product 9\"]').click()");
+  assert.ok(await evaluate("document.querySelector('[aria-label=\"Block for product 9\"]').getClientRects().length"));
+  await evaluate("document.querySelector('[aria-label=\"Actions for product 9\"]').click()");
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Remove product 9\"]').closest('[data-placement-id]').draggable"), true);
+  await dragProductBelow(9, 1);
+  await until(`!!document.querySelector('#f07-layout-b-BUNDLE-1 [aria-label="Remove product 9"]')`);
+  await dragProductBelow(9, 10);
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await call('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
+  const menuPoint = await evaluate(`(() => {
+    const button = document.querySelector('summary[aria-label="Actions for product 9"]');
+    button.scrollIntoView({ block: 'center' });
+    const bounds = button.getBoundingClientRect();
+    return { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 };
+  })()`);
+  await call('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [menuPoint] });
+  await call('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+  await until(`!!document.querySelector('[aria-label="Position for product 9"]').getClientRects().length`);
+  await evaluate(`(() => {
+    const position = document.querySelector('[aria-label="Position for product 9"]');
+    if (!position.getClientRects().length) throw new Error('The reorder control must be visible on mobile');
+    position.value = '0';
+    position.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  assert.equal(await evaluate(`document.querySelector('#f07-layout-b-BUNDLE-2 .f07-placement [aria-label="Remove product 9"]')
+    .closest('.f07-placement') === document.querySelector('#f07-layout-b-BUNDLE-2 .f07-placement')`), true, 'The position picker reorders the group');
+  await capture('layout-position-mobile');
+  await call('Emulation.setTouchEmulationEnabled', { enabled: false });
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
+  await dragProductBelow(9, 10);
+  await until(`(() => {
+    const row9 = document.querySelector('[aria-label="Remove product 9"]').closest('[data-placement-id]');
+    const row10 = document.querySelector('[aria-label="Remove product 10"]').closest('[data-placement-id]');
+    return row9.previousElementSibling === row10;
+  })()`);
+  checks.push('Bundle cards group product actions and drag-and-drop reorders saved product positions');
+
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Add manual product 12\"]').disabled"), true);
   const select = async (label, value) => evaluate(`(()=>{const select=document.querySelector('[aria-label="'+${JSON.stringify(label)}+'"]');select.value=${JSON.stringify(value)};select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await select('Manual product zone', 'BANNER');
@@ -327,9 +438,17 @@ try {
   assert.ok(!first.placements.some(row => row.productId === 2), 'removed recommendation member is not recreated');
   assert.ok(first.placements.find(row => row.productId === 9).position > first.placements.find(row => row.productId === 10).position);
   await click('Check layout');
+  await until("document.querySelector('.f07-toast [role=alert]')?.textContent.includes('Layout check found issues.')");
   await until("document.body.innerText.includes('BUNDLE block 1: A bundle must contain at least two different products.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Mark ready').disabled"), true);
-  assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Continue to campaign').disabled"), true);
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Continue to campaign')"), false);
+  assert.equal(await evaluate("document.querySelector('.f07-block-meta .f07-block-warning')?.textContent"), 'Add at least one more product');
+  assert.equal(await evaluate(`(() => {
+    const invalid = document.querySelector('#f07-layout-b-BUNDLE-1');
+    const style = getComputedStyle(invalid);
+    return invalid.classList.contains('is-invalid') && style.outlineStyle === 'solid'
+      && style.borderTopColor === style.outlineColor;
+  })()`), true, 'The bundle with a validation error has a visible outline');
   const dragRecommendationProduct = (from, to) => dispatch => evaluate(`(() => {
     const item = document.querySelector(${JSON.stringify(from)}).parentElement;
     const block = document.querySelector(${JSON.stringify(to)});
@@ -342,13 +461,17 @@ try {
   await until("Boolean(document.querySelector('[aria-label=\"Remove product 2\"]'))");
   await click('Save Layout B'); await until("document.body.innerText.includes('Layout B saved.')");
   assert.equal(b.placements.find(row => row.productId === 2).blockNo, 1);
-  await click('Check layout'); await until("document.body.innerText.includes('Saved layout is valid')");
+  const readyCallsBeforeCheck = calls.filter(item => item.path.endsWith('/ready')).length;
+  await click('Check layout');
+  await until("document.querySelector('.f07-toast')?.textContent.includes('No issues found. You can mark this layout ready.')");
+  assert.equal(b.status, 'DRAFT', 'Checking the saved layout leaves it in Draft');
+  assert.equal(calls.filter(item => item.path.endsWith('/ready')).length, readyCallsBeforeCheck);
   await click('Mark ready'); await until("document.body.innerText.includes('Layout B is ready for')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].find(b=>b.textContent.trim()==='Continue to campaign').disabled"), false);
   checks.push('per-product save, sourced and manual provenance, same-block duplicate prevention, individual reorder, preview and READY');
   await capture('f07-saved-desktop');
-  await checkScoreDescriptions('desktop');
-  await click('Remove product 3'); invalidSave = true; await click('Save Layout B');
+  assert.match(await evaluate("document.querySelector('.f07-board-heading p')?.textContent"), /products · Utility score/);
+  await removeProduct(3); invalidSave = true; await click('Save Layout B');
   await until("document.body.innerText.includes('Unable to complete this action. Refresh to check the current state.')");
   assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Remove product 3\"]'))"), false, '400 preserves draft');
   const writesBeforeConflict = writes().length;
@@ -364,6 +487,8 @@ try {
   await capture('f07-baseline'); await click('Layout B');
   await click('Campaign & launch');
   await until("Boolean(document.querySelector('[aria-label=\"Evaluation start\"]'))", 'campaign evaluation form');
+  assert.equal(await evaluate("document.querySelector('.f08-simulation-panel').open"), false, 'Sales comparison starts collapsed');
+  await evaluate("document.querySelector('.f08-simulation-panel > summary').click()");
   await evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
   await click('Run offline simulation'); await until("document.body.innerText.includes('Offline simulation report saved')");
   const checkReportUtility = async () => {
@@ -398,7 +523,7 @@ try {
     await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
     await click('Campaign & launch');
     if (status === 'ACTIVE' || status === 'PUBLISHED') {
-      await until("document.body.innerText.includes('" + (status === 'ACTIVE' ? 'Live in your store' : 'Ready for your store') + "')");
+      await until("document.body.innerText.includes('" + (status === 'ACTIVE' ? 'Live in your store' : 'Awaiting Store Admin approval') + "')");
       assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Evaluation start\"]'))"), false, 'An active campaign does not show the old simulation form');
       assert.equal(await evaluate("Boolean(document.querySelector('[aria-label=\"Saved simulation reports\"]'))"), true, 'Past analysis remains available');
       continue;
@@ -414,14 +539,25 @@ try {
   }
   checks.push('PUBLISHED, ACTIVE and ENDED block simulation with valid dates, including direct form submission; reports remain readable');
   campaign.status = 'PUBLISHED';
+  campaign.selectedLayoutId = a.layoutId;
+  campaign.decision = 'KEEP_A';
+  await go('/layouts-campaigns');
+  await click('Layout B');
+  await click('Campaign & launch');
+  await click('Review selected Layout A');
+  await until("document.querySelector('.f07-segment [aria-pressed=true]')?.textContent.trim() === 'Layout A'");
+  checks.push('Review selected Layout A reopens the actual selected layout for legacy campaigns');
+  campaign.selectedLayoutId = b.layoutId;
+  campaign.decision = 'CHOOSE_B';
   await go('/layouts-campaigns');
   await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await capture('f07-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No mobile page overflow');
-  assert.equal(await evaluate("document.querySelectorAll('.f07-layout-counts > div').length"), 0, 'Read-only mobile view hides technical layout scores');
+  assert.match(await evaluate("document.querySelector('.f07-board-heading p')?.textContent"), /products · Utility score/);
+  assert.equal(await evaluate("document.querySelectorAll('.f07-layout-summary').length"), 1, 'The current layout has one summary on mobile');
   await click('Campaign & launch');
   await capture('f08-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No F08 mobile page overflow');
-  checks.push('A/B Product counts and Priority coverage use separate non-overlapping lines on desktop and mobile');
+  checks.push('The current layout summary fits desktop and mobile');
   checks.push('read-only A and mobile layout');
   role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('A Merchandiser is preparing this layout.') || document.body.innerText.includes('Review these products before they go live.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
@@ -588,7 +724,7 @@ try {
   checks.push('saved rows still render without a recommendation picker match and display server validation');
   role = 'STORE_ADMIN'; campaign.source = 'ANALYSIS'; campaign.status = 'PUBLISHED'; campaign.selectedLayoutId = b.layoutId;
   await go('/layouts-campaigns');
-  await until("document.body.innerText.includes('Ready for your store') && document.body.innerText.includes('Products in this layout')", 'Store Admin analysis review');
+  await until("document.body.innerText.includes('Awaiting Store Admin approval') && !!document.querySelector('.f07-layout-summary')", 'Store Admin analysis review');
   assert.equal(await evaluate("document.querySelectorAll('.f07-tabs').length"), 0, 'Store Admin sees one continuous screen');
   assert.equal(await evaluate("document.querySelectorAll('.f07-library').length"), 0, 'Read-only Layout B has no unused editor sidebar');
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
@@ -604,7 +740,7 @@ try {
   await until("document.querySelector('.f07-segment button[aria-pressed=true]')?.textContent.includes('Layout A')", 'Review action returns to the selected layout');
   campaign.source = 'OPERATIONAL'; campaign.layoutBId = null; campaign.selectedLayoutId = a.layoutId;
   await go('/layouts-campaigns');
-  await until("document.body.innerText.includes('Ready for Store Admin') && document.body.innerText.includes('Products in this layout')", 'Store Admin operational review');
+  await until("document.body.innerText.includes('Awaiting Store Admin approval') && !!document.querySelector('.f07-layout-summary')", 'Store Admin operational review');
   assert.equal(await evaluate("document.querySelectorAll('.f07-tabs,.f07-library').length"), 0, 'Operational review uses one full-width layout');
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
   await capture('store-admin-layout-a-review');
@@ -632,40 +768,151 @@ try {
   assert.equal(campaign.status, 'PUBLISHED');
   checks.push('Layout picker opens in a centered dialog; local selection, Cancel and no duplicate inline chooser');
   campaign.status = 'DRAFT';
-  await go('/layouts-campaigns');
-  await click('Promotion Offers');
-  await until("location.pathname === '/promotion-offers' && !!document.querySelector('[aria-label=\"Layout Promotions\"]')", 'offers have their own navigation page');
-  assert.equal(await evaluate("!!document.querySelector('.f07-designer')"), false);
-  await click('Find product for offer');
+  await go('/promotion-offers');
+  await until("location.pathname === '/layouts-campaigns' && !!document.querySelector('.f07-manage-offers')", 'legacy offers URL redirects to the layout editor');
+  assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Promotion Offers')"), false);
+  await click('Layout A');
+  await evaluate("document.querySelector('.f07-manage-offers > summary').click()");
+  await until("document.body.innerText.includes('Save a promotion product on Layout A to create its offer.')");
+  assert.equal(await evaluate("[...document.querySelectorAll('.f07-manage-offers button')].some(b => b.textContent.trim() === 'Add offer')"), false, 'No offer form action when the current layout has no targets');
+  await click('Layout B');
+  await click('Add offer to current layout');
+  await until("!!document.querySelector('dialog[open] select[name=offerTarget] option[value^=bundle]')", 'Bundle opens by default when it is the only eligible type');
+  await click('Product');
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate(`(() => {
+    const modal = document.querySelector('.f07-offer-dialog[open]');
+    return modal.scrollWidth <= modal.clientWidth
+      && modal.querySelector('button[type=submit]').getBoundingClientRect().bottom <= innerHeight
+      && !modal.querySelector('select')
+      && modal.innerText.includes('No products in Product Promotions');
+  })()`), true, 'The general offer form fits mobile and shows the product empty state without bundle options');
+  await capture('promotion-offer-dialog-mobile');
+  await click('Bundle');
+  await until("!!document.querySelector('dialog[open] select[name=offerTarget] option[value^=bundle]')");
+  assert.equal(await evaluate("document.querySelector('dialog[open] select[name=offerTarget] option[value^=product]') === null"), true);
+  await click('Product');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
+  await evaluate("document.querySelector('.f07-offer-dialog[open] .f07-offer-no-target button').click()");
   await until("document.activeElement.getAttribute('aria-label') === 'Search promotion products'");
-  await setValue('[aria-label="Search promotion products"]', 'SKU-19');
-  await click('Add Product 19 to Product Promotions');
-  await click('Save Layout B');
-  await until("document.body.innerText.includes('Layout B saved.')");
+  await until("document.querySelector('.f07-promotion-picker[open] .f07-library-card')?.textContent.includes('Product 19')");
+  assert.equal(await evaluate("location.pathname"), '/layouts-campaigns');
+  const layoutWritesBeforePicker = calls.filter(item => item.path.endsWith('/placements')).length;
+  await click('Next promotion products');
+  await until("document.querySelector('.f07-promotion-picker[open] .f07-library-card')?.textContent.includes('Product 20')");
+  await click('Cancel adding promotion product');
+  await until("!document.querySelector('.f07-promotion-picker[open]')");
+  assert.equal(await evaluate("location.pathname"), '/layouts-campaigns', 'Cancel stays in the layout editor');
+  assert.equal(calls.filter(item => item.path.endsWith('/placements')).length, layoutWritesBeforePicker, 'Cancel does not save a placement');
+  await click('Add promotion product');
+  await until("document.querySelector('.f07-promotion-picker[open] .f07-library-card')?.textContent.includes('Product 19')");
+  await setValue('.f07-promotion-picker[open] [aria-label="Search promotion products"]', 'SKU-19');
+  const readyBeforeOfferSetup = calls.filter(item => item.path.endsWith('/ready')).length;
+  const readsBeforeStockError = calls.filter(item => item.method === 'GET' && item.path === '/api/layouts/2').length;
+  rejectUnsellable = true;
+  await click('Add & save Product 19 to Product Promotions');
+  await until("document.querySelector('.f07-toast [role=alert]')?.textContent.includes('Check available stock and expiry')");
+  assert.equal(await evaluate("!!document.querySelector('dialog[open] .f07-offer-target')"), false);
+  assert.equal(calls.filter(item => item.method === 'GET' && item.path === '/api/layouts/2').length, readsBeforeStockError);
+  assert.equal(b.placements.some(row => row.zone === 'PROMOTION' && row.productId === 19), false);
+  await click('Add promotion product');
+  await until("document.querySelector('.f07-promotion-picker[open] .f07-library-card')?.textContent.includes('Product 19')");
+  await click('Add & save Product 19 to Product Promotions');
+  await until("document.querySelector('dialog[open] .f07-offer-target')?.innerText.includes('Product 19')");
+  assert.equal(await evaluate("location.pathname"), '/layouts-campaigns', 'The offer opens in the layout editor');
+  assert.equal(calls.filter(item => item.path.endsWith('/placements')).length, layoutWritesBeforePicker + 2);
+  assert.equal(b.status, 'DRAFT');
+  assert.equal(calls.filter(item => item.path.endsWith('/ready')).length, readyBeforeOfferSetup, 'Saving a promotion placement does not mark the layout ready');
   assert.equal(b.placements.find(row => row.zone === 'PROMOTION')?.sourceRecommendationId, null);
-  await until("!!document.querySelector('[aria-label^=\"Add offer for Bundle Block\"]')");
-  await evaluate("document.querySelector('[aria-label^=\"Add offer for Bundle Block\"]').click()");
+  await evaluate(`document.querySelector('dialog[open] .f07-offer-target').closest('dialog')
+    .querySelector('[aria-label="Close promotion offer"]').click()`);
+  await until("!document.querySelector('dialog[open] .f07-offer-target')");
+  await click('Promotion products');
+  await until("document.querySelector('[aria-label=\"Promotion products\"] .f07-library-card')?.textContent.includes('Product 19')");
+  await click('Next promotion products');
+  await until("document.querySelector('[aria-label=\"Promotion products\"] .f07-library-card')?.textContent.includes('Product 20')");
+  await evaluate(`document.querySelector('summary[aria-label="Actions for product 9"]').click()`);
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Zone for product 9\"]')"), false, 'Priority recommendations cannot switch sections');
+  assert.ok(await evaluate("document.querySelector('[aria-label=\"Block for product 9\"]').getClientRects().length"), 'A recommendation can still move between blocks');
+  await click('Add offer for Bundle Block 1');
   await until("document.querySelector('dialog[open] .f07-offer-target')?.innerText.includes('Bundle Block')");
+  assert.ok(await evaluate("document.querySelectorAll('dialog[open] .f07-offer-target li').length >= 2"), 'Bundle members appear as individual rows');
   assert.equal(await evaluate("[...document.querySelectorAll('dialog[open] select option')].some(option => option.value === 'FIXED_PRICE')"), true);
-  await click('Cancel');
-  await until("!document.querySelector('.f07-offer-target')");
+  await until("document.querySelector('dialog[open] .f07-offer-preview')?.textContent.includes('Enter a discount')");
+  assert.equal(await evaluate("document.querySelector('dialog[open] button[type=submit]').disabled"), true);
+  await capture('bundle-offer-desktop');
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  assert.equal(await evaluate(`(() => {
+    const modal = document.querySelector('dialog[open]');
+    const body = modal.querySelector('.f07-offer-fields');
+    return body.scrollWidth <= body.clientWidth && modal.querySelector('button[type=submit]').getBoundingClientRect().bottom <= innerHeight;
+  })()`), true, 'The bundle form scrolls without hiding the footer on mobile');
+  await capture('bundle-offer-mobile');
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
+  await setValue('dialog[open] input[type=number]', '12');
+  await setValue('dialog[open] input[name="startsAt"]', '2027-01-01T08:00');
+  await setValue('dialog[open] input[name="endsAt"]', '2027-01-02T08:00');
+  await click('Create offer');
+  const bundleHeader = "document.querySelector('#f07-layout-b-BUNDLE-1 .f07-offer-block-heading')";
+  await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '12% off'`);
+  assert.equal(await evaluate(`!!${bundleHeader}.querySelector('[aria-label="Add offer for Bundle Block 1"]')`), false);
+
+  await go('/layouts-campaigns');
+  await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '12% off'`, 'Bundle discount persists across reloads');
+  await click('Edit offer for Bundle Block 1');
+  await until("document.querySelector('dialog[open] input[type=number]')?.value === '12'");
+  assert.equal(await evaluate("document.querySelector('dialog[open] input[name=startsAt]').value"), '2027-01-01T08:00');
+  assert.equal(await evaluate("document.querySelector('dialog[open] input[name=endsAt]').value"), '2027-01-02T08:00');
+  await setValue('dialog[open] input[type=number]', '18');
+  await click('Update offer');
+  await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '18% off'`);
+  assert.equal(promotions.size, 1, 'Editing from the bundle updates the saved offer without creating another');
+
+  await evaluate("document.querySelector('.f07-manage-offers > summary').click()");
+  await click('Add offer to current layout');
+  await click('Bundle');
+  await setValue('dialog[open] select[name=offerTarget]', 'bundle:1');
+  await setValue('dialog[open] input[type=number]', '20');
+  await setValue('dialog[open] input[name="startsAt"]', '2027-01-03T08:00');
+  await setValue('dialog[open] input[name="endsAt"]', '2027-01-04T08:00');
+  await click('Create offer');
+  await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '2 offers'`);
+  await evaluate("document.querySelector('.f07-manage-offers > summary').click()");
+  await click('Manage offers for Bundle Block 1');
+  await until("document.querySelectorAll('.f07-manage-offers[open] article').length === 2");
+  await evaluate('window.confirm = () => true');
+  await click('Remove offer');
+  await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '20% off'`);
+  await click('Remove offer');
+  await until(`!!${bundleHeader}.querySelector('[aria-label="Add offer for Bundle Block 1"]')`);
+
   await click('Add offer for Product 19');
   await until("document.querySelector('dialog[open] .f07-offer-target')?.innerText.includes('Product 19')");
   assert.equal(await evaluate("document.querySelector('dialog[open] select')?.value"), 'PERCENT');
   await setValue('dialog[open] input[type=number]', '10');
-  await setValue('dialog[open] input[type=datetime-local]', '2027-01-01T08:00');
-  await setValue('dialog[open] label:nth-child(4) input[type=datetime-local]', '2027-01-02T08:00');
+  await setValue('dialog[open] input[name="startsAt"]', '2027-01-01T08:00');
+  await setValue('dialog[open] input[name="endsAt"]', '2027-01-01T07:00');
+  await until("document.querySelector('dialog[open] [role=alert]')?.textContent.includes('The offer must end after it starts.')");
+  assert.equal(await evaluate("document.querySelector('dialog[open] button[type=submit]').disabled"), true);
+  await setValue('dialog[open] input[name="endsAt"]', '2027-01-02T08:00');
+  await until("!!document.querySelector('dialog[open] .f07-offer-preview')", 'offers preview the current and estimated price');
+  await capture('promotion-offer-dialog');
   await click('Create offer');
   await until("document.body.innerText.includes('Offer saved.') && !document.querySelector('dialog[open]')");
-  await click('Promotion Offers');
-  await click('Edit offer');
+  const productOffer = "document.querySelector('[aria-label=\"Edit offer for Product 19\"]')?.closest('.f07-placement-offer')";
+  await until(`${productOffer}?.querySelector('.f07-saved-offer')?.textContent === '10% off'`);
+  await click('Add offer to current layout');
+  await until("!!document.querySelector('dialog[open] select[name=offerTarget] option[value=\"product:19:1\"]')");
+  assert.equal(await evaluate("document.querySelector('dialog[open] select[name=offerTarget] option[value^=bundle]') === null"), true);
+  await click('Close promotion offer');
+  await click('Edit offer for Product 19');
   await until("document.querySelector('dialog[open] input[type=number]')?.value === '10'");
   await setValue('dialog[open] input[type=number]', '15');
   await click('Update offer');
-  await until("document.body.innerText.includes('15% off')");
-  await evaluate('window.confirm = () => true');
+  await until(`${productOffer}?.querySelector('.f07-saved-offer')?.textContent === '15% off'`);
   await click('Remove offer');
   await until("document.body.innerText.includes('Offer removed.')");
+  await until("!!document.querySelector('[aria-label=\"Add offer for Product 19\"]')");
   requireBelowCost = true;
   role = 'STORE_ADMIN'; campaign.status = 'PUBLISHED'; campaign.decision = 'CHOOSE_B'; campaign.selectedLayoutId = b.layoutId;
   await go('/layouts-campaigns');
@@ -686,7 +933,7 @@ try {
   await click('Approve and activate');
   await until("document.body.innerText.includes('Campaign is now live in your store.')");
   assert.equal(approvals(), 1);
-  checks.push('Promotion catalogue search, preselected product and bundle offers from the editor, management, validation and below-cost approval');
+  checks.push('Promotion catalogue search, saved bundle and product discounts in the editor, editing after reload, multiple scheduled offers, validation and below-cost approval');
   policy.phase3Capacity = { version: 1, totalPlacements: 30, sections: {} };
   role = 'MERCHANDISER';
   await go('/layouts-campaigns');
@@ -710,6 +957,47 @@ try {
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'The guided editor fits a narrow viewport');
   await capture('guided-campaign-mobile');
   checks.push('Campaign creation keeps the original source and priority fields; the layout editor shows one product source at a time on mobile');
+  campaign.source = undefined;
+  campaign.status = 'DRAFT';
+  campaign.layoutBId = b.layoutId;
+  operationalCampaign = null;
+  const bundles = policy.zones.find(section => section.zone === 'BUNDLE');
+  bundles.maxBlocks = 6;
+  b.placements = [1, 2, 3, 4, 5, 6, 7].map((id, index) => ({
+    ...placement(id, options[0]), zone: 'BUNDLE', blockNo: Math.floor(index / 2) + 1,
+    position: index + 1, placementId: 3000 + index, sourceRecommendationId: null,
+  }));
+  b.status = 'DRAFT';
+  b.valid = false;
+  await go('/layouts-campaigns');
+  const bundleHeading = zone => `#f07-layout-b-BUNDLE-${zone} button.f07-collapse-toggle`;
+  const expandedGroup = zone => evaluate(`document.querySelector('${bundleHeading(zone)}')?.getAttribute('aria-expanded')`);
+  await until("document.querySelectorAll('.f07-bundle-zone article').length === 4");
+  assert.deepEqual(await Promise.all([1, 2, 3, 4].map(expandedGroup)), ['true', 'false', 'false', 'true']);
+  assert.match(await evaluate("document.querySelector('.f07-bundle-zone .f07-zone-counts').innerText"), /1 group needs review/);
+  await click('Bundle 4');
+  assert.equal(await expandedGroup(4), 'false');
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('#f07-layout-b-BUNDLE-4')).outlineStyle"), 'solid');
+  await click('Bundle 4');
+  assert.equal(await evaluate("document.querySelector('#f07-layout-b-BUNDLE-2 .f07-collapse-body').getClientRects().length"), 0);
+  await click('Bundle 2');
+  assert.equal(await expandedGroup(2), 'true');
+  await click('Product bundles');
+  assert.equal(await evaluate("document.querySelector('.f07-bundle-zone .f07-collapse-body').getClientRects().length"), 0);
+  assert.equal(await evaluate("getComputedStyle(document.querySelector('.f07-bundle-zone')).outlineStyle"), 'solid');
+  await click('Product bundles');
+  assert.equal(await expandedGroup(2), 'true');
+  checks.push('Long layouts collapse extra groups, keep issues visible and remember section and group toggles');
+  campaign.source = 'ANALYSIS';
+  policy.phase3Capacity.totalPlacements = 6;
+  b.validationErrors = ['Layout exceeds configured total placement capacity 6'];
+  await go('/layouts-campaigns');
+  const totalCapacityNotice = 'This layout uses 7 of 6 allowed placements. Remove 1 placement to continue.';
+  await until(`document.querySelector('.f07-validation')?.textContent.includes(${JSON.stringify(totalCapacityNotice)})`);
+  const capacityMessages = await evaluate(`[...document.querySelectorAll('.f07-validation li')]
+    .map(item => item.textContent).filter(line => line.includes('placements') || line.includes('placement capacity'))`);
+  assert.deepEqual(capacityMessages, [totalCapacityNotice], 'Saved and local total-capacity warnings are shown once');
+  checks.push('An over-capacity layout shows one warning with the total and the number of placements to remove');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS', checks, realBackendWrites: 0, artifacts }, null, 2));
 } finally { ws?.close(); chrome.kill(); }

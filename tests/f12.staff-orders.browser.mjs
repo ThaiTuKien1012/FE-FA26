@@ -285,13 +285,14 @@ try {
   const futureHold = new Date(Date.now() + 24 * 60 * 60_000);
   futureHold.setUTCHours(11, 34, 0, 0);
   state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
-    version: 0, expiresAt: futureHold.toISOString() };
+    paymentMethod: 'PAY_AT_PICKUP', version: 0, expiresAt: futureHold.toISOString() };
   await login('MERCHANDISER');
   await navigate('/store/orders');
   await has('Pay at pickup');
   await navigate('/store/orders?order=320');
   await assertProgress('New order', 0);
   await has('Reserved until 18:34');
+  assert.match(await evaluate(`${paymentSummary}.querySelector('dl').innerText`), /Pay at pickup/);
   assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
   assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), false);
   await login('STORE_ADMIN');
@@ -432,8 +433,39 @@ try {
   await has('Reservation expired');
   assert.equal(await evaluate("document.querySelector('header h1').nextElementSibling.textContent"), 'Expired');
   assert.equal(state.reads, reservationReads + 3, 'manual refresh reads the Backend-confirmed status');
+
+  state.order = { ...state.order, paymentMethod: 'SEPAY_TRANSFER', paymentStatus: 'UNPAID',
+    fulfillmentStatus: 'PENDING_PAYMENT', expiresAt: futureHold.toISOString() };
+  await navigate('/store/orders');
+  await has('SePay · Unpaid');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting bank transfer');
+  assert.match(await evaluate(`${paymentSummary}.querySelector('dl').innerText`), /SePay transfer/);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), true);
+  await login('MERCHANDISER');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting bank transfer');
+  assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), false);
+  await login('STORE_ADMIN');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting bank transfer');
+  state.order = { ...state.order, fulfillmentStatus: 'CONFIRMED', paymentStatus: 'PAID', version: state.order.version + 1 };
+  await evaluate(`${refreshOrder}.click()`);
+  await assertProgress('Confirmed', 0);
+  await click('button', 'Start preparing');
+  await assertProgress('Preparing', 1);
+  await click('button', 'Mark ready');
+  await assertProgress('Ready', 2);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Collect payment & complete')})`), false);
+  await click('button', 'Complete order');
+  await assertProgress('Completed', 3);
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false);
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Manual refund\"]')"), false);
   assert.deepEqual(browserErrors, []);
-  console.log('PASS fixture: Payment Summary without status badge, missing payment method, unchanged totals, hidden manual refund, list payment status, and responsive F12 regression at 320/390/768/1024/1280/1440.');
+  console.log('PASS fixture: pickup and SePay fulfillment, Order Details roles, reservation expiry, payment summary, hidden refund form and responsive F12 regression at 320–1440px.');
 } finally {
   ws?.close();
   if (chrome.exitCode === null && chrome.signalCode === null) {

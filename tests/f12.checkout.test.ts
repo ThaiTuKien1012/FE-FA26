@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createCustomerApi } from '../src/features/customer/customer.api';
-import { canCancelOrder, isQuoteExpired } from '../src/features/customer/customerCheckout';
+import { canCancelOrder, isQuoteExpired, transferState } from '../src/features/customer/customerCheckout';
 
 test('shopping checkout uses authenticated routes and numeric int64 quote IDs', async () => {
   const calls: [string, RequestInit | undefined][] = [];
@@ -42,4 +42,37 @@ test('quote expiry and cancel eligibility respect the exact expiry boundary and 
   assert.equal(canCancelOrder(order, expiration), false);
   assert.equal(canCancelOrder({ ...order, paymentStatus: 'PAID' }, expiration - 1), false);
   assert.equal(canCancelOrder({ ...order, fulfillmentStatus: 'CONFIRMED' }, expiration - 1), false);
+});
+
+test('SePay uses the authenticated methods endpoint and bodyless attempt writes', async () => {
+  const calls: [string, RequestInit | undefined][] = [];
+  const api = createCustomerApi(async () => assert.fail('Payment must use authenticated transport'), async (path, init) => {
+    calls.push([path, init]);
+    return Response.json(path.endsWith('/payment-methods') ? ['PAY_AT_PICKUP', 'SEPAY_TRANSFER', 'UNKNOWN'] : { orderId: 17 });
+  });
+  assert.deepEqual(await api.paymentMethods('bach-hoa'), ['PAY_AT_PICKUP', 'SEPAY_TRANSFER']);
+  assert.equal((await api.confirmOrder('bach-hoa', '7', 'order-key', 'SEPAY_TRANSFER')).orderId, '17');
+  await api.createPaymentAttempt('bach-hoa', '17', 'attempt-key');
+  await api.createPaymentAttempt('bach-hoa', '17', 'attempt-key');
+  assert.equal(calls[1][1]?.body, '{"quoteId":7,"paymentMethod":"SEPAY_TRANSFER"}');
+  for (const [path, init] of calls.slice(2)) {
+    assert.equal(path, '/api/storefront/bach-hoa/checkout/orders/17/payment-attempts');
+    assert.equal(init?.method, 'POST');
+    assert.equal(init?.body, undefined);
+    assert.equal(new Headers(init?.headers).get('Idempotency-Key'), 'attempt-key');
+  }
+});
+
+test('transfer instructions are available only while an authoritative unpaid attempt is open', () => {
+  const expiresAt = '2027-01-02T10:00:00Z';
+  const deadline = Date.parse(expiresAt);
+  const order = { expiresAt, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID' };
+  const attempt = { ...order, orderId: '17', bankCode: 'TEST', accountName: 'Test', accountNumber: '0000123', amount: 65000,
+    transferDescription: 'TEST17', transferReference: 'TEST17', createdAt: null, attemptStatus: 'PENDING' };
+  assert.equal(transferState(attempt, order, deadline - 1), 'waiting');
+  assert.equal(transferState(attempt, order, deadline), 'expired');
+  assert.equal(transferState({ ...attempt, amount: 65000.5 }, order, deadline - 1), 'unavailable');
+  assert.equal(transferState({ ...attempt, paymentStatus: 'REVIEW_REQUIRED' }, order, deadline - 1), 'review');
+  assert.equal(transferState(attempt, { ...order, paymentStatus: 'PAID' }, deadline - 1), 'paid');
+  assert.notEqual(transferState(attempt, { ...order, fulfillmentStatus: 'CANCELLED' }, deadline - 1), 'waiting');
 });

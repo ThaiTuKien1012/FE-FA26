@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentView, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -11,10 +11,12 @@ export class CustomerApiError extends Error {
 }
 
 export function customerErrorMessage({ status, code }: { status: number | null; code?: string }): string {
+  if (status === 503 && code === 'SEPAY_DISABLED') return 'Bank transfer is unavailable for this store.';
   if (status === 409) {
     switch (code) {
       case 'CHECKOUT_QUOTE_STALE': return 'The quote changed or expired. Review and confirm the new quote.';
       case 'ZERO_TOTAL_NOT_PAYABLE': return 'An order must have a payable total.';
+      case 'ORDER_VERSION_CONFLICT': return 'The order changed. Review the latest status before retrying.';
       case 'ORDER_NOT_CANCELLABLE': return 'This order is no longer eligible for cancellation.';
       case 'CART_VERSION_CONFLICT': return 'The cart changed. Review it before trying again.';
       case 'CART_QUANTITY_LIMIT': return 'The limit is 99 units per product. Your cart is unchanged.';
@@ -152,13 +154,18 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     product: (slug: string, id: number, signal?: AbortSignal) =>
       read<StoreProduct>(publicRequest, `${storePath(slug)}/products/${id}`, { signal }),
+    async paymentMethods(slug: string, signal?: AbortSignal): Promise<PaymentMethod[]> {
+      const values = await read<unknown>(cartRequest, `${storePath(slug)}/checkout/payment-methods`, { signal });
+      if (!Array.isArray(values)) throw new CustomerApiError(502);
+      return [...new Set(values.filter((method): method is PaymentMethod => method === 'PAY_AT_PICKUP' || method === 'SEPAY_TRANSFER'))];
+    },
     quote: (slug: string) =>
       read<CheckoutQuote>(cartRequest, `${storePath(slug)}/checkout/quotes`, { method: 'POST' }, true),
-    async confirmOrder(slug: string, quoteId: string, key: string) {
+    async confirmOrder(slug: string, quoteId: string, key: string, method?: PaymentMethod) {
       if (!/^[1-9]\d{0,18}$/.test(quoteId) || BigInt(quoteId) > 9223372036854775807n) throw new CustomerApiError(400);
       return read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-        body: `{"quoteId":${quoteId}}`,
+        body: `{"quoteId":${quoteId}${method ? `,"paymentMethod":${JSON.stringify(method)}` : ''}}`,
       }, true);
     },
     cancelOrder: (slug: string, orderId: string, key: string) =>
@@ -175,6 +182,9 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
       read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}`, { signal }, true),
     payment: (slug: string, orderId: string, signal?: AbortSignal) =>
       read<PaymentView>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/payment`, { signal }, true),
+    createPaymentAttempt: (slug: string, orderId: string, key: string, signal?: AbortSignal) =>
+      read<PaymentView>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/payment-attempts`,
+        { method: 'POST', headers: { 'Idempotency-Key': key }, signal }, true),
     async getCart(slug: string, signal?: AbortSignal) {
       return normalizeCart(await read<CartResponse>(cartRequest, `${storePath(slug)}/cart`, { signal }, true));
     },

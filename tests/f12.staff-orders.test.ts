@@ -113,3 +113,11 @@ test('F12 staff order detail preserves a missing or foreign Store response', asy
   });
   await assert.rejects(api.detail('32', signal), { status: 404 });
 });
+
+test('pending SePay orders may be cancelled but cannot start preparation before payment', () => {
+  assert.deepEqual(orderActions('Store Admin', 'PENDING_PAYMENT', 'UNPAID', 'SEPAY_TRANSFER'), ['CANCELLED']);
+  assert.equal(nextOrderStatus('Store Admin', 'READY', 'UNPAID', 'SEPAY_TRANSFER'), null);
+  assert.equal(nextOrderStatus('Store Admin', 'CONFIRMED', 'PAID', 'SEPAY_TRANSFER'), 'PREPARING');
+  assert.equal(nextOrderStatus('Store Admin', 'READY', 'PAID', 'SEPAY_TRANSFER'), 'COMPLETED');
+  assert.deepEqual(orderActions('Merchandiser', 'CONFIRMED', 'PAID', 'SEPAY_TRANSFER'), []);
+});

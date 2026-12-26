@@ -75,8 +75,10 @@ function FulfillmentBadge({ status }: { status: string }) {
 
 function PaymentStatus({ order }: { order: OrderSummary }) {
   const item = payment[order.paymentStatus];
-  const pickup = order.paymentStatus === 'UNPAID' && ['PENDING_PAYMENT', 'PREPARING', 'READY'].includes(order.fulfillmentStatus);
-  return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{pickup ? 'Pay at pickup' : item?.label ?? order.paymentStatus.replaceAll('_', ' ')}</span>;
+  const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
+  const pickup = !transfer && order.paymentStatus === 'UNPAID' && ['PENDING_PAYMENT', 'PREPARING', 'READY'].includes(order.fulfillmentStatus);
+  const status = item?.label ?? order.paymentStatus.replaceAll('_', ' ');
+  return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{transfer ? `SePay · ${status}` : pickup ? 'Pay at pickup' : status}</span>;
 }
 
 function OrderProgress({ status }: { status: string }) {
@@ -185,6 +187,8 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
 
 function OrderAmounts({ order }: { order: OrderDetail }) {
   const amounts = amountsWithDiscount(order.totalAmount, order.savings)!;
+  const method = order.paymentMethod === 'PAY_AT_PICKUP' ? 'Pay at pickup'
+    : order.paymentMethod === 'SEPAY_TRANSFER' ? 'SePay transfer' : '—';
   const totals = [
     ['Before discount', amounts.before],
     ['Discount', amounts.discount],
@@ -210,8 +214,7 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
       <dl className="mt-2 space-y-1 text-sm">
         <div className="flex items-baseline justify-between gap-x-3 px-3 py-1">
           <dt className="text-[#6d7974]">Payment method</dt>
-          {/* The staff OrderView response does not expose the recorded payment method. */}
-          <dd className="min-w-0 wrap-anywhere text-right font-semibold">—</dd>
+          <dd className="min-w-0 wrap-anywhere text-right font-semibold">{method}</dd>
         </div>
         {totals.map(([label, value]) => <div key={label} className={`flex items-baseline justify-between gap-x-3 px-3 ${label === 'Order total' ? 'rounded-lg bg-[#edf5f0] py-2 text-base font-semibold text-[#1e3a2f]' : 'py-1'}`}>
           <dt className={label === 'Order total' ? undefined : 'text-[#6d7974]'}>{label}</dt>
@@ -270,14 +273,15 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
   const { loading, refresh } = resource;
   const order = resource.data;
   const readOnly = role !== 'Store Admin' || forbidden;
-  const next = order && !readOnly ? nextOrderStatus(role, order.fulfillmentStatus, order.paymentStatus) : null;
-  const cancellable = !!order && !readOnly && canCancelOrder(role, order.fulfillmentStatus, order.paymentStatus);
+  const next = order && !readOnly ? nextOrderStatus(role, order.fulfillmentStatus, order.paymentStatus, order.paymentMethod) : null;
+  const cancellable = !!order && !readOnly && canCancelOrder(role, order.fulfillmentStatus, order.paymentStatus, order.paymentMethod);
+  const transfer = order?.paymentMethod === 'SEPAY_TRANSFER';
   const unpaid = order?.paymentStatus === 'UNPAID';
   const newOrder = order?.fulfillmentStatus === 'PENDING_PAYMENT' && unpaid;
   const deadline = newOrder ? Date.parse(order.expiresAt) : NaN;
   const holdExpired = newOrder && (elapsedDeadline === deadline || !(deadline > Date.now()));
   const reservationExpired = holdExpired || order?.fulfillmentStatus === 'EXPIRED';
-  const collectsPayment = next === 'COMPLETED' && unpaid;
+  const collectsPayment = next === 'COMPLETED' && unpaid && !transfer;
 
   useEffect(() => {
     if (!Number.isFinite(deadline)) return;
@@ -348,6 +352,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
                 : <><Clock aria-hidden="true" className="size-4 shrink-0"/><span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span></>}
             </p>}
           </div>
+          {transfer && newOrder && !holdExpired && <p className="mt-1 text-sm text-[#6d7974]">Awaiting bank transfer. Preparation starts after payment is confirmed.</p>}
           {readOnly && <p className="mt-1 text-sm text-[#6d7974]">View only. A Store Admin updates the order status.</p>}
         </div>
         <div className="ml-auto flex flex-wrap justify-end gap-2">

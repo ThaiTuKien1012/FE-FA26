@@ -113,6 +113,9 @@ export function storefrontFixture(pathname: string, method = 'GET', store: Store
     const product = placementProducts(placementOrigin ?? highlightsOrigin!).find(item => pathname === `${prefix}/products/${item.productId}`);
     if (product) return { status: 200, body: product };
   }
+  if (pathname === `${prefix}/checkout/payment-methods`) {
+    return { status: 200, body: ['PAY_AT_PICKUP'] };
+  }
   // The cart exists only for a signed-in End-Customer: a never-created cart is virtual (F10).
   if (pathname === `${prefix}/cart`) {
     return { status: 200, body: storefrontCartFixture(store) };

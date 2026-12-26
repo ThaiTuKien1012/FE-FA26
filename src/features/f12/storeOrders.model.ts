@@ -1,4 +1,5 @@
 import { customerOrderId } from '../customer/customerRoutes';
+import type { PaymentMethod } from '../customer/customer.types';
 import type { SystemRole } from '../../types/users';
 
 export const storeOrderPageSize = 20;
@@ -40,19 +41,22 @@ const paidActions: Record<string, NextStatus[]> = {
 };
 
 /** The valid Store Admin actions for the order's current state, the forward step first. */
-export function orderActions(role: SystemRole, status: string, paymentStatus?: string): NextStatus[] {
+export function orderActions(role: SystemRole, status: string, paymentStatus?: string, method?: PaymentMethod): NextStatus[] {
   if (role !== 'Store Admin') return [];
-  if (paymentStatus === 'UNPAID') return unpaidActions[status] ?? [];
+  if (paymentStatus === 'UNPAID') {
+    if (method === 'SEPAY_TRANSFER') return status === 'PENDING_PAYMENT' ? ['CANCELLED'] : [];
+    return unpaidActions[status] ?? [];
+  }
   if (paymentStatus === 'PAID') return paidActions[status] ?? [];
   return [];
 }
 
-export function nextOrderStatus(role: SystemRole, status: string, paymentStatus?: string): NextStatus | null {
-  return orderActions(role, status, paymentStatus).find(action => action !== 'CANCELLED') ?? null;
+export function nextOrderStatus(role: SystemRole, status: string, paymentStatus?: string, method?: PaymentMethod): NextStatus | null {
+  return orderActions(role, status, paymentStatus, method).find(action => action !== 'CANCELLED') ?? null;
 }
 
-export function canCancelOrder(role: SystemRole, status: string, paymentStatus?: string): boolean {
-  return orderActions(role, status, paymentStatus).includes('CANCELLED');
+export function canCancelOrder(role: SystemRole, status: string, paymentStatus?: string, method?: PaymentMethod): boolean {
+  return orderActions(role, status, paymentStatus, method).includes('CANCELLED');
 }
 
 export type StatusUpdate = { orderId: string; version: string; status: NextStatus; key: string };

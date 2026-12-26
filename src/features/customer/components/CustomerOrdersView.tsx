@@ -6,9 +6,10 @@ import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrderId, customerOrdersPath } from '../customerRoutes';
-import type { OrderDetail, OrderSummary } from '../customer.types';
+import type { OrderDetail, OrderSummary, PaymentView } from '../customer.types';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
+import { CustomerTransferPayment } from './CustomerTransferPayment';
 import { CustomerHeader } from './CustomerHeader';
 import { StoreImage } from './CustomerMedia';
 import { StoreMessage, type CustomerNavigation } from './CustomerStorefrontView';
@@ -24,10 +25,11 @@ function statusLabel(status: string) {
 }
 
 function OrderStatuses({ order }: { order: OrderSummary }) {
-  const pickup = order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
+  const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
+  const pickup = !transfer && order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
   return <>
     <div><dt className={muted}>Order status</dt><dd className="font-semibold">{pickup ? 'Awaiting pickup' : statusLabel(order.fulfillmentStatus)}</dd></div>
-    <div><dt className={muted}>Payment</dt><dd className="font-semibold">{pickup ? 'Pay at pickup' : statusLabel(order.paymentStatus)}</dd></div>
+    <div><dt className={muted}>Payment</dt><dd className="font-semibold">{transfer ? `SePay · ${statusLabel(order.paymentStatus)}` : pickup ? 'Pay at pickup' : statusLabel(order.paymentStatus)}</dd></div>
   </>;
 }
 
@@ -122,7 +124,10 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
 }
 
 function OrderDetails({ order, store, reload }: { order: OrderDetail; store: string; reload: () => void }) {
-  const payment = useCustomerResource(useCallback(signal => customerApi.payment(store, order.orderId, signal), [store, order.orderId]));
+  const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
+  const payment = useCustomerResource(useCallback(signal => transfer ? Promise.resolve(undefined)
+    : customerApi.payment(store, order.orderId, signal), [store, order.orderId, transfer]));
+  const [transferPayment, setTransferPayment] = useState<PaymentView | null>(null);
   const [cancelled, setCancelled] = useState<OrderDetail | null>(null);
   const [expires, setExpires] = useState(false);
   const [pending, setPending] = useState(false);
@@ -133,7 +138,9 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
   const working = useRef(false);
   const visibleOrder = cancelled ?? order;
   const amounts = amountsWithDiscount(order.totalAmount, order.savings);
-  const eligible = !expires && canCancelOrder(visibleOrder);
+  const eligible = !expires && canCancelOrder(visibleOrder)
+    && (!transferPayment || (transferPayment.paymentStatus === 'UNPAID' && transferPayment.attemptStatus !== 'MANUAL_REVIEW'
+      && (!transferPayment.fulfillmentStatus || transferPayment.fulfillmentStatus === 'PENDING_PAYMENT')));
 
   useEffect(() => {
     if (!canCancelOrder(order)) return;
@@ -142,7 +149,7 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
   }, [order]);
 
   async function cancel() {
-    if (working.current || (!canCancelOrder(visibleOrder) && !unknown)) return;
+    if (working.current || (!eligible && !unknown)) return;
     working.current = true;
     setPending(true);
     setFailure('');
@@ -182,7 +189,8 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
         </>}
         <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
       </dl>
-      <div className="mt-4 rounded-xl border border-[#e2ebe5] p-4" aria-label="Payment details">
+      {transfer ? <CustomerTransferPayment store={store} order={visibleOrder} onOrderChanged={reload} onPaymentChanged={setTransferPayment} />
+      : <div className="mt-4 rounded-xl border border-[#e2ebe5] p-4" aria-label="Payment details">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Payment status</h3>
           <button type="button" className={link} onClick={() => { payment.reload(); reload(); }}>Refresh status</button></div>
         {payment.loading && <p role="status" className="mt-2 text-sm">Loading payment status…</p>}
@@ -201,8 +209,9 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
               {payment.data.expiresAt && <div><dt>Expires</dt><dd className="font-medium">{formatDateTime(payment.data.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</dd></div>}
             </dl>}
         </>}
-      </div>
-      {eligible && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">Pay at the store when you collect your order. Collect it before {formatDateTime(order.expiresAt, 'Asia/Ho_Chi_Minh')} ICT.</p>}
+      </div>}
+      {transfer && <p className="mt-3 text-sm">Recorded paid amount <strong>{money(order.paidAmount)}</strong></p>}
+      {eligible && !transfer && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">Pay at the store when you collect your order. Collect it before {formatDateTime(order.expiresAt, 'Asia/Ho_Chi_Minh')} ICT.</p>}
       {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>Cancel order</button>}
       {cancelled && <p role="status" className="mt-3 text-sm text-[#086c64]">Order cancelled. Reserved stock has been released.</p>}
       {failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{failure}</p>}

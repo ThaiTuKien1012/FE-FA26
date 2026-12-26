@@ -56,7 +56,6 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'f05-mining',
       'f06-recommendations',
       'f07-f08-workspace',
-      'promotion-offers',
       'f11-dashboard',
       'store-orders',
       ...(BANK_TRANSFER_ENABLED ? ['payment-operations' as const] : []),
@@ -98,7 +97,6 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
       'f05-mining',
       'f06-recommendations',
       'f07-f08-workspace',
-      'promotion-offers',
       'f11-dashboard',
       'store-orders',
       'profile'
@@ -141,7 +139,6 @@ export const SCREEN_OWNER_MAP: Partial<Record<ActiveNavScreen, ScreenOwnerInfo>>
   'f11-dashboard': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Store Dashboard', allowedRoles: ['Merchandiser', 'Store Admin'] },
   'store-orders': { primaryRole: 'Store Admin', roleKey: 'store-admin', title: 'Store Orders', allowedRoles: ['Store Admin', 'Merchandiser'] },
   'payment-operations': { primaryRole: 'Store Admin', roleKey: 'store-admin', title: 'Payment Operations', allowedRoles: ['Store Admin', 'System Admin'] },
-  'promotion-offers': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Promotion Offers', allowedRoles: ['Merchandiser', 'Store Admin'] },
   'f07-f08-workspace': { primaryRole: 'Merchandiser', roleKey: 'merchandiser', title: 'Layouts & Campaigns', allowedRoles: ['Merchandiser', 'Store Admin'] },
   // Store Admin Core Modules
   'store-inventory': {

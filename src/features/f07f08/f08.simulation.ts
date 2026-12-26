@@ -17,9 +17,15 @@ export function simulationUnavailableReason({ campaign, a, b, merchant, busy, di
   if (campaign.status === 'ENDED') return 'This campaign has ended. Create a new draft campaign to run another simulation.';
   if (campaign.status !== 'DRAFT') return 'Only draft campaigns can run an offline simulation.';
   if (busy) return 'Wait for the current action to finish.';
-  if (dirty) return 'Save or discard your Layout B changes before running a simulation.';
-  if (a.status !== 'READY' || b.status !== 'READY') return 'Both saved layouts must be READY before simulation.';
-  if (!a.valid || !b.valid) return 'Both saved layouts must pass validation before simulation.';
+  if (dirty) return 'Save or discard your layout changes before comparing.';
+  if (!a.valid || !b.valid) {
+    const name = !a.valid && !b.valid ? 'Layouts A and B' : !a.valid ? 'Layout A' : 'Layout B';
+    return `Resolve the issues in ${name} before comparing.`;
+  }
+  if (a.status !== 'READY' || b.status !== 'READY') {
+    const name = a.status !== 'READY' && b.status !== 'READY' ? 'Layouts A and B' : a.status !== 'READY' ? 'Layout A' : 'Layout B';
+    return `Mark ${name} ready before comparing.`;
+  }
   return null;
 }
 

@@ -51,6 +51,26 @@ const products = [
   { productId: 22, name: 'Milk from B', description: null, imageUrl: null, unit: 'item', sellingPrice: 21000, category: { categoryId: 1, name: 'Food' }, availability: 'AVAILABLE' },
 ];
 const unexpected = [];
+const checkoutPath = '/api/storefront/demo-a/checkout';
+let expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+const orderWrites = [], attemptWrites = [];
+let cartUnavailable = false;
+let failQuote = true, transferEnabled = true, orderMethod = 'PAY_AT_PICKUP', attempt = false;
+let paymentStatus = 'UNPAID', paymentUnavailable = false;
+const checkoutLine = { productId: 11, name: 'Bread from A', quantity: 2, unitPrice: 42000, discountAmount: 0, lineTotal: 84000 };
+const fulfillment = () => paymentStatus === 'PAID' ? 'CONFIRMED' : 'PENDING_PAYMENT';
+const orderView = () => ({
+  orderId: 17, version: 1, paymentMethod: orderMethod, fulfillmentStatus: fulfillment(), paymentStatus,
+  expiresAt, createdAt: new Date().toISOString(), currency: 'VND', totalAmount: 84000,
+  subtotal: 84000, savings: 0, paidAmount: paymentStatus === 'PAID' ? 84000 : 0, items: [checkoutLine],
+});
+const paymentView = () => ({
+  orderId: 17, paymentMethod: orderMethod, paymentStatus, fulfillmentStatus: fulfillment(),
+  attemptStatus: attempt ? (paymentStatus === 'PAID' ? 'PAID' : paymentStatus === 'REVIEW_REQUIRED' ? 'MANUAL_REVIEW' : 'PENDING') : null,
+  qrUrl: attempt && paymentStatus === 'UNPAID' ? 'https://qr.sepay.vn/img?fixture' : null,
+  bankCode: 'TEST', accountNumber: '000123', accountName: 'Fixture Store', amount: 84000,
+  transferDescription: 'TEST-SEPAY-17', transferReference: 'TEST-SEPAY-17', createdAt: null, expiresAt,
+});
 let page;
 async function until(expression, label) {
   const end = Date.now() + 12000;
@@ -60,10 +80,14 @@ async function until(expression, label) {
 }
 async function respond({ requestId, request }) {
   const url = new URL(request.url);
+  if (url.href === 'https://qr.sepay.vn/img?fixture') return page.call('Fetch.fulfillRequest', {
+    requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
+    body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="black"/></svg>').toString('base64'),
+  });
   if (!url.pathname.startsWith('/api/')) return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }),
   });
-  if (request.method === 'POST' && url.pathname === '/api/storefront/demo-a/checkout/quotes') {
+  if (failQuote && request.method === 'POST' && url.pathname === checkoutPath + '/quotes') {
     return page.call('Fetch.fulfillRequest', { requestId, responseCode: 502, body: '' });
   }
   let body;
@@ -72,7 +96,30 @@ async function respond({ requestId, request }) {
   } else if (url.pathname === '/api/auth/me') {
     body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   } else if (url.pathname === '/api/storefront/stores') body = stores;
-  else {
+  else if (url.pathname === checkoutPath + '/payment-methods') body = transferEnabled ? ['PAY_AT_PICKUP', 'SEPAY_TRANSFER'] : ['PAY_AT_PICKUP'];
+  else if (url.pathname === checkoutPath + '/quotes') body = { quoteId: 6, cartVersion: 1, expiresAt,
+    currency: 'VND', items: [checkoutLine], subtotal: 84000, savings: 0, totalAmount: 84000 };
+  else if (url.pathname === checkoutPath + '/orders' && request.method === 'POST') {
+    const header = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1];
+    orderWrites.push({ key: header, payload: JSON.parse(request.postData) });
+    orderMethod = orderWrites.at(-1).payload.paymentMethod;
+    if (orderMethod === 'SEPAY_TRANSFER' && orderWrites.filter(write => write.payload.paymentMethod === orderMethod).length === 1) {
+      return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' });
+    }
+    body = orderView();
+  } else if (url.pathname === checkoutPath + '/orders/17') body = orderView();
+  else if (url.pathname === checkoutPath + '/orders/17/payment') {
+    if (paymentUnavailable) return page.call('Fetch.fulfillRequest', {
+      requestId, responseCode: 503, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
+      body: Buffer.from(JSON.stringify({ code: 'SEPAY_DISABLED' })).toString('base64'),
+    });
+    body = paymentView();
+  }
+  else if (url.pathname === checkoutPath + '/orders/17/payment-attempts' && request.method === 'POST') {
+    attemptWrites.push(request.postData ?? null);
+    attempt = true;
+    body = paymentView();
+  } else {
     const match = /^\/api\/storefront\/(demo-a|demo-b)\/(home|products|cart)$/.exec(url.pathname);
     if (match) {
       const index = match[1] === 'demo-a' ? 0 : 1;
@@ -82,13 +129,17 @@ async function respond({ requestId, request }) {
       else if (match[2] === 'products') body = { items: [product], page: 0, pageSize: 20, totalElements: 1 };
       else body = { cartId: index + 1, store, version: 1, currency: 'VND', updatedAt: null,
         items: [{ itemId: index + 1, productId: product.productId, name: product.name, imageUrl: null, unit: product.unit,
-          quantity: index ? 1 : 2, unitPrice: product.sellingPrice, lineTotal: product.sellingPrice * (index ? 1 : 2), state: 'AVAILABLE' }],
+          quantity: index ? 1 : 2, unitPrice: product.sellingPrice, lineTotal: product.sellingPrice * (index ? 1 : 2), state: !index && cartUnavailable ? 'OUT_OF_STOCK' : 'AVAILABLE' }],
         subtotal: product.sellingPrice * (index ? 1 : 2) };
     }
   }
   if (body === undefined) { unexpected.push(`${request.method} ${url.pathname}`); body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode: unexpected.at(-1) === `${request.method} ${url.pathname}` ? 500 : 200,
-    responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
+    responseHeaders: [
+      { name: 'Content-Type', value: 'application/json' },
+      ...(['/api/auth/login', '/api/auth/refresh'].includes(url.pathname)
+        ? [{ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-csrf; Path=/; SameSite=Lax' }] : []),
+    ], body: Buffer.from(JSON.stringify(body)).toString('base64') });
 }
 
 try {
@@ -136,6 +187,20 @@ try {
   assert.equal(await page.evaluate('document.querySelector(".customer-cart-items").innerText.includes("Milk from B")'), false);
   const checkout = 'document.querySelector(".customer-checkout-open")';
   await until(`${checkout} && !${checkout}.disabled`, 'Checkout is available');
+  await until("document.querySelector('.customer-cart-payment-preview')?.innerText.includes('Bank transfer via SePay')", 'payment options appear before checkout');
+  assert.equal(await page.evaluate(`(() => {
+    const bar = document.querySelector('.customer-cart-checkout-bar');
+    return getComputedStyle(bar).position === 'fixed' && Math.abs(bar.getBoundingClientRect().bottom - innerHeight) <= 1
+      && bar.querySelector('.customer-cart-mobile-total').innerText.includes('84.000');
+  })()`), true, 'mobile checkout keeps the server cart total at the bottom');
+  const refreshCart = 'document.querySelector(".customer-cart-items-heading button")';
+  cartUnavailable = true;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until(`${checkout}.disabled && document.querySelector('#customer-cart-checkout-blocker')?.textContent.includes('Bread from A')`, 'unavailable item is identified next to disabled checkout');
+  cartUnavailable = false;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until(`!${checkout}.disabled && !document.querySelector('#customer-cart-checkout-blocker')`, 'checkout becomes available with a valid cart');
+
   const buttonHeight = await page.evaluate(`${checkout}.getBoundingClientRect().height`);
   await page.evaluate(`${checkout}.click()`);
   const dismiss = `document.querySelector('[aria-label="Dismiss checkout notification"]')`;
@@ -143,9 +208,63 @@ try {
   assert.equal(await page.evaluate(`${checkout}.getBoundingClientRect().height`), buttonHeight);
   await page.evaluate(`${dismiss}.click()`);
   await until(`!${dismiss}`, 'checkout toast dismissed');
+  failQuote = false;
+  transferEnabled = false;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until("document.querySelector('.customer-cart-payment-preview')?.innerText.includes('Pay at pickup') && !document.querySelector('.customer-cart-payment-preview')?.innerText.includes('SePay')", 'a pickup-only store does not advertise SePay');
+  const confirm = 'document.querySelector(".customer-checkout-confirm")';
+  await page.evaluate(`${checkout}.click()`);
+  await until(`document.querySelector("dialog[open] .customer-checkout-body") && !${confirm}.disabled`, 'pickup-only checkout');
+  assert.equal(await page.evaluate('!!document.querySelector(".customer-checkout-methods")'), false);
+  await page.evaluate(`${confirm}.click()`);
+  await until("location.search.includes('order=17') && document.body.innerText.includes('Pay at pickup')", 'pickup order opened');
+  assert.equal(attemptWrites.length, 0);
+  assert.equal(orderWrites[0].payload.paymentMethod, 'PAY_AT_PICKUP');
+
+  transferEnabled = true;
+  await page.call('Page.navigate', { url: origin + '/cart?store=demo-a' });
+  await until(`${checkout} && !${checkout}.disabled`, 'cart available for a second order');
+  await page.evaluate(`${checkout}.click()`);
+  await until('document.querySelector(".customer-checkout-methods")?.innerText.includes("Bank transfer via SePay")', 'SePay offered by the selected store');
+  assert.equal(await page.evaluate('document.querySelector(".customer-checkout-methods input").checked'), true);
+  await page.evaluate('document.querySelectorAll(".customer-checkout-methods input")[1].click()');
+  await page.evaluate(`${confirm}.click(); ${confirm}.click()`);
+  await until('document.querySelector("dialog[open]")?.innerText.includes("The order result is unknown")', 'transport failure preserves the transfer confirmation');
+  assert.equal(orderWrites.length, 2);
+  assert.equal(await page.evaluate('document.querySelectorAll(".customer-checkout-methods input:disabled").length'), 2);
+  await page.evaluate(`${confirm}.click()`);
+  await until('document.querySelector(".customer-transfer-instructions img")?.naturalWidth === 180', 'order displays backend QR');
+  assert.deepEqual(orderWrites[1], orderWrites[2]);
+  assert.ok(orderWrites[1].key);
+  assert.deepEqual(attemptWrites, [null]);
+  await page.evaluate('window.beforeSePayReload = true');
+  await page.call('Page.reload');
+  await until('!window.beforeSePayReload && document.querySelector(".customer-transfer-instructions")?.innerText.includes("TEST-SEPAY-17")', 'reload restores transfer instructions');
+  assert.equal(attemptWrites.length, 1);
+  paymentUnavailable = true;
+  await until("(() => { const button = document.querySelector('.customer-transfer button'); if (!button || button.disabled) return false; button.click(); return true; })()", 'refresh transfer status');
+  await until('document.querySelector(".customer-transfer [role=alert]")?.innerText.includes("unavailable")', 'SePay disabled hides payment instructions');
+  assert.equal(await page.evaluate('!!document.querySelector(".customer-transfer-instructions")'), false);
+  paymentUnavailable = false;
+  await until("(() => { const button = document.querySelector('.customer-transfer button'); if (!button || button.disabled) return false; button.click(); return true; })()", 'refresh transfer status');
+  await until('!!document.querySelector(".customer-transfer-instructions")', 'user can recheck after service recovery');
+  paymentStatus = 'REVIEW_REQUIRED';
+  await until('document.querySelector(".customer-transfer")?.innerText.includes("needs review")', 'poll observes payment review');
+  assert.equal(await page.evaluate('!!document.querySelector(".customer-transfer-instructions")'), false);
+  paymentStatus = 'PAID';
+  await page.call('Page.reload');
+  await until('document.querySelector(".customer-transfer")?.innerText.includes("Payment confirmed.") && document.body.innerText.includes("Confirmed")', 'paid only after server confirmation');
+  assert.equal(attemptWrites.length, 1);
+  paymentStatus = 'UNPAID';
+  expiresAt = new Date(Date.now() - 1000).toISOString();
+  await page.call('Page.reload');
+  await until('document.querySelector(".customer-transfer")?.innerText.includes("deadline has passed")', 'expired instructions stay hidden');
+  assert.equal(await page.evaluate('!!document.querySelector(".customer-transfer-instructions")'), false);
+  assert.equal(attemptWrites.length, 1);
+
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
-  process.stdout.write('PASS: Store B quick cart and /cart show both stores; editing opens the selected store cart; a failed checkout quote shows a dismissible toast.\n');
+  process.stdout.write('PASS: Store B quick cart and /cart show both stores; editing opens the selected store cart; checkout covers pickup, SePay retry and restore, QR, review, and paid confirmation.\n');
   ws.close();
 } finally {
   chrome.kill();
