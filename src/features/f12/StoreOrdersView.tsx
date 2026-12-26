@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Check, ChevronRight, Clock, RefreshCw } from 'lucide-react';
-import { MANUAL_REFUND_ENABLED } from '../../config/features';
+import { ArrowLeft, Check, Clock, ClockAlert, RefreshCw } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
@@ -8,7 +7,6 @@ import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { F02TableEmpty } from '../store/components/F02Table';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
 import { canCancelOrder, nextOrderStatus, statusUpdate, storeOrderPageSize, storeOrderStatuses, storeOrdersLocation, storeOrdersPath, type NextStatus, type StatusUpdate, type StoreOrderStatus } from './storeOrders.model';
-import { PaymentOperationError, paymentOperationMessage, paymentOperationsApi } from './paymentOperations.api';
 import '../store/components/F02Table.css';
 import './StoreOrdersView.css';
 
@@ -28,8 +26,11 @@ const localTime = new Intl.DateTimeFormat('en-GB', {
 });
 
 function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
-  const [attempt, setAttempt] = useState(0);
+  const [{ attempt, keepData }, setRequest] = useState({ attempt: 0, keepData: false });
   const [result, setResult] = useState<{ attempt: number; data?: T; error?: unknown }>();
+  const refresh = useCallback(() => {
+    setRequest(previous => ({ attempt: previous.attempt + 1, keepData: true }));
+  }, []);
   useEffect(() => {
     const controller = new AbortController();
     void load(controller.signal).then(data => {
@@ -41,10 +42,11 @@ function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
   }, [attempt, load]);
   const current = result?.attempt === attempt ? result : undefined;
   return {
-    data: current?.data,
+    data: !current && keepData ? result?.data : current?.data,
     error: current?.error,
     loading: !current,
-    reload: () => setAttempt(value => value + 1),
+    reload: () => setRequest(previous => ({ attempt: previous.attempt + 1, keepData: false })),
+    refresh,
     update: (data: T) => setResult({ attempt, data }),
   };
 }
@@ -204,11 +206,13 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
     </ul>
     </section>
     <section className={panel}>
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h3 className="text-lg font-semibold tracking-tight">Payment Summary</h3>
-        <PaymentStatus order={order}/>
-      </div>
+      <h3 className="text-lg font-semibold tracking-tight">Payment Summary</h3>
       <dl className="mt-2 space-y-1 text-sm">
+        <div className="flex items-baseline justify-between gap-x-3 px-3 py-1">
+          <dt className="text-[#6d7974]">Payment method</dt>
+          {/* The staff OrderView response does not expose the recorded payment method. */}
+          <dd className="min-w-0 wrap-anywhere text-right font-semibold">—</dd>
+        </div>
         {totals.map(([label, value]) => <div key={label} className={`flex items-baseline justify-between gap-x-3 px-3 ${label === 'Order total' ? 'rounded-lg bg-[#edf5f0] py-2 text-base font-semibold text-[#1e3a2f]' : 'py-1'}`}>
           <dt className={label === 'Order total' ? undefined : 'text-[#6d7974]'}>{label}</dt>
           <dd className="min-w-0 wrap-anywhere text-right font-semibold tabular-nums">{formatWholeVnd(value)}</dd>
@@ -216,47 +220,6 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
       </dl>
     </section>
   </div>;
-}
-
-function RefundForm({ order, reload, onRecorded }: { order: OrderDetail; reload: () => void; onRecorded: () => void }) {
-  const [amount, setAmount] = useState('');
-  const [reason, setReason] = useState('');
-  const [reference, setReference] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [notice, setNotice] = useState('');
-  const lastWrite = useRef<{ body: string; key: string } | null>(null);
-  async function record() {
-    const value = Number(amount);
-    if (busy || !Number.isFinite(value) || value < 0.01 || !reason.trim() || !reference.trim()) return;
-    const body = { amount: value, reason: reason.trim(), reference: reference.trim() };
-    const serialized = JSON.stringify(body);
-    const key = lastWrite.current?.body === serialized ? lastWrite.current.key : crypto.randomUUID();
-    lastWrite.current = { body: serialized, key };
-    setBusy(true); setNotice('');
-    try {
-      await paymentOperationsApi.refund(order.orderId, body, key);
-      lastWrite.current = null;
-      setAmount(''); setReason(''); setReference('');
-      onRecorded();
-      reload();
-    } catch (error) {
-      const uncertain = !(error instanceof PaymentOperationError) || error.status === null || error.status >= 500;
-      setNotice(uncertain ? 'The refund result is unknown. Retry with the same values; this page will reuse the request key.' : paymentOperationMessage(error));
-      if (!uncertain) reload();
-    }
-    finally { setBusy(false); }
-  }
-  return <section className="space-y-3 rounded-xl border border-[#e7e2d8] p-4" aria-label="Manual refund">
-    <h3 className="font-semibold">Record a manual refund</h3>
-    <p className="text-sm text-[#57534e]">This creates an audit record only. Confirm the external refund separately. Paid amount: {formatWholeVnd(order.paidAmount)}.</p>
-    {notice && <p role="status" className="text-sm">{notice}</p>}
-    <form className="grid gap-3 sm:grid-cols-3" onSubmit={event => { event.preventDefault(); void record(); }}>
-      <label className="text-sm">Amount (VND)<input type="number" min="0.01" step="0.01" required value={amount} onChange={event => setAmount(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border px-3" /></label>
-      <label className="text-sm">Reason<input required maxLength={500} value={reason} onChange={event => setReason(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border px-3" /></label>
-      <label className="text-sm">External reference<input required maxLength={128} value={reference} onChange={event => setReference(event.target.value)} className="mt-1 block min-h-11 w-full rounded-lg border px-3" /></label>
-      <button type="submit" className={primary} disabled={busy || !amount || !reason.trim() || !reference.trim()}>{busy ? 'Recording…' : 'Record refund'}</button>
-    </form>
-  </section>;
 }
 
 function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConfirm }: {
@@ -300,21 +263,46 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
   const [confirming, setConfirming] = useState<NextStatus | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: string; success?: string }>({});
+  const [elapsedDeadline, setElapsedDeadline] = useState<number>();
   const inFlight = useRef(false);
   const lastUpdate = useRef<StatusUpdate | null>(null);
+  const checkedDeadlines = useRef(new Set<number>());
+  const { loading, refresh } = resource;
   const order = resource.data;
   const readOnly = role !== 'Store Admin' || forbidden;
   const next = order && !readOnly ? nextOrderStatus(role, order.fulfillmentStatus, order.paymentStatus) : null;
   const cancellable = !!order && !readOnly && canCancelOrder(role, order.fulfillmentStatus, order.paymentStatus);
   const unpaid = order?.paymentStatus === 'UNPAID';
   const newOrder = order?.fulfillmentStatus === 'PENDING_PAYMENT' && unpaid;
-  const holdExpired = newOrder && !(Date.parse(order.expiresAt) > Date.now());
+  const deadline = newOrder ? Date.parse(order.expiresAt) : NaN;
+  const holdExpired = newOrder && (elapsedDeadline === deadline || !(deadline > Date.now()));
+  const reservationExpired = holdExpired || order?.fulfillmentStatus === 'EXPIRED';
   const collectsPayment = next === 'COMPLETED' && unpaid;
 
-  const confirmation = confirming === 'COMPLETED' && collectsPayment || confirming === 'CANCELLED' && cancellable ? confirming : null;
+  useEffect(() => {
+    if (!Number.isFinite(deadline)) return;
+    let timer: number;
+    const checkDeadline = () => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) setElapsedDeadline(deadline);
+      else timer = window.setTimeout(checkDeadline, Math.min(remaining, 2_147_483_647));
+    };
+    checkDeadline();
+    return () => window.clearTimeout(timer);
+  }, [deadline]);
+
+  useEffect(() => {
+    if (!holdExpired || loading || pending || !Number.isFinite(deadline) || checkedDeadlines.current.has(deadline)) return;
+    checkedDeadlines.current.add(deadline);
+    setConfirming(null);
+    refresh();
+  }, [deadline, holdExpired, loading, pending, refresh]);
+
+  const canConfirm = confirming === 'COMPLETED' && collectsPayment || confirming === 'CANCELLED' && cancellable;
+  const confirmation = canConfirm && (!holdExpired || pending) ? confirming : null;
 
   async function apply(status: NextStatus) {
-    if (!order || inFlight.current) return;
+    if (!order || inFlight.current || loading || (newOrder && !(deadline > Date.now()))) return;
     inFlight.current = true;
     setPending(true);
     setFeedback({});
@@ -347,38 +335,52 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
   return <section className="space-y-4" aria-label="Store order detail">
     {feedback.error && !confirmation && <p role="alert" className="text-red-800">{feedback.error}</p>}
     {feedback.success && <p role="status" className="text-[#1e3a2f]">{feedback.success}</p>}
-    {resource.loading && <p role="status">Loading order…</p>}
+    {loading && !order && <p role="status">Loading order…</p>}
     {!!resource.error && <LoadFailure error={resource.error} retry={resource.reload} />}
     {order && <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className={`${pageTitle} wrap-anywhere`}>Order #{order.orderId}</h1><FulfillmentBadge status={order.fulfillmentStatus}/></div>
-          <time className="mt-1 block text-sm text-[#6d7974] tabular-nums" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
+          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums">
+            <time className="text-[#6d7974]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
+            {(newOrder || reservationExpired) && <p role="status" className={`flex items-center gap-1.5 font-medium ${reservationExpired ? 'text-red-700' : 'text-orange-800'}`}>
+              {reservationExpired ? <><ClockAlert aria-hidden="true" className="size-4 shrink-0"/>Reservation expired</>
+                : <><Clock aria-hidden="true" className="size-4 shrink-0"/><span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span></>}
+            </p>}
+          </div>
           {readOnly && <p className="mt-1 text-sm text-[#6d7974]">View only. A Store Admin updates the order status.</p>}
         </div>
-        {!holdExpired && (cancellable || next) && <div className="ml-auto flex flex-wrap justify-end gap-2">
-          {cancellable && <button type="button" disabled={pending} className={danger}
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          {!holdExpired && cancellable && <button type="button" disabled={pending || loading} className={danger}
             onClick={() => { setFeedback({}); setConfirming('CANCELLED'); }}>Cancel order</button>}
-          {next && <button type="button" disabled={pending} className={primary}
+          {!holdExpired && next && <button type="button" disabled={pending || loading} className={primary}
             onClick={() => { if (collectsPayment) { setFeedback({}); setConfirming('COMPLETED'); } else void apply(next); }}>
             {pending ? 'Updating order…' : collectsPayment ? 'Collect payment & complete' : actionLabels[next]}
           </button>}
-        </div>}
+          <button type="button" aria-label="Refresh order" title={loading ? 'Refreshing order' : 'Refresh order'}
+            aria-busy={loading} disabled={pending || loading} onClick={refresh}
+            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white text-[#1e3a2f] shadow-sm hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`}>
+            <RefreshCw aria-hidden="true" className={`size-4 ${loading ? 'motion-safe:animate-spin' : ''}`}/>
+          </button>
+        </div>
       </header>
-      <div className={`${panel} space-y-3`}>
+      <div className="space-y-3 rounded-xl border border-[#e7e2d8] bg-white px-3 py-2.5 shadow-sm sm:px-5 sm:py-3">
         <OrderProgress status={order.fulfillmentStatus}/>
-        {newOrder && !holdExpired && <p className="flex w-fit items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
-          <Clock aria-hidden="true" className="size-4 shrink-0"/>
-          <span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span>
-        </p>}
-        {holdExpired && <p role="status" className="text-sm text-[#9b211a]">This order's hold has expired. Refresh the order to check its status.</p>}
-        {holdExpired && <button type="button" className={action} onClick={resource.reload}>Refresh order</button>}
       </div>
       {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
+      <section className={panel} aria-label="Customer Information">
+        <h3 className="mb-2.5 text-lg font-semibold tracking-tight">Customer Information</h3>
+        <dl className="grid grid-cols-3 gap-x-2 gap-y-3 sm:gap-x-5">
+          {/* The staff OrderView response does not yet include these customer fields. */}
+          {['Recipient', 'Phone number', 'Email', 'Delivery address'].map(label => <div key={label}
+            className="min-w-0 last:col-span-3 last:border-t last:border-[#e7e2d8] last:pt-3">
+            <dt className="text-xs font-medium text-[#6d7974]">{label}</dt>
+            <dd className="mt-1 text-sm font-semibold">—</dd>
+          </div>)}
+        </dl>
+      </section>
       <OrderAmounts order={order} />
-      {MANUAL_REFUND_ENABLED && !readOnly && ['PAID', 'PARTIALLY_REFUNDED'].includes(order.paymentStatus)
-        && <RefundForm order={order} reload={resource.reload} onRecorded={() => setFeedback({ success: 'Manual refund recorded. No provider refund was sent.' })} />}
     </>}
   </section>;
 }
@@ -400,11 +402,10 @@ export function StoreOrdersView({ role }: { role: SystemRole }) {
   };
   return <div className="f02-wide-table-view min-w-0 space-y-4 text-[#191c1b]">
     {orderId
-      ? <><nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm">
-          <a href={storeOrdersPath(page, null, status)} onClick={follow} className={`rounded font-medium text-[#356b54] hover:underline ${focus}`}>Store Orders</a>
-          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-[#6d7974]"/>
-          <span aria-current="page" className="min-w-0 wrap-anywhere text-[#6d7974]">Order #{orderId}</span>
-        </nav>
+      ? <><a href={storeOrdersPath(page, null, status)} onClick={follow} aria-label="Back to Store Orders"
+          className={`flex w-fit items-center gap-2 rounded text-sm font-medium text-[#356b54] hover:underline ${focus}`}>
+          <ArrowLeft aria-hidden="true" className="size-4 shrink-0"/>Store Orders
+        </a>
         <StoreOrderDetail key={orderId} orderId={orderId} role={role} /></>
       : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} />}
   </div>;

@@ -5,7 +5,6 @@
 export const BANK_TRANSFER_ENABLED: boolean = import.meta.env?.VITE_PASPM_BANK_TRANSFER === 'true';
 
 /**
- * Recording a manual refund is not finished and is out of scope for this release. While this is off, the
- * staff order detail does not show the form. It has its own flag: turning on bank transfer does not show it.
+ * Reserved for the manual refund rollout. The staff order detail currently does not expose the form.
  */
 export const MANUAL_REFUND_ENABLED: boolean = import.meta.env?.VITE_PASPM_MANUAL_REFUND === 'true';
