@@ -41,7 +41,7 @@ export interface AuthResponse {
 export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultScreen: ActiveNavScreen; allowedScreens: ActiveNavScreen[] }> = {
   'Store Admin': {
     department: 'Store Operations & Inventory',
-    defaultScreen: 'store-inventory',
+    defaultScreen: 'my-store',
     allowedScreens: [
       'my-store',
       'store-inventory',
@@ -84,7 +84,7 @@ export const ROLE_PERMISSIONS: Record<SystemRole, { department: string; defaultS
   },
   'Merchandiser': {
     department: 'Retail Merchandising Planner',
-    defaultScreen: 'merchandiser-recommendations',
+    defaultScreen: 'my-store',
     allowedScreens: [
       'my-store',
       'f04-import-history',
@@ -351,8 +351,7 @@ export function mapAuthUser(me: any): AuthUser {
   const permissions = ROLE_PERMISSIONS[role];
   return { id: `usr-${me.userId}`, name: me.name || me.email, email: me.email, role,
     avatarText: (me.name || me.email).trim().split(/\s+/).map((part: string) => part[0]).join('').slice(0, 2).toUpperCase(),
-    avatarUrl: me.avatarUrl, storeId: me.storeId, ...permissions,
-    defaultScreen: role === 'Merchandiser' ? 'f03-configuration' : permissions.defaultScreen };
+    avatarUrl: me.avatarUrl, storeId: me.storeId, ...permissions };
 }
 
 class AuthService extends AuthSession<AuthUser> {

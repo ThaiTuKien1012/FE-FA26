@@ -967,7 +967,7 @@ try{
   assert.equal(state.calls.some(x=>/connection/i.test(x.path)),false);
   await click('Mining History');await click('Mining Settings');await evaluate('history.back()');await expectRoute('/admin/mining/history','Mining History');await evaluate('history.forward()');await expectRoute('/admin/setup','Mining Settings');
   await evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");await click('Sign out');
-  await until("location.pathname==='/login' && !!document.querySelector('#identifier')",'Login after System Admin logout');
+  await until("location.pathname==='/customer-home' && !!document.querySelector('.customer-sign-in')",'Guest Storefront after System Admin logout');
   await textIncludes('Signed out successfully.');
   checks.push('Store Admin read-only and legacy HUI/dual-run rendering; Merchandiser reads and F03 permissions; Customer/admin isolation, back/forward and Logout preserved');
 

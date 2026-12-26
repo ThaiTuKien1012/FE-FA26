@@ -48,6 +48,12 @@ class CDP {
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
 const state = { serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER', loginStatus: 200, loginNetwork: false, holdLogin: false, googleStatus: 200, inactiveLogin: false };
+const actorDestinations = [
+  ['SYSTEM_ADMIN', '/admin/overview', 'Mining Overview'],
+  ['STORE_ADMIN', '/store/profile', 'My Store'],
+  ['MERCHANDISER', '/store/profile', 'My Store'],
+  ['END_CUSTOMER', '/customer-home', null],
+];
 function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
 // Importing the bare path after an edit could instantiate a second, unrelated service.
@@ -152,7 +158,9 @@ async function fixture(page, { requestId, request }) {
       body = { message: 'Logged out' };
       if (code === 200) headers.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=; Max-Age=0; Path=/' }, { name: 'Set-Cookie', value: 'PASPM-REFRESH=; Max-Age=0; HttpOnly; Path=/' });
     } else if (path === '/api/store/profile') {
-      body = { storeId: 1, name: 'Fixture Store' };
+      body = { storeId: 1, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', address: null, phone: null, iconUrl: null, bannerUrl: null, version: 1 };
+    } else if (path === '/api/store/orders' && method === 'GET') {
+      body = [];
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
     } else if (path === '/api/products') body = { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
@@ -195,7 +203,7 @@ async function reload(page) {
   await until(page, `window.fixtureDocumentId&&window.fixtureDocumentId!==${JSON.stringify(previous)}&&performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')`, 'new document loaded');
 }
 async function authenticated(page) {
-  if (process.argv.includes('--production')) { await has(page, 'Weight Settings'); return; }
+  if (process.argv.includes('--production')) { await until(page, "location.pathname === '/store/profile' && !!document.querySelector('[data-my-store]')", 'My Store after production sign-in'); return; }
   await until(page, "performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module loaded');
   await until(page, `(async()=>${session}.getSnapshot().status==='authenticated')()`, 'authenticated');
 }
@@ -209,6 +217,67 @@ async function emailLogin(page) {
 async function idle(page) {
   await page.evaluate(`(async()=>{window.fixtureOffset+=3541000;${session}.checkActivity();})()`);
   await has(page, 'Are you still there?');
+}
+
+async function guestAfterLogout(page, notice) {
+  await until(page, `(${guestHome}) && !location.search && !document.querySelector('[aria-label="Account menu"]') && !!document.querySelector('.customer-sign-in')`, 'guest Storefront after sign-out');
+  await has(page, notice);
+  assert.equal(await page.evaluate("document.querySelectorAll('[data-session-toast]').length"), 1);
+  assert.equal(await page.evaluate(`(async()=>${session}.getToken())()`), null);
+}
+
+async function checkLogoutDestinations(page) {
+  const activeSidebar = "Array.from(document.querySelectorAll('nav[aria-label=\"Main Navigation\"] [aria-current=\"page\"]'), item => item.textContent.trim())";
+  for (const [role, path, activeLabel] of actorDestinations) {
+    state.role = role;
+    const activeItems = activeLabel ? [activeLabel] : [];
+    const workspace = `location.pathname === ${JSON.stringify(path)} && !!document.querySelector('[aria-label="Account menu"]')
+      && JSON.stringify(${activeSidebar}) === ${JSON.stringify(JSON.stringify(activeItems))}`;
+    await emailLogin(page);
+    await until(page, workspace, role + ' workspace after login');
+    await navigate(page, '/'); await authenticated(page);
+    await until(page, workspace, role + ' workspace at root');
+    await reload(page); await authenticated(page);
+    await until(page, workspace, role + ' restored workspace');
+    if (activeLabel) {
+      const otherItem = role === 'SYSTEM_ADMIN' ? 'Mining Settings' : 'Store Orders';
+      await click(page, otherItem);
+      await until(page, `JSON.stringify(${activeSidebar}) === ${JSON.stringify(JSON.stringify([otherItem]))}`, role + ' sidebar follows navigation');
+      await page.evaluate('history.back()');
+      await until(page, workspace, role + ' sidebar follows Back');
+    }
+
+    const openAccount = () => page.evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");
+    await openAccount();
+    await click(page, 'Profile & Security');
+    await until(page, "location.pathname === '/profile' && !!document.querySelector('.profile-page')", role + ' opens Profile');
+    await page.evaluate(`history.pushState({}, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`);
+    await until(page, workspace, role + ' workspace before sign-out');
+    await openAccount();
+    await click(page, 'Sign out');
+    await guestAfterLogout(page, 'Signed out successfully.');
+    await page.evaluate('history.back()');
+    await until(page, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' Back to older Profile requires login');
+    assert.equal(await page.evaluate("!!document.querySelector('.profile-page, [aria-label=\"Account menu\"], [data-session-toast]')"), false);
+    assert.equal(await page.evaluate(`(async()=>${session}.getToken())()`), null);
+
+    await emailLogin(page);
+    await until(page, workspace, role + ' signs in again after Back');
+    await openAccount();
+    await click(page, 'Profile & Security');
+    await click(page, 'Sign out all devices');
+    await has(page, 'Sign out all devices?');
+    await page.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Sign out all devices').click()");
+    await guestAfterLogout(page, 'Signed out from all devices.');
+    await emailLogin(page);
+    await until(page, workspace, role + ' signs in from Guest Storefront');
+    assert.equal(await page.evaluate("!!document.querySelector('[data-session-toast]')"), false);
+
+    await idle(page);
+    await click(page, 'Sign out');
+    await guestAfterLogout(page, 'Signed out successfully.');
+  }
+  checks.push('All four roles: default workspace and refresh, active sidebar and Back, sign-out and sign-out-all, one success toast on Guest Storefront, protected Back and sign-in again');
 }
 
 async function checkLoginModal(page) {
@@ -335,7 +404,7 @@ async function checkLoginModal(page) {
   await until(page,"document.querySelector('dialog .login-modal-close')?.disabled&&document.querySelector('[data-login-email-form]').getAttribute('aria-busy')==='true'",'Pending sign-in keeps dialog open');
   state.holdLogin=false;
   await authenticated(page);
-  await has(page,'Weight Settings');
+  await until(page, "location.pathname === '/store/profile' && !!document.querySelector('[data-my-store]')", 'My Store after Merchandiser signs in');
   checks.push('Shared presentation at 1440, 820 and 390px in all Auth Flow steps, including password reset validation and success, registration OTP/completion, activation resend/cooldown and success, native close/back/Escape and fixture sign-in');
 }
 
@@ -458,10 +527,7 @@ async function checkSessionNotices(page) {
   await dismissWarning(page);
   checks.push('Silent recovery cancellation across navigation/reload, single dismissible warning across Login and Customer Home, email/Google feedback, peer sign-in, Stay signed in, expiry, sign-out success and unconfirmed revocation');
 
-  for (const [role, route] of [
-    ['SYSTEM_ADMIN','/admin/overview'],['STORE_ADMIN','/store/inventory'],
-    ['MERCHANDISER','/f03/configuration'],['END_CUSTOMER','/customer-home']
-  ]) {
+  for (const [role, route] of actorDestinations) {
     state.role=role;
     await openLogin();
     await emailLogin(page);
@@ -487,6 +553,10 @@ try {
     await checkLoginModal(first);
   } else if (process.argv.includes('--session-notices')) {
     await checkSessionNotices(first);
+  } else if (process.argv.includes('--logout-destination')) {
+    await navigate(first, '/customer-home');
+    await until(first, guestHome, 'fresh guest Storefront');
+    await checkLogoutDestinations(first);
   } else {
   if (!process.argv.includes('--production')) {
     await navigate(first, '/');
@@ -522,36 +592,7 @@ try {
       assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
     }
     await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-    for (const [role, path] of [['SYSTEM_ADMIN', '/admin/overview'], ['STORE_ADMIN', '/store/inventory'], ['MERCHANDISER', '/f03/configuration'], ['END_CUSTOMER', '/customer-home']]) {
-      state.role = role;
-      await click(first, 'Sign in'); await emailLogin(first);
-      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' workspace after login');
-      await navigate(first, '/'); await authenticated(first);
-      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' workspace at root');
-      await reload(first); await authenticated(first);
-      await until(first, `location.pathname === ${JSON.stringify(path)}`, role + ' restored workspace');
-      await first.evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()");
-      await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
-      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' sign-out returns Login');
-      assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
-      await emailLogin(first);
-      await first.evaluate("history.pushState({},'', '/profile');window.dispatchEvent(new Event('popstate'))");
-      await until(first, "location.pathname === '/profile'", role + ' Profile route');
-      await click(first, 'Sign out all devices');
-      await has(first, 'Sign out all devices?');
-      await first.evaluate("[...document.querySelectorAll('dialog button')].find(b=>b.innerText==='Sign out all devices').click()");
-      await has(first, 'Signed out from all devices.');
-      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' sign-out-all returns Login');
-      assert.equal(await first.evaluate(`(async()=>${session}.getToken())()`), null);
-      await emailLogin(first); await idle(first); await click(first, 'Sign out');
-      await has(first, 'Signed out successfully.');
-      await sleep(400); // Confirm the signed-out destination stays stable.
-      await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", role + ' inactivity dialog sign-out returns Login');
-      await closeLogin(first);
-      await until(first, guestHome, role + ' Login back to Homepage');
-      assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'Leaving Login clears the sign-out toast');
-    }
-    checks.push('All four roles: Sign out, Profile sign-out-all and inactivity dialog Sign out return Login with confirmed notices; Back to home opens Guest Homepage and clears the toast');
+    await checkLogoutDestinations(first);
     state.role = 'MERCHANDISER';
     await navigate(first, '/f03/configuration');
     await until(first, "location.pathname === '/login' && !!document.querySelector('#identifier')", 'protected URL requires login');
@@ -725,7 +766,12 @@ try {
     assert.equal(calls.filter(c => c.path === '/api/auth/login').length, loginRequestsBeforeRegistration, 'Registration does not automatically sign in');
     checks.push('Register OTP and completion return to Login with success notice and email, without automatic sign-in');
   }
-  await navigate(first, '/login'); await emailLogin(first); await has(first, 'Weight Settings');
+  await navigate(first, '/login'); await emailLogin(first);
+  await until(first, "location.pathname === '/store/profile' && !!document.querySelector('[data-my-store]')", 'Merchandiser defaults to My Store');
+  if (!process.argv.includes('--production')) {
+    await navigate(first, '/f03/configuration');
+    await has(first, 'Weight Settings');
+  }
   assert.equal(await first.evaluate("localStorage.getItem('retailspace_auth_token')"), null);
   assert.equal(await first.evaluate("document.cookie.includes('PASPM-REFRESH')"), false);
   checks.push('email login, /me validation, memory-only credentials and HttpOnly refresh cookie');
@@ -867,16 +913,16 @@ try {
   await first.call('Page.bringToFront');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await sleep(100); // Allow the resize event to settle before measuring the Login form.
-  const formBounds = "(()=>{const r=document.querySelector('input[type=email]').form.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()";
+  const storefrontBounds = "(()=>{const r=document.querySelector('#fm-main').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()";
   await emailLogin(first);
   await first.evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()"); await click(first, 'Sign out');
-  await has(first, 'Signed out successfully.');
+  await guestAfterLogout(first, 'Signed out successfully.');
   await logoutMessage(first, { type: 'signed-out', notice: 'Signed out.' });
   assert.equal(await first.evaluate(`(async()=>${session}.getSnapshot().notice)()`), 'Signed out successfully.');
   assert.equal(await first.evaluate("document.querySelectorAll('[data-session-toast]').length"), 1);
   assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(document.documentElement.clientWidth-r.right-16)<1&&r.top===16})()"), true);
-  await capture(first, 'logout-login-toast');
-  const loginLayout = await first.evaluate(formBounds);
+  await capture(first, 'logout-storefront-toast');
+  const storefrontLayout = await first.evaluate(storefrontBounds);
   await sleep(3000);
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), true, 'Success is still visible halfway through six seconds');
   const successProgress = await first.evaluate("(()=>{const e=document.querySelector('[data-session-toast] .auth-toast-progress'),a=e.getAnimations()[0];return {duration:a.effect.getTiming().duration,time:a.currentTime,scale:parseFloat(getComputedStyle(e).transform.split('(')[1])}})()");
@@ -884,7 +930,7 @@ try {
   assert.ok(Math.abs(successProgress.scale - (1 - successProgress.time / 6000)) < 0.01, 'Success progress follows its dismissal clock');
   await until(first, "!document.querySelector('[data-session-toast]')", 'six-second success expiry');
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
-  assert.deepEqual(await first.evaluate(formBounds), loginLayout, 'dismissing the toast does not shift the Login layout');
+  assert.deepEqual(await first.evaluate(storefrontBounds), storefrontLayout, 'dismissing the toast does not shift the Storefront layout');
   assert.equal(await first.evaluate(`(async()=>${session}.getSnapshot().notice)()`), '', 'auto-dismiss clears the session notice');
 
   await emailLogin(first); await first.evaluate(`(async()=>${session}.logout())()`); await has(first, 'Signed out successfully.');
@@ -899,18 +945,18 @@ try {
   await first.evaluate("history.pushState({},'', '/forgot-password');window.dispatchEvent(new Event('popstate'))");
   await until(first, "!document.querySelector('[data-session-toast]')", 'navigation clears success');
   await first.evaluate("history.pushState({},'', '/login');window.dispatchEvent(new Event('popstate'))"); await has(first, 'Sign in to your account');
-  checks.push('one compact top-right logout toast on Login; stable layout; six-second progress and auto-dismiss; manual close; navigation and repeated login/logout clear stale success');
+  checks.push('one compact top-right logout toast on Storefront; stable layout; six-second progress and auto-dismiss; manual close; navigation and repeated login/logout clear stale success');
 
-  await emailLogin(first); await idle(first); await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
-  await until(first, "location.pathname === '/login'", 'inactivity dialog sign-out returns Login');
-  await noLegacyNotice(first); await reload(first); await has(first, 'Sign in to your account'); await noLegacyNotice(first);
+  await emailLogin(first); await idle(first); await click(first, 'Sign out');
+  await guestAfterLogout(first, 'Signed out successfully.');
+  await noLegacyNotice(first); await reload(first); await until(first, guestHome, 'signed-out Storefront survives reload'); await noLegacyNotice(first);
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false);
   await emailLogin(first);
   await first.evaluate("localStorage.setItem('paspm_session_coordination',JSON.stringify({epoch:'legacy-tab-logout',signedOut:true}))");
   await logoutMessage(first, { type: 'signed-out', notice: 'Signed out.' });
   await has(first, 'Sign in to your account');
   assert.equal(await first.evaluate("!!document.querySelector('[data-session-toast]')"), false, 'legacy message cannot invent backend success');
-  checks.push('legacy tab messages never enter state/DOM; duplicate messages do not resurrect toast; inactivity logout and Login reload stay clean');
+  checks.push('legacy tab messages never enter state/DOM; duplicate messages do not resurrect toast; inactivity logout and Storefront reload stay clean');
 
   await emailLogin(first); state.network = true;
   await first.evaluate(`(async()=>${session}.logout())()`); await has(first, 'Server-side revocation was not confirmed');

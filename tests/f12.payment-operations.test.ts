@@ -18,13 +18,11 @@ test('payment operations have no route, permission or menu entry while bank tran
   for (const entry of entries) assert.match(entry, /BANK_TRANSFER_ENABLED &&/);
 });
 
-test('the manual refund form is off by default and has its own flag', () => {
+test('store order details do not expose the manual refund form', () => {
   assert.equal(MANUAL_REFUND_ENABLED, false); // off unless VITE_PASPM_MANUAL_REFUND=true
   assert.equal(getScreenFromPathname('/store/orders'), 'store-orders');
   const view = readFileSync(new URL('../src/features/f12/StoreOrdersView.tsx', import.meta.url), 'utf8');
-  assert.match(view, /\{MANUAL_REFUND_ENABLED && !readOnly[^\n]*\n\s*&& <RefundForm/);
-  assert.equal(view.split('<RefundForm').length, 2);
-  assert.doesNotMatch(view, /BANK_TRANSFER_ENABLED/);
+  assert.doesNotMatch(view, /<RefundForm\b|paymentOperationsApi|MANUAL_REFUND_ENABLED/);
 });
 
 test('customer payment read keeps scoped order ID and nullable transfer details', async () => {

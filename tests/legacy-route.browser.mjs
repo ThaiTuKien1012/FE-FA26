@@ -82,6 +82,7 @@ async function fixture({ requestId, request }) {
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: state.role, storeId: state.storeId, status: 'ACTIVE', emailVerified: true };
   else if (state.role === 'SYSTEM_ADMIN' && request.method === 'GET' && url.pathname === '/api/system/stores') body = { items: [], page: 0, pageSize: 20, totalElements: 0 };
   else if (state.role === 'SYSTEM_ADMIN' && request.method === 'GET' && url.pathname === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
+  else if (url.pathname === '/api/store/profile' && request.method === 'GET') body = { storeId: state.storeId, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', address: null, phone: null, iconUrl: null, bannerUrl: null, version: 1 };
   else if (url.pathname === '/api/products' && request.method === 'GET') body = { content: [], page: 0, pageSize: 20, totalElements: 0, totalPages: 0 };
   else if (url.pathname === '/api/categories' && request.method === 'GET') body = [];
   else if (storefront) { responseCode = storefront.status; body = storefront.body; }
@@ -117,11 +118,10 @@ try {
   await until('!!document.querySelector("#identifier")', 'sign-in form');
   const login = await bodyText();
   assert.doesNotMatch(login, VIETNAMESE, 'The sign-in page contains no Vietnamese text');
-  assert.match(login, /Sign in to your account/); assert.match(login, /Smart retail operations platform/);
-  assert.equal(await page.evaluate("(()=>{const video=document.querySelector('video');return !!video && video.autoplay && video.muted && video.loop && video.playsInline && !video.controls})()"), true, 'Background video remains autoplaying, muted and looping without native controls');
+  assert.match(login, /Sign in to your account/);
   assert.equal(await page.evaluate("!!document.querySelector('.login-video-controls') || [...document.querySelectorAll('button')].some(b=>/Watch video full screen|Back to sign-in form|Turn sound on|Turn sound off/.test(b.textContent+' '+b.title))"), false, 'Retired cinema and sound controls stay removed');
-  assert.equal(await page.evaluate("document.querySelector('.login-back')?.getAttribute('href')"), '/customer-home', 'Login retains Back to home navigation');
-  checks.push('Sign-in page and footer are English; silent looping background video retained; retired cinema controls absent; Back to home retained');
+  assert.equal(await page.evaluate(`!!document.querySelector('dialog[open] button[aria-label="Close sign in"]')`), true, 'Sign-in dialog has a close button');
+  checks.push('Sign-in dialog uses English copy and includes the current close button');
 
   // 2. The legacy URL leads Merchandisers and Store Admins to /recommendations.
   for (const [role, label] of [['MERCHANDISER', 'Merchandiser'], ['STORE_ADMIN', 'Store Admin']]) {
@@ -139,7 +139,7 @@ try {
     await navigate('/recommendations');
   }
   // BB-013: both retired links replace the current history entry with the role's default.
-  for (const [role, home] of [['MERCHANDISER', '/f03/configuration'], ['STORE_ADMIN', '/store/inventory'],
+  for (const [role, home] of [['MERCHANDISER', '/store/profile'], ['STORE_ADMIN', '/store/profile'],
     ['SYSTEM_ADMIN', '/admin/overview'], ['END_CUSTOMER', '/customer-home']]) {
     await loginAs(role);
     await navigate('/profile');

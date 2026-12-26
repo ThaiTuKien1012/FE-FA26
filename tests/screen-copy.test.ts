@@ -13,7 +13,7 @@ test('screens show no internal feature code', () => {
   const found: string[] = [];
   for (const file of files) {
     const source = readFileSync(join(root, file), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
-    source.split('\n').forEach(raw => {
+    source.split(/\r?\n/).forEach(raw => {
       const line = raw.replace(/(^|\s)\/\/.*$/, '');
       if (/^\s*(import|export) .* from /.test(line)) return;
       if (/\bF(0[1-9]|1[0-2])\b/.test(line) && !line.includes('approved F04 template')) found.push(`${file}: ${line.trim().slice(0, 160)}`);

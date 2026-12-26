@@ -49,12 +49,17 @@ async function click(selector, text) {
   await waitFor(`Boolean(${query})`, text);
   await evaluate(`${query}.click()`);
 }
-async function fill(selector, value) {
-  await evaluate(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event('input',{bubbles:true}));})()`);
-}
 const navigate = path => evaluate(`history.pushState({}, '', ${JSON.stringify(path)}); dispatchEvent(new PopStateEvent('popstate'))`);
 
-const manualRefund = process.env.VITE_PASPM_MANUAL_REFUND === 'true';
+const viewports = [320, 390, 768, 1024, 1280, 1440];
+const resize = width => call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 640 });
+const progress = 'ol[aria-label="Order progress"]';
+async function assertProgress(label, completed) {
+  const current = `document.querySelector('${progress} [aria-current="step"] > span:last-child')?.textContent.trim()`;
+  await waitFor(`${current} === ${JSON.stringify(label)}`, `current step: ${label}`);
+  assert.equal(await evaluate(`document.querySelectorAll('${progress} .sr-only').length`), completed);
+}
+
 const state = {
   role: 'MERCHANDISER', nextWrite: 'conflict', nextRead: 'normal', reads: 0, writes: [],
   order: { orderId: 320, fulfillmentStatus: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 18000,
@@ -73,28 +78,24 @@ async function fixture({ requestId, request }) {
   let code = 200, data;
   if (pathname === '/api/auth/login') data = { accessToken: 'fixture', tokenType: 'Bearer', expiresIn: 3600, csrfToken: 'fixture' };
   else if (pathname === '/api/auth/me') data = { userId: 1, storeId: 2, name: 'Fixture Staff', email: 'staff@example.invalid', status: 'ACTIVE', roleCode: state.role, emailVerified: true };
+  else if (pathname === '/api/store/profile' && request.method === 'GET') data = { storeId: 2, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', address: null, phone: null, iconUrl: null, bannerUrl: null, version: 1 };
   else if (pathname === '/api/products') data = { content: [], totalElements: 0, totalPages: 0 };
   else if (pathname === '/api/categories') data = [];
   else if (pathname === '/api/utility/config') data = {};
   else if (pathname === '/api/store/orders') {
     assert.equal(url.searchParams.get('pageSize'), '20');
     const page = url.searchParams.get('page');
-    data = page === '0' ? [summary(), ...Array.from({ length: 19 }, (_, index) => ({ ...summary(), orderId: 319 - index }))]
+    const status = url.searchParams.get('status');
+    data = status && status !== state.order.fulfillmentStatus ? [] : page === '0' ? [summary(), ...Array.from({ length: 19 }, (_, index) => ({ ...summary(), orderId: 319 - index }))]
       : page === '1' ? [{ ...summary(), orderId: 300 }] : [];
   } else if (pathname === '/api/store/orders/320') {
     state.reads += 1;
+    await state.readGate;
     if (state.nextRead === 'error') { code = 500; data = { error: 'Fixture failure' }; state.nextRead = 'normal'; }
     else data = detail();
+  } else if (pathname === '/api/store/orders/300') {
+    data = { ...detail(), orderId: 300 };
   } else if (pathname === '/api/store/orders/999') { code = 404; data = { error: 'Order not found' }; }
-  else if (pathname === '/api/store/orders/320/refunds' && request.method === 'POST') {
-    assert.equal(state.role, 'STORE_ADMIN');
-    assert.deepEqual(JSON.parse(request.postData), { amount: 5000, reason: 'Returned item', reference: 'RF-1' });
-    assert.match(Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'idempotency-key')?.[1], /^[a-f0-9-]{36}$/);
-    state.order.paymentStatus = 'PARTIALLY_REFUNDED';
-    state.order.version += 1;
-    state.writes.push({ refund: true });
-    data = { refundId: 44, orderId: 320, amount: 5000, reason: 'Returned item', reference: 'RF-1', createdAt: '2026-12-24T00:00:00Z' };
-  }
   else if (pathname === '/api/store/orders/320/status' && request.method === 'PATCH') {
     const update = JSON.parse(request.postData);
     const key = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'idempotency-key')?.[1];
@@ -111,7 +112,11 @@ async function fixture({ requestId, request }) {
       state.nextWrite = 'normal';
       return call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
     } else {
-      assert.equal(update.status, { PENDING_PAYMENT: 'PREPARING', CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
+      if (update.status === 'CANCELLED') {
+        assert.equal(state.role, 'STORE_ADMIN');
+        assert.equal(state.order.fulfillmentStatus, 'PENDING_PAYMENT');
+        assert.equal(state.order.paymentStatus, 'UNPAID');
+      } else assert.equal(update.status, { PENDING_PAYMENT: 'PREPARING', CONFIRMED: 'PREPARING', PREPARING: 'READY', READY: 'COMPLETED' }[state.order.fulfillmentStatus]);
       if (update.status === 'COMPLETED') assert.equal(state.role, 'STORE_ADMIN');
       state.order.fulfillmentStatus = update.status;
       if (state.order.paymentStatus === 'UNPAID' && update.status === 'COMPLETED') state.order.paymentStatus = 'PAID';
@@ -159,12 +164,90 @@ try {
   await has('Order #300');
   await click('a', 'Previous page');
   await has('Order #320');
+  await click('a', 'Expired');
+  await has('No orders match this status.');
+  assert.equal(await evaluate('location.search'), '?status=EXPIRED');
+  await evaluate(`document.querySelector('button[aria-label="Refresh orders"]').click()`);
+  await has('No orders match this status.');
+  await click('a', 'Confirmed');
+  await has('Order #320');
+  await click('a', 'Next page');
+  await has('Order #300');
+  assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
+  await evaluate("document.querySelector('a[aria-label=\"View Details for order #300\"]').click()");
+  await has('Fixture oranges');
+  assert.equal(await evaluate("document.querySelector('h1').textContent"), 'Order #300');
+  assert.equal(await evaluate("!!document.querySelector('a[aria-label=\"Back to Store Orders\"] svg.lucide-arrow-left')"), true);
+  assert.equal(await evaluate("!!document.querySelector('nav[aria-label=\"Breadcrumb\"]')"), false);
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dl > div'),
+    field => [field.querySelector('dt').textContent, field.querySelector('dd').textContent])`),
+  [['Recipient', '—'], ['Phone number', '—'], ['Email', '—'], ['Delivery address', '—']], 'Missing customer fields use placeholders');
+  await click('a', 'Store Orders');
+  await has('Order #300');
+  assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
+  await click('a', 'All orders');
+  await has('Order #320');
+  await has('Manage and track orders for your store.');
+  if (evidence) await mkdir(evidence, { recursive: true });
+  for (const width of viewports) {
+    await resize(width);
+    const tabs = await evaluate(`(() => {
+      const nav = document.querySelector('nav[aria-label="Filter orders by status"]');
+      const links = [...nav.querySelectorAll('a')];
+      const rects = links.map(link => link.getBoundingClientRect());
+      const style = getComputedStyle(nav);
+      const rightEdge = nav.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
+      return {
+        count: rects.length,
+        rows: new Set(rects.map(rect => rect.top)).size,
+        uniform: rects.every(rect => Math.abs(rect.width - rects[0].width) < 1 && rect.height === rects[0].height),
+        fullWidth: Math.abs(Math.max(...rects.map(rect => rect.right)) - rightEdge) < 1,
+        active: getComputedStyle(nav.querySelector('[aria-current="page"]')).backgroundColor,
+        overflow: document.documentElement.scrollWidth > innerWidth,
+      };
+    })()`);
+    assert.deepEqual(tabs, { count: 8, rows: width >= 1024 ? 1 : width >= 640 ? 2 : 4,
+      uniform: true, fullWidth: true, active: 'rgb(30, 58, 47)', overflow: false }, `status tabs at ${width}px`);
+    const table = await evaluate(`(() => {
+      const table = document.querySelector('table[aria-label="Store orders"]');
+      const frame = table.parentElement;
+      const main = table.closest('main');
+      const heading = main.querySelector('h1');
+      const mainStyle = getComputedStyle(main);
+      const mainBounds = main.getBoundingClientRect();
+      const tableBounds = frame.getBoundingClientRect();
+      const firstRow = table.tBodies[0].rows[0];
+      const layout = getComputedStyle(firstRow).display;
+      const cellStyle = getComputedStyle(firstRow.cells[1]);
+      return {
+        columns: Array.from(table.tHead.rows[0].cells, cell => cell.textContent),
+        rowCells: firstRow.cells.length,
+        layout,
+        compactCards: layout !== 'grid' || cellStyle.paddingTop === '0px' && cellStyle.borderTopWidth === '0px',
+        horizontalOverflow: frame.scrollWidth > frame.clientWidth,
+        aligned: Math.abs(heading.getBoundingClientRect().left - tableBounds.left) < 1
+          && Math.abs(tableBounds.left - mainBounds.left - parseFloat(mainStyle.paddingLeft)) < 1
+          && Math.abs(mainBounds.right - tableBounds.right - parseFloat(mainStyle.paddingRight)) < 1,
+      };
+    })()`);
+    assert.deepEqual(table, { columns: ['Order', 'Date placed', 'Order status', 'Payment', 'Total', 'Action'],
+      rowCells: 6, layout: width >= 1024 ? 'table-row' : 'grid', compactCards: true, horizontalOverflow: false, aligned: true }, `orders table at ${width}px`);
+    if (evidence && [390, 1440].includes(width)) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      await writeFile(join(evidence, `staff-orders-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
+    }
+  }
   state.nextRead = 'error';
-  await evaluate("document.querySelector('a[aria-label=\"View order #320\"]').click()");
+  await evaluate("document.querySelector('a[aria-label=\"View Details for order #320\"]').click()");
   await has('Could not reach Store orders.');
   await click('button', 'Retry loading');
   await has('Fixture oranges');
   await has('18.000 ₫');
+  const paymentSummary = "[...document.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === 'Payment Summary')";
+  const paymentRows = await evaluate(`${paymentSummary}.querySelector('dl').innerText.replace(/\\s+/g, ' ').trim()`);
+  assert.equal(paymentRows, 'Payment method — Before discount 20.000 ₫ Discount 2.000 ₫ Order total 18.000 ₫ Paid 18.000 ₫');
+  assert.equal(await evaluate(`Boolean(${paymentSummary}.querySelector('.rounded-full'))`), false, 'summary does not show a payment status badge');
+  await assertProgress('Confirmed', 0);
   assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
   await login('STORE_ADMIN');
   await navigate('/store/orders');
@@ -178,16 +261,19 @@ try {
   assert.equal(state.writes.length, 1, '409 must not replay the write');
   await click('button', 'Start preparing');
   await has('Order updated to PREPARING.');
+  await assertProgress('Preparing', 1);
   assert.notEqual(state.writes[0].key, state.writes[1].key);
   state.nextWrite = 'network';
   await click('button', 'Mark ready');
   await has('Could not reach Store orders.');
   await click('button', 'Mark ready');
   await has('Order updated to READY.');
+  await assertProgress('Ready', 2);
   assert.equal(state.writes[2].key, state.writes[3].key);
   await login('MERCHANDISER');
   await navigate('/store/orders');
   await navigate('/store/orders?order=320');
+  await assertProgress('Ready', 2);
   assert.equal(await evaluate(`Boolean(${el('button', 'Complete order')})`), false);
   await navigate('/store/orders?order=999');
   await has('Order not found.');
@@ -195,24 +281,59 @@ try {
   await navigate('/store/orders?order=320');
   await click('button', 'Complete order');
   await has('Order updated to COMPLETED.');
+  await assertProgress('Completed', 3);
+  const futureHold = new Date(Date.now() + 24 * 60 * 60_000);
+  futureHold.setUTCHours(11, 34, 0, 0);
   state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
-    version: 0, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+    paymentMethod: 'PAY_AT_PICKUP', version: 0, expiresAt: futureHold.toISOString() };
   await login('MERCHANDISER');
   await navigate('/store/orders');
+  await has('Pay at pickup');
   await navigate('/store/orders?order=320');
-  await has('New order');
+  await assertProgress('New order', 0);
+  await has('Reserved until 18:34');
+  assert.match(await evaluate(`${paymentSummary}.querySelector('dl').innerText`), /Pay at pickup/);
   assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), false);
   await login('STORE_ADMIN');
   await navigate('/store/orders');
   await navigate('/store/orders?order=320');
-  await has('Pay at pickup');
+  await has('Reserved until 18:34');
+  const holdTime = `document.querySelector('time[datetime="${futureHold.toISOString()}"]')`;
+  assert.equal(await evaluate(`${holdTime}.closest('p').textContent`), 'Reserved until 18:34');
+  assert.equal(await evaluate(`Boolean(${holdTime}.closest('p').querySelector('svg.lucide-clock'))`), true);
+  for (const width of [320, 390, 1440]) {
+    await resize(width);
+    assert.equal(await evaluate(`(() => {
+      const hold = ${holdTime}.closest('p');
+      const created = hold.closest('header').querySelector('time');
+      const holdStyle = getComputedStyle(hold);
+      const progressStyle = getComputedStyle(document.querySelector('${progress}').parentElement);
+      return Math.abs(hold.offsetTop - created.offsetTop) <= 1
+        && holdStyle.backgroundColor === 'rgba(0, 0, 0, 0)'
+        && holdStyle.borderTopWidth === '0px'
+        && parseFloat(progressStyle.paddingTop) <= 12;
+    })()`), true, `inline reservation and compact progress at ${width}px`);
+  }
+  assert.equal(await evaluate(`(() => {
+    const cancel = ${el('button', 'Cancel order')};
+    const primary = ${el('button', 'Start preparing')};
+    return cancel.nextElementSibling === primary && cancel.offsetTop === primary.offsetTop && cancel.offsetLeft < primary.offsetLeft;
+  })()`), true);
   const pickupWrites = state.writes.length;
+  await click('button', 'Cancel order');
+  await has('Cancel order #320?');
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), true);
+  await click('button', 'Keep order');
+  assert.equal(state.writes.length, pickupWrites);
   await click('button', 'Start preparing');
   await has('Order updated to PREPARING.');
+  assert.equal(await evaluate(`Boolean(${holdTime})`), false);
   await click('button', 'Mark ready');
   await has('Order updated to READY.');
   await click('button', 'Collect payment & complete');
-  await has('Have you received');
+  await has('Amount to collect');
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), true);
   assert.equal(state.writes.length, pickupWrites + 2, 'opening the confirmation must not update the order');
   await click('button', 'Not yet');
   assert.equal(state.writes.length, pickupWrites + 2, 'canceling the confirmation must not update the order');
@@ -222,26 +343,129 @@ try {
   assert.equal(state.writes.length, pickupWrites + 3);
   assert.equal(state.writes.at(-1).expectedVersion, 2);
   assert.equal(state.order.paymentStatus, 'PAID');
-  assert.equal(await evaluate("/refund/i.test(document.querySelector('main').innerText)"), manualRefund, 'the refund form follows its own flag');
-  if (manualRefund) {
-    await fill('input[type="number"]', '5000');
-    await fill('input[maxlength="500"]', 'Returned item');
-    await fill('input[maxlength="128"]', 'RF-1');
-    await click('button', 'Record refund');
-    await has('Manual refund recorded.');
-    assert.equal(state.order.paymentStatus, 'PARTIALLY_REFUNDED');
-  }
-  if (evidence) await mkdir(evidence, { recursive: true });
-  for (const width of [390, 768, 1280, 1440]) {
-    await call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Manual refund\"]')"), false, 'paid orders no longer expose manual refund');
+  for (const width of viewports) {
+    await resize(width);
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `No page overflow at ${width}px`);
+    assert(await evaluate(`(() => {
+      const customer = document.querySelector('section[aria-label="Customer Information"]');
+      const [recipient, phone, email, address] = [...customer.querySelector('dl').children].map(field => field.getBoundingClientRect());
+      const progress = document.querySelector('ol[aria-label="Order progress"]').getBoundingClientRect();
+      const items = document.querySelector('ul[aria-label="Recorded order items"]').getBoundingClientRect();
+      return recipient.top === phone.top && phone.top === email.top
+        && Math.abs(recipient.width - phone.width) < 1 && Math.abs(phone.width - email.width) < 1
+        && address.top > email.bottom && address.left === recipient.left && address.right === email.right
+        && progress.bottom < customer.getBoundingClientRect().top && customer.getBoundingClientRect().bottom < items.top
+        && Array.from(customer.querySelectorAll('dd')).every(value => value.textContent === '—');
+    })()`), `Customer Information layout and placeholders at ${width}px`);
+    assert(await evaluate(`(() => {
+      const items = document.querySelector('ul[aria-label="Recorded order items"]').closest('section');
+      const [left, right] = [items, items.nextElementSibling].map(section => section.getBoundingClientRect());
+      const amounts = [...items.nextElementSibling.querySelectorAll('dd')];
+      const amountsAligned = amounts.every(amount => getComputedStyle(amount).textAlign === 'right'
+        && Math.abs(amount.getBoundingClientRect().right - amounts[0].getBoundingClientRect().right) < 1);
+      const total = amounts.find(amount => amount.previousElementSibling.textContent === 'Order total');
+      const circles = [...document.querySelectorAll('${progress} li')].map(step => step.querySelector('.rounded-full').getBoundingClientRect());
+      return amountsAligned && getComputedStyle(total.parentElement).backgroundColor === 'rgb(237, 245, 240)'
+        && circles.every(circle => circle.top === circles[0].top && circle.width === circle.height)
+        && (innerWidth < 1024 ? right.top >= left.bottom : right.top === left.top && Math.abs(left.width / (left.width + right.width) - 0.65) < 0.01);
+    })()`), `Horizontal progress and responsive order summary at ${width}px`);
     if (evidence) {
       const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
       await writeFile(join(evidence, `staff-order-detail-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
     }
   }
+  state.order = { ...state.order, paymentStatus: 'PARTIALLY_REFUNDED' };
+  await navigate('/store/orders');
+  await has('Partially refunded');
+  await navigate('/store/orders?order=320');
+  await has('Payment Summary');
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Manual refund\"]')"), false, 'historical partial refunds do not expose manual refund');
+  state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
+    paidAmount: 0, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
+  await navigate('/store/orders');
+  await has('Order #320');
+  await navigate('/store/orders?order=320');
+  await click('button', 'Cancel order');
+  await click('dialog button', 'Cancel order');
+  await has('Order cancelled. Reserved items were released.');
+  await assertProgress('Cancelled', 1);
+  assert.equal(state.writes.at(-1).status, 'CANCELLED');
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false);
+  const reservationReads = state.reads;
+  state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', expiresAt: new Date(Date.now() + 3500).toISOString() };
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Reserved until');
+  const refreshOrder = `document.querySelector('header button[aria-label="Refresh order"]')`;
+  const releaseRead = Promise.withResolvers();
+  state.readGate = releaseRead.promise;
+  await has('Reservation expired');
+  await waitFor(`${refreshOrder}?.disabled && ${refreshOrder}.getAttribute('aria-busy') === 'true'`, 'auto-refresh loading state');
+  assert.equal(await evaluate(`${refreshOrder}.title`), 'Refreshing order');
+  assert.equal(await evaluate("document.querySelector('header [role=status]').querySelector('svg.lucide-clock-alert') !== null"), true);
+  for (const width of [320, 390, 1440]) {
+    await resize(width);
+    assert.equal(await evaluate(`(() => {
+      const header = ${refreshOrder}.closest('header');
+      const expired = header.querySelector('[role=status]');
+      const placed = header.querySelector('time');
+      return Math.abs(expired.offsetTop - placed.offsetTop) <= 1
+        && Math.abs(${refreshOrder}.getBoundingClientRect().right - header.getBoundingClientRect().right) < 1;
+    })()`), true, `expired reservation shares the date row and Refresh stays right at ${width}px`);
+  }
+  await assertProgress('New order', 0);
+  assert.equal(await evaluate("document.querySelector('header h1').nextElementSibling.textContent"), 'New order');
+  assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')}) || Boolean(${el('button', 'Start preparing')})`), false);
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Store order detail\"]').innerText.includes('Reserved until')"), false);
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Store order detail\"]').innerText.includes(\"This order's hold has expired\")"), false);
+  state.readGate = undefined;
+  releaseRead.resolve();
+  await waitFor(`${refreshOrder} && !${refreshOrder}.disabled`, 'auto-refresh settled');
+  await has('Reservation expired');
+  await assertProgress('New order', 0);
+  await sleep(300);
+  assert.equal(state.reads, reservationReads + 2, 'one initial read and one expiry recheck, even if Backend still returns pending');
+  state.order.fulfillmentStatus = 'EXPIRED';
+  assert.equal(await evaluate(`${refreshOrder}.title`), 'Refresh order');
+  await evaluate(`${refreshOrder}.click()`);
+  await assertProgress('Expired', 1);
+  await has('Reservation expired');
+  assert.equal(await evaluate("document.querySelector('header h1').nextElementSibling.textContent"), 'Expired');
+  assert.equal(state.reads, reservationReads + 3, 'manual refresh reads the Backend-confirmed status');
+
+  state.order = { ...state.order, paymentMethod: 'SEPAY_TRANSFER', paymentStatus: 'UNPAID',
+    fulfillmentStatus: 'PENDING_PAYMENT', expiresAt: futureHold.toISOString() };
+  await navigate('/store/orders');
+  await has('SePay · Unpaid');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting bank transfer');
+  assert.match(await evaluate(`${paymentSummary}.querySelector('dl').innerText`), /SePay transfer/);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), true);
+  await login('MERCHANDISER');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting bank transfer');
+  assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), false);
+  await login('STORE_ADMIN');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Awaiting bank transfer');
+  state.order = { ...state.order, fulfillmentStatus: 'CONFIRMED', paymentStatus: 'PAID', version: state.order.version + 1 };
+  await evaluate(`${refreshOrder}.click()`);
+  await assertProgress('Confirmed', 0);
+  await click('button', 'Start preparing');
+  await assertProgress('Preparing', 1);
+  await click('button', 'Mark ready');
+  await assertProgress('Ready', 2);
+  assert.equal(await evaluate(`Boolean(${el('button', 'Collect payment & complete')})`), false);
+  await click('button', 'Complete order');
+  await assertProgress('Completed', 3);
+  assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), false);
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Manual refund\"]')"), false);
   assert.deepEqual(browserErrors, []);
-  console.log('PASS fixture: list pagination, recorded prices, read retry, 409 refresh without replay, stable retry key, Merchandiser read only, Store Admin completion, unpaid pickup through PREPARING and READY, refund form behind its own flag, missing order, responsive 390/768/1280/1440.');
+  console.log('PASS fixture: pickup and SePay fulfillment, Order Details roles, reservation expiry, payment summary, hidden refund form and responsive F12 regression at 320–1440px.');
 } finally {
   ws?.close();
   if (chrome.exitCode === null && chrome.signalCode === null) {

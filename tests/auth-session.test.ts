@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import { AuthSession, INACTIVITY_MS, SessionError } from '../src/services/authSession';
-import { mapAuthUser, ROLE_PERMISSIONS } from '../src/services/authService';
+import { authService, mapAuthUser, ROLE_PERMISSIONS } from '../src/services/authService';
+import { logoutToStorefront } from '../src/features/auth/logoutToStorefront';
 import { build } from 'esbuild';
 import { fileURLToPath } from 'node:url';
 
@@ -12,6 +13,68 @@ function global(t: TestContext, key: string, value: unknown) {
   Object.defineProperty(globalThis, key, { configurable: true, value });
   t.after(() => descriptor ? Object.defineProperty(globalThis, key, descriptor) : Reflect.deleteProperty(globalThis, key));
 }
+
+for (const [roleCode, role, screen, path] of [
+  ['SYSTEM_ADMIN', 'System Admin', 'overview', '/admin/overview'],
+  ['STORE_ADMIN', 'Store Admin', 'my-store', '/store/profile'],
+  ['MERCHANDISER', 'Merchandiser', 'my-store', '/store/profile'],
+  ['END_CUSTOMER', 'End-Customer', 'customer-home', '/customer-home?store=fixture-store'],
+] as const) {
+  test(`Storefront logout and sign-in again for ${role}`, async t => {
+    const storage = new Map<string, string>();
+    global(t, 'localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value) });
+    global(t, 'navigator', { locks: { request: (_: string, work: () => Promise<unknown>) => work() } });
+    global(t, 'document', { cookie: 'PASPM-CSRF=csrf-one', visibilityState: 'visible' });
+    const browser = {
+      location: new URL(path, 'http://localhost'),
+      history: { replaceState: (_state: unknown, _unused: string, url: string) => { browser.location = new URL(url, browser.location); } },
+    };
+    global(t, 'window', browser);
+    t.after(() => authService.dispose());
+    const calls: string[] = [];
+    t.mock.method(globalThis, 'fetch', async (input: RequestInfo | URL) => {
+      const endpoint = String(input);
+      calls.push(endpoint);
+      if (endpoint === '/api/auth/login') return Response.json(token());
+      if (endpoint === '/api/auth/me') return Response.json({ ...me, roleCode });
+      assert.equal(browser.location.pathname + browser.location.search, '/customer-home');
+      return Response.json({});
+    });
+    const login = () => authService.authenticate('/api/auth/login', { email: me.email, password: 'fixture-only' });
+    for (const all of [false, true]) {
+      const user = await login();
+      assert.equal(user.role, role);
+      assert.equal(user.defaultScreen, screen);
+      assert.equal(ROLE_PERMISSIONS[role].defaultScreen, screen);
+      assert.equal(authService.isScreenAllowed(user, screen), true);
+      browser.location = new URL(all ? '/profile' : path, browser.location);
+      const logout = logoutToStorefront(all);
+      assert.equal(browser.location.pathname + browser.location.search, '/customer-home');
+      assert.equal(authService.getCurrentUser(), null);
+      assert.equal(authService.getToken(), null);
+      await logout;
+      assert.equal(calls.at(-1), all ? '/api/auth/logout-all' : '/api/auth/logout');
+      assert.equal(authService.getSnapshot().notice, all ? 'Signed out from all devices.' : 'Signed out successfully.');
+      assert.equal(authService.getSnapshot().noticeKind, 'success');
+    }
+    assert.equal((await login()).defaultScreen, screen);
+    assert.equal(authService.getSnapshot().notice, '');
+  });
+}
+
+test('Storefront logout clears a confirmation received after navigating away', async t => {
+  const location = { pathname: '/profile' };
+  global(t, 'window', { location, history: { replaceState: (_state: unknown, _unused: string, url: string) => { location.pathname = url; } } });
+  const logout = t.mock.method(authService, 'logout', async () => ({ confirmed: true }));
+  const dismiss = t.mock.method(authService, 'dismissSuccessNotice', () => {});
+  const completion = logoutToStorefront();
+  assert.equal(location.pathname, '/customer-home');
+  location.pathname = '/login';
+  await completion;
+  assert.equal(logout.mock.callCount(), 1);
+  assert.equal(dismiss.mock.callCount(), 1);
+});
+
 function setup(t: TestContext, Session = AuthSession) {
   const storage = new Map<string, string>([['retailspace_auth_user', JSON.stringify(me)], ['retailspace_auth_token', 'legacy']]);
   global(t, 'localStorage', { getItem: (key: string) => storage.get(key) ?? null, setItem: (key: string, value: string) => storage.set(key, value), removeItem: (key: string) => storage.delete(key) });

@@ -447,14 +447,13 @@ try {
       assert.equal(calls.filter(call => call.path === '/api/auth/logout-all').length, logoutCount);
       await click('Sign out all devices');
       await click('Sign out all devices', 'document.querySelector("dialog")');
-      await has('Sign in to your account');
-      await until('location.pathname === "/login"');
+      await until('location.pathname === "/customer-home" && !!document.querySelector(".customer-sign-in")');
       await has('Signed out from all devices.');
       assert.equal(calls.filter(call => call.path === '/api/auth/logout-all').length, logoutCount + 1);
     } else {
       if (role.code === 'SYSTEM_ADMIN') await click('Sign out', 'document.querySelector(".profile-header")');
       else await evaluate('document.querySelector(\'[data-purpose="user-profile-badge"] button[aria-label="Sign out"]\').click()');
-      await has('Sign in to your account');
+      await until('location.pathname === "/customer-home" && !!document.querySelector(".customer-sign-in")');
       await has('Signed out successfully.');
     }
   }

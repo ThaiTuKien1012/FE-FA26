@@ -3,11 +3,11 @@ import { createPortal } from 'react-dom';
 import { AlertCircle } from 'lucide-react';
 import { AuthToast } from './AuthToast';
 import { authService } from '../../../services/authService';
-import { syncBrowserUrl } from '../../../utils/navigationRouter';
 import { SessionDialog, sessionPrimary, sessionSecondary } from '../../../components/common/SessionDialog';
 import { AccountAvatarProvider } from '../../../components/common/AccountAvatar';
 import { authCopy } from '../authMessages';
 import { loginErrorFeedback } from '../loginFeedback';
+import { logoutToStorefront } from '../logoutToStorefront';
 
 const ToastHostContext = createContext<Dispatch<SetStateAction<HTMLDialogElement | null>> | null>(null);
 
@@ -71,7 +71,7 @@ export function SessionBoundary({ children }: { children: React.ReactNode }) {
       </div>
       <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse" aria-busy={state.busy}>
         <button autoFocus disabled={state.busy} className={sessionPrimary} onClick={() => void authService.refresh(true).catch(() => {})}>{state.busy ? 'Checking session…' : 'Stay signed in'}</button>
-        <button disabled={state.busy} className={sessionSecondary} onClick={() => { syncBrowserUrl('login'); void authService.logout(); }}>Sign out</button>
+        <button disabled={state.busy} className={sessionSecondary} onClick={() => void logoutToStorefront()}>Sign out</button>
       </div>
     </SessionDialog>}
   </>;
