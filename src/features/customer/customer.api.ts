@@ -154,8 +154,8 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     product: (slug: string, id: number, signal?: AbortSignal) =>
       read<StoreProduct>(publicRequest, `${storePath(slug)}/products/${id}`, { signal }),
-    async paymentMethods(slug: string): Promise<PaymentMethod[]> {
-      const values = await read<unknown>(cartRequest, `${storePath(slug)}/checkout/payment-methods`);
+    async paymentMethods(slug: string, signal?: AbortSignal): Promise<PaymentMethod[]> {
+      const values = await read<unknown>(cartRequest, `${storePath(slug)}/checkout/payment-methods`, { signal });
       if (!Array.isArray(values)) throw new CustomerApiError(502);
       return [...new Set(values.filter((method): method is PaymentMethod => method === 'PAY_AT_PICKUP' || method === 'SEPAY_TRANSFER'))];
     },

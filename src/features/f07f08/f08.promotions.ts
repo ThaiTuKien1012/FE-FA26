@@ -1,4 +1,5 @@
 import { authService } from '../../services/authService';
+import { formatWholeVnd } from '../../utils/money';
 import type { LayoutView } from './f07f08.api';
 
 type DiscountType = 'PERCENT' | 'FIXED_AMOUNT' | 'FIXED_PRICE';
@@ -16,6 +17,16 @@ export interface PromotionRecord {
 
 type OfferTarget = Pick<PromotionRecord, 'layoutId' | 'productId' | 'blockNo'>;
 type NamedLayout = Pick<LayoutView, 'layoutId' | 'placements'>;
+
+export function promotionTargetKey(record: Pick<PromotionRecord, 'type' | 'productId' | 'blockNo'>): string {
+  return record.type === 'BUNDLE' ? `bundle:${record.blockNo}` : `product:${record.productId}:${record.blockNo}`;
+}
+
+export function promotionDiscountLabel(record: Pick<PromotionRecord, 'discountType' | 'discountValue'>): string {
+  if (record.discountType === 'PERCENT') return `${record.discountValue}% off`;
+  const value = formatWholeVnd(record.discountValue);
+  return record.discountType === 'FIXED_AMOUNT' ? `${value} off` : `Fixed price ${value}`;
+}
 
 function bundleLabel(placements: LayoutView['placements'], blockNo: number): string {
   const names = placements.filter(row => row.zone === 'BUNDLE' && row.blockNo === blockNo).map(row => row.productName);
@@ -135,8 +146,8 @@ async function request<T>(campaignId: number, suffix = '', options: RequestInit 
   return result.status === 204 ? undefined as T : result.json();
 }
 export const promotionApi = {
-  list: (campaignId: number) => request<PromotionRecord[]>(campaignId),
-  detail: (campaignId: number, id: number) => request<PromotionRecord>(campaignId, `/${id}`),
+  list: (campaignId: number, signal?: AbortSignal) => request<PromotionRecord[]>(campaignId, '', { signal }),
+  detail: (campaignId: number, id: number, signal?: AbortSignal) => request<PromotionRecord>(campaignId, `/${id}`, { signal }),
   save: (campaignId: number, body: ReturnType<typeof promotionPayload>, current?: PromotionRecord) =>
     request<PromotionRecord>(campaignId, current ? `/${current.promotionId}` : '', {
       method: current ? 'PUT' : 'POST', headers: { 'Content-Type': 'application/json' },

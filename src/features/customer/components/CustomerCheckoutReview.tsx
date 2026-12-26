@@ -4,7 +4,7 @@ import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError } from '../customer.api';
-import { isQuoteExpired } from '../customerCheckout';
+import { checkoutPaymentLabels, isQuoteExpired } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrdersPath } from '../customerRoutes';
 import type { CheckoutQuote, PaymentMethod } from '../customer.types';
@@ -14,8 +14,8 @@ const transfer = 'SEPAY_TRANSFER';
 const cartFailure = (cause: unknown): cause is CustomerApiError => cause instanceof CustomerApiError
   && ['ZERO_TOTAL_NOT_PAYABLE', 'INSUFFICIENT_SELLABLE_STOCK'].includes(cause.code ?? '');
 
-export function CustomerCheckoutReview({ store, available, onCartChanged }: {
-  store: string; available: boolean; onCartChanged: () => Promise<unknown>;
+export function CustomerCheckoutReview({ store, available, cartVersion, blockerId, onCartChanged }: {
+  store: string; available: boolean; cartVersion?: string; blockerId?: string; onCartChanged: () => Promise<unknown>;
 }) {
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
@@ -121,7 +121,8 @@ export function CustomerCheckoutReview({ store, available, onCartChanged }: {
 
   return <div className="customer-checkout">
     <button type="button" className="customer-checkout-open" disabled={!available || pending}
-      onClick={() => quote ? dialog.current?.showModal() : void loadQuote()}>{pending && !quote ? 'Preparing order…' : 'Checkout'} <ArrowRight size={18} aria-hidden="true" /></button>
+      aria-describedby={blockerId} onClick={() => quote && (uncertain || quote.cartVersion === cartVersion)
+        ? dialog.current?.showModal() : void loadQuote()}>{pending && !quote ? 'Preparing order…' : 'Checkout'} <ArrowRight size={18} aria-hidden="true" /></button>
     {error && !quote && createPortal(
       <div className="fixed right-4 top-4 z-[1100] flex w-[min(480px,calc(100%-2rem))] items-start gap-2.5 rounded-xl border border-[#E8D0D0] bg-[#F8EEEE] p-3.5 text-sm leading-5 text-[#A63D40] shadow-lg">
         <AlertCircle size={20} aria-hidden="true" className="shrink-0" />
@@ -148,7 +149,7 @@ export function CustomerCheckoutReview({ store, available, onCartChanged }: {
             {methods.map(value => <label key={value}>
               <input type="radio" name="checkout-payment-method" checked={method === value} disabled={pending || uncertain}
                 onChange={() => { submission.current = null; setMethod(value); setError(''); }} />
-              {value === pickup ? 'Pay at pickup' : 'Bank transfer via SePay'}
+              {checkoutPaymentLabels[value]}
             </label>)}
           </fieldset>}
           <section className="customer-checkout-totals" aria-label="Order total">
