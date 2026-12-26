@@ -54,6 +54,7 @@ const unexpected = [];
 const checkoutPath = '/api/storefront/demo-a/checkout';
 let expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
 const orderWrites = [], attemptWrites = [];
+let cartUnavailable = false;
 let failQuote = true, transferEnabled = true, orderMethod = 'PAY_AT_PICKUP', attempt = false;
 let paymentStatus = 'UNPAID', paymentUnavailable = false;
 const checkoutLine = { productId: 11, name: 'Bread from A', quantity: 2, unitPrice: 42000, discountAmount: 0, lineTotal: 84000 };
@@ -128,7 +129,7 @@ async function respond({ requestId, request }) {
       else if (match[2] === 'products') body = { items: [product], page: 0, pageSize: 20, totalElements: 1 };
       else body = { cartId: index + 1, store, version: 1, currency: 'VND', updatedAt: null,
         items: [{ itemId: index + 1, productId: product.productId, name: product.name, imageUrl: null, unit: product.unit,
-          quantity: index ? 1 : 2, unitPrice: product.sellingPrice, lineTotal: product.sellingPrice * (index ? 1 : 2), state: 'AVAILABLE' }],
+          quantity: index ? 1 : 2, unitPrice: product.sellingPrice, lineTotal: product.sellingPrice * (index ? 1 : 2), state: !index && cartUnavailable ? 'OUT_OF_STOCK' : 'AVAILABLE' }],
         subtotal: product.sellingPrice * (index ? 1 : 2) };
     }
   }
@@ -186,6 +187,20 @@ try {
   assert.equal(await page.evaluate('document.querySelector(".customer-cart-items").innerText.includes("Milk from B")'), false);
   const checkout = 'document.querySelector(".customer-checkout-open")';
   await until(`${checkout} && !${checkout}.disabled`, 'Checkout is available');
+  await until("document.querySelector('.customer-cart-payment-preview')?.innerText.includes('Bank transfer via SePay')", 'payment options appear before checkout');
+  assert.equal(await page.evaluate(`(() => {
+    const bar = document.querySelector('.customer-cart-checkout-bar');
+    return getComputedStyle(bar).position === 'fixed' && Math.abs(bar.getBoundingClientRect().bottom - innerHeight) <= 1
+      && bar.querySelector('.customer-cart-mobile-total').innerText.includes('84.000');
+  })()`), true, 'mobile checkout keeps the server cart total at the bottom');
+  const refreshCart = 'document.querySelector(".customer-cart-items-heading button")';
+  cartUnavailable = true;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until(`${checkout}.disabled && document.querySelector('#customer-cart-checkout-blocker')?.textContent.includes('Bread from A')`, 'unavailable item is identified next to disabled checkout');
+  cartUnavailable = false;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until(`!${checkout}.disabled && !document.querySelector('#customer-cart-checkout-blocker')`, 'checkout becomes available with a valid cart');
+
   const buttonHeight = await page.evaluate(`${checkout}.getBoundingClientRect().height`);
   await page.evaluate(`${checkout}.click()`);
   const dismiss = `document.querySelector('[aria-label="Dismiss checkout notification"]')`;
@@ -195,6 +210,8 @@ try {
   await until(`!${dismiss}`, 'checkout toast dismissed');
   failQuote = false;
   transferEnabled = false;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until("document.querySelector('.customer-cart-payment-preview')?.innerText.includes('Pay at pickup') && !document.querySelector('.customer-cart-payment-preview')?.innerText.includes('SePay')", 'a pickup-only store does not advertise SePay');
   const confirm = 'document.querySelector(".customer-checkout-confirm")';
   await page.evaluate(`${checkout}.click()`);
   await until(`document.querySelector("dialog[open] .customer-checkout-body") && !${confirm}.disabled`, 'pickup-only checkout');
