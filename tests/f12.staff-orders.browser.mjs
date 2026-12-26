@@ -82,6 +82,7 @@ async function fixture({ requestId, request }) {
   let code = 200, data;
   if (pathname === '/api/auth/login') data = { accessToken: 'fixture', tokenType: 'Bearer', expiresIn: 3600, csrfToken: 'fixture' };
   else if (pathname === '/api/auth/me') data = { userId: 1, storeId: 2, name: 'Fixture Staff', email: 'staff@example.invalid', status: 'ACTIVE', roleCode: state.role, emailVerified: true };
+  else if (pathname === '/api/store/profile' && request.method === 'GET') data = { storeId: 2, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', address: null, phone: null, iconUrl: null, bannerUrl: null, version: 1 };
   else if (pathname === '/api/products') data = { content: [], totalElements: 0, totalPages: 0 };
   else if (pathname === '/api/categories') data = [];
   else if (pathname === '/api/utility/config') data = {};

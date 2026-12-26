@@ -83,7 +83,7 @@ async function setValue(id, value) {
   await page.evaluate('(()=>{const e=document.getElementById(' + JSON.stringify(id) + ');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
 }
 async function signInThroughForm(role) {
-  state.role = role; state.storeId = role === 'MERCHANDISER' ? 1 : null;
+  state.role = role; state.storeId = ['MERCHANDISER', 'STORE_ADMIN'].includes(role) ? 1 : null;
   await until('!!document.querySelector("#identifier")', 'Sign-in form');
   await setValue('identifier', 'fixture@example.invalid'); await setValue('passcode', 'Fixture-password-2026!');
   await page.evaluate('document.querySelector("#identifier").closest("form").requestSubmit()');
@@ -92,6 +92,22 @@ async function signInThroughForm(role) {
 async function signOutLocally() {
   await page.evaluate('localStorage.clear();sessionStorage.clear()');
   await page.call('Network.clearBrowserCookies');
+}
+async function checkRecommendationReturn() {
+  const path = '/recommendations?miningRunId=42';
+  for (const role of ['MERCHANDISER', 'STORE_ADMIN', 'END_CUSTOMER']) {
+    await signOutLocally();
+    await openAsGuest(path);
+    await until(`location.pathname === '/login' && new URLSearchParams(location.search).get('returnTo') === ${JSON.stringify(path)}`, 'Login URL carries the F06 returnTo');
+    await signInThroughForm(role);
+    if (role === 'END_CUSTOMER') {
+      await until(`location.pathname === '/customer-home' && !!document.querySelector('[aria-label="Account menu"]')`, 'End-Customer lands on Storefront');
+    } else {
+      await until(`location.pathname + location.search === ${JSON.stringify(path)}`, role + ' returns to selected F06 run');
+      await until('!!document.querySelector("#f06-dashboard-title,#f06-ranked-source-title")', 'F06 recommendations render');
+    }
+  }
+  checks.push('F06 return URL preserves the selected run for both staff roles; End-Customer opens Storefront');
 }
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
@@ -173,6 +189,19 @@ try {
   await page.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1080, deviceScaleFactor: 1, mobile: false });
 
+  if (process.argv.includes('--return-urls')) {
+    for (const [query, destination] of [
+      [`returnProduct=${STOREFRONT_PRODUCT_ID}`, `/product/${STOREFRONT_PRODUCT_ID}?store=${STOREFRONT_SLUG}`],
+      ['returnCart=1', `/cart?store=${STOREFRONT_SLUG}`],
+    ]) {
+      await openAsGuest(`/login?returnStore=${STOREFRONT_SLUG}&${query}`);
+      await signInThroughForm('END_CUSTOMER');
+      await until(`location.pathname + location.search === ${JSON.stringify(destination)}`, 'End-Customer returns to ' + destination);
+      await signOutLocally();
+    }
+    checks.push('End-Customer sign-in preserves scoped product and cart return URLs');
+    await checkRecommendationReturn();
+  } else {
   // Branding uses the actual image when it loads and the same default for null and 404 images.
   const brandingHome = `/storefront?store=${STOREFRONT_SLUG}`;
   const iconSelector = 'img[alt="Biểu tượng Fixture Store"]';
@@ -331,35 +360,15 @@ try {
   state.bundle = false;
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');
 
-  // Every role, including End-Customer, signs out to Login.
+  const guestStorefront = 'location.pathname==="/customer-home" && !location.search && !!document.querySelector(".customer-home .customer-sign-in") && !document.querySelector("dialog[open]")';
   await clickText('Account menu');
   await clickText('Sign out');
-  await until('location.pathname==="/login" && !!document.querySelector("#identifier")', 'Login after customer logout');
+  await until(guestStorefront, 'Guest Storefront after customer logout');
   await has('Signed out successfully.');
   assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
-  await page.evaluate("document.querySelector('[data-purpose=login-card] a[href=\"/customer-home\"]').click()");
-  await until('location.pathname==="/customer-home" && !!document.querySelector(".customer-home")', 'Back to homepage after logout');
-  checks.push('End-Customer logout returns to Login with success notice; Back to homepage opens Guest Homepage');
+  checks.push('End-Customer logout returns to Guest Storefront with success notice');
 
-  // 3. Guest on a F06 run URL -> sign in as Merchandiser -> same F06 run.
-  await signOutLocally();
-  const f06Path = '/recommendations?miningRunId=42';
-  await openAsGuest(f06Path);
-  await until('location.pathname==="/login"', 'guest is sent to login');
-  assert.equal(await page.evaluate('new URLSearchParams(location.search).get("returnTo")'), f06Path, 'Login URL carries the F06 returnTo');
-  await signInThroughForm('MERCHANDISER');
-  await until(`location.pathname + location.search === ${JSON.stringify(f06Path)}`, 'back on the F06 run');
-  await until('!!document.querySelector("#f06-dashboard-title,#f06-ranked-source-title")', 'the F06 recommendations screen is shown');
-  checks.push('Guest F06 run URL -> login -> Merchandiser returns to the same F06 run');
-
-  // 4. The customer destination wins over a F06 returnTo for an End-Customer.
-  await signOutLocally();
-  await openAsGuest(f06Path);
-  await until('location.pathname==="/login"', 'guest is sent to login');
-  await signInThroughForm('END_CUSTOMER');
-  await sleep(600);
-  assert.notEqual((await where()).split('?')[0], '/recommendations', 'An End-Customer must not land on F06');
-  checks.push('End-Customer signing in from a F06 returnTo does not land on F06');
+  await checkRecommendationReturn();
 
   await clickText('Account menu');
   await clickText('Profile & Security');
@@ -367,10 +376,11 @@ try {
   await clickText('Sign out all devices');
   await until('!!document.querySelector("dialog")', 'sign-out-all confirmation');
   await page.evaluate("[...document.querySelectorAll('dialog button')].find(button=>button.textContent.trim()==='Sign out all devices').click()");
-  await until('location.pathname==="/login" && !!document.querySelector("#identifier")', 'Login after sign-out-all');
+  await until(guestStorefront, 'Guest Storefront after sign-out-all');
   await has('Signed out from all devices.');
   assert.ok(calls.some(call => call.path === '/api/auth/logout-all' && call.method === 'POST'));
-  checks.push('End-Customer sign-out-all also returns to Login with success notice');
+  checks.push('End-Customer sign-out-all returns to Guest Storefront with success notice');
+  }
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0, artifacts }, null, 2));

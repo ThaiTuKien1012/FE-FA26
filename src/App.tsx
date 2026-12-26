@@ -50,7 +50,8 @@ import { PaymentOperationsView } from './features/f12/PaymentOperationsView';
 import { F11Dashboard } from './features/f11/F11Dashboard';
 import { F07F08WorkspaceView } from './features/f07f08/components/F07F08WorkspaceView';
 import { LayoutCapacityPolicyView } from './features/f07f08/components/LayoutCapacityPolicyView';
-import { authService, AuthUser } from './services/authService';
+import { authService, AuthUser, ROLE_PERMISSIONS } from './services/authService';
+import { logoutToStorefront } from './features/auth/logoutToStorefront';
 import { ProductItem } from './types/storeInventory';
 
 const hasStorefrontBundle = (search: string) => {
@@ -100,9 +101,11 @@ export default function App() {
   const scrollPositions = useRef<Partial<Record<ActiveNavScreen, number>>>({});
   const previousScreen = useRef(currentScreen);
 
-  useEffect(() => {
-    // Let the logout redirect reach Login before displaying its confirmation.
-    if (previousScreen.current !== currentScreen && currentScreen !== 'login') authService.dismissSuccessNotice();
+  useLayoutEffect(() => {
+    const from = previousScreen.current;
+    if (from !== currentScreen && currentScreen !== 'customer-home' && (currentScreen !== 'login' || from === 'customer-home')) {
+      authService.dismissSuccessNotice();
+    }
     previousScreen.current = currentScreen;
   }, [currentScreen]);
 
@@ -295,13 +298,11 @@ export default function App() {
 
   const logoutToDestination = (all: boolean) => {
     setCustomerInteractionSource(undefined);
-    // Set the sign-in destination before the session boundary remounts App.
-    syncBrowserUrl('login');
     setCustomerStoreSlug(null);
     setCustomerProductId(null);
     setCustomerBundleNo(null);
-    setCurrentScreen('login');
-    void authService.logout(all);
+    setCurrentScreen('customer-home');
+    void logoutToStorefront(all);
     setCurrentUser(null);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -309,13 +310,13 @@ export default function App() {
   const handleLogoutAll = () => logoutToDestination(true);
 
   const handleSwitchRole = (roleKey: 'store-admin' | 'system-admin' | 'merchandiser' | 'customer') => {
-    const roleScreens: Record<string, ActiveNavScreen> = {
-      'store-admin': 'store-inventory',
-      'system-admin': 'overview',
-      'merchandiser': 'merchandiser-recommendations',
-      'customer': 'customer-home'
+    const roles: Record<typeof roleKey, AuthUser['role']> = {
+      'store-admin': 'Store Admin',
+      'system-admin': 'System Admin',
+      'merchandiser': 'Merchandiser',
+      'customer': 'End-Customer'
     };
-    const dest = roleScreens[roleKey] || 'overview';
+    const dest = ROLE_PERMISSIONS[roles[roleKey]].defaultScreen;
     syncBrowserUrl(dest);
     setCurrentScreen(dest);
     window.scrollTo({ top: 0, behavior: 'smooth' });
