@@ -1,19 +1,26 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { Check, Clock, RefreshCw } from 'lucide-react';
+import { Check, ChevronRight, Clock, RefreshCw } from 'lucide-react';
 import { MANUAL_REFUND_ENABLED } from '../../config/features';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
+import { F02TableEmpty } from '../store/components/F02Table';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
 import { canCancelOrder, nextOrderStatus, statusUpdate, storeOrderPageSize, storeOrderStatuses, storeOrdersLocation, storeOrdersPath, type NextStatus, type StatusUpdate, type StoreOrderStatus } from './storeOrders.model';
 import { PaymentOperationError, paymentOperationMessage, paymentOperationsApi } from './paymentOperations.api';
+import '../store/components/F02Table.css';
+import './StoreOrdersView.css';
 
-const panel = 'rounded-xl border border-[var(--hupm-border,#e7e2d8)] bg-white p-4 sm:p-6';
-const action = 'inline-flex min-h-11 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white px-4 text-sm font-medium text-[#1e3a2f] hover:bg-[#f3f7f4] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
-const primary = 'min-h-11 rounded-lg bg-[#356b54] px-4 text-sm font-semibold text-white hover:bg-[#2d604a] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
+const panel = 'min-w-0 rounded-xl border border-[#e7e2d8] bg-white p-4 shadow-sm sm:p-5';
+const pageTitle = 'text-3xl font-semibold tracking-tight text-[#191c1b]';
+const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54]';
+const action = `inline-flex min-h-11 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white px-4 text-sm font-semibold text-[#1e3a2f] hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`;
+const primary = `min-h-11 rounded-lg bg-[#1e3a2f] px-4 text-sm font-semibold text-white hover:bg-[#356b54] disabled:opacity-40 ${focus}`;
 const actionLabels = { PREPARING: 'Start preparing', READY: 'Mark ready', COMPLETED: 'Complete order', CANCELLED: 'Cancel order' };
 const danger = 'min-h-11 rounded-lg border border-[#e3b6b0] bg-white px-4 text-sm font-semibold text-[#9b211a] hover:bg-[#fbf1ef] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
+const badge = 'inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-4';
+const neutralBadge = 'bg-[#f1f2ef] text-[#575f58]';
 const storeTimeZone = 'Asia/Ho_Chi_Minh';
 const localDateTime = (value: string) => formatDateTime(value, storeTimeZone);
 const localTime = new Intl.DateTimeFormat('en-GB', {
@@ -44,30 +51,30 @@ function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
 
 const fulfillment: Record<StoreOrderStatus, { label: string; tone: string }> = {
   PENDING_PAYMENT: { label: 'New order', tone: 'bg-orange-100 text-orange-800' },
-  CONFIRMED: { label: 'Confirmed', tone: 'bg-teal-100 text-teal-800' },
+  CONFIRMED: { label: 'Confirmed', tone: 'bg-[#edf5f0] text-[#356b54]' },
   PREPARING: { label: 'Preparing', tone: 'bg-blue-100 text-blue-800' },
   READY: { label: 'Ready', tone: 'bg-violet-100 text-violet-800' },
-  COMPLETED: { label: 'Completed', tone: 'bg-green-100 text-green-800' },
-  CANCELLED: { label: 'Cancelled', tone: 'bg-red-100 text-red-800' },
-  EXPIRED: { label: 'Expired', tone: 'bg-gray-100 text-gray-700' },
+  COMPLETED: { label: 'Completed', tone: 'bg-emerald-100 text-emerald-700' },
+  CANCELLED: { label: 'Cancelled', tone: 'bg-red-100 text-red-700' },
+  EXPIRED: { label: 'Expired', tone: neutralBadge },
 };
 const payment: Record<string, { label: string; tone: string }> = {
-  UNPAID: { label: 'Unpaid', tone: 'bg-amber-600' },
-  PAID: { label: 'Paid', tone: 'bg-green-700' },
-  REVIEW_REQUIRED: { label: 'Review required', tone: 'bg-orange-600' },
-  PARTIALLY_REFUNDED: { label: 'Partially refunded', tone: 'bg-blue-600' },
-  REFUNDED: { label: 'Refunded', tone: 'bg-gray-500' },
+  UNPAID: { label: 'Unpaid', tone: 'bg-amber-100 text-amber-800' },
+  PAID: { label: 'Paid', tone: 'bg-emerald-100 text-emerald-700' },
+  REVIEW_REQUIRED: { label: 'Review required', tone: 'bg-orange-100 text-orange-800' },
+  PARTIALLY_REFUNDED: { label: 'Partially refunded', tone: 'bg-blue-100 text-blue-800' },
+  REFUNDED: { label: 'Refunded', tone: neutralBadge },
 };
 
 function FulfillmentBadge({ status }: { status: string }) {
   const item = fulfillment[status as StoreOrderStatus];
-  return <span className={`inline-flex rounded-full px-2.5 py-1 text-xs font-semibold ${item?.tone ?? 'bg-gray-100 text-gray-700'}`}>{item?.label ?? status.replaceAll('_', ' ')}</span>;
+  return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{item?.label ?? status.replaceAll('_', ' ')}</span>;
 }
 
 function PaymentStatus({ order }: { order: OrderSummary }) {
   const item = payment[order.paymentStatus];
   const pickup = order.paymentStatus === 'UNPAID' && ['PENDING_PAYMENT', 'PREPARING', 'READY'].includes(order.fulfillmentStatus);
-  return <span className="inline-flex items-center gap-2 text-sm"><span aria-hidden="true" className={`size-2 shrink-0 rounded-full ${item?.tone ?? 'bg-gray-500'}`}/>{pickup ? 'Pay at pickup' : item?.label ?? order.paymentStatus.replaceAll('_', ' ')}</span>;
+  return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{pickup ? 'Pay at pickup' : item?.label ?? order.paymentStatus.replaceAll('_', ' ')}</span>;
 }
 
 function OrderProgress({ status }: { status: string }) {
@@ -114,44 +121,62 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
       && (await storeOrdersApi.list(page + 1, storeOrderPageSize, signal, status)).length > 0;
     return { rows, hasNext };
   }, [page, status]));
+  const rows = resource.data?.rows ?? [];
+  const emptyMessage = !resource.data || rows.length ? undefined
+    : page > 0 ? 'No orders on this page.' : status ? 'No orders match this status.' : 'This Store has no orders yet.';
   return <>
     <header className="flex items-center justify-between gap-3">
-      <h1 className="text-2xl font-semibold text-[#191c1b] sm:text-3xl">Store Orders</h1>
-      <button type="button" aria-label="Refresh orders" title="Refresh orders" className={action.replace('px-4', 'w-11')}
+      <div>
+        <h1 className={pageTitle}>Store Orders</h1>
+        <p className="mt-1 text-[#6d7974]">Manage and track orders for your store.</p>
+      </div>
+      <button type="button" aria-label="Refresh orders" title="Refresh orders"
+        className={`shrink-0 rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`}
         disabled={resource.loading} onClick={resource.reload}><RefreshCw aria-hidden="true" className="size-4"/></button>
     </header>
-    <nav aria-label="Filter orders by status" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-[#F4F7F4] p-1.5 sm:grid-cols-4 lg:grid-cols-8">
+    <nav aria-label="Filter orders by status" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-white p-1.5 shadow-sm sm:grid-cols-4 lg:grid-cols-8">
       {[undefined, ...storeOrderStatuses].map(option => <a key={option ?? 'all'} href={storeOrdersPath(0, null, option)}
         onClick={follow} aria-current={status === option ? 'page' : undefined}
-        className="flex min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2 text-center text-sm font-medium text-[#243B30] hover:bg-white focus-visible:outline-2 aria-[current=page]:bg-[#1E3A2F] aria-[current=page]:text-white">
+        className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2.5 text-center text-sm font-semibold text-[#6d7974] hover:bg-[#faf8f5] aria-[current=page]:bg-[#1e3a2f] aria-[current=page]:text-white ${focus}`}>
         {option ? fulfillment[option].label : 'All orders'}
       </a>)}
     </nav>
-    <section className={panel} aria-label="Store order list" aria-busy={resource.loading}>
-      {resource.loading && <p role="status">Loading Store orders...</p>}
+    <section className="min-w-0 space-y-3" aria-label="Store order list" aria-busy={resource.loading}>
+      {resource.loading && <p className={`${panel} text-sm text-[#6d7974]`} role="status">Loading Store orders...</p>}
       {!!resource.error && <LoadFailure error={resource.error} retry={resource.reload} />}
-      {resource.data && (resource.data.rows.length > 0
-        ? <div className="overflow-x-auto"><table role="table" className="block w-full text-left text-sm lg:table lg:min-w-[680px]">
-          <thead className="sr-only lg:not-sr-only lg:table-header-group bg-[#F4F7F4] text-xs font-semibold text-[#42534A]"><tr>
-            {['Order', 'Date placed', 'Order status', 'Payment', 'Total', 'Action'].map(label => <th scope="col" key={label}
-              className={`px-3 py-3 ${label === 'Action' || label === 'Total' ? 'text-right' : ''}`}>{label}</th>)}
-          </tr></thead>
-          <tbody role="rowgroup" className="block divide-y divide-[#e7e2d8] lg:table-row-group">{resource.data.rows.map(order => <tr role="row" key={order.orderId} className="grid grid-cols-2 items-center gap-x-2 py-2 hover:bg-[#F5F9F4] lg:table-row">
-            <th scope="row" role="rowheader" className="col-span-2 break-all px-2 py-2 font-semibold text-[#263C2E] lg:whitespace-nowrap lg:px-3 lg:py-3">Order #{order.orderId}</th>
-            <td role="cell" className="col-span-2 px-2 py-2 text-[#57534e] tabular-nums lg:whitespace-nowrap lg:px-3 lg:py-3"><time dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time></td>
-            <td role="cell" className="px-2 py-2 lg:px-3 lg:py-3"><FulfillmentBadge status={order.fulfillmentStatus}/></td>
-            <td role="cell" className="px-2 py-2 lg:px-3 lg:py-3"><PaymentStatus order={order}/></td>
-            <td role="cell" className="break-words px-2 py-2 font-semibold tabular-nums lg:whitespace-nowrap lg:px-3 lg:py-3 lg:text-right">{formatWholeVnd(order.totalAmount)}</td>
-            <td role="cell" className="px-2 py-2 text-right lg:px-3 lg:py-3"><a href={storeOrdersPath(page, order.orderId, status)}
-              className={action+' whitespace-nowrap'} onClick={follow} aria-label={`View Details for order #${order.orderId}`}>View Details</a></td>
-          </tr>)}</tbody>
-        </table></div>
-        : <p role="status">{page > 0 ? 'No orders on this page.' : status ? 'No orders match this status.' : 'This Store has no orders yet.'}</p>)}
-      <nav aria-label="Store orders pages" className="mt-5 flex flex-wrap items-center gap-3">
-        {page > 0 && <a className={action} href={storeOrdersPath(page - 1, null, status)} onClick={follow}>Previous page</a>}
-        <span className="text-sm">Page {page + 1}</span>
-        {resource.data?.hasNext && <a className={action} href={storeOrdersPath(page + 1, null, status)} onClick={follow}>Next page</a>}
-      </nav>
+      {resource.data && <>
+        <div className="f02-table-scroll" role="region" aria-label="Store orders table" tabIndex={0}>
+          <table role="table" aria-label="Store orders" className="f02-data-table f12-orders-table">
+            <colgroup><col className="w-[16%]"/><col className="w-[20%]"/><col className="w-[16%]"/><col className="w-[17%]"/><col className="w-[15%]"/><col className="w-[16%]"/></colgroup>
+            <thead className="sr-only lg:not-sr-only lg:table-header-group"><tr>
+              {['Order', 'Date placed', 'Order status', 'Payment', 'Total', 'Action'].map(label => <th scope="col" key={label}
+                className={label === 'Total' ? 'f02-numeric' : label === 'Action' ? 'text-right' : undefined}>{label}</th>)}
+            </tr></thead>
+            <tbody role="rowgroup">
+              {rows.map(order => <tr role="row" key={order.orderId}>
+                <th scope="row" role="rowheader" className="wrap-anywhere font-semibold text-[#1e3a2f]">Order #{order.orderId}</th>
+                <td role="cell" data-label="Date placed" className="text-[#6d7974] tabular-nums"><time dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time></td>
+                <td role="cell" data-label="Order status"><FulfillmentBadge status={order.fulfillmentStatus}/></td>
+                <td role="cell" data-label="Payment"><PaymentStatus order={order}/></td>
+                <td role="cell" data-label="Total" className="f02-numeric wrap-anywhere font-semibold">{formatWholeVnd(order.totalAmount)}</td>
+                <td role="cell" className="text-right"><a href={storeOrdersPath(page, order.orderId, status)}
+                  className="f02-product-manage" onClick={follow} aria-label={`View Details for order #${order.orderId}`}>View Details</a></td>
+              </tr>)}
+              <F02TableEmpty columns={6} message={emptyMessage} />
+            </tbody>
+          </table>
+        </div>
+        <div className="f02-pagination f12-orders-pagination">
+          {rows.length > 0 && <span className="f02-page-range">Showing {page * storeOrderPageSize + 1}–{page * storeOrderPageSize + rows.length} orders</span>}
+          <nav aria-label="Store orders pages">
+            {page > 0 ? <a className="f02-page-step" href={storeOrdersPath(page - 1, null, status)} onClick={follow}>Previous page</a>
+              : <button type="button" className="f02-page-step" disabled>Previous page</button>}
+            <span className="text-center tabular-nums">Page {page + 1}</span>
+            {resource.data.hasNext ? <a className="f02-page-step" href={storeOrdersPath(page + 1, null, status)} onClick={follow}>Next page</a>
+              : <button type="button" className="f02-page-step" disabled>Next page</button>}
+          </nav>
+        </div>
+      </>}
     </section>
   </>;
 }
@@ -165,24 +190,28 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
     ['Paid', order.paidAmount],
   ] as const;
   return <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
-    <section className={panel}><h3 className="mb-3 text-lg font-semibold">Order Items</h3>
-    <ul aria-label="Recorded order items" className="divide-y divide-[#e7e2d8] border-y border-[#e7e2d8]">
-      {order.items.map(item => <li key={item.productId} className="grid gap-3 py-4 xl:grid-cols-[minmax(8rem,1fr)_2fr] xl:items-center">
-        <p className="break-words font-semibold">{item.name}</p>
-        <dl className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">
-          <div><dt className="text-[#57534e]">Quantity</dt><dd className="font-semibold">{item.quantity}</dd></div>
-          <div><dt className="text-[#57534e]">Unit price</dt><dd className="font-semibold">{formatWholeVnd(item.unitPrice)}</dd></div>
-          <div><dt className="text-[#57534e]">Discount</dt><dd className="font-semibold">{formatWholeVnd(item.discountAmount)}</dd></div>
-          <div><dt className="text-[#57534e]">Line total</dt><dd className="font-semibold">{formatWholeVnd(item.lineTotal)}</dd></div>
+    <section className={panel}><h3 className="mb-2.5 text-lg font-semibold tracking-tight">Order Items</h3>
+    <ul aria-label="Recorded order items" className="divide-y divide-[#e7e2d8] border-t border-[#e7e2d8]">
+      {order.items.map(item => <li key={item.productId} className="grid gap-2 py-3 last:pb-0 xl:grid-cols-[minmax(8rem,1fr)_2fr] xl:items-center xl:gap-4">
+        <p className="wrap-anywhere font-semibold">{item.name}</p>
+        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums sm:grid-cols-4">
+          <div><dt className="text-[#6d7974]">Quantity</dt><dd className="font-semibold">{item.quantity}</dd></div>
+          <div><dt className="text-[#6d7974]">Unit price</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.unitPrice)}</dd></div>
+          <div><dt className="text-[#6d7974]">Discount</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.discountAmount)}</dd></div>
+          <div><dt className="text-[#6d7974]">Line total</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.lineTotal)}</dd></div>
         </dl>
       </li>)}
     </ul>
     </section>
-    <section className={panel}><h3 className="mb-3 text-lg font-semibold">Payment Summary</h3>
-      <PaymentStatus order={order}/>
-      <dl className="mt-4 space-y-3 text-sm">
-        {totals.map(([label, value]) => <div key={label} className={`flex flex-wrap justify-between gap-x-3 ${label === 'Order total' ? 'border-t border-[#e7e2d8] pt-3 text-base' : ''}`}>
-          <dt className="text-[#57534e]">{label}</dt><dd className="font-semibold tabular-nums">{formatWholeVnd(value)}</dd>
+    <section className={panel}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h3 className="text-lg font-semibold tracking-tight">Payment Summary</h3>
+        <PaymentStatus order={order}/>
+      </div>
+      <dl className="mt-2 space-y-1 text-sm">
+        {totals.map(([label, value]) => <div key={label} className={`flex items-baseline justify-between gap-x-3 px-3 ${label === 'Order total' ? 'rounded-lg bg-[#edf5f0] py-2 text-base font-semibold text-[#1e3a2f]' : 'py-1'}`}>
+          <dt className={label === 'Order total' ? undefined : 'text-[#6d7974]'}>{label}</dt>
+          <dd className="min-w-0 wrap-anywhere text-right font-semibold tabular-nums">{formatWholeVnd(value)}</dd>
         </div>)}
       </dl>
     </section>
@@ -321,10 +350,11 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
     {resource.loading && <p role="status">Loading order…</p>}
     {!!resource.error && <LoadFailure error={resource.error} retry={resource.reload} />}
     {order && <>
-      <div className={panel+' space-y-4'}><div className="flex flex-wrap items-start justify-between gap-3">
+      <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="mb-1 flex flex-wrap items-center gap-3"><h1 className="break-all text-2xl font-semibold">Order #{order.orderId}</h1><FulfillmentBadge status={order.fulfillmentStatus}/></div>
-          <time className="text-sm text-[#57534e]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className={`${pageTitle} wrap-anywhere`}>Order #{order.orderId}</h1><FulfillmentBadge status={order.fulfillmentStatus}/></div>
+          <time className="mt-1 block text-sm text-[#6d7974] tabular-nums" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
+          {readOnly && <p className="mt-1 text-sm text-[#6d7974]">View only. A Store Admin updates the order status.</p>}
         </div>
         {!holdExpired && (cancellable || next) && <div className="ml-auto flex flex-wrap justify-end gap-2">
           {cancellable && <button type="button" disabled={pending} className={danger}
@@ -334,15 +364,15 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
             {pending ? 'Updating order…' : collectsPayment ? 'Collect payment & complete' : actionLabels[next]}
           </button>}
         </div>}
-        {readOnly && <p className="text-sm text-[#57534e]">View only. A Store Admin updates the order status.</p>}
-      </div>
-      <OrderProgress status={order.fulfillmentStatus}/>
-      {newOrder && !holdExpired && <p className="flex w-fit items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
-        <Clock aria-hidden="true" className="size-4 shrink-0"/>
-        <span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span>
-      </p>}
-      {holdExpired && <p role="status" className="text-sm text-[#9b211a]">This order's hold has expired. Refresh the order to check its status.</p>}
-      {holdExpired && <button type="button" className={action} onClick={resource.reload}>Refresh order</button>}
+      </header>
+      <div className={`${panel} space-y-3`}>
+        <OrderProgress status={order.fulfillmentStatus}/>
+        {newOrder && !holdExpired && <p className="flex w-fit items-center gap-2 rounded-lg border border-amber-200 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-900">
+          <Clock aria-hidden="true" className="size-4 shrink-0"/>
+          <span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span>
+        </p>}
+        {holdExpired && <p role="status" className="text-sm text-[#9b211a]">This order's hold has expired. Refresh the order to check its status.</p>}
+        {holdExpired && <button type="button" className={action} onClick={resource.reload}>Refresh order</button>}
       </div>
       {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
@@ -368,11 +398,12 @@ export function StoreOrdersView({ role }: { role: SystemRole }) {
     setLocation(storeOrdersLocation(search));
     window.scrollTo(0, 0);
   };
-  return <div className="mx-auto w-full min-w-0 max-w-6xl space-y-4 px-4 py-5 sm:px-6 sm:py-7">
+  return <div className="f02-wide-table-view min-w-0 space-y-4 text-[#191c1b]">
     {orderId
       ? <><nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-2 text-sm">
-          <a href={storeOrdersPath(page, null, status)} onClick={follow} className="font-medium text-[#356B54] hover:underline">Store Orders</a>
-          <span aria-hidden="true">/</span><span aria-current="page" className="break-all text-[#57534e]">Order #{orderId}</span>
+          <a href={storeOrdersPath(page, null, status)} onClick={follow} className={`rounded font-medium text-[#356b54] hover:underline ${focus}`}>Store Orders</a>
+          <ChevronRight aria-hidden="true" className="size-3.5 shrink-0 text-[#6d7974]"/>
+          <span aria-current="page" className="min-w-0 wrap-anywhere text-[#6d7974]">Order #{orderId}</span>
         </nav>
         <StoreOrderDetail key={orderId} orderId={orderId} role={role} /></>
       : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} />}

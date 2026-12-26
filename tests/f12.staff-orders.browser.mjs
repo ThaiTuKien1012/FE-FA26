@@ -186,6 +186,8 @@ try {
   assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
   await click('a', 'All orders');
   await has('Order #320');
+  await has('Manage and track orders for your store.');
+  if (evidence) await mkdir(evidence, { recursive: true });
   for (const width of viewports) {
     await resize(width);
     const tabs = await evaluate(`(() => {
@@ -205,6 +207,34 @@ try {
     })()`);
     assert.deepEqual(tabs, { count: 8, rows: width >= 1024 ? 1 : width >= 640 ? 2 : 4,
       uniform: true, fullWidth: true, active: 'rgb(30, 58, 47)', overflow: false }, `status tabs at ${width}px`);
+    const table = await evaluate(`(() => {
+      const table = document.querySelector('table[aria-label="Store orders"]');
+      const frame = table.parentElement;
+      const main = table.closest('main');
+      const heading = main.querySelector('h1');
+      const mainStyle = getComputedStyle(main);
+      const mainBounds = main.getBoundingClientRect();
+      const tableBounds = frame.getBoundingClientRect();
+      const firstRow = table.tBodies[0].rows[0];
+      const layout = getComputedStyle(firstRow).display;
+      const cellStyle = getComputedStyle(firstRow.cells[1]);
+      return {
+        columns: Array.from(table.tHead.rows[0].cells, cell => cell.textContent),
+        rowCells: firstRow.cells.length,
+        layout,
+        compactCards: layout !== 'grid' || cellStyle.paddingTop === '0px' && cellStyle.borderTopWidth === '0px',
+        horizontalOverflow: frame.scrollWidth > frame.clientWidth,
+        aligned: Math.abs(heading.getBoundingClientRect().left - tableBounds.left) < 1
+          && Math.abs(tableBounds.left - mainBounds.left - parseFloat(mainStyle.paddingLeft)) < 1
+          && Math.abs(mainBounds.right - tableBounds.right - parseFloat(mainStyle.paddingRight)) < 1,
+      };
+    })()`);
+    assert.deepEqual(table, { columns: ['Order', 'Date placed', 'Order status', 'Payment', 'Total', 'Action'],
+      rowCells: 6, layout: width >= 1024 ? 'table-row' : 'grid', compactCards: true, horizontalOverflow: false, aligned: true }, `orders table at ${width}px`);
+    if (evidence && [390, 1440].includes(width)) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      await writeFile(join(evidence, `staff-orders-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
+    }
   }
   state.nextRead = 'error';
   await evaluate("document.querySelector('a[aria-label=\"View Details for order #320\"]').click()");
@@ -307,15 +337,19 @@ try {
     assert.equal(state.order.paymentStatus, 'PARTIALLY_REFUNDED');
     await has('Fixture oranges');
   }
-  if (evidence) await mkdir(evidence, { recursive: true });
   for (const width of viewports) {
     await resize(width);
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `No page overflow at ${width}px`);
     assert(await evaluate(`(() => {
       const items = document.querySelector('ul[aria-label="Recorded order items"]').closest('section');
       const [left, right] = [items, items.nextElementSibling].map(section => section.getBoundingClientRect());
+      const amounts = [...items.nextElementSibling.querySelectorAll('dd')];
+      const amountsAligned = amounts.every(amount => getComputedStyle(amount).textAlign === 'right'
+        && Math.abs(amount.getBoundingClientRect().right - amounts[0].getBoundingClientRect().right) < 1);
+      const total = amounts.find(amount => amount.previousElementSibling.textContent === 'Order total');
       const circles = [...document.querySelectorAll('${progress} li')].map(step => step.querySelector('.rounded-full').getBoundingClientRect());
-      return circles.every(circle => circle.top === circles[0].top && circle.width === circle.height)
+      return amountsAligned && getComputedStyle(total.parentElement).backgroundColor === 'rgb(237, 245, 240)'
+        && circles.every(circle => circle.top === circles[0].top && circle.width === circle.height)
         && (innerWidth < 1024 ? right.top >= left.bottom : right.top === left.top && Math.abs(left.width / (left.width + right.width) - 0.65) < 0.01);
     })()`), `Horizontal progress and responsive order summary at ${width}px`);
     if (evidence) {
@@ -344,7 +378,7 @@ try {
   await click('button', 'Refresh order');
   await assertProgress('Expired', 1);
   assert.deepEqual(browserErrors, []);
-  console.log('PASS fixture: Store Admin and Merchandiser, all order states, hold expiry, pagination, recorded prices, retries, pickup, Manual Refund flag, and responsive 320/390/768/1024/1280/1440.');
+  console.log('PASS fixture: Store Admin and Merchandiser, six columns, aligned layout, payment summary, all order states, hold expiry, pagination, recorded prices, retries, pickup, Manual Refund flag, and responsive 320/390/768/1024/1280/1440.');
 } finally {
   ws?.close();
   if (chrome.exitCode === null && chrome.signalCode === null) {
