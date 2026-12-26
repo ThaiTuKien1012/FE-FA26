@@ -463,9 +463,8 @@ export default function App() {
           {currentScreen === 'payment-operations' && (currentUser?.role === 'Store Admin' || currentUser?.role === 'System Admin')
             && <PaymentOperationsView key={`${currentUser.id}:${currentUser.role}`} scope={currentUser.role === 'Store Admin' ? 'store' : 'system'} />}
           {currentScreen === 'f11-dashboard' && <F11Dashboard key={`${currentUser?.id}:${currentUser?.storeId}`} />}
-          {(currentScreen === 'f07-f08-workspace' || currentScreen === 'promotion-offers') &&
-            <F07F08WorkspaceView key={`${currentUser?.id}:${currentUser?.storeId}`} offersOnly={currentScreen === 'promotion-offers'}
-              onOpenLayouts={() => handleNavigate('f07-f08-workspace')} />}
+          {currentScreen === 'f07-f08-workspace' &&
+            <F07F08WorkspaceView key={`${currentUser?.id}:${currentUser?.storeId}`} />}
           {currentScreen==='lambda-policy' && currentUser?.role==='System Admin' && <F03WorkspaceView currentUser={currentUser} section="f03-configuration" />}
           {currentScreen === 'layout-capacity-policy' && currentUser?.role === 'System Admin' && <LayoutCapacityPolicyView key={currentUser.id} />}
 

@@ -145,6 +145,11 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
   return [...errors];
 }
 
+export function totalCapacityMessage(used: number, limit: number): string {
+  const excess = used - limit;
+  return `This layout uses ${used} of ${limit} allowed placements. Remove ${excess} ${excess === 1 ? 'placement' : 'placements'} to continue.`;
+}
+
 export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): { zone: string; message: string } | null {
   for (const limit of policy.zones.filter(item => editableZone(item.zone) || isOperationalZone(item.zone))) {
     const items = rows.filter(row => row.zone === limit.zone);
@@ -158,7 +163,7 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
     }
   }
   if (policy.phase3Capacity && rows.length > policy.phase3Capacity.totalPlacements) {
-    return { zone: '', message: `This layout allows up to ${policy.phase3Capacity.totalPlacements} placements. Remove a placement first.` };
+    return { zone: '', message: totalCapacityMessage(rows.length, policy.phase3Capacity.totalPlacements) };
   }
   return null;
 }
@@ -210,6 +215,24 @@ export function movePlacement(rows: DraftPlacement[], id: number, zone: Placemen
     if (placementIdentity(row) !== id || (row.zone === zone && blockNo === undefined)) return row;
     return { ...row, zone, blockNo: blockNo ?? afterLast(rows, zone, 'blockNo'),
       position: row.zone === zone ? row.position : afterLast(rows, zone, 'position') };
+  });
+}
+
+export function reorderPlacement(rows: DraftPlacement[], id: number, targetId: number, side: 'before' | 'after'): DraftPlacement[] {
+  const row = rows.find(item => placementIdentity(item) === id);
+  if (!row || id === targetId) return rows;
+
+  const peers = rows.filter(item => item.zone === row.zone && item.blockNo === row.blockNo)
+    .sort((a, b) => a.position - b.position);
+  const ordered = peers.filter(item => item !== row);
+  const targetIndex = ordered.findIndex(item => placementIdentity(item) === targetId);
+  if (targetIndex < 0) return rows;
+  ordered.splice(targetIndex + (side === 'after' ? 1 : 0), 0, row);
+
+  const positions = new Map(ordered.map((item, index) => [item, peers[index].position]));
+  return rows.map(item => {
+    const position = positions.get(item);
+    return position === undefined || position === item.position ? item : { ...item, position };
   });
 }
 
