@@ -9,6 +9,7 @@ import { ActiveNavScreen } from '../../types/mining';
 import { SYSTEM_MINING_NAV } from '../../features/f05/f05.navigation';
 import { AuthUser } from '../../services/authService';
 import { AppWordmark } from '../common/AppLogo';
+import { NotificationBell } from '../../features/notifications/NotificationBell';
 import { AvatarDropdown } from '../common/AvatarDropdown';
 import { AccountAvatar } from '../common/AccountAvatar';
 
@@ -101,7 +102,7 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
   return (
     <div className="min-h-screen w-full bg-[#FAF8F5] text-[#191C1B] flex flex-col md:flex-row font-sans selection:bg-[#1E3A2F] selection:text-white antialiased">
       {/* Structural Sidebar - Sticky top-0 and full viewport height */}
-      <aside className={isSystemAdmin || compactPlanner?"w-full md:w-[260px] h-auto max-h-[38dvh] md:max-h-none md:h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 relative md:sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]":"w-full md:w-[260px] h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]"} data-purpose="sidebar">
+      <aside className="w-full md:w-[260px] h-auto max-h-[38dvh] md:max-h-none md:h-screen bg-[#FAF8F5] border-r border-[#E7E2D8] flex flex-col justify-between shrink-0 relative md:sticky top-0 z-30 shadow-[1px_0_4px_rgba(41,37,36,0.02)]" data-purpose="sidebar">
         <div className="grid min-h-0 flex-1 grid-rows-[auto_minmax(0,1fr)]">
           <div className="p-5 md:h-20 md:py-0 border-b border-[#E7E2D8] flex items-center space-x-3.5" data-purpose="brand-logo">
             <AppWordmark />
@@ -245,7 +246,8 @@ export const AppLayout: React.FC<AppLayoutProps> = ({
             </span>
           </div>
 
-          <div className="flex shrink-0 items-center">
+          <div className="flex shrink-0 items-center gap-2">
+            {currentUser && <NotificationBell />}
             <AvatarDropdown user={currentUser} onProfile={() => onNavigate('profile')} onLogout={onLogout} />
           </div>
         </header>

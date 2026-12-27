@@ -1,6 +1,6 @@
 import { isStoreAdmin, storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
 import type { F03Decimal } from '../f03.decimal';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { AppDatePicker } from '../../../components/common/AppDatePicker';
 import { formatDate, formatDateRange } from '../../../utils/dateTime';
 import { f03Api, type F03PushPage, type F03Scores } from '../f03.api';
@@ -17,11 +17,28 @@ import { StoreExpiryTable } from './UtilityPushTable';
 // The same product browser serves both roles; management links are Merchandiser-only.
 export function MerchantProductScores({ remember, active = true, readOnly = false }: { remember: (products: F02Product[]) => void; active?: boolean; readOnly?: boolean }) {
   const [selected, setSelected] = useState<{ product: F02Product; opener: HTMLElement } | null>(null);
+  const due = useRef<HTMLDivElement>(null);
+  const [dueRevision, setDueRevision] = useState(0);
   const [all, setAll] = useState(false);
+  useEffect(() => {
+    if (!active) return;
+    const openDue = () => {
+      if (new URLSearchParams(window.location.search).get('batches') !== 'due') return;
+      setAll(true);
+      setDueRevision(previous => previous + 1);
+      due.current?.focus();
+      due.current?.scrollIntoView({ block: 'start' });
+    };
+    openDue();
+    window.addEventListener('popstate', openDue);
+    return () => window.removeEventListener('popstate', openDue);
+  }, [active]);
   useEffect(() => { if (!active) setSelected(null); }, [active]);
   return <div className="space-y-5">
     <MerchantProductCatalog remember={remember} onView={(product, opener) => { remember([product]); setSelected({ product, opener }); }} />
-    <MerchantExpiryBatches key={all ? 'all' : 'none'} product={null} all={all} onAll={() => setAll(true)} onProduct={() => setAll(false)} />
+    <div ref={due} tabIndex={-1} className="scroll-mt-24">
+      <MerchantExpiryBatches key={all ? dueRevision : 'none'} product={null} all={all} onAll={() => setAll(true)} onProduct={() => setAll(false)} />
+    </div>
     {active && selected && <MerchantPriorityDialog key={selected.product.id} product={selected.product} opener={selected.opener} readOnly={readOnly} onClose={() => setSelected(null)} />}
   </div>;
 }

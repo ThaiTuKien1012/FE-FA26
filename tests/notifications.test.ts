@@ -1,0 +1,251 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { setImmediate as flush } from 'node:timers/promises';
+import { badgeText, createInbox, InboxError, notificationTime, type NotificationItem } from '../src/features/notifications/inbox';
+import { InboxController, pollDelay } from '../src/features/notifications/inboxController';
+import { eventRule, events, notificationPath } from '../src/features/notifications/notificationNavigation';
+import { ROLE_PERMISSIONS, type AuthUser } from '../src/services/authService';
+import { BANK_TRANSFER_ENABLED } from '../src/config/features';
+
+const id = '9223372036854775807';
+const row: NotificationItem = {
+  notificationId: id, type: 'ORDER_READY', title: 'Đơn hàng', message: '<b>Đã sẵn sàng</b>',
+  entityType: 'ORDER', entityId: '9007199254740993', storeId: 1, storeSlug: 'fixture-store',
+  isRead: false, createdAt: '2026-12-25T00:00:00Z',
+};
+const wire = JSON.stringify(row).replace('"' + id + '"', id).replace('"9007199254740993"', '9007199254740993');
+const page = (items = [row], index = 0, total = items.length) => ({ items, page: index, pageSize: 20, totalElements: total });
+const signal = new AbortController().signal;
+function account(role: AuthUser['role']): AuthUser {
+  return { id: '1', name: 'Test', email: '', role, storeId: 1, avatarText: 'T', ...ROLE_PERMISSIONS[role] };
+}
+
+test('all four requests preserve int64 and plain text, send only approved parameters and no PATCH bodies', async () => {
+  const replies = [`{"items":[${wire}],"page":2,"pageSize":20,"totalElements":41}`,
+    '{"unreadCount":81}', wire.replace('false', 'true'), '{"updatedCount":81}'];
+  const calls: unknown[] = [];
+  const api = createInbox(async (url, init, mode) => {
+    calls.push([url, init?.method, init?.body, mode]);
+    assert.equal(init?.signal, signal);
+    return new Response(replies.shift());
+  });
+  assert.deepEqual(await api.list(2, true, signal), page([row], 2, 41));
+  assert.equal(await api.unread(signal, true), 81);
+  assert.deepEqual(await api.read(id, signal), { ...row, isRead: true });
+  assert.equal(await api.readAll(signal), 81);
+  assert.deepEqual(calls, [
+    ['/api/notifications?page=2&pageSize=20&unreadOnly=true', 'GET', undefined, 'normal'],
+    ['/api/notifications/unread-count', 'GET', undefined, 'passive'],
+    ['/api/notifications/' + id + '/read', 'PATCH', undefined, 'normal'],
+    ['/api/notifications/read-all', 'PATCH', undefined, 'normal'],
+  ]);
+});
+test('invalid responses and denied requests fail without exposing raw errors', async () => {
+  for (const status of [400, 401, 403, 404, 500, 503]) {
+    await assert.rejects(createInbox(async () => new Response('private', { status })).read(id, signal),
+      (e: unknown) => e instanceof InboxError && e.status === status && !e.message.includes('private'));
+  }
+  for (const body of ['{}', 'broken', '{"unreadCount":-1}', '{"unreadCount":0.25}']) {
+    await assert.rejects(createInbox(async () => new Response(body)).unread(signal));
+  }
+  const api = createInbox(async () => new Response(wire));
+  await assert.rejects(api.read(id, signal));
+  await assert.rejects(api.read('0', signal));
+  await assert.rejects(api.readAll(signal));
+  for (const data of [wire.replace(id,'9223372036854775808'), wire + ',' + wire, wire.replace('false','null')]) {
+    await assert.rejects(createInbox(async () => new Response(`{"items":[${data}],"page":0,"pageSize":20,"totalElements":2}`)).list(0, false, signal));
+  }
+});
+
+test('badge and English time use whole counts and the local calendar', () => {
+  assert.deepEqual([0,1,99,100,1000].map(badgeText), ['', '1', '99', '99+', '99+']);
+  const now = new Date(2026, 11, 26, 14);
+  for (const [delta, expected] of [[0,'Just now'], [5,'5 minutes ago'], [120,'2 hours ago'], [1440,'Yesterday']] as const) {
+    assert.equal(notificationTime(new Date(+now - delta * 60000).toISOString(), now), expected);
+  }
+});
+
+const routes: [keyof typeof events, AuthUser['role'], string, string | null][] = [
+  ['ANALYSIS_SYSTEM_ERROR','System Admin','MINING_REQUEST','/admin/mining/history?storeId=1&requestId=17'],
+  ['PAYMENT_RECONCILIATION_REQUIRED','Store Admin','RECONCILIATION_EVENT',BANK_TRANSFER_ENABLED ? '/payments/operations?eventId=17' : null],
+  ['PRIORITY_STRENGTH_UPDATED','Merchandiser','LAMBDA_POLICY','/f03/configuration'],
+  ['SNAPSHOT_COMPLETED','Merchandiser','SNAPSHOT','/f03/snapshot/detail?id=17'],
+  ['SNAPSHOT_FAILED','Merchandiser','SNAPSHOT','/f03/snapshots'],
+  ['MINING_COMPLETED','Merchandiser','MINING_REQUEST','/mining?view=history&requestId=17'],
+  ['MINING_FAILED','Merchandiser','MINING_REQUEST','/mining?view=history&requestId=17'],
+  ['PRODUCT_EXPIRING_SOON','Store Admin','INVENTORY_BATCH','/f03/product-weights?batches=due'],
+  ['PRODUCT_EXPIRING_SOON','Merchandiser','INVENTORY_BATCH','/f03/product-weights?batches=due'],
+  ['STORE_WEIGHTS_UPDATED','Store Admin','UTILITY_CONFIG','/f03/configuration'],
+  ['CAMPAIGN_ACTIVATED','Store Admin','CAMPAIGN','/store/dashboard?campaignId=17'],
+  ['STORE_ORDER_CREATED','Store Admin','ORDER','/store/orders?order=17'],
+  ['STORE_ORDER_PAID','Store Admin','ORDER','/store/orders?order=17'],
+  ...(['ORDER_CREATED','ORDER_PREPARING','ORDER_READY','PAYMENT_REQUIRED','ORDER_PAYMENT_SUCCEEDED','ORDER_COMPLETED','ORDER_CANCELLED'] as const)
+    .map(type => [type,'End-Customer','ORDER','/orders?store=fixture-store&order=17'] as [typeof type, 'End-Customer', string, string]),
+];
+
+test('all 19 events respect recipient, entity, store, feature flag and allowedScreens', () => {
+  assert.equal(Object.keys(events).length, 19);
+  assert.equal(new Set(routes.map(([type]) => type)).size, 19);
+  for (const [type, role, entityType, path] of routes) {
+    const user = account(role);
+    const notice = { ...row, type, entityType, entityId: '17' };
+    assert.equal(notificationPath(notice, user), path, type);
+    assert.equal(notificationPath(notice, { ...user, allowedScreens: [] }), null);
+    assert.equal(notificationPath({ ...notice, entityType: 'OTHER' }, user), null);
+    assert.equal(notificationPath(notice, account(role === 'End-Customer' ? 'Store Admin' : 'End-Customer')), null);
+    if (role === 'Store Admin' || role === 'Merchandiser') {
+      assert.equal(notificationPath({ ...notice, storeId: 2 }, user), null);
+      assert.equal(notificationPath(notice, { ...user, storeId: null }), null);
+    }
+  }
+});
+test('safe fallback for null IDs, unknown events, global policy and reconciliation', () => {
+  const user = account('End-Customer');
+  assert.equal(notificationPath(row, user), '/orders?store=fixture-store&order=9007199254740993');
+  assert.equal(notificationPath({ ...row, storeSlug: null }, user), '/orders');
+  assert.equal(notificationPath({ ...row, entityId: null }, user), '/orders?store=fixture-store');
+  assert.equal(notificationPath({ ...row, type: 'NEW_EVENT' }, user), null);
+  assert.equal(eventRule('constructor'), undefined);
+  const global = { ...row, storeId: null, storeSlug: null, entityId: null };
+  assert.equal(notificationPath({ ...global, type: 'PRIORITY_STRENGTH_UPDATED', entityType: 'LAMBDA_POLICY' }, account('Merchandiser')), '/f03/configuration');
+  const notice = { ...global, type: 'PAYMENT_RECONCILIATION_REQUIRED', entityType: 'RECONCILIATION_EVENT' };
+  const admin = account('System Admin');
+  admin.allowedScreens = ['payment-operations'];
+  assert.equal(notificationPath(notice, admin), BANK_TRANSFER_ENABLED ? '/payments/operations' : null);
+  assert.equal(notificationPath(notice, account('Store Admin')), null);
+  assert.equal(notificationPath({ ...row, type: 'MINING_FAILED', entityType: 'MINING_REQUEST' }, account('Merchandiser')), '/mining?view=history');
+});
+
+function fixture() {
+  return { unread: async () => 23, list: async () => page(), read: async () => ({ ...row, isRead: true }), readAll: async () => 23 };
+}
+test('StrictMode, hidden tabs, poll when count unchanged, backoff and logout', async t => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let counts = 0, lists = 0;
+  const modes: string[] = [];
+  const controller = new InboxController({ ...fixture(),
+    unread: async (_, passive) => { modes.push('count:' + passive); counts++; return 4; },
+    list: async (_, _filter, _signal, passive) => {
+      modes.push('list:' + passive);
+      if (++lists === 3) throw Error();
+      return page();
+    } });
+  controller.start(true)();
+  const stop = controller.start(true);
+  const tick = async (ms: number) => { t.mock.timers.tick(ms); await flush(); };
+  await tick(0);
+  assert.deepEqual([counts, lists], [1, 0]);
+  controller.show();
+  await flush();
+  await tick(30000);
+  assert.deepEqual([counts, lists], [3, 2]);
+  assert.deepEqual(modes, ['count:true', 'count:false', 'list:false', 'count:true', 'list:true']);
+  await tick(30000);
+  assert.equal(controller.snapshot().data?.items[0], row);
+  await tick(30000);
+  assert.equal(lists, 3);
+  await tick(30000);
+  await tick(30000);
+  assert.equal(lists, 5);
+  assert.equal(pollDelay(20), 480000);
+  controller.visibility(false);
+  await tick(90000);
+  assert.equal(lists, 5);
+  controller.visibility(true);
+  await tick(0);
+  assert.equal(lists, 6);
+  assert.deepEqual(modes.slice(-2), ['count:true', 'list:true']);
+  stop();
+  await tick(30000);
+  assert.equal(lists, 6);
+  assert.equal(controller.snapshot().count, null);
+});
+test('old tab and account results cannot overwrite newer data', async () => {
+  let resolve!: (value: ReturnType<typeof page>) => void;
+  const late = new Promise<ReturnType<typeof page>>(done => { resolve = done; });
+  let oldSignal: AbortSignal | undefined;
+  const controller = new InboxController({ ...fixture(), list: async (_, unread, signal) => {
+    if (unread) return page([]);
+    oldSignal = signal;
+    return late;
+  } });
+  const stop = controller.start(true);
+  controller.show();
+  controller.show(true);
+  await flush();
+  assert.ok(oldSignal?.aborted);
+  resolve(page());
+  await flush();
+  assert.deepEqual(controller.snapshot().data, page([]));
+  controller.show();
+  stop();
+  await flush();
+  assert.equal(controller.snapshot().data, null);
+  assert.equal(controller.snapshot().open, false);
+  assert.equal(controller.snapshot().unreadOnly, false);
+});
+test('writes serialize, retry after failure, reload all pages and accept a concurrent arrival', async () => {
+  let writes = 0, all = 0;
+  const controller = new InboxController({ ...fixture(),
+    read: async () => { if (++writes === 1) throw new InboxError(404); return { ...row, isRead: true }; },
+    readAll: async () => { all++; return 22; },
+    list: async index => index === 1 ? writes > 1 ? page([], 1, 20) : page([row], 1, 21) : page(),
+    unread: async () => all ? 1 : 21,
+  });
+  const stop = controller.start(true);
+  controller.show(true, 1);
+  await flush();
+  await Promise.all([controller.mark(row), controller.mark(row)]);
+  assert.equal(writes, 1);
+  assert.equal(controller.snapshot().writeError, true);
+  assert.equal(controller.snapshot().page, 1);
+  await controller.mark(row);
+  assert.equal(controller.snapshot().page, 0);
+  await controller.mark({ ...row, isRead: true });
+  assert.equal(writes, 2);
+  await Promise.all([controller.mark(), controller.mark()]);
+  assert.equal(all, 1);
+  assert.equal(controller.snapshot().count, 1);
+  stop();
+});
+
+test('failed read-all remains retryable, revocation clears stale inbox data', async () => {
+  let denied = false;
+  const controller = new InboxController({ ...fixture(),
+    unread: async () => { if (denied) throw new InboxError(403); return 1; },
+    readAll: async () => { throw new InboxError(503); },
+  });
+  const stop = controller.start(true);
+  controller.show();
+  await flush();
+  await controller.mark();
+  assert.ok(controller.snapshot().writeError);
+  assert.equal(controller.snapshot().writing, false);
+  assert.deepEqual(controller.snapshot().data, page());
+  assert.equal(controller.snapshot().count, 1);
+  denied = true;
+  await controller.refresh(true);
+  assert.equal(controller.snapshot().data, null);
+  assert.equal(controller.snapshot().count, null);
+  stop();
+});
+
+test('closing, logout or a new session cannot follow a late PATCH', async () => {
+  for (const action of ['close', 'logout', 'switch']) {
+    const controller = new InboxController(fixture());
+    const stop = controller.start(true);
+    controller.show();
+    await flush();
+    let followed = false;
+    const request = controller.mark(row, () => { followed = true; });
+    if (action === 'close') controller.close();
+    else stop();
+    const stopNext = action === 'switch' ? controller.start(false) : undefined;
+    await request;
+    assert.equal(followed, false);
+    assert.equal(controller.snapshot().open, false);
+    assert.equal(controller.snapshot().data, null);
+    stopNext?.();
+    stop();
+  }
+});

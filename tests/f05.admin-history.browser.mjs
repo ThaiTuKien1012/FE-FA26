@@ -39,7 +39,8 @@ async function paused({requestId,request}){
  const url=new URL(request.url),path=url.pathname,query=url.searchParams;calls.push({path,method:request.method,query:url.search});let body,code=200;
  try{
   assert.ok(request.method==='GET'||path==='/api/auth/refresh','No mutation is permitted: '+path);
-  if(path==='/api/auth/refresh')body={accessToken:'fixture-admin-history-token',expiresIn:3600,tokenType:'Bearer',csrfToken:'fixture-csrf'};
+  if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') body = { unreadCount: 0 };
+  else if(path==='/api/auth/refresh')body={accessToken:'fixture-admin-history-token',expiresIn:3600,tokenType:'Bearer',csrfToken:'fixture-csrf'};
   else if(path==='/api/auth/me')body={userId:1,name:'Fixture Admin',email:'fixture@example.invalid',roleCode:'SYSTEM_ADMIN',storeId:null,status:'ACTIVE',emailVerified:true};
   else if(path==='/api/system/mining/config')body=configuration;
   else if(path==='/api/system/stores'){

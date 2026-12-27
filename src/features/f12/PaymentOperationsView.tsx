@@ -56,6 +56,10 @@ function AccountSettings() {
 }
 
 function Reconciliation({ scope }: { scope: 'store' | 'system' }) {
+  const target = typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get('eventId');
+  const reveal = useCallback((node: HTMLLIElement | null) => {
+    node?.scrollIntoView({ block: 'center' });
+  }, []);
   const [page, setPage] = useState(0);
   const [revision, setRevision] = useState(0);
   const [events, setEvents] = useState<ReconciliationEvent[] | null>(null);
@@ -103,7 +107,9 @@ function Reconciliation({ scope }: { scope: 'store' | 'system' }) {
     {notice && <p role="status" className="text-sm">{notice}</p>}
     {!events && !error && <p role="status">Loading events…</p>}
     {events?.length === 0 && <p>No payment exceptions on this page.</p>}
-    {events && <ul className="divide-y divide-[#e7e2d8]">{events.map(event => <li key={event.eventId} className="space-y-2 py-4">
+    {events && <ul className="divide-y divide-[#e7e2d8]">{events.map(event => <li key={event.eventId}
+      ref={event.eventId === target ? reveal : undefined}
+      aria-current={event.eventId === target || undefined} className="space-y-2 py-4 aria-current:bg-emerald-50">
       <div className="flex flex-wrap items-center justify-between gap-2"><div><p className="font-semibold">Event #{event.eventId} · {event.status}</p>
         <p className="text-sm text-[#57534e]">{event.direction} · {formatWholeVnd(event.amount)} · {formatDateTime(event.receivedAt, 'Asia/Ho_Chi_Minh')} ICT</p>
         {event.transferReference && <p className="break-all text-sm">Reference: {event.transferReference}</p>}</div>

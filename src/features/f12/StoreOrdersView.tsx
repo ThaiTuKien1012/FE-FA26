@@ -5,6 +5,7 @@ import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { F02TableEmpty } from '../store/components/F02Table';
+import { returnToListIfMissing } from '../notifications/notificationNavigation';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
 import { canCancelOrder, nextOrderStatus, statusUpdate, storeOrderPageSize, storeOrderStatuses, storeOrdersLocation, storeOrdersPath, type NextStatus, type StatusUpdate, type StoreOrderStatus } from './storeOrders.model';
 import '../store/components/F02Table.css';
@@ -262,6 +263,9 @@ function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConf
 
 function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole }) {
   const resource = useOrderResource(useCallback((signal: AbortSignal) => storeOrdersApi.detail(orderId, signal), [orderId]));
+  useEffect(() => {
+    if (resource.error) returnToListIfMissing(resource.error, storeOrdersPath(0));
+  }, [resource.error]);
   const [pending, setPending] = useState(false);
   const [confirming, setConfirming] = useState<NextStatus | null>(null);
   const [forbidden, setForbidden] = useState(false);

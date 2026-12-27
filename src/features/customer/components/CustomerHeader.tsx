@@ -3,6 +3,7 @@ import { useState } from 'react';
 import { ArrowRight, Menu, Search, SearchX, ShoppingCart, UserRound, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { AppWordmark } from '../../../components/common/AppLogo';
+import { NotificationBell } from '../../notifications/NotificationBell';
 import { AvatarDropdown } from '../../../components/common/AvatarDropdown';
 import type { AuthUser } from '../../../services/authService';
 import { containerClass } from './CustomerCommerce';
@@ -74,6 +75,7 @@ export function CustomerHeader({ query, setQuery, onSearch, cartCount, openCart,
               <ShoppingCart size={23} />{cartCount !== null && cartCount > 0 && <span className="customer-header-count">{cartCount}</span>}
             </button>}
           </div>}
+          {user && <NotificationBell />}
           <div className="customer-header-account">{user ? <AvatarDropdown user={user} onProfile={onProfile || onLogin} onLogout={onLogout} /> : showSignInLabel ? <button type="button" aria-label={english ? 'Sign in' : 'Đăng nhập'} onClick={onLogin} className="customer-sign-in min-h-9 shrink-0 whitespace-nowrap rounded-full bg-[#088178] px-3 text-xs font-semibold text-white hover:bg-[#06685f]">{english ? 'Sign in' : 'Đăng nhập'}</button> : <button className="grid size-8 place-items-center rounded-full border border-[#d3e9df] bg-[#e3f0e6] text-[#088178] max-[580px]:size-7" onClick={onLogin} aria-label={english ? 'Sign in' : 'Đăng nhập'}><UserRound size={18} /></button>}</div>
           {onToggleMenu && <button className="customer-header-menu hidden items-center justify-center border-0 bg-transparent p-[5px] max-[580px]:flex" aria-label={english ? (menuOpen ? 'Close menu' : 'Open menu') : (menuOpen ? 'Đóng menu' : 'Mở menu')} aria-expanded={menuOpen} onClick={() => onToggleMenu?.()}>{menuOpen ? <X size={22} /> : <Menu size={22} />}</button>}
         </div>

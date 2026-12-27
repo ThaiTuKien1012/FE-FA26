@@ -65,6 +65,8 @@ const StoreManagementView = lazy(() => import('./features/storeManagement/StoreM
   .then(module => ({ default: module.StoreManagementView })));
 
 export default function App() {
+  // Reopen notification targets even when only their query (or the same order's status) changed.
+  const [inboxEntry, setInboxEntry] = useState(() => window.history.state?.fromNotification ?? '');
   const [registeredEmail, setRegisteredEmail] = useState('');
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => authService.getCurrentUser());
   const recommendationReturn=useRef(recommendationReturnPath(window.location.search));
@@ -121,6 +123,7 @@ export default function App() {
     else syncBrowserUrl(currentScreen, true);
 
     const handlePopState = () => {
+      setInboxEntry(window.history.state?.fromNotification ?? '');
       setCustomerInteractionSource(undefined);
       const path = window.location.pathname;
       if (isRetiredF03Path(path)) {
@@ -375,7 +378,7 @@ export default function App() {
 
   if (publicScreens.includes(currentScreen) && (!currentUser || currentUser.role === 'End-Customer')) {
     if (currentScreen === 'customer-orders') {
-      return <CustomerOrdersView {...customerNavigation} storeSlug={customerStoreSlug}
+      return <CustomerOrdersView key={inboxEntry} {...customerNavigation} storeSlug={customerStoreSlug}
         resumedOrderId={window.location.pathname === '/login' ? customerResume?.orderId : null} />;
     }
     if (currentScreen === 'customer-cart') {
@@ -460,10 +463,10 @@ export default function App() {
 
           {isMiningScreen && currentUser && <F05WorkspaceView key={currentUser.id} currentUser={currentUser} initialView={systemMiningView(currentScreen)} />}
           {currentScreen === 'f06-recommendations' && <F06WorkspaceView />}
-          {currentScreen === 'store-orders' && currentUser && <StoreOrdersView key={currentUser.id} role={currentUser.role} />}
+          {currentScreen === 'store-orders' && currentUser && <StoreOrdersView key={currentUser.id + inboxEntry} role={currentUser.role} />}
           {currentScreen === 'payment-operations' && (currentUser?.role === 'Store Admin' || currentUser?.role === 'System Admin')
-            && <PaymentOperationsView key={`${currentUser.id}:${currentUser.role}`} scope={currentUser.role === 'Store Admin' ? 'store' : 'system'} />}
-          {currentScreen === 'f11-dashboard' && <F11Dashboard key={`${currentUser?.id}:${currentUser?.storeId}`} />}
+            && <PaymentOperationsView key={`${currentUser.id}:${currentUser.role}:${inboxEntry}`} scope={currentUser.role === 'Store Admin' ? 'store' : 'system'} />}
+          {currentScreen === 'f11-dashboard' && <F11Dashboard key={`${currentUser?.id}:${currentUser?.storeId}:${inboxEntry}`} />}
           {currentScreen === 'f07-f08-workspace' &&
             <F07F08WorkspaceView key={`${currentUser?.id}:${currentUser?.storeId}`} />}
           {currentScreen==='lambda-policy' && currentUser?.role==='System Admin' && <F03WorkspaceView currentUser={currentUser} section="f03-configuration" />}
