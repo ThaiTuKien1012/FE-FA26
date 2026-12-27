@@ -32,6 +32,8 @@ type ProductSource = keyof typeof productSources;
 type PromotionProduct = Pick<F02Product, 'id' | 'name' | 'sku' | 'imageUrl'>;
 
 const blockId = (zone: string, block: number) => `f07-layout-b-${zone}-${block}`;
+const groupsPerPage = 10;
+const initialGroupBrowser = { query: '', issuesOnly: false, page: 0, openBlock: null as number | null };
 
 function placementInsertion(block: HTMLElement, sourceId: number, clientY: number) {
   const rows = Array.from(block.querySelectorAll<HTMLElement>('.f07-placement[draggable="true"]'))
@@ -51,26 +53,40 @@ interface Props {
   placements: DraftPlacement[]; dirty: boolean; canEdit: boolean; campaignStatus: string; busy: boolean;
   role: 'A' | 'B'; onRole: (role: 'A' | 'B') => void;
   priority?: { mode: PriorityMode; reviewRole?: 'A' | 'B'; hasLayoutB: boolean };
-  promotionPickerOnly: boolean; offerManagement?: ReactNode; onCancelPromotionSetup: () => void; onSavePromotionProduct: (rows: DraftPlacement[], productId: number) => void;
+  promotionPickerOnly: boolean; onCancelPromotionSetup: () => void; onSavePromotionProduct: (rows: DraftPlacement[], productId: number) => void;
   savedOffers?: readonly PromotionRecord[]; offerListFailed: boolean; onManageOffers: () => void;
   onOpenOffer: (layoutId: number, targetKey: string, promotionId?: number) => void;
   onChange: (placements: DraftPlacement[]) => void; onSave: () => void; onPreview: () => void; onReady: () => void; onReviewPublish?: () => void; operationalActions?: ReactNode; operationalStage?: string; onAutoFill: () => void; onReset: () => void; onNext: () => void;
 }
 
-export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, role, onRole, priority, promotionPickerOnly, offerManagement, onCancelPromotionSetup, onSavePromotionProduct, savedOffers, offerListFailed, onManageOffers, onOpenOffer, onChange, onSave, onPreview, onReady, onReviewPublish, operationalActions, operationalStage, onAutoFill, onReset, onNext }: Props) {
+export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendations, placements, dirty, canEdit, campaignStatus, busy, role, onRole, priority, promotionPickerOnly, onCancelPromotionSetup, onSavePromotionProduct, savedOffers, offerListFailed, onManageOffers, onOpenOffer, onChange, onSave, onPreview, onReady, onReviewPublish, operationalActions, operationalStage, onAutoFill, onReset, onNext }: Props) {
   const user = useSyncExternalStore(authService.subscribe, authService.getCurrentUser, authService.getCurrentUser);
   const scope = JSON.stringify([authService.getSessionId(), user?.id, user?.storeId, user?.role, b.snapshotId, b.version]);
   const cache = useMemo(() => ({ names: new Map<number, string | null>(), images: new Map<number, string>() }), [scope]);
   const [presentation, setPresentation] = useState<{ scope: string; names: Record<number, string>; images: Record<number, string> }>();
   const historicBaseline = role === 'A' && !priority;
   const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [groupBrowsers, setGroupBrowsers] = useState<Record<string, typeof initialGroupBrowser>>({});
   const current = role === 'A' ? a : b;
   const sectionKey = (zone: string, block?: number) => `${current.layoutId}:${zone}:${block ?? 'section'}`;
+  function updateGroupBrowser(key: string, changes: Partial<typeof initialGroupBrowser>) {
+    setGroupBrowsers(previous => ({
+      ...previous, [key]: { ...(previous[key] ?? initialGroupBrowser), ...changes },
+    }));
+  }
   function setSectionOpen(key: string, open: boolean) {
     setExpanded(previous => ({ ...previous, [key]: open }));
   }
   function openBlock(zone: string, block: number) {
-    setExpanded(previous => ({ ...previous, [sectionKey(zone)]: true, [sectionKey(zone, block)]: true }));
+    const zoneKey = sectionKey(zone);
+    setExpanded(previous => ({ ...previous, [zoneKey]: true, [sectionKey(zone, block)]: true }));
+    const groups = canvasBlocks(current, placements, zone, dirty);
+    if (groups.length > groupsPerPage) {
+      const index = groups.findIndex(group => group.blockNo === block);
+      if (index >= 0) updateGroupBrowser(zoneKey, {
+        query: '', issuesOnly: false, page: Math.floor(index / groupsPerPage), openBlock: block,
+      });
+    }
     requestAnimationFrame(() => {
       const target = document.getElementById(blockId(zone, block));
       target?.focus({ preventScroll: true });
@@ -470,12 +486,13 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               Layout {item}{priority?.reviewRole && (priority.reviewRole === item ? ' · Selected' : ' · Comparison')}
             </button>)}
           </div>}
-          {!layoutActions && <LayoutStatus value={current.status} />}
+          {!layoutActions && (!canEdit && campaignStatus === 'DRAFT'
+            ? <span className="f07-status f07-status-preparing">Being prepared</span>
+            : <LayoutStatus value={current.status} />)}
         </div>}
       </div>
       {layoutActions}
     </div>
-    {offerManagement}
     {(duplicates.length > 0 || (editableLayout && hasValidationErrors && placements.length > 0)) && <section className="f07-validation" aria-labelledby="f07-layout-validation-title">
       <h2 id="f07-layout-validation-title">Check Layout {role}</h2>
       <ul>
@@ -599,7 +616,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
           ? `Layout ${role} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent to Store Admin for review'}.`
           : `Layout ${role} is available for comparison. Layout ${priority.reviewRole} is ${campaignStatus === 'ACTIVE' ? 'live in your store' : 'the layout sent for review'}.`}</p>}
         {historicBaseline && <div className="f07-readonly"><LockKeyhole size={15} />Read only · ranked by purchases</div>}
-        {!historicBaseline && !canEdit && <div className="f07-readonly">{campaignStatus === 'DRAFT' ? 'A Merchandiser is preparing this layout.' : campaignStatus === 'ACTIVE' ? 'These products are showing in your store.' : campaignStatus === 'PUBLISHED' ? 'Review these products before they go live.' : 'This layout is no longer active.'}</div>}
+        {!historicBaseline && !canEdit && campaignStatus !== 'DRAFT' && <div className="f07-readonly">{campaignStatus === 'ACTIVE' ? 'These products are showing in your store.' : campaignStatus === 'PUBLISHED' ? 'Review these products before they go live.' : 'This layout is no longer active.'}</div>}
         {priority && campaignStatus === 'DRAFT' && placements.length === 0 && <div className="f07-readonly" role="status">{canEdit
           ? 'Choose a product source and add your first product.'
           : 'No products have been added yet.'}</div>}
@@ -611,6 +628,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
             ? editableZones.filter(zone => current.placements.some(row => row.zone === zone.zone)) : editableZones).map(zone => {
             const groups = canvasBlocks(current, placements, zone.zone, dirty);
             const zoneKey = sectionKey(zone.zone);
+            const zoneLabel = ZONE_LABELS[zone.zone] ?? zone.zone;
+            const groupBrowser = groupBrowsers[zoneKey] ?? initialGroupBrowser;
             const zoneOpen = expanded[zoneKey] ?? true;
             const zoneBodyId = `f07-section-${current.layoutId}-${zone.zone}`;
             const bundleZone = zone.zone === 'BUNDLE';
@@ -619,6 +638,16 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               || group.products.some(row => !row.valid) || duplicates.some(item => item.zone === zone.zone
                 && (item.blockNo === group.blockNo || item.firstBlockNo === group.blockNo));
             const issueCount = groups.filter(hasGroupIssue).length;
+            const paged = !historicBaseline && groups.length > groupsPerPage;
+            const query = groupBrowser.query.trim().toLocaleLowerCase();
+            const matchingGroups = paged ? groups.filter(group =>
+              (!groupBrowser.issuesOnly || hasGroupIssue(group))
+              && (!query || group.products.some(row => [details.names[row.productId] ?? row.productName, row.sku]
+                .some(value => value?.toLocaleLowerCase().includes(query))))) : groups;
+            const pageCount = Math.ceil(matchingGroups.length / groupsPerPage);
+            const page = Math.min(groupBrowser.page, Math.max(0, pageCount - 1));
+            const first = page * groupsPerPage;
+            const shownGroups = paged ? matchingGroups.slice(first, first + groupsPerPage) : groups;
             return <section key={zone.zone} id={zone.zone === 'PROMOTION' ? 'f07-promotion-section' : undefined}
               className={`f07-zone ${bundleZone ? 'f07-bundle-zone ' : ''}f07-tone-${ZONE_COLORS[zone.zone] || 'slate'} ${dropTarget === zone.zone ? 'is-drop-target' : ''} ${!zoneOpen && issueCount > 0 ? 'has-hidden-issues' : ''}`} aria-label={`${zone.zone} zone`}
               onDragOver={event => {
@@ -632,7 +661,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                 <h3><button type="button" className="f07-collapse-toggle"
                   aria-expanded={zoneOpen} aria-controls={zoneBodyId}
                   onClick={() => setSectionOpen(zoneKey, !zoneOpen)}>
-                  <ChevronDown size={16} aria-hidden="true" />{ZONE_LABELS[zone.zone] || zone.zone}
+                  <ChevronDown size={16} aria-hidden="true" />{zoneLabel}
                 </button></h3>
                 {historicBaseline ? <span>{count} products</span> : <div className="f07-zone-counts">
                   <span>{count}{zone.maxProducts === null ? '' : ` of ${zone.maxProducts}`} product slots used</span>
@@ -644,7 +673,18 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               {feedback && feedbackZone === zone.zone && <p role="alert" className="f07-warning f07-zone-feedback">{feedback}</p>}
               <div id={zoneBodyId} className="f07-collapse-body" hidden={!zoneOpen}>
               {historicBaseline ? <div className="f07-baseline-products">{baselineProducts.map(row => <div key={row.productId}><ProductTile id={row.productId} name={row.productName} sku={row.sku} imageUrl={rankDetails[row.productId]?.imageUrl ?? promotionProducts.find(product => product.id === row.productId)?.imageUrl ?? details.images[row.productId]} /><small>#{row.position} · {formatUtility(row.snapshotWeightedUtility)}</small></div>)}</div>
-                : <div className="f07-zone-blocks">{groups.map((group, index) => {
+                : <div className="f07-zone-blocks">{paged && <div className="f07-group-browser">
+                  <label className="f07-search">
+                    <Search size={16} aria-hidden="true" />
+                    <input type="search" aria-label={`Search groups in ${zoneLabel}`} placeholder="Product name or SKU"
+                      value={groupBrowser.query}
+                      onChange={event => updateGroupBrowser(zoneKey, { query: event.target.value, page: 0, openBlock: null })} />
+                  </label>
+                  {(issueCount > 0 || groupBrowser.issuesOnly) && <button type="button" className="f07-button"
+                    aria-label={`Needs review in ${zoneLabel} (${issueCount})`} aria-pressed={groupBrowser.issuesOnly}
+                    onClick={() => updateGroupBrowser(zoneKey, { issuesOnly: !groupBrowser.issuesOnly, page: 0, openBlock: null })}>Needs review ({issueCount})</button>}
+                </div>}
+                {shownGroups.map((group, index) => {
                   const conflict = duplicates.find(item => item.zone === zone.zone
                     && (item.blockNo === group.blockNo || item.firstBlockNo === group.blockNo));
                   const anchor = zone.zone === 'CROSS_SELL' ? effectiveCrossSellAnchor(group.products) : null;
@@ -652,7 +692,12 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                   const incompleteBundle = bundleZone && group.products.length < 2;
                   const groupIssue = hasGroupIssue(group);
                   const groupKey = sectionKey(zone.zone, group.blockNo);
-                  const groupOpen = expanded[groupKey] ?? (groups.length < 4 || index === 0 || groupIssue);
+                  const groupOpen = paged ? groupBrowser.openBlock === group.blockNo
+                    : expanded[groupKey] ?? (groups.length < 4 || index === 0 || groupIssue);
+                  const toggleGroup = (open: boolean) => {
+                    if (paged) updateGroupBrowser(zoneKey, { openBlock: open ? group.blockNo : null });
+                    else setSectionOpen(groupKey, open);
+                  };
                   const groupBodyId = `${zoneBodyId}-${group.blockNo}`;
                   const groupLabel = `${bundleZone ? 'Bundle' : 'Group'} ${group.blockNo}`;
                   return <article key={group.blockNo} id={blockId(zone.zone, group.blockNo)} tabIndex={-1} className={`f07-canvas-block ${groupIssue ? 'is-invalid' : ''} ${dropTarget === `${zone.zone}:${group.blockNo}` ? 'is-drop-target' : ''}`}
@@ -680,13 +725,13 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                       ? placementInsertion(event.currentTarget, draggedId, event.clientY)
                       : lastRow ? { id: placementIdentity(lastRow), side: 'after' as const } : undefined;
                     drop(zone.zone, group.blockNo, insertion);
-                    if (!groupOpen) setSectionOpen(groupKey, true);
+                    if (!groupOpen) toggleGroup(true);
                   }}>
                   <div className="f07-block-heading f07-offer-block-heading">
                     <div className="f07-block-title">
                       <strong><button type="button" className="f07-collapse-toggle"
                         aria-expanded={groupOpen} aria-controls={groupBodyId}
-                        onClick={() => setSectionOpen(groupKey, !groupOpen)}>
+                        onClick={() => toggleGroup(!groupOpen)}>
                         <ChevronDown size={16} aria-hidden="true" />{groupLabel}
                       </button></strong>
                       <div className="f07-block-meta">
@@ -703,7 +748,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                   <div id={groupBodyId} className="f07-collapse-body" hidden={!groupOpen}>
                   {zone.zone === 'CROSS_SELL' && <CrossSellAnchor anchor={anchor}
                     name={anchor == null ? undefined : details.names[anchor] ?? group.products.find(row => row.productId === anchor)?.productName} />}
-                  <div className="f07-block-products">{[...group.products]
+                  <div className="f07-block-products">{(!paged || groupOpen) && [...group.products]
                     .sort((a, b) => Number(b.productId === anchor) - Number(a.productId === anchor))
                     .map((row, displayIndex) => {
                     const id = placementIdentity(row);
@@ -793,7 +838,18 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                     </details>}
                   </div></Fragment>; })}</div>
                   </div>
-                </article>; })}{!groups.length && <div className="f07-zone-placeholder">
+                </article>; })}
+                {paged && !matchingGroups.length && <p className="f07-zone-placeholder">No groups match your filters.</p>}
+                {paged && matchingGroups.length > 0 && <div className="f07-group-pagination">
+                  <span role="status">Groups {first + 1}–{first + shownGroups.length} of {matchingGroups.length}</span>
+                  {pageCount > 1 && <div className="f07-actions">
+                    <button type="button" className="f07-button" aria-label={`Previous groups in ${zoneLabel}`} disabled={page === 0}
+                      onClick={() => updateGroupBrowser(zoneKey, { page: page - 1, openBlock: null })}>Previous groups</button>
+                    <button type="button" className="f07-button" aria-label={`Next groups in ${zoneLabel}`} disabled={page === pageCount - 1}
+                      onClick={() => updateGroupBrowser(zoneKey, { page: page + 1, openBlock: null })}>Next groups</button>
+                  </div>}
+                </div>}
+                {!groups.length && <div className="f07-zone-placeholder">
                   {edit ? <button type="button" className="f07-button" aria-label={`Choose products for ${ZONE_LABELS[zone.zone] ?? zone.zone}`}
                     onClick={() => chooseProductsFor(zone.zone)}><Plus size={16} />Choose products</button> : <span>No products in this section</span>}
                 </div>}</div>}

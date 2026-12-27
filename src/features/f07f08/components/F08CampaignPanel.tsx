@@ -4,7 +4,6 @@ import type { ActiveLayout, CampaignReport, CampaignView, LayoutSnapshot, Layout
 import { matchingReport } from '../f07.designer';
 import { simulationUnavailableReason } from '../f08.simulation';
 import { reportSourceLabel } from '../f07.analysis';
-import { F08CampaignRejectionHistory } from './F08CampaignRejectionHistory';
 import { F08ReportDetails } from './F08ReportDetails';
 import { LayoutStatus } from './F07LayoutDesigner';
 
@@ -50,13 +49,11 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       </div>
     </div>
     {reports.length > 0 && <details className="f07-panel f08-live-reports"><summary>Past analysis</summary><label className="f07-field">Saved reports<select aria-label="Saved simulation reports" value={report?.reportId} onChange={e => setReportId(Number(e.target.value))}>{reports.map(item => <option key={item.reportId} value={item.reportId}>Report #{item.reportId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>{report && <F08ReportDetails report={report} snapshotUtility={snapshotUtility} />}</details>}
-    <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   if (storeAdmin && campaign.status === 'DRAFT') return <section className="f08-live-view" aria-label="Draft campaign">
     <div className="f07-panel f08-live-card f08-review-card"><div className="f08-live-heading">Being prepared</div><h2>{campaign.name}</h2><p>{a.placements.length === 0 && (campaign.layoutBId === null || b.placements.length === 0)
       ? 'No products have been added to this campaign. A Merchandiser must add eligible products before sending a layout for review. If none are available, they can leave this campaign in Draft and create a new one.'
       : 'A Merchandiser is preparing the products. You can review the layout here.'}</p><button className="f07-button" onClick={onDesign}>View products <ArrowUpRight size={15} /></button></div>
-    <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   if (campaign.status === 'ACTIVE') return <section className="f08-live-view" aria-label="Active campaign">
     <div className="f07-panel f08-live-card">
@@ -83,7 +80,6 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
       <label className="f07-field">Saved reports<select aria-label="Saved simulation reports" value={report?.reportId} onChange={e => setReportId(Number(e.target.value))}>{reports.map(item => <option key={item.reportId} value={item.reportId}>Report #{item.reportId} · {item.rangeStart} – {item.rangeEnd}</option>)}</select></label>
       {report && <><small data-report-source>Source: {reportSourceLabel(report)}</small><F08ReportDetails report={report} snapshotUtility={snapshotUtility} /></>}
     </details>}
-    <F08CampaignRejectionHistory campaignId={campaign.campaignId} version={campaign.version} hideEmpty collapsed={embedded} />
   </section>;
   return <section className={`f07-campaign-grid ${embedded ? 'f08-compact-review' : ''}`}  aria-label="Campaign and simulation">
     {embedded && campaign.status === 'ENDED' && <div className="f07-panel f08-review-card">
@@ -133,6 +129,5 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         <F08ReportDetails report={report} snapshotUtility={snapshotUtility} />
       </> : <p className="f07-muted">No saved comparisons yet.</p>}
     </details>
-    <F08CampaignRejectionHistory hideEmpty={embedded} collapsed={embedded} key={campaign.campaignId} campaignId={campaign.campaignId} version={campaign.version} />
   </section>;
 }

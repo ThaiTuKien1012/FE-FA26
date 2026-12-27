@@ -164,7 +164,8 @@ async function fixture({ requestId, request }) {
   else if (['/api/campaigns/2/promotions', '/api/campaigns/2/rejections'].includes(path)) body = [];
   else if (path === '/api/layouts/3') body = { ...a, layoutId: 3, campaignId: 2, snapshotId: null, placements: [], valid: false, status: 'DRAFT' };
   else if (path === '/api/layouts/analyses') body = page(noAnalyses ? [] : analyses);
-  else if (path === '/api/campaigns') body = page(operationalCampaign ? [operationalCampaign, campaign] : [campaign]);
+  else if (path === '/api/campaigns') body = page((operationalCampaign ? [operationalCampaign, campaign] : [campaign])
+    .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || second.campaignId - first.campaignId));
   else if (path === '/api/transactions') body = { content: noTransactions ? [] : [{ transactionId: 1 }], page: 0, pageSize: 1, totalElements: noTransactions ? 0 : 5 };
   else if (path === '/api/mining/snapshots') body = page([{ snapshotId: 1, status: 'READY', rangeStart: '2026-11-01', rangeEnd: '2026-11-10', asOfDate: '2026-11-10' }, { snapshotId: 2, status: 'READY', rangeStart: '2026-11-11', rangeEnd: '2026-11-20', asOfDate: '2026-11-20' }]);
   else if (path === '/api/layouts/products') {
@@ -559,7 +560,7 @@ try {
   await capture('f08-mobile'); assert.equal(await evaluate('document.documentElement.scrollWidth>innerWidth+2'), false, 'No F08 mobile page overflow');
   checks.push('The current layout summary fits desktop and mobile');
   checks.push('read-only A and mobile layout');
-  role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('A Merchandiser is preparing this layout.') || document.body.innerText.includes('Review these products before they go live.')");
+  role = 'STORE_ADMIN'; await go('/store/layout'); await until("document.body.innerText.includes('Being prepared') || document.body.innerText.includes('Review these products before they go live.')");
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Save Layout B')"), false);
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b=>b.textContent.trim()==='Store Layout')"), false);
   checks.push('Store Admin read-only and legacy route opens F07 without duplicate navigation');
@@ -574,7 +575,9 @@ try {
     field.dispatchEvent(new Event('input', { bubbles: true }));
   })()`);
   const submitRejection = () => click('Reject Campaign');
-  const history = "document.querySelector('section[aria-labelledby=f08-rejection-history-title]')";
+  const history = "document.querySelector('dialog[open][aria-labelledby=f08-rejection-history-title]')";
+  const openPastFeedback = async () => { await click('More actions'); await click('View rejection history'); };
+  const closeHistory = async () => { await click('Close rejection history'); await until(`!${history}`); };
   await click('Reject campaign'); await until('!!' + dialog);
   const { nodes } = await call('Accessibility.getFullAXTree');
   assert.ok(nodes.some(node => node.role?.value === 'dialog' && node.name?.value === 'Reject Campaign'));
@@ -606,7 +609,9 @@ try {
   const option = "document.querySelector('#f07-campaign option:checked')";
   assert.equal(await evaluate(`!!${banner}`), false);
   assert.equal(await evaluate(`${option}.textContent.includes('Changes requested')`), false);
-  for (const rejection of ['Review bundle quantities.', 'Move the anchor product.']) {
+  const longFeedback = 'Move the anchor product. ' + 'Confirm that the recommended products belong with the anchor. '.repeat(4).trim();
+  for (const rejection of ['Review bundle quantities.', longFeedback]) {
+    const feedbackButton = rejection === longFeedback ? 'View feedback' : 'View history';
     await click('Reject campaign'); await fillFeedback('  ' + rejection + '  ');
     const before = rejectionWrites();
     await evaluate(`(() => {
@@ -618,17 +623,25 @@ try {
     assert.equal(rejectionWrites(), before + 1, 'double submit must send one request');
     assert.equal(await evaluate(rejectButton), false);
     assert.equal(await evaluate("[...document.querySelectorAll('button')].some(b => b.textContent.trim() === 'Show in store')"), false);
-    await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
+    assert.equal(await evaluate(`!!${history}`), false, 'A rejection does not open history or add an inline history card');
+    await click(feedbackButton);
+    await until(`${history}?.textContent.includes(${JSON.stringify(rejection)}) && ${history}.textContent.includes('Layout #2')`);
     assert.ok((await evaluate(`${history}.textContent`)).includes('Layout #2'));
+    await closeHistory();
     role = 'MERCHANDISER'; await go('/layouts-campaigns');
     await until(`${option}?.textContent.includes('Changes requested') && ${banner}?.textContent.includes(${JSON.stringify(rejection)})`);
     assert.equal(await evaluate(`!!(${banner}.compareDocumentPosition(document.querySelector('.f07-tabs')) & Node.DOCUMENT_POSITION_FOLLOWING)`), true);
+    assert.equal(await evaluate(`${banner}.textContent.includes('Campaign version')`), false, 'Revision metadata stays in the history dialog');
+    assert.equal(await evaluate(`${banner}.getBoundingClientRect().height < 110 && document.documentElement.scrollWidth <= innerWidth + 2`), true, 'The compact banner fits mobile, including long feedback');
     await capture('campaign-rejection-banner');
-    await click('View rejection history');
-    await until("document.activeElement.id === 'f08-rejection-history-title'");
+    await click(feedbackButton);
+    await until("document.activeElement.getAttribute('aria-label') === 'Close rejection history'");
     await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
     assert.equal(await evaluate(rejectButton), false);
     assert.equal(await evaluate(`${history}.querySelector('time').dateTime`), '2026-12-04T06:00:00Z');
+    assert.equal(await evaluate("document.querySelector('#f07-tab-layout').getAttribute('aria-selected')"), 'true', 'Viewing feedback leaves the selected tab alone');
+    await closeHistory();
+    await click('Campaign & launch');
     await until("(() => { const choice = [...document.querySelectorAll('.f07-layout-choice')].find(button => button.querySelector('strong')?.textContent === 'Layout B'); if (!choice || choice.disabled) return false; choice.click(); return true; })()");
     await until("document.body.innerText.includes('Campaign decision saved.')");
     await click('Publish campaign');
@@ -636,22 +649,26 @@ try {
     await click('Confirm publish');
     await until("document.body.innerText.includes('Campaign published')");
     await until(`!${banner} && !${option}.textContent.includes('Changes requested')`);
+    await openPastFeedback();
     await until(`${history}?.textContent.includes(${JSON.stringify(rejection)})`);
+    await closeHistory();
     assert.equal(await evaluate(rejectButton), false);
     role = 'STORE_ADMIN'; await go('/store/layout'); await click('Campaign & launch');
   }
+  await openPastFeedback();
   await until(`${history}?.querySelector('li')?.textContent.includes('Move the anchor product.')`);
   assert.equal(await evaluate(`${history}.querySelector('li').textContent.includes('Move the anchor product.')`), true, 'newest rejection appears first');
+  await closeHistory();
   await click('Show in store'); await until("document.body.innerText.includes('Campaign is now live in your store.')");
+  await openPastFeedback();
   await until(`${history}?.textContent.includes('Review bundle quantities.') && ${history}?.textContent.includes('Move the anchor product.')`);
   assert.equal(await evaluate(rejectButton), false);
-  await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
   assert.equal(await evaluate('document.documentElement.scrollWidth > innerWidth + 2'), false);
   await capture('campaign-rejection-history');
   await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
-  await evaluate(`${history}.scrollIntoView({ block: 'end', behavior: 'instant' })`);
   await capture('campaign-rejection-history-desktop');
-  checks.push('Store Admin confirmation, trimmed limits, stale reload, double-submit guard, and two immutable rejection records through Merchandiser republish and Store Admin activation');
+  await closeHistory();
+  checks.push('Rejection confirmation, compact mobile feedback, history dialog, stale reload, double-submit guard, and rejection records after republishing and activation');
   await click('Restore previous campaign'); await until("/Previous campaign restored|Campaign stopped/.test(document.body.innerText)");
   checks.push('Store Admin activation and rollback consume their correct response types');
   // No-transaction guidance in the create dialog (English text, one mapping): backend 400, and an empty snapshot list.
@@ -725,7 +742,11 @@ try {
   role = 'STORE_ADMIN'; campaign.source = 'ANALYSIS'; campaign.status = 'PUBLISHED'; campaign.selectedLayoutId = b.layoutId;
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Awaiting Store Admin approval') && !!document.querySelector('.f07-layout-summary')", 'Store Admin analysis review');
-  assert.equal(await evaluate("document.querySelectorAll('.f07-tabs').length"), 0, 'Store Admin sees one continuous screen');
+  assert.equal(await evaluate("document.querySelector('#f07-tab-layout').getAttribute('aria-selected')"), 'true', 'Store Admin starts on the review and layout view');
+  await evaluate("document.querySelector('#f07-tab-offers').click()");
+  await until("!!document.querySelector('#f07-panel-offers:not([hidden]) .f07-campaign-card')");
+  assert.equal(await evaluate("!!document.querySelector('#f07-panel-offers [aria-label=\"Add offer to current layout\"]')"), false, 'Store Admin has a read-only Offers tab');
+  await click('Layout');
   assert.equal(await evaluate("document.querySelectorAll('.f07-library').length"), 0, 'Read-only Layout B has no unused editor sidebar');
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
   await capture('store-admin-layout-b-review');
@@ -738,10 +759,20 @@ try {
   assert.match(await evaluate("document.querySelector('.f07-review-hint')?.textContent"), /Layout B is available for comparison.*Layout A is the layout sent for review/);
   await click('Review selected Layout A');
   await until("document.querySelector('.f07-segment button[aria-pressed=true]')?.textContent.includes('Layout A')", 'Review action returns to the selected layout');
+  campaign.status = 'DRAFT'; campaign.unresolvedRejection = rejections[0];
+  await go('/layouts-campaigns');
+  await until("document.querySelector('.f07-layout-summary .f07-status-preparing')?.textContent === 'Being prepared'");
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Draft campaign\"], .f08-history-dialog')"), false,
+    'A returned analysis campaign shows the layout and a compact status without extra cards');
+  assert.equal(await evaluate("document.querySelectorAll('.f08-rejection-banner').length"), 1);
+  await click('View feedback');
+  await until(`${history}?.textContent.includes('Move the anchor product.')`);
+  await closeHistory();
+  campaign.status = 'PUBLISHED'; campaign.unresolvedRejection = null;
   campaign.source = 'OPERATIONAL'; campaign.layoutBId = null; campaign.selectedLayoutId = a.layoutId;
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Awaiting Store Admin approval') && !!document.querySelector('.f07-layout-summary')", 'Store Admin operational review');
-  assert.equal(await evaluate("document.querySelectorAll('.f07-tabs,.f07-library').length"), 0, 'Operational review uses one full-width layout');
+  assert.equal(await evaluate("document.querySelectorAll('.f07-library').length"), 0, 'Operational review uses one full-width layout');
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Show in store')"), true);
   await capture('store-admin-layout-a-review');
   checks.push('Store Admin gets one screen for both Layout A and Layout B review, with clear activation action and no editor sidebar');
@@ -769,13 +800,20 @@ try {
   checks.push('Layout picker opens in a centered dialog; local selection, Cancel and no duplicate inline chooser');
   campaign.status = 'DRAFT';
   await go('/promotion-offers');
-  await until("location.pathname === '/layouts-campaigns' && !!document.querySelector('.f07-manage-offers')", 'legacy offers URL redirects to the layout editor');
+  const openOffers = () => evaluate("document.querySelector('#f07-tab-offers').click()");
+  await until("location.pathname === '/layouts-campaigns' && !!document.querySelector('#f07-tab-offers')", 'legacy offers URL redirects to the campaign workspace');
   assert.equal(await evaluate("[...document.querySelectorAll('button')].some(button => button.textContent.trim() === 'Promotion Offers')"), false);
   await click('Layout A');
-  await evaluate("document.querySelector('.f07-manage-offers > summary').click()");
+  await evaluate("document.querySelector('#f07-tab-layout').focus()");
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
+  await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'ArrowRight', code: 'ArrowRight', windowsVirtualKeyCode: 39 });
   await until("document.body.innerText.includes('Save a promotion product on Layout A to create its offer.')");
-  assert.equal(await evaluate("[...document.querySelectorAll('.f07-manage-offers button')].some(b => b.textContent.trim() === 'Add offer')"), false, 'No offer form action when the current layout has no targets');
+  assert.equal(await evaluate("document.activeElement.id"), 'f07-tab-offers', 'Keyboard navigation focuses the Offers tab');
+  assert.equal(await evaluate("!!document.querySelector('#f07-panel-offers [aria-label=\"Add offer to current layout\"]')"), false, 'No offer form action when the current layout has no targets');
   await click('Layout B');
+  await click('Layout');
+  await until("document.querySelector('#f07-panel-layout .f07-segment [aria-pressed=true]')?.textContent.trim() === 'Layout B'");
+  await openOffers();
   await click('Add offer to current layout');
   await until("!!document.querySelector('dialog[open] select[name=offerTarget] option[value^=bundle]')", 'Bundle opens by default when it is the only eligible type');
   await click('Product');
@@ -802,7 +840,7 @@ try {
   await until("document.querySelector('.f07-promotion-picker[open] .f07-library-card')?.textContent.includes('Product 20')");
   await click('Cancel adding promotion product');
   await until("!document.querySelector('.f07-promotion-picker[open]')");
-  assert.equal(await evaluate("location.pathname"), '/layouts-campaigns', 'Cancel stays in the layout editor');
+  assert.equal(await evaluate("location.pathname === '/layouts-campaigns' && !document.querySelector('#f07-panel-offers').hidden"), true, 'Cancel stays on the Offers tab');
   assert.equal(calls.filter(item => item.path.endsWith('/placements')).length, layoutWritesBeforePicker, 'Cancel does not save a placement');
   await click('Add promotion product');
   await until("document.querySelector('.f07-promotion-picker[open] .f07-library-card')?.textContent.includes('Product 19')");
@@ -827,6 +865,7 @@ try {
   await evaluate(`document.querySelector('dialog[open] .f07-offer-target').closest('dialog')
     .querySelector('[aria-label="Close promotion offer"]').click()`);
   await until("!document.querySelector('dialog[open] .f07-offer-target')");
+  await click('Layout');
   await click('Promotion products');
   await until("document.querySelector('[aria-label=\"Promotion products\"] .f07-library-card')?.textContent.includes('Product 19')");
   await click('Next promotion products');
@@ -868,7 +907,7 @@ try {
   await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '18% off'`);
   assert.equal(promotions.size, 1, 'Editing from the bundle updates the saved offer without creating another');
 
-  await evaluate("document.querySelector('.f07-manage-offers > summary').click()");
+  await openOffers();
   await click('Add offer to current layout');
   await click('Bundle');
   await setValue('dialog[open] select[name=offerTarget]', 'bundle:1');
@@ -877,15 +916,20 @@ try {
   await setValue('dialog[open] input[name="endsAt"]', '2027-01-04T08:00');
   await click('Create offer');
   await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '2 offers'`);
-  await evaluate("document.querySelector('.f07-manage-offers > summary').click()");
+  await click('Layout');
   await click('Manage offers for Bundle Block 1');
-  await until("document.querySelectorAll('.f07-manage-offers[open] article').length === 2");
+  await until("document.querySelectorAll('#f07-panel-offers:not([hidden]) article').length === 2");
+  assert.equal(await evaluate("document.querySelector('#f07-tab-offers .f07-tab-count')?.textContent"), '2');
+  await click('Check saved offers');
+  await until("document.querySelector('#f07-panel-offers').innerText.includes('Saved offers passed validation.')");
+  await capture('campaign-offers-tab');
   await evaluate('window.confirm = () => true');
   await click('Remove offer');
   await until(`${bundleHeader}?.querySelector('.f07-saved-offer')?.textContent === '20% off'`);
   await click('Remove offer');
   await until(`!!${bundleHeader}.querySelector('[aria-label="Add offer for Bundle Block 1"]')`);
 
+  await click('Layout');
   await click('Add offer for Product 19');
   await until("document.querySelector('dialog[open] .f07-offer-target')?.innerText.includes('Product 19')");
   assert.equal(await evaluate("document.querySelector('dialog[open] select')?.value"), 'PERCENT');
@@ -901,15 +945,18 @@ try {
   await until("document.body.innerText.includes('Offer saved.') && !document.querySelector('dialog[open]')");
   const productOffer = "document.querySelector('[aria-label=\"Edit offer for Product 19\"]')?.closest('.f07-placement-offer')";
   await until(`${productOffer}?.querySelector('.f07-saved-offer')?.textContent === '10% off'`);
+  await openOffers();
   await click('Add offer to current layout');
   await until("!!document.querySelector('dialog[open] select[name=offerTarget] option[value=\"product:19:1\"]')");
   assert.equal(await evaluate("document.querySelector('dialog[open] select[name=offerTarget] option[value^=bundle]') === null"), true);
   await click('Close promotion offer');
+  await click('Layout');
   await click('Edit offer for Product 19');
   await until("document.querySelector('dialog[open] input[type=number]')?.value === '10'");
   await setValue('dialog[open] input[type=number]', '15');
   await click('Update offer');
   await until(`${productOffer}?.querySelector('.f07-saved-offer')?.textContent === '15% off'`);
+  await openOffers();
   await click('Remove offer');
   await until("document.body.innerText.includes('Offer removed.')");
   await until("!!document.querySelector('[aria-label=\"Add offer for Product 19\"]')");
@@ -933,7 +980,7 @@ try {
   await click('Approve and activate');
   await until("document.body.innerText.includes('Campaign is now live in your store.')");
   assert.equal(approvals(), 1);
-  checks.push('Promotion catalogue search, saved bundle and product discounts in the editor, editing after reload, multiple scheduled offers, validation and below-cost approval');
+  checks.push('The Offers tab keeps the selected layout, validates and manages saved offers, and preserves inline edits and below-cost approval');
   policy.phase3Capacity = { version: 1, totalPlacements: 30, sections: {} };
   role = 'MERCHANDISER';
   await go('/layouts-campaigns');
@@ -957,6 +1004,10 @@ try {
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'The guided editor fits a narrow viewport');
   await capture('guided-campaign-mobile');
   checks.push('Campaign creation keeps the original source and priority fields; the layout editor shows one product source at a time on mobile');
+  operationalCampaign.createdAt = '2026-10-31T00:00:00Z';
+  await go('/layouts-campaigns');
+  await until("document.querySelector('#f07-campaign:not([disabled])')?.value === '1'", 'A fresh visit selects the newest campaign even if an older campaign has no snapshot');
+  checks.push('Opening layouts directly selects the latest campaign in Backend order');
   campaign.source = undefined;
   campaign.status = 'DRAFT';
   campaign.layoutBId = b.layoutId;
@@ -998,6 +1049,54 @@ try {
     .map(item => item.textContent).filter(line => line.includes('placements') || line.includes('placement capacity'))`);
   assert.deepEqual(capacityMessages, [totalCapacityNotice], 'Saved and local total-capacity warnings are shown once');
   checks.push('An over-capacity layout shows one warning with the total and the number of placements to remove');
+
+  policy.phase3Capacity.totalPlacements = 100;
+  b.validationErrors = [];
+  b.placements = Array.from({ length: 24 }, (_, index) => ({
+    ...placement(index + 1), zone: 'FBT', blockNo: Math.floor(index / 2) + 1,
+    position: index + 1, placementId: 4000 + index, valid: index !== 23,
+  }));
+  b.placements.push(...Array.from({ length: 26 }, (_, index) => ({
+    ...placement(index === 24 ? 101 : index === 25 ? 102 : 101 + index), zone: 'BUNDLE',
+    blockNo: Math.floor(index / 2) + 1, position: index + 1, placementId: 5000 + index,
+  })), { ...placement(150), zone: 'BANNER', placementId: 6000 });
+  const fbt = "document.querySelector('[aria-label=\"FBT zone\"]')";
+  const bundlesInEditor = "document.querySelector('[aria-label=\"BUNDLE zone\"]')";
+  const fbtSearch = '[aria-label="Search groups in Frequently bought together"]';
+  const bundleSearch = '[aria-label="Search groups in Product bundles"]';
+  await go('/layouts-campaigns');
+  await until(`${fbt}?.textContent.includes('Groups 1–10 of 12')`);
+  await until(`${bundlesInEditor}?.textContent.includes('Groups 1–10 of 13')`);
+  assert.equal(await evaluate(`${fbt}.querySelectorAll('article').length`), 10);
+  assert.equal(await evaluate("!!document.querySelector('[aria-label=\"BANNER zone\"] .f07-group-browser')"), false);
+  await evaluate(`${fbt}.querySelector('article button.f07-collapse-toggle').click()`);
+  await evaluate(`${fbt}.querySelectorAll('article button.f07-collapse-toggle')[1].click()`);
+  assert.equal(await evaluate(`${fbt}.querySelectorAll('article button[aria-expanded=true]').length`), 1);
+  await click('Next groups in Frequently bought together');
+  await until(`${fbt}.textContent.includes('Groups 11–12 of 12')`);
+  assert.equal(await evaluate(`${bundlesInEditor}.querySelectorAll('article').length`), 10);
+  await setValue(fbtSearch, 'SKU-23');
+  await until(`${fbt}.textContent.includes('Groups 1–1 of 1') && !!${fbt}.querySelector('#f07-layout-b-FBT-12')`);
+  await setValue(fbtSearch, '');
+  await click('Needs review in Frequently bought together (1)');
+  await until(`${fbt}.querySelectorAll('article').length === 1 && !!${fbt}.querySelector('#f07-layout-b-FBT-12')`);
+  await click('Bundle 2');
+  await evaluate("document.querySelector('#f07-layout-b-BUNDLE-2 [aria-label=\"Actions for product 103\"]').click()");
+  await setValue('#f07-layout-b-BUNDLE-2 [aria-label="Block for product 103"]', '12');
+  await click('Next groups in Product bundles');
+  await click('Bundle 12');
+  await until("document.querySelector('#f07-layout-b-BUNDLE-12')?.innerText.includes('Product 103')");
+  await openOffers();
+  await until("!document.querySelector('#f07-panel-offers').hidden && document.querySelector('.f07-unsaved-banner')?.textContent.includes('before changing its offers')");
+  assert.equal(await evaluate("document.querySelector('#f07-panel-offers [aria-label=\"Add offer to current layout\"]').disabled"), true);
+  await click('Layout');
+  await until("document.querySelector('#f07-layout-b-BUNDLE-12')?.innerText.includes('Product 103')", 'Switching tabs preserves unsaved moves and the open bundle page');
+  await setValue(bundleSearch, 'Product 104');
+  await until(`${bundlesInEditor}.querySelectorAll('article').length === 1`);
+  await evaluate("document.querySelector('.f07-conflict-links a[href=\"#f07-layout-b-BUNDLE-13\"]').click()");
+  await until("document.querySelector('#f07-layout-b-BUNDLE-13 .f07-collapse-toggle')?.getAttribute('aria-expanded') === 'true'");
+  assert.equal(await evaluate(`${fbt}.querySelectorAll('article').length`), 1, 'Bundle navigation preserves the FBT review filter');
+  checks.push('Large sections page independently, filter groups, move products across pages, and open duplicate groups from validation');
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS', checks, realBackendWrites: 0, artifacts }, null, 2));
 } finally { ws?.close(); chrome.kill(); }

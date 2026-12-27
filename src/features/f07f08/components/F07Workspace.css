@@ -51,9 +51,31 @@
 .f08-reject-field > label { margin-bottom: 2px; font-weight: 650; color: var(--hupm-text-main) }
 .f08-reject-help { display: flex; justify-content: space-between; flex-wrap: wrap; gap: 4px 12px }
 .f08-reject-actions { justify-content: flex-end; margin-top: 16px }
-.f08-rejection-banner > div { min-width: 0 }
-.f08-rejection-text { margin: 4px 0; white-space: pre-wrap; overflow-wrap: anywhere }
-.f08-rejection-meta { margin: 4px 0 10px }
+.f08-rejection-banner {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 14px;
+  margin: 0 0 12px;
+  padding: 7px 12px;
+  border: 1px solid #e8d49d;
+  border-radius: 10px;
+  background: #fff8e8;
+  color: #7b6330;
+}
+.f08-rejection-banner h2 { display: flex; align-items: center; gap: 8px; margin: 0; font-size: 13px; font-weight: 700 }
+.f08-rejection-banner h2 svg { flex: none }
+.f08-rejection-text { min-width: 0; margin: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; font-size: 13px }
+.f07-workspace .f08-rejection-banner .f07-button { min-height: 36px; padding: 4px 10px; white-space: nowrap; font-size: 12px }
+.f07-status-preparing { background: var(--hupm-forest-subtle); color: var(--hupm-forest) }
+.f08-history-dialog[open] { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 12px; width: min(600px, calc(100% - 24px)); max-height: calc(100dvh - 24px); overflow: hidden }
+.f08-history-dialog .f07-panel-heading { align-items: flex-start }
+.f08-history-dialog .f07-panel-heading p { margin: 4px 0 0; overflow-wrap: anywhere }
+.f08-history-scroll { overflow-y: auto; overscroll-behavior: contain }
+@media(max-width: 640px) {
+  .f08-rejection-banner { grid-template-columns: minmax(0, 1fr) auto }
+  .f08-rejection-text { grid-area: 2 / 1 / 3 / -1; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; white-space: normal; overflow-wrap: anywhere }
+}
 .f08-reject-field textarea:focus { outline: 2px solid var(--hupm-forest); outline-offset: 2px }
 
 .f07-cross-sell-anchor { margin: 8px 0; padding: 6px 8px; background: var(--hupm-forest-subtle); color: var(--hupm-forest); border-radius: 6px; overflow-wrap: anywhere }
@@ -440,6 +462,10 @@
 .f07-validation li[id] { scroll-margin-top: 90px; }
 
 .f07-offer-block-heading { flex-wrap: wrap; }
+.f07-group-browser, .f07-group-pagination { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+.f07-group-browser .f07-search { flex: 1 1 190px; margin: 0; }
+.f07-group-browser button[aria-pressed=true] { background: var(--hupm-forest-subtle); border-color: var(--hupm-forest); }
+.f07-group-pagination { justify-content: space-between; color: var(--muted); font-size: 13px; }
 .f07-workspace .f07-placement-offer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
 .f07-placement-details .f07-placement-offer { margin-top: 6px; }
 .f07-saved-offer {
@@ -664,11 +690,15 @@
 .f07-canvas-block.is-invalid .f07-block-warning,
 .f07-zone-counts .f07-block-warning { color: var(--hupm-error, #b42318); }
 
-.f07-manage-offers { margin-bottom: 16px; overflow: hidden; }
-.f07-manage-offers summary {
-  padding: 12px 20px;
+.f07-tab-count {
+  min-width: 22px;
+  padding: 2px 6px;
+  border-radius: 999px;
+  background: var(--hupm-forest-subtle);
   color: var(--hupm-forest);
-  cursor: pointer;
-  font-weight: 650;
+  text-align: center;
+  font-size: 12px;
+  line-height: 1.5;
 }
-.f07-manage-offers > .f07-panel { margin: 0; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+.f07-offers-toolbar { display: flex; margin-bottom: 12px; }
+@media(max-width: 520px) { .f07-journey .f07-tabs { gap: 10px; justify-content: flex-start; } }
