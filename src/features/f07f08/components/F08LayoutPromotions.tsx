@@ -68,7 +68,7 @@ export function F08LayoutPromotions({ campaignId, layouts, selectedLayoutId, edi
     void promotionApi.detail(campaignId, quickPromotionId, controller.signal).then(record => {
       if (controller.signal.aborted) return;
       if (record.layoutId !== selectedLayoutId || promotionTargetKey(record) !== quickTargetKey || record.activatedAt) {
-        throw new Error('This offer has changed. Reopen it from Manage offers.');
+        throw new Error('This offer has changed. Reopen it from the Offers tab.');
       }
       setDraft(savedDraft(record));
       setEditing(record);
