@@ -1,4 +1,4 @@
-import type { EligibilityV2, RecEligibility, RecExpiryPage, RecGenerationResult, RecPolicy, RecPolicyRequest, RecView } from '../src/features/f06/f06.types';
+import type { EligibilityV2, RecEligibility, RecExpiryPage, RecGenerationResult, RecPolicy, RecPolicyRequest, RecRunSummary, RecView } from '../src/features/f06/f06.types';
 
 // Test-only wire fixtures. No runtime service imports these values.
 export const policy: RecPolicy = {
@@ -54,3 +54,18 @@ export function expiryPage(): RecExpiryPage {
     timeZone: 'Asia/Ho_Chi_Minh', checkedAt: '2026-11-06T17:00:01Z', warnings: ['Product 32: missing required expiry metadata']
   };
 }
+export const runSummary = (): RecRunSummary => ({
+  miningRunId: 42, snapshotId: 2, minedGroups: 9, usedGroups: 4, generationState: 'UP_TO_DATE',
+  lastGeneration: { generatedAt: '2026-12-28T02:00:00Z', policyVersion: 1, ruleVersion: 'F06_RULES_V2' },
+  types: [
+    { type: 'BUNDLE', created: 4, reused: 0, skippedGroups: 5, skippedChecks: 5, skipReasons: [
+      { reason: 'PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS', groups: 3, checks: 3 }, { reason: 'SUPPORT_POLICY_NOT_MET', groups: 2, checks: 2 }],
+      approved: 2, rejected: 1, pending: 1, hiddenPending: 0, approvalRate: 0.6667 },
+    { type: 'CROSS_SELL', created: 3, reused: 1, skippedGroups: 2, skippedChecks: 5, skipReasons: [{ reason: 'LIFT_NOT_ABOVE_ONE', groups: 2, checks: 5 }],
+      approved: 0, rejected: 0, pending: 4, hiddenPending: 1, approvalRate: null },
+    { type: 'FBT', created: 0, reused: 0, skippedGroups: 9, skippedChecks: 9, skipReasons: [{ reason: 'SUPPORT_POLICY_NOT_MET', groups: 9, checks: 9 }],
+      approved: 0, rejected: 0, pending: 0, hiddenPending: 0, approvalRate: null },
+    { type: 'BANNER', created: 9, reused: 0, skippedGroups: 0, skippedChecks: 0, skipReasons: [],
+      approved: 0, rejected: 2, pending: 7, hiddenPending: 0, approvalRate: 0 }
+  ]
+});

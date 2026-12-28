@@ -1,4 +1,4 @@
-import type { RecExpiryPage, RecGenerationResult, RecPage, RecPolicy, RecView } from './f06.types';
+import type { RecExpiryPage, RecGenerationResult, RecPage, RecPolicy, RecRunSummary, RecView } from './f06.types';
 import { INT32_MAX, REC_TYPES, REVIEW_STATUSES } from './f06.validation';
 import { ExactRecommendationNumber } from './f06.numbers';
 
@@ -67,6 +67,15 @@ const generation = shape({
 });
 const page = shape({ page: int32Count, pageSize: integer(1, 100), totalElements: count });
 const recPage = shape({ items: array(view), ordering: oneOf(['CREATED_DESC', 'RANKED_WITHIN_SOURCE_RUN']) });
+const runSummary = shape({
+  miningRunId: id, snapshotId: int32Id, minedGroups: int32Count, usedGroups: int32Count,
+  generationState: oneOf(['NOT_GENERATED', 'UP_TO_DATE', 'RULES_CHANGED']),
+  lastGeneration: nullable(shape({ generatedAt: text, policyVersion: id, ruleVersion: text })),
+  types: array(shape({ type: recType, created: nullable(int32Count), reused: nullable(int32Count),
+    skippedGroups: nullable(int32Count), skippedChecks: nullable(int32Count),
+    skipReasons: nullable(array(shape({ reason: text, groups: int32Count, checks: int32Count }))),
+    approved: int32Count, rejected: int32Count, pending: int32Count, hiddenPending: int32Count, approvalRate: nullable(decimal) }))
+});
 const expiryPage = shape({
   asOfDate: text, timeZone: text, checkedAt: text, warnings: strings,
   items: array(shape({ productId: int32Id, batchId: int32Id, pushDay: text, expiryDate: nullable(text),
@@ -75,5 +84,6 @@ const expiryPage = shape({
 export const isRecPolicy = (value: unknown): value is RecPolicy => policy(value);
 export const isRecView = (value: unknown): value is RecView => view(value);
 export const isRecGenerationResult = (value: unknown): value is RecGenerationResult => generation(value);
+export const isRecRunSummary = (value: unknown): value is RecRunSummary => runSummary(value);
 export const isRecPage = (value: unknown): value is RecPage => page(value) && recPage(value);
 export const isRecExpiryPage = (value: unknown): value is RecExpiryPage => page(value) && expiryPage(value);

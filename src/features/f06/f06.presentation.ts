@@ -9,6 +9,18 @@ export const recommendationTypeCopy: Record<RecType, { title: string; descriptio
   BANNER: { title: 'Banner', description: 'Identify products or groups worth considering for promotion.', purpose: 'Promotional candidate' }
 };
 
+const skipReasons: Record<string, string> = {
+  PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS: 'This type needs at least two products. The group has only one.',
+  BUNDLE_EXCEEDS_MAX_SIZE: 'The group has more products than the store’s bundle size limit.',
+  TRANSACTION_EVIDENCE_UNAVAILABLE: 'There is not enough purchase history to check this type.',
+  SUPPORT_POLICY_NOT_MET: 'These products were not bought together often enough to meet the store’s rules.',
+  CONFIDENCE_POLICY_NOT_MET: 'Shoppers who bought the main product did not buy the others often enough to meet the store’s rules.',
+  LIFT_NOT_ABOVE_ONE: 'The main product and the others were not bought together more often than expected by chance.',
+  BANNER_BELOW_TOP_N: 'Other groups of this analysis have a higher weighted value. Only the top groups become banners.'
+};
+export const skipReasonText = (reason: string): string => skipReasons[reason]
+  ?? reason.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase()) + '.';
+
 export function crossSellDirection(item: Pick<RecView, 'type' | 'anchorProductId' | 'productIds'>) {
   if (item.type !== 'CROSS_SELL' || item.anchorProductId === null || !item.productIds.includes(item.anchorProductId)) return null;
   const targets = item.productIds.filter(id => id !== item.anchorProductId);

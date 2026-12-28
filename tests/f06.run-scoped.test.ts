@@ -204,21 +204,21 @@ test('reused approved candidates retain their identity, decision, source relatio
   const f=setup(t);const saved=recommendation({recommendationId:900,reviewStatus:'APPROVED',version:8,utility:(parseRecommendationJson('{"utility":12345678901.123456}') as RecView).utility,sources:[...recommendation().sources,{...recommendation().sources[0],runId:43}]});
   const frozen=JSON.stringify({...saved,utility:String(saved.utility)});f.list.mock.mockImplementation(async()=>({items:[saved],page:0,pageSize:20,totalElements:1,ordering:'RANKED_WITHIN_SOURCE_RUN' as const}));f.browser.start(false);await f.browser.selectSource(43);
   assert.equal(f.browser.getSnapshot().list?.items[0],saved);assert.equal(JSON.stringify({...saved,utility:String(saved.utility)}),frozen);assert.equal(f.generate.mock.callCount(),0);
-  const html=renderToStaticMarkup(createElement(F06GenerationToast,{result:{...generation,createdCount:0,reusedCount:1},onDismiss:()=>{}}));assert.ok(html.includes('0 created · 1 reused · 1 skipped'));assert.equal(html.includes('recommendation references'),false);
+  const html=renderToStaticMarkup(createElement(F06GenerationToast,{result:{...generation,createdCount:0,reusedCount:1},onDismiss:()=>{}}));assert.ok(html.includes('0 created · 1 reused · 1 group with skips (1 check)'));assert.equal(html.includes('recommendation references'),false);
 });
 test('generation toast shows exactly two text lines and omits zero reuse and skipped reasons',()=>{
   const summary=(result:typeof generation)=>renderToStaticMarkup(createElement(F06GenerationToast,{result,onDismiss:()=>{}}));
   const created=summary({...generation,createdCount:9,skipped:[]});
   assert.match(created,/Recommendations generated/);
-  assert.match(created,/9 created · 0 skipped/);
+  assert.match(created,/9 created · 0 groups with skips/);
   assert.doesNotMatch(created,/reused|need review|<details|<summary/);
   const mixed=summary({...generation,reusedCount:2,skipped:[...generation.skipped,...generation.skipped.map(item=>({...item,patternId:84}))]});
-  assert.match(mixed,/1 created · 2 reused · 2 skipped/);
+  assert.match(mixed,/1 created · 2 reused · 2 groups with skips \(2 checks\)/);
   assert.equal((mixed.match(/<p /g)??[]).length,2);
   assert.doesNotMatch(mixed,/<details|<summary|PATTERN_REQUIRES|This format needs/);
   assert.match(mixed,/Dismiss generation notification/);
   const empty=summary({...generation,createdCount:0,reusedCount:0,recommendationIds:[],skipped:[]});
-  assert.match(empty,/0 created · 0 skipped/);
+  assert.match(empty,/0 created · 0 groups with skips/);
   assert.doesNotMatch(empty,/reused|need review/);
 });
 test('F05 completed displayed run exposes primary navigation only to its own Store roles',t=>{

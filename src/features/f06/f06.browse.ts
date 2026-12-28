@@ -6,7 +6,7 @@ import { readRecommendationSource } from './f06.source';
 import { recommendationError } from './f06.errors';
 import type { Page, RequestView, RunView } from '../f05/f05.types';
 import { f06Api, F06ApiError } from './f06.api';
-import type { RecListParams, RecPage, RecView, RecType } from './f06.types';
+import type { RecListParams, RecPage, RecRunSummary, RecView, RecType } from './f06.types';
 import { INT32_MAX, REC_TYPES, REVIEW_STATUSES, recommendationInteger, validateReview } from './f06.validation';
 import { f07f08Api } from '../f07f08/f07f08.api';
 
@@ -33,6 +33,10 @@ export interface RecommendationBrowseState {
   typeCountRevision?: number;
   typeCounts?: Partial<Record<'all' | 'approved', Partial<Record<RecType, number>>>>;
   readyTotal?: number;
+  summary?: RecRunSummary | null;
+  summaryError?: string;
+  /** Raised after every generation or review; the mounted dashboard then reads the summary again. */
+  summaryRevision?: number;
   libraryView?: 'all' | 'approved';
   allReviewStatus?: RecListParams['reviewStatus'];
   list: RecPage | null;
@@ -81,7 +85,7 @@ const initial = (): RecommendationBrowseState => ({
    reviewAction:null,reviewToast:'',reviewRecheckId:null,reviewPending: false,reviewNeedsRefresh:false, reviewError: '', reviewNotice: '',
   reviewedId:null,nextLoading:false,nextError:'',nextMessage:''
 });
-type ReadKind = 'counts' | 'availability' | 'layout' | 'next' | 'source' | 'list' | 'detail' | 'names' | 'listNames' | 'requests' | 'runs' | 'review';
+type ReadKind = 'summary' | 'counts' | 'availability' | 'layout' | 'next' | 'source' | 'list' | 'detail' | 'names' | 'listNames' | 'requests' | 'runs' | 'review';
 /** State for one mounted dashboard. Reviews share one direct, guarded workflow.
  * No polling or client ranking. Every late result is context-fenced.
  */
@@ -135,7 +139,7 @@ export class RecommendationBrowser {
   }
   private syncContext = () => {
     if (scopeKey() === this.scope) return;
-    this.abort('counts','availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
+    this.abort('summary','counts','availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
     this.productNames.clear(); this.productImages.clear();
     this.scope = scopeKey();
     this.state = initial(); this.update({});
@@ -150,7 +154,7 @@ export class RecommendationBrowser {
     if (loadChoices && this.allowed()) void this.loadRequests(0);
   };
   stop = () => {
-    this.active = false; this.abort('counts','availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
+    this.active = false; this.abort('summary','counts','availability','layout','next','source', 'list', 'detail', 'names', 'listNames', 'requests', 'runs', 'review');
     this.productNames.clear(); this.productImages.clear();
     this.unsubscribeAuth?.(); this.unsubscribeAuth = null;
   };
@@ -225,9 +229,22 @@ export class RecommendationBrowser {
       this.update({ typeCounts: { ...this.state.typeCounts, [view]: Object.fromEntries(entries.filter(entry => entry !== undefined)) } });
     }
   };
+  loadSummary = async () => {
+    const run = this.state.sourceRun;
+    if (!run || !this.allowed()) return;
+    const job = this.begin('summary');
+    try {
+      const summary = await f06Api.summary(run.runId, job.signal);
+      if (job.current() && this.state.sourceRun === run) this.update({ summary, summaryError: '' });
+    } catch {
+      // Statistics never block the library.
+      if (job.current()) this.update({ summary: null, summaryError: 'Results of the last generation are not available right now.' });
+    }
+  };
   private async readLayoutReadiness() {
     const {sourceRun:run,runTotal}=this.state;
     if(!run||runTotal===null)return;
+    this.update({ summaryRevision: (this.state.summaryRevision ?? 0) + 1 });
     const job=this.begin('layout');
     if (runTotal === 0) {
       this.update({ layoutReadiness: 'no-recommendations', approvedTotal: 0, readyTotal: 0 });
@@ -330,9 +347,9 @@ export class RecommendationBrowser {
   selectSource = async (runId:number) => {
     if(!this.allowed())return;
     this.abort('review');this.update({reviewPending:false});
-    this.closeDetail();this.abort('counts','availability','layout','next','list','listNames','requests','runs','names');
+    this.closeDetail();this.abort('summary','counts','availability','layout','next','list','listNames','requests','runs','names');
     const job=this.begin('source');
-    this.update({reviewNeedsRefresh:false,reviewRecheckId:null,mode:'ranked',miningRunId:null,sourceRun:null,sourceLoading:true,refreshing:false,runTotal:null,availabilityLoading:false,availabilityError:'',layoutReadiness:undefined,approvedTotal:undefined,readyTotal:undefined,typeCounts:undefined,libraryView:'all',allReviewStatus:undefined,page:0,filters:{pageSize:20,type:'BUNDLE'},request:null,runs:[],list:null,error:'',loading:false,requestsLoading:false,runsLoading:false,listNames:{},images:{}});
+    this.update({reviewNeedsRefresh:false,reviewRecheckId:null,mode:'ranked',miningRunId:null,sourceRun:null,sourceLoading:true,refreshing:false,runTotal:null,availabilityLoading:false,availabilityError:'',layoutReadiness:undefined,approvedTotal:undefined,readyTotal:undefined,typeCounts:undefined,summary:undefined,summaryError:'',libraryView:'all',allReviewStatus:undefined,page:0,filters:{pageSize:20,type:'BUNDLE'},request:null,runs:[],list:null,error:'',loading:false,requestsLoading:false,runsLoading:false,listNames:{},images:{}});
     try {
       const {request,run}=await readRecommendationSource(runId,job.signal);
       if(!job.current())return;
@@ -343,7 +360,7 @@ export class RecommendationBrowser {
   loadRequests = async (page = this.state.requestPage) => {
     if (!this.allowed() || this.state.mode !== 'ranked') return;
     this.abort('review');this.update({reviewPending:false});
-    this.closeDetail(); this.abort('counts','availability','layout','next','source', 'list', 'listNames', 'names', 'runs');
+    this.closeDetail(); this.abort('summary','counts','availability','layout','next','source', 'list', 'listNames', 'names', 'runs');
     const job = this.begin('requests');
     this.update({ requestPage: page, requests: null, requestsLoading: true, refreshing: false, requestsError: '',
       request: null, runs: [], runsLoading: false, runsError: '', miningRunId: null, sourceRun:null,sourceLoading:false,runTotal:null,availabilityLoading:false,availabilityError:'',page: 0, list: null, loading: false, error: '',listNames:{},images:{} });
@@ -360,7 +377,7 @@ export class RecommendationBrowser {
     if (!this.allowed() || this.state.reviewPending || this.state.mode !== 'ranked') return;
     const request = this.state.requests?.items.find(item => item.requestId === id);
     if (!request) return;
-    this.closeDetail(); this.abort('counts','availability','layout','next','source','list','listNames','names');
+    this.closeDetail(); this.abort('summary','counts','availability','layout','next','source','list','listNames','names');
     const job = this.begin('runs');
     this.update({ request, runs: [], runsLoading: true, runsError: '', miningRunId: null, sourceRun:null,sourceLoading:false,runTotal:null,availabilityLoading:false,availabilityError:'',page: 0, list: null, loading: false, error: '' });
     try {

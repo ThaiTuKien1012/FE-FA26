@@ -94,6 +94,34 @@ export interface RecGenerationResult {
   recommendationIds: Int64[];
   skipped: RecSkipped[];
 }
+export type RecGenerationState = 'NOT_GENERATED' | 'UP_TO_DATE' | 'RULES_CHANGED';
+/** Groups with this reason, then checks: a cross-sell checks one group once per main product. */
+export interface RecSkipReason { reason: string; groups: Int32; checks: Int32; }
+export interface RecTypeSummary {
+  type: RecType;
+  /** The five fields of the last generation are null when it was never recorded. */
+  created: Int32 | null;
+  reused: Int32 | null;
+  skippedGroups: Int32 | null;
+  skippedChecks: Int32 | null;
+  skipReasons: RecSkipReason[] | null;
+  approved: Int32;
+  rejected: Int32;
+  pending: Int32;
+  hiddenPending: Int32;
+  /** Approved out of all reviewed groups; null before the first review. */
+  approvalRate: Decimal | null;
+}
+export interface RecRunSummary {
+  miningRunId: Int64;
+  snapshotId: Int32;
+  minedGroups: Int32;
+  /** Groups with at least one recommendation other than BANNER, each counted once. */
+  usedGroups: Int32;
+  generationState: RecGenerationState;
+  lastGeneration: { generatedAt: string; policyVersion: Int64; ruleVersion: string } | null;
+  types: RecTypeSummary[];
+}
 export interface RecReview {
   oldStatus: ReviewStatus;
   newStatus: ReviewStatus;

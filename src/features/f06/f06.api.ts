@@ -1,9 +1,9 @@
 import { f05Api, F05ApiError } from '../f05/f05.api';
 import { authService } from '../../services/authService';
 import { assertRecommendationSession, F06ApiError, recommendationRequest, recommendationSession, requireRecommendationRole } from './f06.http';
-import { isRecExpiryPage, isRecGenerationResult, isRecPage, isRecPolicy, isRecView } from './f06.read-contracts';
+import { isRecExpiryPage, isRecGenerationResult, isRecPage, isRecPolicy, isRecRunSummary, isRecView } from './f06.read-contracts';
 import { INT32_MAX, REC_TYPES, REVIEW_STATUSES, recommendationFields, recommendationInteger, validateGeneration, validatePolicy, validateReview } from './f06.validation';
-import type { RecExpiryPage, RecExpiryParams, RecGenerateRequest, RecGenerationResult, RecListParams, RecPage, RecPolicy, RecPolicyRequest, RecReviewRequest, RecView } from './f06.types';
+import type { RecExpiryPage, RecExpiryParams, RecGenerateRequest, RecGenerationResult, RecListParams, RecPage, RecPolicy, RecPolicyRequest, RecReviewRequest, RecRunSummary, RecView } from './f06.types';
 export { F06ApiError } from './f06.http';
 
 function assertResponse(valid: boolean): asserts valid {
@@ -72,6 +72,14 @@ export const f06Api = {
     const ordering = params.miningRunId === undefined ? 'CREATED_DESC' : 'RANKED_WITHIN_SOURCE_RUN';
     const result = await recommendationRequest<unknown>(`?${query}`, { signal });
     assertResponse(isRecPage(result) && matchingPage(result, page, pageSize) && result.ordering === ordering && result.items.every(item => ownStore(item.storeId)));
+    return result;
+  },
+  /** What the last generation of one analysis did, and the review decisions so far. */
+  async summary(miningRunId: number, signal?: AbortSignal): Promise<RecRunSummary> {
+    requireRecommendationRole();
+    recommendationInteger(miningRunId, 'miningRunId');
+    const result = await recommendationRequest<unknown>(`/summary?miningRunId=${miningRunId}`, { signal });
+    assertResponse(isRecRunSummary(result) && result.miningRunId === miningRunId);
     return result;
   },
   async get(id: number, signal?: AbortSignal): Promise<RecView> {
