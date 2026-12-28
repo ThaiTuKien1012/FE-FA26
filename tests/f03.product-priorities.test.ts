@@ -49,6 +49,15 @@ test('an inactive product shows its real stock, never as sellable, and its own r
   assert.doesNotMatch(active, /inactive|Out of stock/);
 });
 
+test('only an active product says that the stock priority is applied while stock is available', () => {
+  const html = (productStatus: 'ACTIVE' | 'INACTIVE') => renderToStaticMarkup(createElement(ProductPriorityContent, {
+    scores: { ...structuredClone(scores), prioritySource: 'STOCK', priorityValue: 0, productStatus } }));
+  assert.ok(html('ACTIVE').includes('Applied while sellable stock is available.'));
+  const inactive = html('INACTIVE');
+  assert.ok(inactive.includes('Stock Priority · STOCK'));
+  assert.equal(inactive.includes('Applied while'), false);
+});
+
 test('a stock-priority product shows no expiry figures under Sales and stock', () => {
   const stock = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: { ...structuredClone(scores), prioritySource: 'STOCK', priorityValue: 0.7 } }));
   for (const label of ['Expiry Status', 'Stock at Risk', 'Eligible Stock']) assert.equal(stock.includes(label), false, label);
