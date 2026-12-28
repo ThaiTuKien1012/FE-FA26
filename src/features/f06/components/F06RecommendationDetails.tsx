@@ -28,7 +28,7 @@ function Percent({value}:{value:Parameters<typeof detailPercentage>[0]}){const p
 export function F06RecommendationDetailContent({item,names={},images={},savedNotice}:{compact?:boolean;technical?:boolean;item:RecView;names?:Record<number,string>;images?:Record<number,string>;reviewContent?:ReactNode;savedNotice?:string}){
  const direction=crossSellDirection(item),evidence=recommendationPurchaseEvidence(item,names),single=item.productIds.length===1,check=item.currentEligibility;
  const fields:[string,ReactNode,string][]=[
-  [single?'Times purchased':'Bought together',evidence.countsAvailable?recommendationNumber(item.evidence.supportCount)+' transactions':'Unavailable',evidence.countsAvailable?'Out of '+recommendationNumber(item.evidence.totalTransactions)+' analyzed':'Historical purchase data unavailable'],
+  [single?'Times purchased':'Bought together',evidence.countsAvailable?recommendationNumber(item.evidence.supportCount)+(item.evidence.supportCount===1?' transaction':' transactions'):'Unavailable',evidence.countsAvailable?'Out of '+recommendationNumber(item.evidence.totalTransactions)+' analyzed':'Historical purchase data unavailable'],
   ['Purchase frequency',evidence.countsAvailable&&item.evidence.supportRatio!==null?<Percent value={item.evidence.supportRatio}/>:'Unavailable','Of all analyzed transactions']
  ];
  if(direction)fields.push(['Add-on purchase rate',evidence.directionalAvailable?<Percent value={item.evidence.confidence}/>:'Unavailable',evidence.directionalAvailable?recommendationNumber(item.evidence.supportCount)+' of '+recommendationNumber(item.evidence.anchorSupportCount)+' purchases included add-ons':'Add-on purchase data unavailable']);

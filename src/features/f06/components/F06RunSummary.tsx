@@ -29,7 +29,7 @@ export function F06RunSummary({ summary, error = '', onGenerate }: { summary: Re
     <details className="mt-3 text-sm"><summary className="cursor-pointer text-xs font-semibold text-[#356B54]">Why some groups were skipped</summary>
       {!recorded.length ? <p className="mt-2 text-xs text-[#6D7974]">Not available. The reasons were not recorded for this analysis.</p>
         : !skipped.length ? <p className="mt-2 text-xs text-[#6D7974]">Nothing was skipped.</p>
-        : <><div className="mt-2 max-h-80 overflow-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Reasons for skipped groups</caption>
+        : <><div className="mt-2 max-h-[28rem] overflow-auto"><table className="w-full text-left text-xs"><caption className="sr-only">Reasons for skipped groups</caption>
           <thead className="sticky top-0 bg-[#FAF8F5] text-[#6D7974]"><tr><th scope="col" className={head}>Type</th><th scope="col" className={head}>Why it was not used</th><th scope="col" className={head + numeric}>Groups</th><th scope="col" className={head + numeric}>Checks</th></tr></thead>
           <tbody>{skipped.map(row => <tr key={row.type + row.reason} className="border-t border-[#E7E2D8] align-top"><td className={cell}>{recommendationTypeCopy[row.type].title}</td><td className={cell + ' min-w-52'}>{skipReasonText(row.reason)}</td><td className={cell + numeric}>{recommendationNumber(row.groups)}</td><td className={cell + numeric}>{recommendationNumber(row.checks)}</td></tr>)}</tbody>
         </table></div><p className="mt-2 text-xs leading-5 text-[#6D7974]">A cross-sell checks a group once for each main product, so one group can have several checks.</p></>}
