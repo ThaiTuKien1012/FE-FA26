@@ -112,7 +112,7 @@ async function login(role='MERCHANDISER',storeId=1,runId=null){
   await until(`location.pathname+location.search===${JSON.stringify(destination)} && !!document.querySelector("#f06-library-tab")`,'Recommendations route and heading rendered');
   await has('Recommendations');
 }
-async function close(title){const selector='button[aria-label="Close '+title+'"]';await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');await until('!document.querySelector('+JSON.stringify(selector)+')','Closed '+title);}
+async function close(title){const selector='button[aria-label="Close '+title+'"]';await until('document.querySelector('+JSON.stringify(selector)+')?.disabled===false','Close '+title+' is enabled again');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');await until('!document.querySelector('+JSON.stringify(selector)+')','Closed '+title);}
 const writes=()=>calls.filter(call=>!['GET','HEAD'].includes(call.method)&&!call.path.startsWith('/api/auth/'));
 try{
   const ws = new WebSocket(await waitForDevToolsPage(profile));
