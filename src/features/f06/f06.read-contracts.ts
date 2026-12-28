@@ -31,13 +31,14 @@ const policy = shape({
 });
 const productEligibility = {
   productId: int32Id, productStatus: text, sellableQuantity: count,
-  status: eligibilityStatus, expiryPriorityScore: nullable(decimal), expiryStatus: text, warnings: strings
+  status: eligibilityStatus, expiryPriorityScore: nullable(decimal), expiryStatus: text, warnings: strings,
+  prioritySource: optional(nullable(oneOf(['EXPIRY', 'STOCK']))), priorityValue: optional(nullable(decimal))
 };
 const eligibilityFields = {
   status: eligibilityStatus, checkedAt: text, asOfDate: text, timeZone: text, warnings: strings, fingerprint: text,
 };
 const legacyEligibility = shape({ ...eligibilityFields, products: array(shape({ ...productEligibility, expiryPushDays: int32Count })) });
-const eligibilityV2 = shape({ ...eligibilityFields, scoringVersion: oneOf(['W2_EXPIRY_SEASON_V1']), products: array(shape(productEligibility)) });
+const eligibilityV2 = shape({ ...eligibilityFields, scoringVersion: oneOf(['W2_EXPIRY_SEASON_V1', 'W2_EXPIRY_STOCK_SEASON_V1']), products: array(shape(productEligibility)) });
 // Match the backend's stored-evidence dispatcher. Unknown versions must never
 // fall back to V1, even if a payload happens to contain the legacy fields.
 const eligibility: Check = value => object(value) && (value.scoringVersion == null ? legacyEligibility(value) : eligibilityV2(value));

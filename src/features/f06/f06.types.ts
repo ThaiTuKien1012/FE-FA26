@@ -55,9 +55,13 @@ export interface RecEligibility {
   warnings: string[];
   fingerprint: string;
 }
-export type ProductEligibilityV2 = Omit<RecProductEligibility, 'expiryPushDays'>;
+/** The priority fields are absent in evidence saved before W2_EXPIRY_STOCK_SEASON_V1 and for an unavailable product. */
+export type ProductEligibilityV2 = Omit<RecProductEligibility, 'expiryPushDays'> & {
+  prioritySource?: 'EXPIRY' | 'STOCK' | null;
+  priorityValue?: Decimal | null;
+};
 export interface EligibilityV2 extends Omit<RecEligibility, 'products' | 'scoringVersion'> {
-  scoringVersion: 'W2_EXPIRY_SEASON_V1';
+  scoringVersion: 'W2_EXPIRY_SEASON_V1' | 'W2_EXPIRY_STOCK_SEASON_V1';
   products: ProductEligibilityV2[];
 }
 export type EligibilityEvidence = RecEligibility | EligibilityV2;
