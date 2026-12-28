@@ -48,3 +48,11 @@ test('an inactive product shows its real stock, never as sellable, and its own r
   assert.match(active, /Sellable units on hand<\/dt><dd[^>]*>12</);
   assert.doesNotMatch(active, /inactive|Out of stock/);
 });
+
+test('a stock-priority product shows no expiry figures under Sales and stock', () => {
+  const stock = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: { ...structuredClone(scores), prioritySource: 'STOCK', priorityValue: 0.7 } }));
+  for (const label of ['Expiry Status', 'Stock at Risk', 'Eligible Stock']) assert.equal(stock.includes(label), false, label);
+  for (const label of ['Sales Window (days)', 'Units Sold', 'Daily Sales Rate']) assert.ok(stock.includes(label), label);
+  const expiry = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: { ...structuredClone(scores), prioritySource: 'EXPIRY' } }));
+  for (const label of ['Expiry Status', 'Stock at Risk', 'Eligible Stock']) assert.ok(expiry.includes(label), label);
+});

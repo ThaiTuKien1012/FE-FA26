@@ -2,7 +2,7 @@ import { StockPriorityEditor } from './StockPriorityEditor';
 import { storesApi } from '../../storeManagement/storeManagement.api';
 import { isStoreAdmin, storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
 import type { F03Decimal } from '../f03.decimal';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { AppDatePicker } from '../../../components/common/AppDatePicker';
 import { formatDate, formatDateRange } from '../../../utils/dateTime';
 import { f03Api, type F03PushPage, type F03Scores } from '../f03.api';
@@ -64,9 +64,12 @@ function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { produc
 }
 
 export function ProductPriorityContent({ scores, onManageSeasons }: { scores: F03Scores; onManageSeasons?: () => void }) {
+  const stock = scores.prioritySource === 'STOCK';
+  // Expiry figures mean nothing for a product that uses the stock priority.
+  const expiryFigures = (...figures: [string, ReactNode][]) => stock ? [] : figures;
   return <>
         <div className="mt-5 grid gap-3 lg:grid-cols-3">{[
-          scores.prioritySource === 'STOCK'
+          stock
             ? ['Stock Priority · STOCK', scores.priorityValue, 'Applied while sellable stock is available.']
             : ['Expiry Risk · EXPIRY', scores.expiryRisk, 'Share of eligible stock at risk of remaining unsold by its Push Day.'],
           ['Seasonal Priority', scores.seasonWeight, 'Priority from the active season selected for this product.'],
@@ -83,9 +86,9 @@ export function ProductPriorityContent({ scores, onManageSeasons }: { scores: F0
           {onManageSeasons && <Button className={secondary + ' mt-3'} onClick={onManageSeasons}>Manage Seasons</Button>}
         </details>
         <details className="mt-4 text-sm"><summary className="cursor-pointer font-semibold text-[#356b54]">Sales and stock</summary><div className="mt-3"><Metrics values={[
-          ['Expiry Status', readable(scores.expiryStatus)], ['Sales Window (days)', scores.expiryEvidence.salesWindowDays],
+          ...expiryFigures(['Expiry Status', readable(scores.expiryStatus)]), ['Sales Window (days)', scores.expiryEvidence.salesWindowDays],
           ['Units Sold', scores.expiryEvidence.unitsSold], ['Daily Sales Rate', scores.expiryEvidence.dailySalesRate],
-          ['Stock at Risk', scores.expiryEvidence.riskQuantity], ['Eligible Stock', scores.expiryEvidence.eligibleQuantity]
+          ...expiryFigures(['Stock at Risk', scores.expiryEvidence.riskQuantity], ['Eligible Stock', scores.expiryEvidence.eligibleQuantity])
         ]} /></div>{scores.batchesMissingPushDay.length > 0 && <p className="mt-3">{scores.batchesMissingPushDay.length} batches need a Push Day. Ask a Store Admin to update Inventory Batches.</p>}</details>
   </>;
 }
