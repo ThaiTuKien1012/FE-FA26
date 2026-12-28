@@ -62,3 +62,11 @@ test('a rule or policy change offers a new generation; the same rules do not', (
   assert.match(readOnly, /rules changed/); assert.doesNotMatch(readOnly, /<button/);
   assert.doesNotMatch(render(runSummary(), '', () => {}), /Generate Again|rules changed/);
 });
+test('the statistics table keeps created and reused apart and shows a dash before the first review', () => {
+  const html = render(runSummary());
+  assert.match(html, /9 groups mined · 4 used/);
+  const row = (title: string) => html.match(new RegExp(`<tr[^>]*><th[^>]*>${title}</th>(.*?)</tr>`))![1].replace(/<[^>]+>/g, '|').replace(/\|+/g, '|');
+  assert.equal(row('Bundle'), '|4|0|5|2|1|1|66.67%|');
+  assert.equal(row('Cross-sell'), '|3|1|2|0|0|4 (1 hidden)|-|');
+  assert.equal(row('Banner'), '|9|0|0|0|2|7|0%|');
+});
