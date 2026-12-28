@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { setImmediate as flush } from 'node:timers/promises';
-import { badgeText, createInbox, InboxError, notificationTime, type NotificationItem } from '../src/features/notifications/inbox';
+import { badgeText, createInbox, InboxError, notificationDate, notificationMessageParts, notificationTime, notificationTooltip, type NotificationItem } from '../src/features/notifications/inbox';
 import { InboxController, pollDelay } from '../src/features/notifications/inboxController';
 import { eventRule, events, notificationPath } from '../src/features/notifications/notificationNavigation';
 import { ROLE_PERMISSIONS, type AuthUser } from '../src/services/authService';
@@ -73,6 +73,32 @@ test('badge and English time use whole counts and the local calendar', () => {
   for (const [delta, expected] of [[0,'Just now'], [5,'5 minutes ago'], [120,'2 hours ago'], [1440,'Yesterday']] as const) {
     assert.equal(notificationTime(new Date(+now - delta * 60000).toISOString(), now), expected);
   }
+});
+
+test('date presentation uses Vietnamese day-first time and preserves relative labels', () => {
+  assert.equal(notificationDate(new Date('2026-12-28T12:00:00Z')), '28-12-2026');
+  assert.equal(notificationTooltip('2026-12-28T12:34:00Z'), '28-12-2026 19:34');
+  const now = new Date('2026-12-28T05:00:00Z');
+  assert.equal(notificationTime('2026-12-28T04:59:30Z', now), 'Just now');
+  assert.equal(notificationTime('2026-12-28T04:00:00Z', now), '1 hour ago');
+  assert.equal(notificationTime('2026-12-27T04:00:00Z', now), 'Yesterday');
+  assert.equal(notificationTime('2026-12-25T04:00:00Z', now), '25-12-2026');
+});
+
+test('notification message dates convert independently and invalid dates stay unchanged', () => {
+  const parts = notificationMessageParts('From 2026-12-28 to 2028-02-29, check 2027-02-29.');
+  assert.deepEqual(parts.map(part => part.text).join(''), 'From 28-12-2026 to 29-02-2028, check 2027-02-29.');
+  assert.deepEqual(parts.filter(part => part.date).map(part => part.text), ['28-12-2026', '29-02-2028']);
+  assert.deepEqual(notificationMessageParts('No dates here.'), [{ text: 'No dates here.', date: false, key: 0 }]);
+});
+
+test('notification date tokens preserve valid and invalid text for safe rendering', () => {
+  const message = 'Due 2026-12-28 and 2028-02-29. Invalid 2027-02-29 and 2026-13-01.';
+  const parts = message.split(/(\b\d{4}-\d{2}-\d{2}\b)/g);
+  assert.deepEqual(parts.filter((_, index) => index % 2 === 1),
+    ['2026-12-28', '2028-02-29', '2027-02-29', '2026-13-01']);
+  assert.equal(parts.join(''), message);
+  assert.equal('A message without dates'.split(/(\b\d{4}-\d{2}-\d{2}\b)/g).length, 1);
 });
 
 const routes: [keyof typeof events, AuthUser['role'], string, string | null][] = [

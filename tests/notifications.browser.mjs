@@ -234,7 +234,9 @@ try {
     unreadCount = 1;
     await toggle();
     await waitFor(`${find(dialog)}?.innerText.includes(${JSON.stringify(item.title)})`, item.title);
-    assert.ok(await evaluate(`${find(dialog)}.textContent.includes(${JSON.stringify(item.message)})`), item.type);
+    const displayMessage = item.message.replace(/\b(\d{4})-(\d{2})-(\d{2})\b/g, (_, year, month, day) =>
+      `${day}-${month}-${year}`);
+    assert.ok(await evaluate(`${find(dialog)}.textContent.includes(${JSON.stringify(displayMessage)})`), item.type);
     await press(dialog + ' li button');
     await closed();
   }
@@ -282,7 +284,7 @@ try {
     await login(next, path);
     await toggle();
     await has(rows[0].message);
-    if (rows.some(item => item.type === expiry.type)) await has(expiry.message);
+    if (rows.some(item => item.type === expiry.type)) await has('Sữa tươi Đà Lạt · Batch #9 expires on 30-12-2026.');
     for (const width of [320,375,390,420,768,1024,1280,1440]) {
       await resize(width);
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
@@ -339,7 +341,36 @@ try {
   await click('button', 'Try again');
   await has('Alert 1');
   await has('<b>Đặng</b>');
-  await resize(320);
+  const dateCases = ['2026-12-30', '2026-12-30 2027-01-05', 'No date'];
+  for (const [index, suffix] of dateCases.entries()) rows[index].message += ' ' + suffix;
+  await click('button', 'Unread');
+  await has('05-01-2027');
+  for (const width of [1440, 320]) {
+    await resize(width);
+    await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
+    for (const [index, suffix] of dateCases.entries()) {
+      const result = await evaluate(`(() => {
+        const row = ${find(dialog)}.querySelectorAll('li')[${index}];
+        const dates = [...row.querySelectorAll('span.whitespace-nowrap')];
+        return {
+          dates: dates.map(date => date.textContent),
+          fits: row.scrollWidth <= row.clientWidth,
+          singleLine: dates.every(date => getComputedStyle(date).whiteSpace === 'nowrap' && date.getClientRects().length === 1),
+          wraps: dates.every(date => date.parentElement.getBoundingClientRect().height > date.getBoundingClientRect().height),
+          safe: !row.querySelector('b') && row.textContent.includes('<b>Đặng</b>')
+        };
+      })()`);
+      assert.deepEqual(result, {
+        dates: (suffix.match(/\d{4}-\d{2}-\d{2}/g) ?? [])
+          .filter(value => !value.startsWith('2027-02-29'))
+          .map(value => value.split('-').reverse().join('-')),
+        fits: true, singleLine: true, wraps: true, safe: true,
+      });
+      if (suffix.includes('2027-02-29')) assert.ok(await evaluate(`${find(dialog)}.querySelectorAll('li')[${index}].textContent.includes('2027-02-29')`));
+    }
+  }
+  assert.match(await evaluate(`document.querySelector(${JSON.stringify(dialog + ' time[title]')})?.title`),
+    /^\d{2}-\d{2}-\d{4} \d{2}:\d{2}$/);
   await sleep(120);
   assert.ok(await evaluate(`[...${find(dialog)}.querySelectorAll('li')].every(el=>el.scrollWidth<=el.clientWidth)`));
   await click('button', 'Unread');
@@ -503,6 +534,11 @@ try {
     const reads = calls.filter(c => c.endsWith('/payment')).length;
     await openRow({ ...payment, isRead:false });
     await has(expected);
+    // A terminal order status can render before the payment request reaches the fixture.
+    for (let deadline = Date.now() + 5000;
+      calls.filter(c => c.endsWith('/payment')).length <= reads && Date.now() < deadline;) {
+      await sleep(30);
+    }
     assert.ok(calls.filter(c => c.endsWith('/payment')).length > reads);
     assert.equal(await evaluate(qr), null);
   }

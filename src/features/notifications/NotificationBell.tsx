@@ -5,7 +5,7 @@ import {
   CircleAlert, CreditCard, Database, Inbox, Megaphone, ShoppingBag, SlidersHorizontal, X,
 } from 'lucide-react';
 import { authService, type AuthUser } from '../../services/authService';
-import { badgeText, notificationTime, pageSize, type NotificationItem } from './inbox';
+import { badgeText, notificationMessageParts, notificationTime, notificationTooltip, pageSize, type NotificationItem } from './inbox';
 import { InboxController } from './inboxController';
 import { eventRule, notificationPath, openNotification } from './notificationNavigation';
 
@@ -46,9 +46,13 @@ function Row({ row, user, controller, busy }: {
         <span className={`block text-sm leading-5 text-[#192e26] ${row.isRead ? 'font-medium' : 'font-bold'}`}>
           {!row.isRead && <span className="sr-only">Unread. </span>}{row.title}
         </span>
-        <span className="mt-1 block text-[13px] leading-5 text-[#465750]">{row.message}</span>
+        <span className="mt-1 block text-[13px] leading-5 text-[#465750]">
+          {notificationMessageParts(row.message).map(part => part.date
+            ? <span key={part.key} className="whitespace-nowrap">{part.text}</span>
+            : part.text)}
+        </span>
         <time className="mt-1.5 block text-xs text-[#5d6d66]" dateTime={row.createdAt}
-          title={new Date(row.createdAt).toLocaleString('en-US')}>{notificationTime(row.createdAt)}</time>
+          title={notificationTooltip(row.createdAt)}>{notificationTime(row.createdAt)}</time>
       </span>
     </button>
     {!row.isRead ? <button type="button" disabled={busy} aria-label={`Mark as read: ${row.title}`} title="Mark as read"

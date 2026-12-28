@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { authService, mapAuthUser } from '../../src/services/authService';
 import { InboxPanel, NotificationBell } from '../../src/features/notifications/NotificationBell';
 import { InboxController } from '../../src/features/notifications/inboxController';
-import type { NotificationItem } from '../../src/features/notifications/inbox';
+import { notificationTime, notificationTooltip, type NotificationItem } from '../../src/features/notifications/inbox';
 
 const account = (roleCode: string) => mapAuthUser({
   userId: 1, roleCode, storeId: 2, emailVerified: true, status: 'ACTIVE', email: 'user@example.invalid',
@@ -59,6 +59,31 @@ it('renders untrusted plain text, loading, unknown events, pagination, empty and
   snapshot.mockReturnValue({ ...state, loadError: true });
   expect(render()).toContain('Unable to load notifications');
   expect(render()).toContain('Try again');
+});
+
+it('keeps each date together and escapes notification text', () => {
+  const controller = new InboxController();
+  const state = controller.snapshot();
+  const snapshot = vi.spyOn(controller, 'snapshot');
+  const message = 'Due 2026-12-28 and 2028-02-29. Invalid 2027-02-29. <b>plain text</b>';
+  snapshot.mockReturnValue({
+    ...state,
+    data: { items: [{ ...example, message }], page: 0, pageSize: 20, totalElements: 1 },
+  });
+  const html = renderToStaticMarkup(createElement(InboxPanel, {
+    controller, id: 'panel', user: account('END_CUSTOMER'), trigger: { current: null },
+  }));
+  expect(html.match(/class="whitespace-nowrap"/g)).toHaveLength(2);
+  expect(html).toContain('28-12-2026');
+  expect(html).toContain('29-02-2028');
+  expect(html).toContain('2027-02-29');
+  expect(html).toContain('&lt;b&gt;plain text&lt;/b&gt;');
+  expect(html).not.toContain('<b>plain text</b>');
+});
+
+it('renders old notification dates and tooltips in Vietnam time', () => {
+  expect(notificationTime('2026-12-25T04:00:00Z', new Date('2026-12-28T05:00:00Z'))).toBe('25-12-2026');
+  expect(notificationTooltip('2026-12-28T12:34:00Z')).toBe('28-12-2026 19:34');
 });
 
 it.each(['true', 'false'])('payment route and permissions follow the build flag %s', async flag => {
