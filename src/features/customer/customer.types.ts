@@ -1,5 +1,7 @@
+import type { Industry } from '../storeManagement/storeManagement.api';
 export type Availability = 'AVAILABLE' | 'OUT_OF_STOCK';
-export type StoreSummary = { storeSlug: string; name: string; iconUrl: string | null; bannerUrl: string | null };
+/** `industry` only picks a default picture; an older backend omits it. */
+export type StoreSummary = { storeSlug: string; name: string; industry?: Industry; iconUrl: string | null; bannerUrl: string | null };
 export type PromotionOffer = {
   referencePrice: number;
   discountAmount: number;
@@ -19,7 +21,7 @@ export type StoreProduct = {
   availability: Availability;
 };
 export type Placement = {
-  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER' | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
+  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER' | 'EXPIRY' | 'SEASONAL' | 'STOCK' | 'PROMOTION';
   blockNo: number;
   startPosition: number;
   products: StoreProduct[];

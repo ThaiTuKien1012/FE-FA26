@@ -810,7 +810,7 @@ export function F07F08WorkspaceView() {
           }} />}
         </div>}
       </>
-      ) : !policy ? <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Campaigns could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div> : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry or seasonal products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
+      ) : !policy ? <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Campaigns could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div> : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry, seasonal or stock products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
     {activationApproval && <SessionDialog title="Approve below-cost pricing"
       onCancel={() => { if (!busy) setActivationApproval(null); }}>
@@ -830,7 +830,7 @@ export function F07F08WorkspaceView() {
             <option value="ANALYSIS">Analysis-based campaign</option><option value="OPERATIONAL">Operational campaign</option>
           </select></label>
           <label className="f07-field">Priority suggestions<select value={priorityMode} onChange={e => setPriorityMode(e.target.value as PriorityMode)}>
-            <option value="COMBINED">Expiry and Seasonal</option><option value="EXPIRY_ONLY">Expiry only</option><option value="SEASONAL_ONLY">Seasonal only</option>
+            <option value="COMBINED">Expiry, Seasonal and Stock</option><option value="EXPIRY_ONLY">Expiry only</option><option value="SEASONAL_ONLY">Seasonal only</option><option value="STOCK_ONLY">Stock only</option>
           </select></label>
         </>}
         {(!policy?.phase3Capacity || campaignSource !== 'OPERATIONAL') && <>
@@ -888,7 +888,7 @@ export function F07F08WorkspaceView() {
                 <span className="f07-layout-choice-top"><span className="f07-layout-letter">{layout.role}</span>{publishChoice === layout.role && <CheckCircle2 size={20} />}</span>
                 <strong>Layout {layout.role}</strong>
                 <small>{new Set(layout.placements.map(item => item.productId)).size} products</small>
-                <small>{layout.role === 'A' ? 'Expiry and seasonal products' : 'Suggested product combinations'}</small>
+                <small>{layout.role === 'A' ? 'Expiry, seasonal and stock products' : 'Suggested product combinations'}</small>
                 <span className="f07-layout-choice-selection">{!ready ? 'Save this layout before sending' : publishChoice === layout.role ? 'Selected' : 'Choose this layout'}</span>
               </button>;
             })}

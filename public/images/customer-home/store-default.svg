@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 640" role="img" aria-label="A plain shopping bag">
+  <path d="M205 210v-55a95 95 0 0 1 190 0v55" fill="none" stroke="#8fa39c" stroke-width="16" stroke-linecap="round"/>
+  <path d="M110 205h380l32 375a30 30 0 0 1-30 33H108a30 30 0 0 1-30-33z" fill="#f4f1ea"/>
+  <path d="M400 205h90l32 375a30 30 0 0 1-30 33h-62z" fill="#e3ded3"/>
+  <circle cx="205" cy="250" r="12" fill="#8fa39c"/><circle cx="395" cy="250" r="12" fill="#8fa39c"/>
+  <path d="M232 380h136v104a10 10 0 0 1-10 10H242a10 10 0 0 1-10-10z" fill="#fff" stroke="#8fa39c" stroke-width="10" stroke-linejoin="round"/>
+  <path d="M220 380l18-50h124l18 50a24 24 0 0 1-40 14 28 28 0 0 1-40 0 28 28 0 0 1-40 0 24 24 0 0 1-40-14z" fill="#8fa39c"/>
+</svg>

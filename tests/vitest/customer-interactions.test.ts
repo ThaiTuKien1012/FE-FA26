@@ -25,7 +25,7 @@ describe('customer interaction source', () => {
     expect(placementInteractionSource(slug, bundle, productId + 1)).toBeUndefined();
     expect(placementInteractionSource(slug, undefined, productId)).toBeUndefined();
     expect(placementInteractionSource(slug, { ...bundle, interactionKey: undefined }, productId)).toBeUndefined();
-    for (const type of ['EXPIRY', 'SEASONAL', 'PROMOTION'] as const) {
+    for (const type of ['EXPIRY', 'SEASONAL', 'STOCK', 'PROMOTION'] as const) {
       expect(placementInteractionSource(slug, { ...bundle, type }, productId)).toBeUndefined();
     }
   });

@@ -15,7 +15,7 @@ import type { Placement, StoreProduct, StoreSummary } from '../src/features/cust
 // Money is VND with 2 decimals, as on the wire.
 
 export const STOREFRONT_SLUG = 'fixture-store';
-export const STOREFRONT_STORE = { storeSlug: STOREFRONT_SLUG, name: 'Fixture Store', iconUrl: null, bannerUrl: null };
+export const STOREFRONT_STORE = { storeSlug: STOREFRONT_SLUG, name: 'Fixture Store', industry: 'FOOD_BEVERAGE' as const, iconUrl: null, bannerUrl: null };
 const imagePrefix = '/api/public/stores/1/images';
 export const STOREFRONT_WITH_IMAGES = {
   ...STOREFRONT_STORE, iconUrl: `${imagePrefix}/icon.png`, bannerUrl: `${imagePrefix}/banner.png`,

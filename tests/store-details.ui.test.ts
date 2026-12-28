@@ -53,3 +53,10 @@ test('Store Details has contact-only cards and a light profile header without ch
   assert.ok(header.includes('bg-white'));assert.ok(header.includes('text-[#6D7974]'));assert.ok(header.includes('>Storefront ID: fresh-market</a>'));
   const own=render(h(StoreImagePreview,{image,kind:'icon',identity:true}));assert.ok(own.includes('text-[#6D7974]'));assert.equal(own.includes('text-[#EDF5EF]'),false);
 });
+
+test('Store Details shows the industry without opening the edit form',()=>{
+  const header=(industry?:StoreDetail['industry'])=>render(h(StoreDetailsHeader,{store:{...store,industry},image,action:null}));
+  assert.ok(header('ELECTRONICS').includes('Industry: Electronics'));
+  assert.ok(header('FOOD_BEVERAGE').includes('Industry: Food &amp; beverage'));
+  assert.equal(header().includes('Industry'),false);
+});

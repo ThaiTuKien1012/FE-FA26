@@ -1,7 +1,7 @@
-import type { CampaignReport, LayoutPolicy, LayoutView, Placement, PlacementRequest, RecommendationOption, RecommendationType, SnapshotProductOption } from './f07f08.api';
+import type { CampaignReport, LayoutPolicy, LayoutView, Placement, PlacementRequest, PriorityMode, RecommendationOption, RecommendationType, SnapshotProductOption } from './f07f08.api';
 
 export const ZONES: RecommendationType[] = ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'];
-export const OPERATIONAL_ZONES = ['EXPIRY', 'SEASONAL', 'PROMOTION'] as const;
+export const OPERATIONAL_ZONES = ['EXPIRY', 'SEASONAL', 'STOCK', 'PROMOTION'] as const;
 export type OperationalZone = typeof OPERATIONAL_ZONES[number];
 export type PlacementZone = RecommendationType | OperationalZone;
 
@@ -9,9 +9,23 @@ export function isOperationalZone(zone: string): zone is OperationalZone {
   return OPERATIONAL_ZONES.some(value => value === zone);
 }
 
-export function layoutEditorPolicy(policy: LayoutPolicy, priority: boolean, role: 'A' | 'B'): LayoutPolicy {
+type PriorityZone = Exclude<OperationalZone, 'PROMOTION'>;
+const PRIORITY_ZONES: Record<PriorityMode, PriorityZone[]> = {
+  COMBINED: ['EXPIRY', 'SEASONAL', 'STOCK'], EXPIRY_ONLY: ['EXPIRY'], SEASONAL_ONLY: ['SEASONAL'], STOCK_ONLY: ['STOCK'],
+};
+
+/** The campaign mode limits Layout A only; Layout B always offers every section. */
+export function priorityZones(role: 'A' | 'B', mode: PriorityMode): PriorityZone[] {
+  return PRIORITY_ZONES[role === 'A' ? mode : 'COMBINED'];
+}
+
+export function isPriorityZone(zone: string): zone is PriorityZone {
+  return PRIORITY_ZONES.COMBINED.some(value => value === zone);
+}
+
+export function layoutEditorPolicy(policy: LayoutPolicy, priority: boolean, role: 'A' | 'B', mode: PriorityMode = 'COMBINED'): LayoutPolicy {
   if (!priority) return { ...policy, phase3Capacity: undefined };
-  const zones: PlacementZone[] = role === 'A' ? ['EXPIRY', 'SEASONAL', 'PROMOTION'] : ['EXPIRY', 'SEASONAL', ...ZONES, 'PROMOTION'];
+  const zones: PlacementZone[] = [...priorityZones(role, mode), ...(role === 'B' ? ZONES : []), 'PROMOTION'];
   return { ...policy, zones: zones.map(zone => ({
     zone, recommendationType: editableZone(zone) ? zone : null,
     maxBlocks: policy.phase3Capacity?.sections[zone]?.maxBlocks ?? null,
@@ -24,7 +38,7 @@ export function draftValidationPolicy(policy: LayoutPolicy, priority: boolean): 
     zones: policy.zones.map(zone => ({ ...zone, maxBlocks: null, maxProducts: null })) } : policy;
 }
 
-export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', PROMOTION: 'Product Promotions', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
+export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', STOCK: 'Stock Priority', PROMOTION: 'Product Promotions', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
 export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null; draftPlacementId?: number };
 
 export function canvasBlocks(layout: Pick<LayoutView, 'sections'>, rows: DraftPlacement[], zone: string, dirty: boolean) {
@@ -42,7 +56,7 @@ export function editableZone(zone: string): zone is RecommendationType {
 }
 
 export function placementRequest(row: DraftPlacement): PlacementRequest {
-  if (!editableZone(row.zone) && row.zone !== 'EXPIRY' && row.zone !== 'SEASONAL' && row.zone !== 'PROMOTION') throw new Error('Select an editable layout section.');
+  if (!editableZone(row.zone) && !isOperationalZone(row.zone)) throw new Error('Select an editable layout section.');
   const { productId, zone, blockNo, position, sourceRecommendationId, placementId } = row;
   return { productId, zone, blockNo, position, sourceRecommendationId, ...(placementId === undefined ? {} : { placementId }) };
 }
@@ -255,7 +269,7 @@ export function shiftPlacement(rows: DraftPlacement[], id: number, direction: -1
 
 export function addPlacements(rows: DraftPlacement[], zone: PlacementZone, productIds: readonly number[],
   products: ReadonlyMap<number, SnapshotProductOption>, source: RecommendationOption | null, targetBlockNo?: number): DraftPlacement[] {
-  const blockNo = targetBlockNo ?? (zone === 'EXPIRY' || zone === 'SEASONAL' ? 1 : afterLast(rows, zone, 'blockNo'));
+  const blockNo = targetBlockNo ?? (isPriorityZone(zone) ? 1 : afterLast(rows, zone, 'blockNo'));
   const existing = new Set(rows.filter(row => row.zone === zone && row.blockNo === blockNo).map(row => row.productId));
   let position = afterLast(rows, zone, 'position');
   let nextDraftPlacementId = Math.min(0, ...rows.map(row => row.draftPlacementId ?? 0)) - 1;
