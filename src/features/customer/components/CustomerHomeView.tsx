@@ -3,6 +3,7 @@ import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
+import { defaultStoreImage } from '../data/customerBanners';
 import { homeCategories, homePrioritySections, matchingProductNames, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
@@ -134,7 +135,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <button className="freshora-hero-secondary" onClick={() => { setCategoryMenuOpen(true); window.scrollTo({ top: 0, behavior: 'smooth' }); }}>Browse categories <ArrowRight size={17} aria-hidden="true" /></button>
           </div>
         </div>
-        <div className="freshora-hero-art" aria-hidden="true"><StoreImage src={activeHeroStore?.bannerUrl ?? null} alt="" className="freshora-hero-store-image" fallback={<img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" />} /></div>
+        <div className="freshora-hero-art" aria-hidden="true"><StoreImage src={activeHeroStore?.bannerUrl ?? null} alt="" className="freshora-hero-store-image" fallback={<img src={defaultStoreImage(activeHeroStore?.industry)} alt="" />} /></div>
         {stores.length > 1 && <div className="freshora-banner-controls" aria-label="Choose store">
             <button aria-label="Previous store" onClick={() => selectStore(stores[(stores.findIndex(store => store.storeSlug === selectedStoreSlug) - 1 + stores.length) % stores.length].storeSlug)}><ArrowLeft size={17} /></button>
             <span>{stores.findIndex(store => store.storeSlug === selectedStoreSlug) + 1} / {stores.length}</span>
@@ -156,7 +157,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         </section>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
-          <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src="/images/customer-home/fresh/freshora-grocery-bag.webp" alt="" loading="lazy" /></div>
+          <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src={defaultStoreImage(selectedStore?.industry)} alt="" loading="lazy" /></div>
             <CustomerHomeBundleCards bundles={bundles} user={user} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}

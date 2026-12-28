@@ -1,9 +1,10 @@
+import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
   buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
   homeCategories, loadCustomerHome, matchingProductNames, normalizeSearch, promoProducts, type HomeProduct,
 } from '../../src/features/customer/customerHomeModel';
-import { BANNER_ART } from '../../src/features/customer/data/customerBanners';
+import { BANNER_ART, defaultStoreImage } from '../../src/features/customer/data/customerBanners';
 import { formatCustomerMoney } from '../../src/features/customer/customerMoney';
 import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE, STOREFRONT_WITH_IMAGES, storefrontFixture } from '../storefront.fixtures';
@@ -206,6 +207,17 @@ describe('customer home banner slides', () => {
   it('uses only Store names from the API in Store slides', () => {
     const slide = buildBannerSlides([store('a', { name: 'Tên từ API' })])[1];
     expect(slide).toMatchObject({ label: 'Tên từ API', storeName: 'Tên từ API' });
+  });
+});
+
+describe('default picture of a Store without its own banner', () => {
+  it('shows the grocery picture for food and a neutral one for every other industry', () => {
+    expect(defaultStoreImage('FOOD_BEVERAGE')).toBe('/images/customer-home/fresh/freshora-grocery-bag.webp');
+    expect(defaultStoreImage(undefined)).toBe('/images/customer-home/fresh/freshora-grocery-bag.webp');
+    for (const industry of ['COSMETICS', 'FASHION', 'ELECTRONICS', 'HOUSEHOLD', 'OTHER'] as const) {
+      expect(defaultStoreImage(industry)).toBe('/images/customer-home/store-default.svg');
+    }
+    expect(existsSync('public/images/customer-home/store-default.svg')).toBe(true);
   });
 });
 

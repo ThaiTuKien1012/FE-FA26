@@ -1,3 +1,5 @@
+import type { Industry } from '../../storeManagement/storeManagement.api';
+
 // Decorative artwork only. No Store, product, price or promotion claim lives here: the Store
 // slides of the home carousel take their name, icon and banner from the real F09 Store list.
 export interface BannerArt {
@@ -36,3 +38,9 @@ export const WELCOME_BANNER = {
   headline: ['Your favorite stores.', 'Easy shopping.'] as [string, string],
   ctaLabel: 'View product', accent: '#088178',
 };
+
+/** The picture of a Store without its own banner. The grocery bag fits food Stores only. */
+export function defaultStoreImage(industry: Industry | undefined): string {
+  return industry === undefined || industry === 'FOOD_BEVERAGE'
+    ? '/images/customer-home/fresh/freshora-grocery-bag.webp' : '/images/customer-home/store-default.svg';
+}
