@@ -29,6 +29,18 @@ test('a set that does not fit in its first zone can still be used by another zon
   assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [1, 2], 'FBT')], tight), [2]);
 });
 
+test('auto-fill first takes groups that add a product, then fills the rest in rank order', () => {
+  const zones = (maxBlocks: number, maxProducts: number): LayoutPolicy => ({ ...policy, zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks, maxProducts }] });
+  const ranked = [option(1, [1, 2, 3]), option(2, [1, 2]), option(3, [2, 3]), option(4, [4, 5])].map((item, index) => ({ ...item, utility: 90 - index }));
+  assert.deepEqual(initialRecommendationIds(ranked, zones(2, 9)), [1, 4]);
+  assert.deepEqual(initialRecommendationIds(ranked, zones(3, 9)), [1, 2, 4], 'the remaining place goes to the best other group, listed in rank order');
+});
+test('auto-fill never fills fewer places than rank order alone', () => {
+  const zones: LayoutPolicy = { ...policy, zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 2, maxProducts: 9 }] };
+  const ranked = [option(1, [1, 2, 3, 4]), option(2, [1, 2, 3]), option(3, [5, 6])].map((item, index) => ({ ...item, utility: 90 - index }));
+  assert.deepEqual(initialRecommendationIds(ranked, zones), [1, 2]);
+});
+
 const manual: DraftPlacement = {
   productId: 7, zone: 'BUNDLE', blockNo: 4, position: 3, sourceRecommendationId: null,
   recommendationId: null, recommendationType: null, sku: 'SKU-7', productName: 'Seven',

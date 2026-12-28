@@ -169,30 +169,38 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
   return null;
 }
 
-/** Pick whole approved F06 groups for a new Layout B, within zone limits. Groups may share products, but no product set is used twice. */
+/** Pick whole approved F06 groups for an empty Layout B, within its limits. No product set is used twice.
+ * Groups that add a product come first; the remaining places go to the other groups, both in rank order.
+ * When that would fill fewer places than rank order alone, rank order wins. */
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
-  const selected: number[] = [];
-  const productSets = new Set<string>();
-  let placements = 0;
-  const zoneCounts = new Map<string, { blocks: number; products: number }>();
   const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
-  for (const option of ranked) {
+  const byRank = fillLayout(ranked, policy, false), varied = fillLayout(ranked, policy, true);
+  const selected = varied.placements < byRank.placements ? byRank.ids : varied.ids;
+  return ranked.map(option => option.recommendationId).filter(id => selected.has(id));
+}
+
+function fillLayout(ranked: RecommendationOption[], policy: LayoutPolicy, newProductsFirst: boolean) {
+  const ids = new Set<number>(), productSets = new Set<string>(), products = new Set<number>();
+  const zoneCounts = new Map<string, { blocks: number; products: number }>();
+  let placements = 0;
+  for (const onlyNew of newProductsFirst ? [true, false] : [false]) for (const option of ranked) {
     const zone = policy.zones.find(item => item.zone === option.type);
     const count = zoneCounts.get(option.type) ?? { blocks: 0, products: 0 };
     const unique = new Set(option.productIds);
-    if (!zone || unique.size !== option.productIds.length || !unique.size
+    // One product set takes one block of the whole layout, whatever its zone, type or main product.
+    const key = [...unique].sort((a, b) => a - b).join();
+    if (!zone || unique.size !== option.productIds.length || !unique.size || productSets.has(key)
+      || (onlyNew && option.productIds.every(id => products.has(id)))
       || (policy.phase3Capacity && placements + unique.size > policy.phase3Capacity.totalPlacements)
       || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
       || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
-    // One product set takes one block of the whole layout, whatever its zone, type or main product.
-    const key = [...unique].sort((a, b) => a - b).join();
-    if (productSets.has(key)) continue;
+    ids.add(option.recommendationId);
     productSets.add(key);
-    selected.push(option.recommendationId);
+    unique.forEach(id => products.add(id));
     placements += unique.size;
     zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });
   }
-  return selected;
+  return { ids, placements };
 }
 
 export function groupedPlacements(rows: DraftPlacement[], zone: string) {
