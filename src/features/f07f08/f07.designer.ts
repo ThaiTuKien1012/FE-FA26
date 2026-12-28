@@ -60,10 +60,11 @@ function positiveInteger(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+/** Same rule and wording as the server's READY check: the message names the block and how to fix it. */
 export function bundleValidationErrors(rows: DraftPlacement[]): string[] {
-  return groupedPlacements(rows, 'BUNDLE')
+  return (['BUNDLE', 'FBT', 'CROSS_SELL'] as const).flatMap(zone => groupedPlacements(rows, zone)
     .filter(block => new Set(block.products.map(product => product.productId)).size < 2)
-    .map(block => `BUNDLE block ${block.blockNo}: A bundle must contain at least two different products.`);
+    .map(block => `${zone} block ${block.blockNo}: A ${zone === 'BUNDLE' ? 'bundle' : 'group'} must contain at least two different products. Add another product to this block or remove the block.`));
 }
 
 const comparableZones = ['BUNDLE', 'FBT', 'CROSS_SELL'] as const;

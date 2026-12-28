@@ -248,8 +248,11 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
 
 test('reports the incomplete block without disallowing a draft save', () => {
   const first: DraftPlacement = { ...manual, zone: 'BUNDLE', blockNo: 8 };
-  const error = 'BUNDLE block 8: A bundle must contain at least two different products.';
+  const error = 'BUNDLE block 8: A bundle must contain at least two different products. Add another product to this block or remove the block.';
   assert.deepEqual(draftErrors([first], policy), []);
+  assert.deepEqual(bundleValidationErrors([{ ...first, zone: 'FBT' }, { ...first, zone: 'CROSS_SELL', blockNo: 2 }, { ...first, zone: 'BANNER' }]), [
+    'FBT block 8: A group must contain at least two different products. Add another product to this block or remove the block.',
+    'CROSS_SELL block 2: A group must contain at least two different products. Add another product to this block or remove the block.']);
   assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
   assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
 });

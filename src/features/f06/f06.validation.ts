@@ -34,11 +34,12 @@ export function validateReview(request: RecReviewRequest): void {
 
 }
 export function validatePolicy(request: RecPolicyRequest): void {
-  recommendationFields(request, ['expectedVersion', 'maxBundleSize', 'minSupportCount', 'minSupportRatio', 'minConfidence', 'minimumSellableQuantity']);
+  recommendationFields(request, ['expectedVersion', 'maxBundleSize', 'minSupportCount', 'minSupportRatio', 'minConfidence', 'minimumSellableQuantity', 'bannerTopN']);
   recommendationInteger(request.expectedVersion, 'expectedVersion');
   recommendationInteger(request.maxBundleSize, 'maxBundleSize', 2, 256);
   recommendationInteger(request.minSupportCount, 'minSupportCount', 1, INT32_MAX);
   recommendationInteger(request.minimumSellableQuantity, 'minimumSellableQuantity', 1, INT32_MAX);
+  if (request.bannerTopN != null) recommendationInteger(request.bannerTopN, 'bannerTopN', 1, 2000);
   ratio(request.minSupportRatio, 'minSupportRatio');
   ratio(request.minConfidence, 'minConfidence');
 }

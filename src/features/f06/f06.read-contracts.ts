@@ -24,7 +24,8 @@ const reviewStatus = oneOf(REVIEW_STATUSES);
 const eligibilityStatus = oneOf(['ELIGIBLE', 'NEEDS_RECHECK', 'INELIGIBLE']);
 const policy = shape({
   version: id, maxBundleSize: integer(2, 256), minSupportCount: int32Id,
-  minSupportRatio: decimal, minConfidence: decimal, minimumSellableQuantity: int32Id, ruleVersion: text
+  minSupportRatio: decimal, minConfidence: decimal, minimumSellableQuantity: int32Id, ruleVersion: text,
+  bannerTopN: value => value === undefined || value === null || int32Id(value)
 });
 const productEligibility = {
   productId: int32Id, productStatus: text, sellableQuantity: count,

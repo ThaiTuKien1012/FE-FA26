@@ -42,7 +42,7 @@ export abstract class ScopedF06<S extends { role: Role }> {
   stop = () => { this.active = false; this.jobs.forEach(job => job.abort()); this.resetExtra(); this.unsubscribe?.(); this.unsubscribe = null; };
 }
 
-export interface RuleInputs { maxBundleSize: string; minSupportCount: string; supportPercent: string; confidencePercent: string; minimumSellableQuantity: string; }
+export interface RuleInputs { maxBundleSize: string; minSupportCount: string; supportPercent: string; confidencePercent: string; minimumSellableQuantity: string; /** Undefined when the server does not know this rule. */ bannerTopN?: string; }
 /** Percentage input is shifted as decimal text before producing a JSON number.
  * 12.3456% becomes 0.123456, without binary multiplication/division or rounding.
  */
@@ -65,7 +65,8 @@ function ratioPercent(value: Decimal) {
 export function ruleInputs(policy: RecPolicy): RuleInputs {
   validatePolicy({ expectedVersion: policy.version, maxBundleSize: policy.maxBundleSize, minSupportCount: policy.minSupportCount,
     minSupportRatio: policy.minSupportRatio, minConfidence: policy.minConfidence, minimumSellableQuantity: policy.minimumSellableQuantity });
-  return { maxBundleSize: String(policy.maxBundleSize), minSupportCount: String(policy.minSupportCount), supportPercent: ratioPercent(policy.minSupportRatio), confidencePercent: ratioPercent(policy.minConfidence), minimumSellableQuantity: String(policy.minimumSellableQuantity) };
+  return { maxBundleSize: String(policy.maxBundleSize), minSupportCount: String(policy.minSupportCount), supportPercent: ratioPercent(policy.minSupportRatio), confidencePercent: ratioPercent(policy.minConfidence), minimumSellableQuantity: String(policy.minimumSellableQuantity),
+    ...(policy.bannerTopN == null ? {} : { bannerTopN: String(policy.bannerTopN) }) };
 }
 function integerInput(input: string, name: string) {
   if (!/^[1-9]\d*$/.test(input.trim())) throw new F06ApiError(400, `${name} must be a positive whole number.`);
@@ -74,7 +75,8 @@ function integerInput(input: string, name: string) {
 export function parseRuleInputs(inputs: RuleInputs, expectedVersion: number): RecPolicyRequest {
   const request = { expectedVersion, maxBundleSize: integerInput(inputs.maxBundleSize, 'Maximum bundle size'), minSupportCount: integerInput(inputs.minSupportCount, 'Minimum support count'),
     minSupportRatio: parseRulePercentage(inputs.supportPercent, 'Minimum frequency'), minConfidence: parseRulePercentage(inputs.confidencePercent, 'Cross-sell confidence'),
-    minimumSellableQuantity: integerInput(inputs.minimumSellableQuantity, 'Minimum sellable quantity') };
+    minimumSellableQuantity: integerInput(inputs.minimumSellableQuantity, 'Minimum sellable quantity'),
+    ...(inputs.bannerTopN === undefined ? {} : { bannerTopN: integerInput(inputs.bannerTopN, 'Maximum banner groups') }) };
   validatePolicy(request); return request;
 }
 export interface RulesState { role: Role; policy: RecPolicy | null; draft: RuleInputs | null; latest: RecPolicy | null; loading: boolean; saving: boolean; needsReload: boolean; error: string; notice: string; }

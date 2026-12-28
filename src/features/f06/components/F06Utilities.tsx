@@ -1,6 +1,6 @@
 import { merchandiserMessage } from '../../../utils/merchandiserCopy';
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { ArrowLeftRight, Boxes, PackagePlus, Settings2, ShieldCheck, ShoppingBasket, X } from 'lucide-react';
+import { ArrowLeftRight, Boxes, Megaphone, PackagePlus, Settings2, ShieldCheck, ShoppingBasket, X } from 'lucide-react';
 import { miningButton, miningInput, miningPrimaryButton, miningDate } from '../../f05/f05.display';
 import { RecommendationExpiry, RecommendationRules, parseRuleInputs, ruleInputs, type RuleInputs } from '../f06.settings';
 import type { RecPolicy } from '../f06.types';
@@ -42,15 +42,19 @@ const groups=[
   {title:'Bundle',Icon:PackagePlus,fields:[{key:'maxBundleSize',label:'Maximum bundle size',unit:'products'}]},
   {title:'Cross-sell',Icon:ArrowLeftRight,fields:[{key:'confidencePercent',label:'Minimum add-on purchase rate',unit:'%',decimal:true}]},
   {title:'Frequently Bought Together',Icon:ShoppingBasket,fields:[{key:'minSupportCount',label:'Min. transactions',unit:'transactions'},{key:'supportPercent',label:'Min. purchase frequency',unit:'%',decimal:true}]},
+  {title:'Banner',Icon:Megaphone,fields:[{key:'bannerTopN',label:'Maximum banner groups',unit:'groups'}]},
   {title:'Product Availability',Icon:Boxes,fields:[{key:'minimumSellableQuantity',label:'Minimum available stock',unit:'units'}]}
 ] satisfies {title:string;Icon:typeof Boxes;fields:RuleField[]}[];
 /** Presentation only; values and percentages use the existing policy formatter. */
 function ruleExplanations(policy:RecPolicy){
   const saved=ruleInputs(policy),quantity=recommendationNumber(policy.minimumSellableQuantity);
+  // Servers before F06_RULES_V2 have no banner limit and check the transaction minimum for FBT only.
+  const v2=policy.bannerTopN!=null,together=' in at least '+recommendationNumber(policy.minSupportCount)+(policy.minSupportCount===1?' transaction':' transactions');
   return [
-    'Each bundle can contain up to '+recommendationNumber(policy.maxBundleSize)+' products.',
-    'At least '+saved.confidencePercent+'% of transactions containing the main product must also include all suggested products.',
+    'Each bundle can contain up to '+recommendationNumber(policy.maxBundleSize)+' products'+(v2?', bought together'+together:'')+'.',
+    'At least '+saved.confidencePercent+'% of transactions containing the main product must also include all suggested products'+(v2?', '+together.trim()+' and more often than expected by chance':'')+'.',
     'All products must be bought together in at least '+recommendationNumber(policy.minSupportCount)+(policy.minSupportCount===1?' transaction and ':' transactions and ')+saved.supportPercent+'% of analyzed transactions.',
+    v2?'Only the '+recommendationNumber(policy.bannerTopN!)+(policy.bannerTopN===1?' group':' groups')+' with the highest weighted value of an analysis can become banners.':'',
     'Each recommended product must have at least '+quantity+' sellable '+(policy.minimumSellableQuantity===1?'unit':'units')+' to be eligible.'
   ];
 }
@@ -59,10 +63,10 @@ export function F06RuleGroups({policy,draft,onEdit}:{policy:RecPolicy;draft?:Rul
   let displayedPolicy=policy,invalidDraft=false;
   if(editable&&draft){try{displayedPolicy={...policy,...parseRuleInputs(draft,policy.version)};}catch{invalidDraft=true;}}
   const explanations=ruleExplanations(displayedPolicy);
-  return <div data-store-rule-groups className="grid items-stretch gap-3 sm:auto-rows-fr sm:grid-cols-2">{groups.map(({title,Icon,fields},index)=><section key={title} aria-label={title+' rules'} data-rule-card className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#E1E6DF] bg-[#FAFBF8] p-4">
+  return <div data-store-rule-groups className="grid items-stretch gap-3 sm:auto-rows-fr sm:grid-cols-2">{groups.map(({title,Icon,fields},index)=>title==='Banner'&&policy.bannerTopN==null?null:<section key={title} aria-label={title+' rules'} data-rule-card className="flex min-w-0 flex-col gap-3 rounded-xl border border-[#E1E6DF] bg-[#FAFBF8] p-4">
     <h3 className="flex items-center gap-2 text-sm font-semibold text-[#1E3A2F]"><span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-lg border border-[#E1E6DF] bg-white"><Icon aria-hidden="true" className="h-4 w-4 text-[#527461]"/></span>{title}</h3>
     <div data-rule-metrics className={fields.length===2?'grid min-w-0 items-start gap-3 '+(editable?'grid-cols-1 min-[440px]:grid-cols-2':'grid-cols-2'):'min-w-0'}>{(fields as RuleField[]).map(field=>{
-      const value=values[field.key],unit=field.unit==='%'?'%':value==='1'?field.unit.slice(0,-1):field.unit;
+      const value=values[field.key]??'',unit=field.unit==='%'?'%':value==='1'?field.unit.slice(0,-1):field.unit;
       const inputId='f06-rule-'+field.key;
       return <div key={field.key} className="min-w-0 space-y-1.5">{editable?<>
         <div className="flex min-h-10 min-w-0 overflow-hidden rounded-lg border border-[#DDE5DF] bg-white focus-within:border-[#356B54] focus-within:ring-2 focus-within:ring-[#EDF5F0]">

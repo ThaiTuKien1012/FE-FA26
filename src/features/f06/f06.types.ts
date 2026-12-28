@@ -19,6 +19,8 @@ export interface RecPolicyRequest {
   minSupportRatio: Decimal;
   minConfidence: Decimal;
   minimumSellableQuantity: Int32;
+  /** Absent or null in policies stored before F06_RULES_V2. */
+  bannerTopN?: Int32 | null;
 }
 export interface RecPolicy extends Omit<RecPolicyRequest, 'expectedVersion'> {
   version: Int64;
