@@ -790,7 +790,7 @@ try {
     checks.push('actual production bundle ignores test flag=true at 61s; original expiry-driven popup and real request pipeline remain intact');
   } else if (process.argv.includes('--fast')) {
     const expiry = await first.evaluate(`(async()=>${session}.getSnapshot().expiresAt)()`);
-    await input(first, 'input[aria-label="Expiry Importance"]', '0.4');
+    await input(first, 'input[aria-label="Expiry or Stock Importance"]', '0.4');
     await sleep(31000);
     assert.equal(await first.evaluate(`(async()=>${session}.isInactive())()`), true, 'start Vite with VITE_SESSION_TIMEOUT_TEST=true for --fast');
     assert.equal(await first.evaluate("!!document.querySelector('dialog')"), false);
@@ -812,7 +812,7 @@ try {
     assert.equal(await first.evaluate("document.querySelector('dialog').open"), true, 'dialog waits for backend confirmation');
     state.holdRefresh = false;
     await until(first, "!document.querySelector('dialog')", 'successful refresh closes the fast prompt');
-    assert.equal(await first.evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"), '0.4');
+    assert.equal(await first.evaluate("document.querySelector('input[aria-label=\"Expiry or Stock Importance\"]').value"), '0.4');
     await sleep(1200); assert.equal(await first.evaluate("!!document.querySelector('dialog')"), false);
     checks.push('DEV real timers: 30s inactive, 60s prompt after last activity; unchanged expiry; single refresh; confirmed close; draft preserved; no immediate repeat');
 
@@ -832,7 +832,7 @@ try {
     await click(first, 'Sign out'); await has(first, 'Signed out successfully.');
     checks.push('DEV network failure keeps prompt/draft; recovery works; cross-tab refresh coordination and existing logout preserved');
   } else {
-  await input(first, 'input[aria-label="Expiry Importance"]', '0.4');
+  await input(first, 'input[aria-label="Expiry or Stock Importance"]', '0.4');
   const beforeIdle = calls.length; await idle(first);
   assert.equal(calls.length, beforeIdle, 'inactive users never refresh automatically');
   assert.equal(await first.evaluate("document.activeElement?.innerText"), 'Stay signed in');
@@ -852,7 +852,7 @@ try {
   const rotations = calls.filter(c => c.path.endsWith('/refresh')).length;
   await click(first, 'Stay signed in'); await until(first, "!document.querySelector('dialog')", 'prompt closed');
   assert.equal(calls.filter(c => c.path.endsWith('/refresh')).length, rotations + 1);
-  assert.equal(await first.evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"), '0.4');
+  assert.equal(await first.evaluate("document.querySelector('input[aria-label=\"Expiry or Stock Importance\"]').value"), '0.4');
   checks.push('inactivity only near expiry, sticky dialog, Escape/focus containment, 1440/1024/820/390px, refresh preserves unsaved draft');
 
   await reload(first); await authenticated(first); await has(first, 'Weight Settings');

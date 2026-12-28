@@ -74,5 +74,10 @@ export const analysis = (): RecAnalysis => ({
   metrics: { totalTransactions: 6, supportCount: 2, supportRatio: 0.333333, anchorSupportCount: null, restSupportCount: null, anySupportCount: 5,
     confidence: null, lift: null, bond: 0.4, lowestPairLift: { productA: 31, productB: 32, togetherCount: 2, lift: 1.5 },
     coPurchaseEvidence: true, priority: true, priorityProductIds: [31], utilityRank: 1, runGroupCount: 9 },
-  summary: ['These 2 products were bought together in 2 of 6 baskets (33.3%), 1.5 times as often as expected by chance.', 'No product has a priority weight above 1.']
+  summary: ['These 2 products were bought together in 2 of 6 baskets (33.3%).', '1 of 2 products is a priority product: Milk (season Tet 2027).'],
+  warning: 'Only 2 baskets. Check before you approve.',
+  products: [
+    { productId: 31, name: 'Milk', weight: 1.14, prioritySource: 'EXPIRY', priorityValue: 0, seasonWeight: 0.7, seasonName: 'Tet 2027', reasons: ['SEASON'] },
+    { productId: 32, name: 'Cookies', weight: 1, prioritySource: 'STOCK', priorityValue: 0, seasonWeight: 0, seasonName: null, reasons: [] }
+  ]
 });

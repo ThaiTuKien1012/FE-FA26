@@ -119,7 +119,19 @@ export interface RecMetrics {
   utilityRank: Int32;
   runGroupCount: Int32;
 }
-export interface RecAnalysis { label: RecLabel; metrics: RecMetrics; summary: string[]; }
+/** One product as the snapshot froze it. Null means that the snapshot does not tell: Not available. */
+export interface RecProductPriority {
+  productId: Int32;
+  name: string | null;
+  weight: Decimal | null;
+  prioritySource: 'EXPIRY' | 'STOCK' | null;
+  priorityValue: Decimal | null;
+  seasonWeight: Decimal | null;
+  seasonName: string | null;
+  reasons: ('EXPIRY' | 'STOCK' | 'SEASON')[] | null;
+}
+/** The server words the summary and the warning at every read; an earlier server does not send the last two fields. */
+export interface RecAnalysis { label: RecLabel; metrics: RecMetrics; summary: string[]; warning?: string | null; products?: RecProductPriority[]; }
 export interface RecRuleCheck {
   createdUnderOlderRules: boolean;
   unmetReason: string | null;

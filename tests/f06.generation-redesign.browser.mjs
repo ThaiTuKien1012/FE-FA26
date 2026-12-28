@@ -7,7 +7,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { conversionRequestFixture, conversionRunFixture, progressFixture } from './f05.fixtures.ts';
-import { expiryPage, generation, policy, recommendation } from './f06.fixtures.ts';
+import { expiryPage, generation, policy, recommendation, runSummary } from './f06.fixtures.ts';
 import { storefrontFixture } from './storefront.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -128,6 +128,7 @@ async function fixture({ requestId, request }) {
     else body={...run,runId:id,requestId:id===902?101:17,storeId:id===778?state.storeId+1:state.storeId,status:id===779?'RUNNING':state.runStatus};
   }
   else if (/^\/api\/products\/\d+$/.test(url.pathname)) body = { id: Number(url.pathname.split('/').at(-1)), name: url.pathname.endsWith('/31') ? 'Fixture milk' : 'Fixture bread' };
+  else if (url.pathname === '/api/recommendations/summary') body = { ...runSummary(), miningRunId: Number(url.searchParams.get('miningRunId')) };
   else if (url.pathname === '/api/recommendations/config') body = policy;
   else if (url.pathname === '/api/layouts/recommendations') {
     assert.deepEqual(Object.fromEntries(url.searchParams),{miningRunId:'42',snapshotId:'2',page:'0',pageSize:'1'});
@@ -207,7 +208,7 @@ try {
   state.mode='tooMany';await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await has('Choose types individually');await click('Choose types individually');await until('document.querySelectorAll("dialog input[type=checkbox]").length===4','individual choices');state.mode='normal';
   await page.evaluate('for(const e of document.querySelectorAll("dialog input[type=checkbox]"))if(e.value!=="BUNDLE")e.click()');await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');await until('!document.querySelector("#f06-generate-form")','generated');await until('document.querySelectorAll("[data-recommendation-card]").length===1','saved card loaded');
   await has('Recommendations generated');
-  await has('1 created · 1 skipped');
+  await has('1 created · 1 group with skips (1 check)');
   await has('1 batch needs attention');
   await has('Review and approve recommendations to start designing your layout.');
   assert.equal(await page.evaluate(`(()=>{
@@ -216,7 +217,7 @@ try {
     const bounds=toast.getBoundingClientRect();
     return !library.contains(toast)&&getComputedStyle(toast).position==='fixed'
       &&Math.abs(bounds.top-16)<=1&&document.documentElement.clientWidth-bounds.right<=25
-      &&[...toast.querySelectorAll('[role=status] p')].map(p=>p.textContent).join('|')==='Recommendations generated|1 created · 1 skipped';
+      &&[...toast.querySelectorAll('[role=status] p')].map(p=>p.textContent).join('|')==='Recommendations generated|1 created · 1 group with skips (1 check)';
   })()`),true,'Two-line toast is fixed at the top right outside the Library');
   for(const width of [1440,390,320]){
     await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
@@ -306,7 +307,7 @@ try {
   await login('MERCHANDISER',1,42);await has('Generate Recommendations');await click('Generate Recommendations');
   await until('!!document.querySelector("#f06-generate-form")','Generation modal ready again');
   await page.evaluate('document.querySelector("#f06-generate-form").requestSubmit()');
-  await has('0 created · 0 skipped');
+  await has('0 created · 0 groups with skips (0 checks)');
   const shown=Date.now();
   await until("!document.querySelector('[data-f06-generation-toast]')",'Toast automatically dismissed');
   assert.ok(Date.now()-shown>=4500&&Date.now()-shown<6500,'Toast remains visible for about five seconds');

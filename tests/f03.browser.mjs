@@ -79,6 +79,12 @@ async function merchantProductChecks() {
   await until(catalog + ".tBodies[0].rows[0].innerText.includes('Product 001')", 'Server stock ascending');
   await aria('Sort by Stock'); await until(catalog + ".tBodies[0].rows[0].innerText.includes('Product 121')", 'Server stock descending across all pages');
   assert.ok(calls.some(c => c.path === '/api/products' && c.query.includes('sortBy=stockQuantity') && c.query.includes('sortDirection=desc') && c.query.includes('pageSize=10')));
+  for (const [label, by] of [['Stock priority','stockPriority'],['Days to sell out','estimatedDaysToSellOut']]) {
+    await aria('Sort by '+label); await until(catalog+".closest('[aria-busy]').getAttribute('aria-busy')==='false'", label+' sort settled');
+    const read=new URLSearchParams(calls.filter(c=>c.path==='/api/products').at(-1).query);
+    assert.equal(read.get('sortBy'),by); assert.equal(read.get('includePriority'),'true');
+  }
+  await aria('Sort by Stock'); await has('Page 1 of 13'); await aria('Sort by Stock'); await until(catalog + ".tBodies[0].rows[0].innerText.includes('Product 121')", 'Back to stock descending');
   await selectFilter('Filter Category','1'); await selectFilter('Filter Status','INACTIVE');
   await input('Search Name or SKU','Product 00'); await sleep(300);
   await until(catalog + '.tBodies[0].rows.length===2', 'Combined catalog filters');
@@ -100,7 +106,7 @@ async function merchantProductChecks() {
   for (const width of [1280,1366,1440,1920,1024,820,390,320]) {
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Catalog page fits '+width);
-    if(width>=1280) assert.equal(await evaluate(`(()=>{const t=${catalog},r=t.tBodies[0].rows[0],b=r.querySelector('button').getBoundingClientRect(),c=r.cells[5].getBoundingClientRect();return t.scrollWidth<=t.clientWidth+1&&b.right<=c.right&&b.left>=c.left&&getComputedStyle(t).tableLayout==='fixed'})()`),true,'View Details visible without horizontal scroll '+width);
+    if(width>=1280) assert.equal(await evaluate(`(()=>{const t=${catalog},r=t.tBodies[0].rows[0],b=r.querySelector('button').getBoundingClientRect(),c=r.cells[r.cells.length-1].getBoundingClientRect();return t.scrollWidth<=t.clientWidth+1&&b.right<=c.right&&b.left>=c.left&&getComputedStyle(t).tableLayout==='fixed'})()`),true,'View Details visible without horizontal scroll '+width);
     else assert.equal(await evaluate("document.querySelector('ul[aria-label=\"Product priority cards\"]').getClientRects().length>0"),true);
   }
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});

@@ -10,10 +10,10 @@ export const recommendationTypeCopy: Record<RecType, { title: string; descriptio
 };
 
 export const recommendationLabels: Record<RecLabel, { title: string; description: string }> = {
-  HYBRID: { title: 'Bought together, with priority', description: 'The products are bought together more often than chance, and at least one has a priority weight above 1.' },
-  BEHAVIOR: { title: 'Bought together', description: 'The products are bought together more often than chance. No product has a priority weight above 1.' },
-  BUSINESS: { title: 'Priority only', description: 'At least one product has a priority weight above 1, but there is not enough evidence that the products are bought together.' },
-  VALUE_ONLY: { title: 'High value only, check carefully', description: 'The group has a high weighted value, but not enough evidence of buying together and no priority weight above 1.' }
+  HYBRID: { title: 'Bought together, with priority', description: 'The products are bought together more often than chance, and at least one is a priority product.' },
+  BEHAVIOR: { title: 'Bought together', description: 'The products are bought together more often than chance. None is a priority product.' },
+  BUSINESS: { title: 'Priority only', description: 'At least one is a priority product, but there is not enough evidence that the products are bought together.' },
+  VALUE_ONLY: { title: 'High value only, check carefully', description: 'The group has a high weighted value, but not enough evidence of buying together and no priority product.' }
 };
 export const timesText = (value: Decimal): string => {
   const rounded = Number(Number(String(value)).toFixed(2));

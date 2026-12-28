@@ -55,7 +55,10 @@ const review = shape({
   oldStatus: reviewStatus, newStatus: reviewStatus, reviewedBy: int32Id, reviewedAt: text,
   reason: nullable(text), resultingVersion: id, eligibilityCheck: eligibility
 });
-const analysis = shape({ label: oneOf(['BEHAVIOR', 'BUSINESS', 'HYBRID', 'VALUE_ONLY']), summary: strings, metrics: shape({
+const analysis = shape({ label: oneOf(['BEHAVIOR', 'BUSINESS', 'HYBRID', 'VALUE_ONLY']), summary: strings, warning: optional(nullable(text)),
+  products: optional(array(shape({ productId: int32Id, name: nullable(text), weight: nullable(decimal), prioritySource: nullable(oneOf(['EXPIRY', 'STOCK'])),
+    priorityValue: nullable(decimal), seasonWeight: nullable(decimal), seasonName: nullable(text), reasons: nullable(array(oneOf(['EXPIRY', 'STOCK', 'SEASON']))) }))),
+  metrics: shape({
   totalTransactions: int32Count, supportCount: int32Count, supportRatio: decimal, anchorSupportCount: nullable(int32Count), restSupportCount: nullable(int32Count),
   anySupportCount: int32Count, confidence: nullable(decimal), lift: nullable(decimal), bond: decimal,
   lowestPairLift: nullable(shape({ productA: int32Id, productB: int32Id, togetherCount: int32Count, lift: decimal })),

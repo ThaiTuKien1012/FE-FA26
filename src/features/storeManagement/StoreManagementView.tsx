@@ -6,7 +6,7 @@ import {getPathForScreen} from '../../utils/navigationRouter';
 import {AlertTriangle} from 'lucide-react';
 import {StoreConflict,storesApi,uncertainStoreWrite,type StoreDetail,type StorePage,type StoreStatus,type StoreView} from './storeManagement.api';
 import {AccountStatusBadge} from '../users/components/AccountStatusBadge';
-import {StoreOverview,StoreDirectoryContact,directoryAction,directoryRefresh,directoryInput,directoryPageButton} from './StoreDirectoryPresentation';
+import {storeIndustry,StoreOverview,StoreDirectoryContact,directoryAction,directoryRefresh,directoryInput,directoryPageButton} from './StoreDirectoryPresentation';
 import {StoreManagementForm} from './StoreManagementForm';
 import {StoreBrandImage,useSavedStoreImage} from './StoreBranding';
 import {StoreAssignedUsers,StoreContactInformation,StoreDetailsHeader} from './StoreDetailsPresentation';
@@ -81,10 +81,11 @@ function StoreList(){
     {result&&<>
       {!result.items.length?<div className="px-5 py-10 text-center sm:px-6"><h3 className="text-sm font-semibold">No stores found</h3><p className="mt-1 text-sm text-[#6D7974]">Try a different keyword or clear your filters.</p></div>:<>
         <table aria-label="Store directory" className="hidden w-full table-fixed text-left text-sm lg:table">
-          <colgroup><col style={{width:'32%'}}/><col style={{width:132}}/><col/><col style={{width:160}}/></colgroup>
-          <thead className="border-b border-[#E2E7DE] bg-[#F5F7F2] text-xs text-[#64745F]"><tr>{['Store','Status','Contact information','Actions'].map(label=><th scope="col" key={label} className={'whitespace-nowrap px-5 py-3.5 font-semibold sm:px-6 '+(label==='Actions'?'text-right':'')}>{label}</th>)}</tr></thead>
+          <colgroup><col style={{width:'26%'}}/><col style={{width:160}}/><col style={{width:132}}/><col/><col style={{width:160}}/></colgroup>
+          <thead className="border-b border-[#E2E7DE] bg-[#F5F7F2] text-xs text-[#64745F]"><tr>{['Store','Industry','Status','Contact information','Actions'].map(label=><th scope="col" key={label} className={'whitespace-nowrap px-5 py-3.5 font-semibold sm:px-6 '+(label==='Actions'?'text-right':'')}>{label}</th>)}</tr></thead>
           <tbody className="divide-y divide-[#EBEEE7] text-[#191C1B]">{result.items.map(store=><tr key={store.storeId} className="transition-colors hover:bg-[#F5F9F4] focus-within:bg-[#F5F9F4]">
             <td className="px-5 py-4 sm:px-6"><p className="break-words font-semibold text-[#263C2E]">{store.name}</p><p className="mt-1 break-words text-xs text-[#6D7974]">Storefront ID: {store.slug}</p></td>
+            <td data-store-industry className="break-words px-5 py-4 sm:px-6">{storeIndustry(store)}</td>
             <td className="px-5 py-4 sm:px-6"><AccountStatusBadge status={store.status==='ACTIVE'?'Active':'Inactive'}/></td>
             <td className="px-5 py-4 sm:px-6"><StoreDirectoryContact store={store}/></td>
             <td className="px-5 py-4 text-right sm:px-6">{link(store)}</td>
@@ -92,6 +93,7 @@ function StoreList(){
         </table>
         <ul className="divide-y divide-[#EBEEE7] lg:hidden">{result.items.map(store=><li key={store.storeId} className="space-y-3 px-5 py-4 sm:px-6">
           <div className="flex items-start justify-between gap-3"><div className="min-w-0"><p className="break-words text-sm font-semibold text-[#263C2E]">{store.name}</p><p className="mt-1 break-words text-xs text-[#6D7974]">Storefront ID: {store.slug}</p></div><AccountStatusBadge status={store.status==='ACTIVE'?'Active':'Inactive'}/></div>
+          <p className="text-sm"><span className="text-[#6D7974]">Industry: </span>{storeIndustry(store)}</p>
           <StoreDirectoryContact store={store}/><div className="flex justify-end">{link(store)}</div>
         </li>)}</ul>
       </>}

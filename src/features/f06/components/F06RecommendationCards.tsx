@@ -3,6 +3,7 @@ import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowRight, Check, X, Loader2 } from 'lucide-react';
 import type { RecPage, RecView } from '../f06.types';
 import { crossSellDirection, productNames, recommendationLabels, recommendationRationale, recommendationTypeCopy } from '../f06.presentation';
+import { F06PlainReasons } from './F06Evidence';
 import { F06ProductTiles } from './F06ProductImage';
 import { RecommendationBadge } from './F06ReadShared';
 import { useProductExpiry } from './F06ExpiryContext';
@@ -28,7 +29,7 @@ export function F06RecommendationCards({data,names={},images={},onOpen,onReview,
       </div>
       <p data-retail-proposal className="mt-3 line-clamp-3 break-words text-sm font-medium leading-6 text-[#57534E]" title={recommendationRationale(item,names)}>{recommendationRationale(item,names)}</p>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><span data-recommendation-label title={item.analysis?recommendationLabels[item.analysis.label].description:undefined} className="rounded-full border border-[#D5DFD7] px-2.5 py-1 font-semibold text-[#356B54]">{item.analysis?recommendationLabels[item.analysis.label].title:'Label: Not available'}</span>{item.ruleCheck?.createdUnderOlderRules&&<span className="rounded-full bg-[#FAF4E7] px-2.5 py-1 font-semibold text-[#805614]">Created under older rules</span>}</div>
-      {item.analysis?.summary[0]&&<p className="mt-2 break-words text-xs leading-5 text-[#6D7974]">{item.analysis.summary[0]}</p>}
+      {item.analysis&&<F06PlainReasons analysis={item.analysis} className="text-xs leading-5 text-[#6D7974]"/>}
       {direction?<div aria-label="Cross-sell direction" className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-3">
         <div className="min-w-0"><p className="mb-2 text-xs font-medium text-[#6D7974]">Starting product</p><div className="[&>div]:grid-cols-1"><F06ProductTiles retail ids={[direction.anchor]} names={names} images={images} expiryPriority={priority}/></div></div>
         <ArrowRight aria-hidden="true" className="mt-10 h-4 w-4 shrink-0 text-[#356B54]"/>

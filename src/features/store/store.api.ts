@@ -14,8 +14,12 @@ export interface F02Product {
   imageUrl: string | null;
   /** F09 display metadata (BE V29): max 2000; null when unset. */
   description: string | null;
+  /** Only in a list read with includePriority. Left out when the product tracks expiry. */
+  stockPriority?: number;
+  /** Only in a list read with includePriority. Left out without recent sales or when INACTIVE. */
+  estimatedDaysToSellOut?: number;
 }
-export type F02ProductRequest = Omit<F02Product, 'id' | 'sku' | 'category' | 'stockQuantity'> & { categoryId?: number | null; confirmSimilarName?: boolean };
+export type F02ProductRequest = Omit<F02Product, 'id' | 'sku' | 'category' | 'stockQuantity' | 'stockPriority' | 'estimatedDaysToSellOut'> & { categoryId?: number | null; confirmSimilarName?: boolean };
 export interface F02ProductPage { content: F02Product[]; page: number; pageSize: number; totalElements: number; totalPages: number; }
 export interface F02BatchCreateRequest { receivedAt: string; expiryDate?: string | null; initialQuantity: number; pushDay?: string | null; }
 export interface F02BatchPatchRequest { remainingQuantity?: number; status?: F02BatchStatus; pushDay?: string | null; expiryDate?: string | null; }
@@ -79,7 +83,7 @@ export const storeApi = {
   getCategory: (id: number) => request<F02Category>(`/api/categories/${id}`),
   listProducts: (params: Record<string, string | number | undefined> = {}) => {
     const query = new URLSearchParams();
-    ['search', 'categoryId', 'status', 'page', 'pageSize', 'sortBy', 'sortDirection'].forEach(key => { const value = params[key]; if (value !== undefined && value !== '') query.set(key, String(value)); });
+    ['search', 'categoryId', 'status', 'page', 'pageSize', 'sortBy', 'sortDirection', 'includePriority'].forEach(key => { const value = params[key]; if (value !== undefined && value !== '') query.set(key, String(value)); });
     return request<F02ProductPage>(`/api/products${query.toString() ? `?${query}` : ''}`);
   },
   deleteProduct: (id: number) => request<void>(`/api/products/${id}`, { method: 'DELETE' }),
