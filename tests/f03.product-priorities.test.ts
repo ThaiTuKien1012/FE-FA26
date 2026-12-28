@@ -22,3 +22,16 @@ test('unavailable priorities and missing season remain backend results rather th
   for (const label of ['No active season', 'Unavailable', 'Priority Strength exceeds', 'no Push Day', 'Custom saved warning']) assert.ok(html.includes(label), label);
   assert.equal(html.includes('1.14'), false);
 });
+
+test('Stock priority keeps the saved value separate from hints and effective U', async () => {
+  const { StockPriorityEditor, parsePriority } = await import('../src/features/f03/components/StockPriorityEditor');
+  for (const [text, value] of [['', 0], ['0', 0], ['1', 1], ['0.123456', 0.123456], ['-1', null], ['1.01', null], ['0.0000001', null]] as const)
+    assert.equal(parsePriority(text), value);
+  const data = { ...scores, prioritySource: 'STOCK' as const, stockPriority: '0.7', priorityValue: 0, stockPriorityVersion: 3,
+    sellableStock: 0, estimatedDaysToSellOut: 0, lambda: '0', expiryEvidence: {...scores.expiryEvidence, unitsSold: 0, dailySalesRate: 0} };
+  const html = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data, onSaved: () => {} }));
+  for (const text of ['value="0.7"', 'Out of stock: priority is not applied', 'No sales in the last', 'priorities do not change W', 'Save priority'])
+    assert.ok(html.includes(text), text);
+  const readOnly = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data }));
+  assert.doesNotMatch(readOnly, /<input|Save priority/);
+});

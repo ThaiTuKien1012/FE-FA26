@@ -36,7 +36,7 @@ test('midnight refresh only changes Analysis Date and preserves the user-selecte
 
 test('business formula explains all six variables without diagnostics or calculations', () => {
   const html = renderToStaticMarkup(createElement(ProductWeightExplanation));
-  assert.ok(html.includes('W(i) = 1 + λ × [α × U_expiry(i) + β × M(i)]'));
-  for (const label of ['How Product Weights Work', 'Product Weight', 'Priority Strength', 'Expiry Importance', 'Season Importance', 'Expiry Risk', 'Season Priority', 'A higher product weight gives the product greater priority during sales analysis.']) assert.ok(html.includes(label), label);
+  assert.ok(html.includes('W(i) = 1 + λ × [α × U(i) + β × M(i)]'));
+  for (const label of ['How Product Weights Work', 'Product Weight', 'Priority Strength', 'Expiry or Stock Importance', 'Season Importance', 'Expiry Risk or Stock Priority', 'Season Priority', 'A higher product weight gives the product greater priority during sales analysis.']) assert.ok(html.includes(label), label);
   assert.doesNotMatch(html, /Technical Details|scoringVersion|rounding|policyVersion/);
 });

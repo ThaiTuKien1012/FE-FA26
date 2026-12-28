@@ -8,18 +8,18 @@ import { Button, errorMessage, field, Notice, primary, secondary, Section } from
 export function ProductWeightExplanation() {
   return <section aria-labelledby="f03-weight-formula" className="rounded-2xl border border-[#DCE5DC] bg-[#F4F7F2] p-4 sm:p-5">
     <h2 id="f03-weight-formula" className="text-base font-semibold text-[#254f3a]">How Product Weights Work</h2>
-    <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 border-b border-[#DCE5DC] pb-4 text-center font-serif text-xl text-[#1e3a2f] sm:text-2xl" aria-label="W(i) = 1 + λ × [α × U_expiry(i) + β × M(i)]">
-      <span><i>W</i>(i) = 1 + λ ×</span><span>[α × <i>U</i><sub className="text-xs">expiry</sub>(i) + β × <i>M</i>(i)]</span>
+    <p className="mt-4 flex flex-wrap items-center justify-center gap-x-1.5 gap-y-2 border-b border-[#DCE5DC] pb-4 text-center font-serif text-xl text-[#1e3a2f] sm:text-2xl" aria-label="W(i) = 1 + λ × [α × U(i) + β × M(i)]">
+      <span><i>W</i>(i) = 1 + λ ×</span><span>[α × <i>U</i>(i) + β × <i>M</i>(i)]</span>
     </p>
     <div data-weight-variables className="mt-4 grid gap-5 lg:grid-cols-3 lg:gap-6">{[
       { title: 'Overall Weight', variables: [['W(i)', 'Product Weight'], ['λ', 'Priority Strength']] },
-      { title: 'Expiry Priority', variables: [['α', 'Expiry Importance'], ['U_expiry(i)', 'Expiry Risk']] },
+      { title: 'Product Priority', variables: [['α', 'Expiry or Stock Importance'], ['U(i)', 'Expiry Risk or Stock Priority']] },
       { title: 'Seasonal Priority', variables: [['β', 'Season Importance'], ['M(i)', 'Season Priority']] }
     ].map(group => <div key={group.title} className="min-w-0">
       <h3 className="text-sm font-semibold text-[#254f3a]">{group.title}</h3>
-      <dl className="mt-3 space-y-2">{group.variables.map(([symbol, label]) => <div key={symbol} className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2"><dt className="font-serif text-lg font-semibold text-[#254f3a]">{symbol === 'U_expiry(i)' ? <>U<sub className="text-xs">expiry</sub>(i)</> : symbol}</dt><dd className="text-sm text-[#52685a]">{label}</dd></div>)}</dl>
+      <dl className="mt-3 space-y-2">{group.variables.map(([symbol, label]) => <div key={symbol} className="grid grid-cols-[5rem_minmax(0,1fr)] items-baseline gap-2"><dt className="font-serif text-lg font-semibold text-[#254f3a]">{symbol}</dt><dd className="text-sm text-[#52685a]">{label}</dd></div>)}</dl>
     </div>)}</div>
-    <p className="mt-4 border-t border-[#DCE5DC] pt-4 text-sm leading-6 text-[#52685a]">A higher product weight gives the product greater priority during sales analysis.</p>
+    <p className="mt-4 border-t border-[#DCE5DC] pt-4 text-sm leading-6 text-[#52685a]">U means expiry risk or stock priority, depending on the product. Alpha (α) applies to both. A higher product weight gives the product greater priority during sales analysis.</p>
   </section>;
 }
 
@@ -65,8 +65,8 @@ export function UtilityConfiguration({ readOnly, invalidate, onDraftState, onRea
     {loadFailed && !loading && !view && !error.includes('Contact your administrator') && <Button className={secondary} onClick={() => void load()}>Retry Settings</Button>}
     {loading ? <p role="status">Loading Weight Settings…</p> : view && draft && <>
       <form onSubmit={event => { event.preventDefault(); void save(); }} className="space-y-5">
-        <Section title="Relative Importance" subtitle="Split 100% between expiry risk and seasons.">
-          <p className="mb-3 text-xs text-[#6d7974]">{readOnly ? "Read-only saved importance. Changes are managed by a Merchandiser." : preciseImportance ? "Saved importance uses finer precision. Controls show tenths; saved values are kept unless you adjust an importance control and save." : "Editing one importance updates the other. Changes are applied only when you save."}</p>{preciseImportance && <p className="mb-3 text-xs text-[#6d7974]">Saved allocation: Expiry {utilityNumber(view.config.alpha)}; Seasons {utilityNumber(view.config.beta)}.</p>}<fieldset disabled={readOnly || saving} className="grid gap-5 sm:grid-cols-2">{([['alpha', 'Expiry Importance', 'Prioritize stock at risk of expiry.'], ['beta', 'Season Importance', 'Prioritize products assigned to active seasons.']] as const).map(([key, label, help]) => <label key={key} className="text-sm font-medium">{label}<input aria-label={label} required type="number" min="0" max="1" step={readOnly ? "0.000001" : "0.1"} className={field} value={importanceInput?.key === key ? importanceInput.value : controls![key]} onFocus={() => !readOnly && setImportanceInput({ key, value: controls![key] })} onBlur={() => setImportanceInput(null)} onChange={event => change(key, event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">{help}</span></label>)}</fieldset>
+        <Section title="Relative Importance" subtitle="Split 100% between product priority and seasons.">
+          <p className="mb-3 text-xs text-[#6d7974]">{readOnly ? "Read-only saved importance. Changes are managed by a Merchandiser." : preciseImportance ? "Saved importance uses finer precision. Controls show tenths; saved values are kept unless you adjust an importance control and save." : "Editing one importance updates the other. Changes are applied only when you save."}</p>{preciseImportance && <p className="mb-3 text-xs text-[#6d7974]">Saved allocation: Product priority {utilityNumber(view.config.alpha)}; Seasons {utilityNumber(view.config.beta)}.</p>}<fieldset disabled={readOnly || saving} className="grid gap-5 sm:grid-cols-2">{([['alpha', 'Expiry or Stock Importance', 'Apply the same importance to expiry risk and stock priority.'], ['beta', 'Season Importance', 'Prioritize products assigned to active seasons.']] as const).map(([key, label, help]) => <label key={key} className="text-sm font-medium">{label}<input aria-label={label} required type="number" min="0" max="1" step={readOnly ? "0.000001" : "0.1"} className={field} value={importanceInput?.key === key ? importanceInput.value : controls![key]} onFocus={() => !readOnly && setImportanceInput({ key, value: controls![key] })} onBlur={() => setImportanceInput(null)} onChange={event => change(key, event.target.value)} /><span className="mt-2 block text-xs font-normal text-[#6d7974]">{help}</span></label>)}</fieldset>
           <p className="mt-4 text-sm font-medium">Total allocation: {Number(enabledTotal(draft)) / 10000}%</p>
         </Section>
         <Section title="Priority Strength & Sales Window"><fieldset disabled={readOnly || saving} className="grid gap-5 sm:grid-cols-2">

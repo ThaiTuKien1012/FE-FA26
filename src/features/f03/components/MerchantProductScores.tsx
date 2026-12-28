@@ -1,3 +1,5 @@
+import { StockPriorityEditor } from './StockPriorityEditor';
+import { storesApi } from '../../storeManagement/storeManagement.api';
 import { isStoreAdmin, storeAdminCopy as copy } from '../../../utils/storeAdminCopy';
 import type { F03Decimal } from '../f03.decimal';
 import { useEffect, useState } from 'react';
@@ -27,6 +29,14 @@ export function MerchantProductScores({ remember, active = true, readOnly = fals
 }
 
 function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { product: F02Product; opener: HTMLElement; onClose: () => void; readOnly: boolean }) {
+  const [stockFirst, setStockFirst] = useState(false);
+  useEffect(() => {
+    const controller = new AbortController();
+    void storesApi.profile(controller.signal).then(({ industry }) => {
+      setStockFirst(!!industry && industry !== 'FOOD_BEVERAGE' && industry !== 'COSMETICS');
+    }).catch(() => setStockFirst(false));
+    return () => controller.abort();
+  }, []);
   const [result, setResult] = useState<F03Scores | null>(null), [revision, setRevision] = useState(0);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [showBatches, setShowBatches] = useState(false);
   useEffect(() => {
@@ -38,12 +48,16 @@ function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { produc
     }).catch(e => { if (live) setError(errorMessage(e, 'Unable to load product priorities.')); }).finally(() => { if (live) setLoading(false); });
     return () => { live = false; };
   }, [product.id, revision]);
+  const editor = result?.prioritySource === 'STOCK' &&
+    <StockPriorityEditor scores={result} onSaved={readOnly ? undefined : setResult} />;
   return <div className="f03-product-dialog"><SeasonDialog title="Product Priority Details" subtitle={product.name + ' \u00b7 ' + product.sku} wide busy={false} returnFocus={opener} onClose={onClose} footer={<><Button disabled={loading} className={secondary} onClick={() => setRevision(value => value + 1)}>Refresh Weights</Button><Button className={secondary} onClick={onClose}>Close</Button></>}>
     <ProductImage src={product.imageUrl} name={product.name} className="h-28 w-28 rounded-lg object-contain" />
     <div data-priority-product={product.id} aria-busy={loading}>
       <Notice error={error} />{error && <Button className={secondary + ' mt-3'} onClick={() => setRevision(value => value + 1)}>Retry Weights</Button>}
       {loading && <p role="status">Loading product priorities…</p>}
+      {stockFirst && editor}
       {result && !loading && <ProductPriorityContent scores={result} onManageSeasons={readOnly ? undefined : () => { onClose(); navigate('f03-seasons'); }} />}
+      {!stockFirst && editor}
       <details className="mt-5 rounded-xl border border-[#e7e2d8] p-4" onToggle={event => setShowBatches(event.currentTarget.open)}><summary className="cursor-pointer text-sm font-semibold text-[#356b54]">Batches Due for Push</summary>{showBatches && <div className="mt-4"><MerchantExpiryBatches product={product} all={false} embedded /></div>}</details>
     </div>
   </SeasonDialog></div>;
@@ -52,7 +66,9 @@ function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { produc
 export function ProductPriorityContent({ scores, onManageSeasons }: { scores: F03Scores; onManageSeasons?: () => void }) {
   return <>
         <div className="mt-5 grid gap-3 lg:grid-cols-3">{[
-          ['Expiry Risk', scores.expiryRisk, 'Share of eligible stock at risk of remaining unsold by its Push Day.'],
+          scores.prioritySource === 'STOCK'
+            ? ['Stock Priority · STOCK', scores.priorityValue, 'Applied while sellable stock is available.']
+            : ['Expiry Risk · EXPIRY', scores.expiryRisk, 'Share of eligible stock at risk of remaining unsold by its Push Day.'],
           ['Seasonal Priority', scores.seasonWeight, 'Priority from the active season selected for this product.'],
           ['Priority Multiplier', scores.weightValue, 'Multiplier used for weighted utility. This is not revenue or profit.']
         ].map(([label, number, help]) => <section key={String(label)} className="min-w-0 rounded-xl border border-[#e7e2d8] bg-[#faf8f5] p-4"><h3 className="text-sm font-semibold">{label}</h3><p className="mt-2 break-words text-xl font-semibold tabular-nums">{utilityNumber(number as F03Decimal | null)}</p><p className="mt-2 text-xs leading-relaxed text-[#6d7974]">{help}</p></section>)}</div>
