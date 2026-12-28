@@ -70,3 +70,14 @@ test('the statistics table keeps created and reused apart and shows a dash befor
   assert.equal(row('Cross-sell'), '|3|1|2|0|0|4 (1 hidden)|-|');
   assert.equal(row('Banner'), '|9|0|0|0|2|7|0%|');
 });
+test('the panel is closed by default behind one line with created, waiting for review and approved', () => {
+  const html = render(runSummary());
+  assert.match(html, /<details(?![^>]*\bopen\b)[^>]*data-run-summary[^>]*><summary/);
+  const line = html.match(/<summary[^>]*>([\s\S]*?)<\/summary>/)![1].replace(/<[^>]+>/g, ' ');
+  assert.match(line, /16 created · 12 waiting for review · 2 approved/);
+  const old = runSummary(); old.types = old.types.map(row => ({ ...row, created: null }));
+  assert.match(render(old), /Created: Not available · 12 waiting for review · 2 approved/);
+  // The call to generate again must not be hidden inside a closed panel.
+  const changed = render({ ...runSummary(), generationState: 'RULES_CHANGED' }, '', () => {});
+  assert.ok(changed.indexOf('Generate Again') > changed.lastIndexOf('</details>'));
+});

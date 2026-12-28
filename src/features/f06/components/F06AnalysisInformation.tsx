@@ -3,9 +3,9 @@ import type { ReactNode } from 'react';
 import { AlertTriangle, ChartColumn, ChevronDown } from 'lucide-react';
 import { formatDate } from '../../../utils/dateTime';
 import { miningDate } from '../../f05/f05.display';
-import type { Decimal, EligibilityEvidence, RecView } from '../f06.types';
-import { recommendationWarning } from '../f06.presentation';
-import { detailExpiryScore, detailExpiryScoreChanged } from '../f06.details.presentation';
+import type { Decimal, EligibilityEvidence, RecProductPriority, RecView } from '../f06.types';
+import { productNames, recommendationWarning, timesText } from '../f06.presentation';
+import { detailExpiryScore, detailExpiryScoreChanged, detailPercentage } from '../f06.details.presentation';
 import { RecommendationBadge, recommendationLabel as label, recommendationNumber } from './F06ReadShared';
 
 export function AvailabilityWarnings({check,names,heading}:{check:EligibilityEvidence;names:Record<number,string>;heading?:string}){
@@ -30,6 +30,25 @@ function productPriority(product:EligibilityEvidence['products'][number]|undefin
   ?{metric:'Stock Priority',value:product.priorityValue??null}
   :{metric:'Expiry Priority Score',value:product.expiryPriorityScore};
 }
+/** The season that raised the product in the frozen snapshot. */
+function frozenSeason(product:RecProductPriority|undefined):string{
+ if(!product||product.seasonWeight===null)return 'Not available';
+ return Number(String(product.seasonWeight))===0?'None':`${product.seasonName??'Name not available'} (${detailExpiryScore(product.seasonWeight)})`;
+}
+/** Technical values of the frozen baskets. Nothing here is calculated in the browser. */
+function BasketInformation({item,names}:{item:RecView;names:Record<number,string>}){
+ const metrics=item.analysis?.metrics;
+ if(!metrics)return <p className="rounded-xl bg-[#FAF8F5] p-3 text-xs text-[#6D7974]">Lift, lowest pair lift and bond: Not available.</p>;
+ const pair=metrics.lowestPairLift;
+ const fields:[string,string,string][]=[
+  ...(item.type==='CROSS_SELL'?[['Lift',metrics.lift===null?'Not available':timesText(metrics.lift),'Main product and the others. 1 is chance; more means more often'] as [string,string,string]]:[]),
+  ['Lowest pair lift',pair?timesText(pair.lift):'Not applicable',pair?`${productNames([pair.productA,pair.productB],names)}, compared with chance`:'One product has no pair'],
+  ['Bond',detailPercentage(metrics.bond).display,`Of ${recommendationNumber(metrics.anySupportCount)} baskets with at least one of the products. For information only`],
+ ];
+ return <dl className="grid auto-rows-fr grid-cols-2 gap-2">{fields.map(([title,value,caption])=><div key={title} className="flex min-w-0 flex-col rounded-xl bg-[#EFF5F1] p-3">
+  <dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd><dd className="mt-auto break-words pt-2 text-xs leading-5 text-[#586C60]">{caption}</dd>
+ </div>)}</dl>;
+}
 function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<number,string>}){
  const generation = item.generationEligibility;
  const current = item.currentEligibility;
@@ -53,6 +72,7 @@ function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<
       sameDisplay: scoreChanged && beforeScore === afterScore },
     // The product now uses the other priority, or the recommendation is older than the stock priority.
     ...(saved && current && !comparable && current.metric === 'Stock Priority' ? [{ metric: current.metric, saved: 'Not recorded', changed: afterScore }] : []),
+    { metric: 'Season', saved: frozenSeason(item.analysis?.products?.find(product => product.productId === id)) },
     { metric: 'Sellable stock', saved: stock(before?.sellableQuantity), changed: stockChanged ? stock(after.sellableQuantity) : undefined },
    ];
    const availabilityChanged=before&&after&&before.status!==after.status;
@@ -103,6 +123,7 @@ export function F06AnalysisInformation({item,names}:{item:RecView;names:Record<n
     <dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd>
    </div>)}</dl>
    <p className="text-xs text-[#6D7974]">Utility score is not revenue or profit.</p>
+   <BasketInformation item={item} names={names}/>
    {item.seasonEnded&&<section aria-label="Ended seasons" className="flex items-start gap-2 rounded-lg border border-amber-200 bg-amber-50 px-2.5 py-2 text-xs text-amber-900">
     <AlertTriangle aria-hidden="true" className="h-4 w-4 shrink-0"/>
     {item.endedSeasons?.length>0?<ul className="min-w-0 space-y-1">

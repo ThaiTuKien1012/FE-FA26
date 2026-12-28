@@ -34,7 +34,7 @@ function setup(t: TestContext) {
   return { workflow, list };
 }
 
-test('a card shows the label in words and the first plain sentence', () => {
+test('a card shows the label in words and the plain sentences', () => {
   const html = card(recommendation({ analysis: analysis() }));
   assert.match(html, /Bought together, with priority/);
   assert.match(html, /These 2 products were bought together in 2 of 6 baskets/);
@@ -42,22 +42,56 @@ test('a card shows the label in words and the first plain sentence', () => {
   for (const [label, words] of [['BEHAVIOR', 'Bought together'], ['BUSINESS', 'Priority only'], ['VALUE_ONLY', 'High value only, check carefully']] as const)
     assert.ok(card(recommendation({ analysis: { ...analysis(), label } })).includes(words));
 });
-test('details show support, lowest pair lift and bond, and confidence only for a cross-sell', () => {
-  const html = details(recommendation({ analysis: analysis() }));
-  for (const value of ['Lowest pair lift', '1.5 times', 'Milk and Cookies', 'Bond', '40%', 'No product has a priority weight above 1.']) assert.ok(html.includes(value), value);
-  assert.doesNotMatch(html, /Add-on purchase rate/);
-  const cross = details(recommendation({ type: 'CROSS_SELL', anchorProductId: 31, evidence: { totalTransactions: 6, supportCount: 2, supportRatio: 0.333333, anchorSupportCount: 3, confidence: 0.666667, status: 'AVAILABLE' },
+// Everything before this heading is what a Merchandiser reads first; the technical values come after it.
+const parts = (item: RecView) => { const [first, technical] = details(item).split('Analysis information'); assert.ok(technical, 'one Analysis information part'); return { first, technical }; };
+test('lift, bond and the weakest pair stay inside Analysis information', () => {
+  const { first, technical } = parts(recommendation({ analysis: analysis() }));
+  for (const value of ['Lowest pair lift', '1.5 times', 'Milk and Cookies', 'Bond', '40%']) { assert.ok(technical.includes(value), value); assert.equal(first.includes(value), false, value); }
+  assert.doesNotMatch(first, /Add-on purchase rate/);
+  const cross = parts(recommendation({ type: 'CROSS_SELL', anchorProductId: 31, evidence: { totalTransactions: 6, supportCount: 2, supportRatio: 0.333333, anchorSupportCount: 3, confidence: 0.666667, status: 'AVAILABLE' },
     analysis: { ...analysis(), metrics: { ...analysis().metrics, anchorSupportCount: 3, restSupportCount: 3, confidence: 0.666667, lift: 1.333333 } } }));
-  assert.ok(cross.includes('Add-on purchase rate')); assert.ok(cross.includes('1.33 times')); assert.doesNotMatch(cross, /Lowest pair lift/);
+  assert.ok(cross.first.includes('Add-on purchase rate')); assert.ok(cross.technical.includes('1.33 times')); assert.ok(cross.technical.includes('Lowest pair lift'));
+  assert.doesNotMatch(card(recommendation({ analysis: analysis() })), /lift|bond|weakest/i);
 });
 test('a one-product banner has no pair and says so', () => {
-  const html = details(recommendation({ type: 'BANNER', productIds: [31], analysis: { ...analysis(), label: 'VALUE_ONLY', metrics: { ...analysis().metrics, lowestPairLift: null, bond: 1 } } }));
-  assert.match(html, /Lowest pair lift<\/dt><dd[^>]*>Not applicable/);
+  const { technical } = parts(recommendation({ type: 'BANNER', productIds: [31], analysis: { ...analysis(), label: 'VALUE_ONLY', metrics: { ...analysis().metrics, lowestPairLift: null, bond: 1 } } }));
+  assert.match(technical, /Lowest pair lift<\/dt><dd[^>]*>Not applicable/);
+});
+test('the card and the details name the priority products and warn about few baskets', () => {
+  const item = recommendation({ analysis: analysis() });
+  for (const html of [card(item), parts(item).first]) {
+    assert.match(html, /1 of 2 products is a priority product: Milk \(season Tet 2027\)\./);
+    assert.match(html, /data-few-baskets[^>]*>Only 2 baskets\. Check before you approve\./);
+    assert.ok(html.indexOf('Only 2 baskets') < html.indexOf('These 2 products were bought together'), 'the warning comes first');
+  }
+  const enough = recommendation({ analysis: { ...analysis(), warning: null } });
+  for (const html of [card(enough), details(enough)]) assert.doesNotMatch(html, /data-few-baskets/);
+});
+test('the card shows the pair that decides the label', () => {
+  const html = card(recommendation({ type: 'CROSS_SELL', anchorProductId: 31, analysis: { ...analysis(), label: 'VALUE_ONLY', warning: null,
+    summary: ['Bought together in 10 of 100 baskets (10%).', 'But Milk and Cookies are not bought together more often than chance.', 'No priority product: high value only, check carefully.'] } }));
+  assert.match(html, /But Milk and Cookies are not bought together more often than chance\./);
+});
+test('no screen of a recommendation speaks of a priority weight above 1', () => {
+  for (const label of ['HYBRID', 'BEHAVIOR', 'BUSINESS', 'VALUE_ONLY'] as const) {
+    const item = recommendation({ analysis: { ...analysis(), label } });
+    assert.doesNotMatch(card(item) + details(item), /priority weight|above 1\b(?! means)/);
+    assert.match(details(item), /priority product/);
+  }
+});
+test('the season stands next to the expiry or stock value, and missing data is not guessed', () => {
+  const season = (item: RecView, id: number) => details(item).split(`data-product-at-generation="${id}"`)[1].match(/data-generation-metric="Season"[\s\S]*?data-saved-value[^>]*>([^<]*)</)![1];
+  const value = analysis(), item = recommendation({ analysis: value });
+  assert.equal(season(item, 31), 'Tet 2027 (0.7)'); assert.equal(season(item, 32), 'None');
+  const milk = value.products![0];
+  assert.equal(season(recommendation({ analysis: { ...value, products: [{ ...milk, seasonName: null }] } }), 31), 'Name not available (0.7)');
+  assert.equal(season(recommendation({ analysis: { ...value, products: [{ ...milk, seasonWeight: null, seasonName: null, reasons: null }] } }), 31), 'Not available');
+  for (const missing of [null, { ...value, products: undefined }]) assert.equal(season(recommendation({ analysis: missing }), 31), 'Not available');
 });
 test('without an analysis both screens read Not available and still open', () => {
   for (const missing of [undefined, null]) {
     const item = recommendation({ analysis: missing });
-    assert.match(details(item), /Label and lift: Not available/); assert.match(card(item), /Label: Not available/);
+    assert.match(details(item), /Label and reasons: Not available/); assert.match(card(item), /Label: Not available/);
   }
 });
 test('older rules, the unmet rule and a decision on another copy are explained', () => {

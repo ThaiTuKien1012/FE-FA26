@@ -6,7 +6,7 @@ import {mkdtempSync,rmSync,writeFileSync} from 'node:fs';
 import {tmpdir} from 'node:os';
 import {join,resolve,dirname,basename} from 'node:path';
 import {requestFixture,runFixture} from './f05.fixtures.ts';
-import {policy,recommendation,eligibility} from './f06.fixtures.ts';
+import {policy,recommendation,eligibility,runSummary} from './f06.fixtures.ts';
 import { storefrontFixture } from './storefront.fixtures.ts';
 const origin=process.env.PASPM_TEST_ORIGIN||'http://127.0.0.1:3102',base=resolve(tmpdir()),profile=mkdtempSync(join(base,'paspm-f06-expiry-browser-'));
 const chrome=spawn(process.env.F06_TEST_CHROME||'C:/Program Files/Google/Chrome/Application/chrome.exe',['--headless=new','--no-first-run','--no-default-browser-check','--disable-background-networking','--disable-sync','--disable-extensions','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'],{windowsHide:true,stdio:'ignore'});
@@ -36,6 +36,7 @@ async function fixture({requestId,request}){
   else if(path==='/api/auth/login')body={accessToken:'expiry-fixture',expiresIn:3600,tokenType:'Bearer',csrfToken:'fixture-csrf'};
   else if(path==='/api/auth/me')body={userId:12,name:'Expiry Fixture',email:'fixture@example.invalid',roleCode:state.role,storeId:state.storeId,status:'ACTIVE',emailVerified:true};
   else if (path === '/api/layouts/recommendations' && request.method === 'GET') { code = 503; body = { error: 'Layout readiness is unavailable in this fixture' }; }
+  else if(path==='/api/recommendations/summary'&&request.method==='GET')body={...runSummary(),miningRunId:Number(url.searchParams.get('miningRunId'))};
   else if(path==='/api/recommendations/config'){
     if(request.method==='PUT'){
       while(state.holdConfig&&!closing)await sleep(20);
@@ -111,7 +112,7 @@ async function login(role='MERCHANDISER',storeId=1,runId=null){
   await until(`location.pathname+location.search===${JSON.stringify(destination)} && !!document.querySelector("#f06-library-tab")`,'Recommendations route and heading rendered');
   await has('Recommendations');
 }
-async function close(title){const selector='button[aria-label="Close '+title+'"]';await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');await until('!document.querySelector('+JSON.stringify(selector)+')','Closed '+title);}
+async function close(title){const selector='button[aria-label="Close '+title+'"]';await until('document.querySelector('+JSON.stringify(selector)+')?.disabled===false','Close '+title+' is enabled again');await page.evaluate('document.querySelector('+JSON.stringify(selector)+').click()');await until('!document.querySelector('+JSON.stringify(selector)+')','Closed '+title);}
 const writes=()=>calls.filter(call=>!['GET','HEAD'].includes(call.method)&&!call.path.startsWith('/api/auth/'));
 try{
   const ws = new WebSocket(await waitForDevToolsPage(profile));

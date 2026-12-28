@@ -65,3 +65,21 @@ test('a stock-priority product shows no expiry figures under Sales and stock', (
   const expiry = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: { ...structuredClone(scores), prioritySource: 'EXPIRY' } }));
   for (const label of ['Expiry Status', 'Stock at Risk', 'Eligible Stock']) assert.ok(expiry.includes(label), label);
 });
+
+test('the product list shows the saved stock priority and the days to sell out as the server gives them', async () => {
+  const { catalogStockPriority, catalogDaysToSellOut } = await import('../src/features/f03/components/MerchantProductCatalog');
+  const product = { requiresExpiry: false, status: 'ACTIVE' as const };
+  assert.equal(catalogStockPriority({ ...product, stockPriority: 0.7 }), '0.7'); assert.equal(catalogStockPriority({ ...product, stockPriority: 0 }), '0');
+  assert.equal(catalogStockPriority({ ...product, requiresExpiry: true }), 'Not used'); assert.equal(catalogStockPriority(product), 'Not available');
+  assert.equal(catalogDaysToSellOut({ ...product, estimatedDaysToSellOut: 12.5 }), '12.5'); assert.equal(catalogDaysToSellOut({ ...product, estimatedDaysToSellOut: 0 }), '0');
+  assert.equal(catalogDaysToSellOut(product), 'No recent sales'); assert.equal(catalogDaysToSellOut({ ...product, status: 'INACTIVE' }), 'N/A');
+});
+test('the product list asks the server for the priority values and sorts there', async t => {
+  const { storeApi } = await import('../src/features/store/store.api');
+  const { authService } = await import('../src/services/authService');
+  t.mock.method(authService, 'getCurrentUser', () => ({ role: 'Merchandiser', storeId: 1 })); t.mock.method(authService, 'getToken', () => 'fixture-access');
+  const paths: string[] = [];
+  t.mock.method(authService, 'request', async (input: RequestInfo | URL) => { paths.push(String(input)); return Response.json({ content: [], page: 0, pageSize: 10, totalElements: 0, totalPages: 0 }); });
+  await storeApi.listProducts({ sortBy: 'estimatedDaysToSellOut', sortDirection: 'desc', includePriority: 'true' });
+  assert.deepEqual(paths, ['/api/products?sortBy=estimatedDaysToSellOut&sortDirection=desc&includePriority=true']);
+});

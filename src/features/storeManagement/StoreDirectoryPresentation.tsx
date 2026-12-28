@@ -1,6 +1,8 @@
 import {SummaryStatContent,summaryStatCardClass} from '../../components/common/SummaryStatContent';
 import {CircleCheck, CircleMinus, Store} from 'lucide-react';
-import type {StoreStatus, StoreView} from './storeManagement.api';
+import {industries, type StoreStatus, type StoreView} from './storeManagement.api';
+
+export const storeIndustry = (store: Pick<StoreView, 'industry'>) => store.industry ? industries[store.industry] : 'Not available';
 
 export const directoryAction = 'inline-flex h-9 min-w-[96px] items-center justify-center whitespace-nowrap rounded-lg border border-[#D5E0D3] bg-white px-3.5 text-sm font-semibold text-[#365D3E] transition-colors hover:border-[#AFC5AE] hover:bg-[#EDF5E9] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54]';
 export const directoryRefresh = 'inline-flex h-10 items-center justify-center gap-2 rounded-xl border border-[#DDE4DC] bg-white px-3 text-sm font-medium text-[#365543] transition-colors hover:border-[#BDCEC1] hover:bg-[#F3F7F3] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54]';

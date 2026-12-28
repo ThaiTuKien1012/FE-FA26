@@ -2,11 +2,17 @@ import { useEffect, useRef, useState } from 'react';
 import { ProductTableHeader } from '../../../components/common/ProductTableHeader';
 import { storeApi, type F02Category, type F02Product, type F02ProductPage } from '../../store/store.api';
 import { nextTableSort } from '../../store/f02.tables';
+import { utilityNumber } from '../f03.presentation';
 import { Button, errorMessage, field, Notice, Pager, secondary, Section } from './F03Shared';
 
 type CatalogQuery = { search: string; categoryId: string; status: string; sortBy: string; sortDirection: 'asc' | 'desc'; page: number };
 
-export function MerchantProductCatalog({ remember, onView }: { remember: (products: F02Product[]) => void; onView: (product: F02Product, opener: HTMLButtonElement) => void }) {
+type PriorityValues = Pick<F02Product, 'requiresExpiry' | 'status' | 'stockPriority' | 'estimatedDaysToSellOut'>;
+export const catalogStockPriority = (product: PriorityValues) => product.requiresExpiry ? 'Not used' : product.stockPriority === undefined ? 'Not available' : utilityNumber(product.stockPriority);
+export const catalogDaysToSellOut = (product: PriorityValues) => product.estimatedDaysToSellOut !== undefined ? utilityNumber(product.estimatedDaysToSellOut) : product.status === 'INACTIVE' ? 'N/A' : 'No recent sales';
+
+/** `saved` changes after a stock priority was saved, so the list shows the new value. */
+export function MerchantProductCatalog({ remember, onView, saved = 0 }: { remember: (products: F02Product[]) => void; onView: (product: F02Product, opener: HTMLButtonElement) => void; saved?: number }) {
   const [query, setQuery] = useState<CatalogQuery>({ search: '', categoryId: '', status: '', sortBy: 'name', sortDirection: 'asc', page: 0 });
   const [result, setResult] = useState<F02ProductPage | null>(null), [categories, setCategories] = useState<F02Category[]>([]);
   const [loading, setLoading] = useState(true), [error, setError] = useState(''), [categoryError, setCategoryError] = useState('');
@@ -20,7 +26,7 @@ export function MerchantProductCatalog({ remember, onView }: { remember: (produc
   useEffect(() => {
     let live = true; setLoading(true); setError('');
     const timer = window.setTimeout(() => {
-      void storeApi.listProducts({ ...query, search: query.search.trim(), pageSize: 10 }).then(value => {
+      void storeApi.listProducts({ ...query, search: query.search.trim(), pageSize: 10, includePriority: 'true' }).then(value => {
         if (!live) return;
         const last = Math.max(0, Math.ceil(value.totalElements / value.pageSize) - 1);
         if (query.page > last) { setQuery(current => ({ ...current, page: last })); return; }
@@ -28,7 +34,7 @@ export function MerchantProductCatalog({ remember, onView }: { remember: (produc
       }).catch(e => { if (live) { setResult(null); setError(errorMessage(e, 'Unable to load products.')); } }).finally(() => { if (live) setLoading(false); });
     }, query.search ? 250 : 0);
     return () => { live = false; window.clearTimeout(timer); };
-  }, [query, revision]);
+  }, [query, revision, saved]);
   const update = (next: Partial<CatalogQuery>) => setQuery(current => ({ ...current, ...next, page: 0 }));
   const sort = (by: string) => { const next = nextTableSort({ by: query.sortBy, direction: query.sortDirection }, by); update({ sortBy: next.by, sortDirection: next.direction }); };
   const header = (label: string, by: string) => <ProductTableHeader label={label} column={by} sort={{ by: query.sortBy, direction: query.sortDirection }} onSort={sort} disabled={loading} />;
@@ -45,8 +51,8 @@ export function MerchantProductCatalog({ remember, onView }: { remember: (produc
     <p role="status" className="mb-2 mt-4 min-h-5 text-xs text-[#6d7974]">{loading ? 'Loading products…' : result ? `${result.totalElements.toLocaleString('en-GB')} products` : ''}</p>
     {result && <div aria-busy={loading} className={loading ? 'pointer-events-none opacity-60' : ''}>
       {result.content.length ? <>
-        <div className="hidden rounded-xl border border-[#e7e2d8] xl:block"><table aria-label="Product priorities catalog" className="f03-table f03-data-table f03-catalog-table"><colgroup>{[31, 17, 10, 14, 12, 16].map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup><thead><tr>{header('Product name', 'name')}{header('Category', 'category')}{header('Stock', 'stockQuantity')}{header('Expiry tracking', 'requiresExpiry')}{header('Status', 'status')}<th scope="col">Actions</th></tr></thead><tbody>{result.content.map(product => <tr key={product.id}><th scope="row"><span className="block font-semibold">{product.name}</span><small className="mt-1 block font-normal text-[#6d7974]">{product.sku}</small></th><td>{product.category?.name ?? 'Uncategorized'}</td><td>{product.stockQuantity.toLocaleString('en-GB')}</td><td>{product.requiresExpiry ? 'Tracked · EXPIRY' : 'Not tracked · STOCK'}</td><td>{status(product)}</td><td>{view(product)}</td></tr>)}</tbody></table></div>
-        <ul aria-label="Product priority cards" className="grid gap-3 xl:hidden">{result.content.map(product => <li key={product.id} className="min-w-0 rounded-xl border border-[#e7e2d8] p-4 text-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0 break-words"><h3 className="font-semibold">{product.name}</h3><p className="mt-1 text-xs text-[#6d7974]">{product.sku}</p></div>{status(product)}</div><dl className="my-4 grid grid-cols-2 gap-3">{[['Category', product.category?.name ?? 'Uncategorized'], ['Stock', product.stockQuantity.toLocaleString('en-GB')], ['Expiry tracking', product.requiresExpiry ? 'Tracked · EXPIRY' : 'Not tracked · STOCK']].map(([label, value]) => <div key={label} className="min-w-0 break-words"><dt className="text-xs text-[#6d7974]">{label}</dt><dd className="mt-1">{value}</dd></div>)}</dl>{view(product)}</li>)}</ul>
+        <div className="hidden rounded-xl border border-[#e7e2d8] xl:block"><table aria-label="Product priorities catalog" className="f03-table f03-data-table f03-catalog-table"><colgroup>{[21, 12, 9, 12, 11, 12, 10, 13].map((width, index) => <col key={index} style={{ width: width + '%' }} />)}</colgroup><thead><tr>{header('Product name', 'name')}{header('Category', 'category')}{header('Stock', 'stockQuantity')}{header('Expiry tracking', 'requiresExpiry')}{header('Stock priority', 'stockPriority')}{header('Days to sell out', 'estimatedDaysToSellOut')}{header('Status', 'status')}<th scope="col">Actions</th></tr></thead><tbody>{result.content.map(product => <tr key={product.id}><th scope="row"><span className="block font-semibold">{product.name}</span><small className="mt-1 block font-normal text-[#6d7974]">{product.sku}</small></th><td>{product.category?.name ?? 'Uncategorized'}</td><td>{product.stockQuantity.toLocaleString('en-GB')}</td><td>{product.requiresExpiry ? 'Tracked · EXPIRY' : 'Not tracked · STOCK'}</td><td>{catalogStockPriority(product)}</td><td>{catalogDaysToSellOut(product)}</td><td>{status(product)}</td><td>{view(product)}</td></tr>)}</tbody></table></div>
+        <ul aria-label="Product priority cards" className="grid gap-3 xl:hidden">{result.content.map(product => <li key={product.id} className="min-w-0 rounded-xl border border-[#e7e2d8] p-4 text-sm"><div className="flex items-start justify-between gap-3"><div className="min-w-0 break-words"><h3 className="font-semibold">{product.name}</h3><p className="mt-1 text-xs text-[#6d7974]">{product.sku}</p></div>{status(product)}</div><dl className="my-4 grid grid-cols-2 gap-3">{[['Category', product.category?.name ?? 'Uncategorized'], ['Stock', product.stockQuantity.toLocaleString('en-GB')], ['Expiry tracking', product.requiresExpiry ? 'Tracked · EXPIRY' : 'Not tracked · STOCK'], ['Stock priority', catalogStockPriority(product)], ['Days to sell out', catalogDaysToSellOut(product)]].map(([label, value]) => <div key={label} className="min-w-0 break-words"><dt className="text-xs text-[#6d7974]">{label}</dt><dd className="mt-1">{value}</dd></div>)}</dl>{view(product)}</li>)}</ul>
       </> : <p className="rounded-xl bg-[#faf8f5] px-4 py-6 text-sm text-[#6d7974]">No products match these filters.</p>}
       <Pager hideSingle page={result} onChange={page => setQuery(current => ({ ...current, page }))} label="products" busy={loading} />
     </div>}

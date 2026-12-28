@@ -19,16 +19,16 @@ import { StoreExpiryTable } from './UtilityPushTable';
 // The same product browser serves both roles; management links are Merchandiser-only.
 export function MerchantProductScores({ remember, active = true, readOnly = false }: { remember: (products: F02Product[]) => void; active?: boolean; readOnly?: boolean }) {
   const [selected, setSelected] = useState<{ product: F02Product; opener: HTMLElement } | null>(null);
-  const [all, setAll] = useState(false);
+  const [all, setAll] = useState(false), [saved, setSaved] = useState(0);
   useEffect(() => { if (!active) setSelected(null); }, [active]);
   return <div className="space-y-5">
-    <MerchantProductCatalog remember={remember} onView={(product, opener) => { remember([product]); setSelected({ product, opener }); }} />
+    <MerchantProductCatalog saved={saved} remember={remember} onView={(product, opener) => { remember([product]); setSelected({ product, opener }); }} />
     <MerchantExpiryBatches key={all ? 'all' : 'none'} product={null} all={all} onAll={() => setAll(true)} onProduct={() => setAll(false)} />
-    {active && selected && <MerchantPriorityDialog key={selected.product.id} product={selected.product} opener={selected.opener} readOnly={readOnly} onClose={() => setSelected(null)} />}
+    {active && selected && <MerchantPriorityDialog key={selected.product.id} product={selected.product} opener={selected.opener} readOnly={readOnly} onSaved={() => setSaved(value => value + 1)} onClose={() => setSelected(null)} />}
   </div>;
 }
 
-function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { product: F02Product; opener: HTMLElement; onClose: () => void; readOnly: boolean }) {
+function MerchantPriorityDialog({ product, opener, onClose, onSaved, readOnly }: { product: F02Product; opener: HTMLElement; onClose: () => void; onSaved: () => void; readOnly: boolean }) {
   const [stockFirst, setStockFirst] = useState(false);
   useEffect(() => {
     const controller = new AbortController();
@@ -49,7 +49,7 @@ function MerchantPriorityDialog({ product, opener, onClose, readOnly }: { produc
     return () => { live = false; };
   }, [product.id, revision]);
   const editor = result?.prioritySource === 'STOCK' &&
-    <StockPriorityEditor scores={result} onSaved={readOnly ? undefined : setResult} />;
+    <StockPriorityEditor scores={result} onSaved={readOnly ? undefined : value => { setResult(value); onSaved(); }} />;
   return <div className="f03-product-dialog"><SeasonDialog title="Product Priority Details" subtitle={product.name + ' \u00b7 ' + product.sku} wide busy={false} returnFocus={opener} onClose={onClose} footer={<><Button disabled={loading} className={secondary} onClick={() => setRevision(value => value + 1)}>Refresh Weights</Button><Button className={secondary} onClick={onClose}>Close</Button></>}>
     <ProductImage src={product.imageUrl} name={product.name} className="h-28 w-28 rounded-lg object-contain" />
     <div data-priority-product={product.id} aria-busy={loading}>
