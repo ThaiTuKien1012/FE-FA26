@@ -35,3 +35,16 @@ test('Stock priority keeps the saved value separate from hints and effective U',
   const readOnly = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data }));
   assert.doesNotMatch(readOnly, /<input|Save priority/);
 });
+
+test('an inactive product shows its real stock, never as sellable, and its own reason', async () => {
+  const { StockPriorityEditor } = await import('../src/features/f03/components/StockPriorityEditor');
+  const data = { ...scores, prioritySource: 'STOCK' as const, stockPriority: '0.7', priorityValue: 0, stockPriorityVersion: 3,
+    sellableStock: 0, stockOnHand: 17, productStatus: 'INACTIVE' as const, estimatedDaysToSellOut: null, lambda: '0.3' };
+  const html = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data, onSaved: () => {} }));
+  assert.ok(html.includes('Product is inactive: priority is not applied'));
+  assert.match(html, /Units on hand \(not for sale\)<\/dt><dd[^>]*>17</);
+  assert.doesNotMatch(html, /Sellable units|Out of stock/);
+  const active = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: { ...data, productStatus: 'ACTIVE', sellableStock: 12 } }));
+  assert.match(active, /Sellable units on hand<\/dt><dd[^>]*>12</);
+  assert.doesNotMatch(active, /inactive|Out of stock/);
+});

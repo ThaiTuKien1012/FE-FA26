@@ -16,6 +16,7 @@ export function StockPriorityEditor({ scores, onSaved }: { scores: F03Scores; on
   const [notice, setNotice] = useState('');
   const [stale, setStale] = useState(false);
   const evidence = scores.expiryEvidence;
+  const inactive = scores.productStatus === 'INACTIVE';
   async function save() {
     if (!onSaved || saving || stale || scores.stockPriorityVersion === undefined) return;
     const value = parsePriority(draft);
@@ -39,13 +40,14 @@ export function StockPriorityEditor({ scores, onSaved }: { scores: F03Scores; on
     <h3 className="font-semibold text-[#254f3a]">Stock priority</h3>
     <dl className="my-3 grid gap-3 sm:grid-cols-3">
       {[
-        ['Sellable units on hand', scores.sellableStock],
+        inactive ? ['Units on hand (not for sale)', scores.stockOnHand] : ['Sellable units on hand', scores.sellableStock],
         ['Units per day (' + evidence.salesWindowDays + ' days)', utilityNumber(evidence.dailySalesRate)],
         ['Estimated days to sell out', scores.estimatedDaysToSellOut == null ? 'N/A' : utilityNumber(scores.estimatedDaysToSellOut)],
       ].map(([label, value]) => <div key={label}><dt className="text-xs text-[#52685a]">{label}</dt><dd className="mt-1 text-lg font-semibold">{value}</dd></div>)}
     </dl>
     {evidence.unitsSold === 0 && <p>No sales in the last {evidence.salesWindowDays} days</p>}
-    {scores.sellableStock === 0 && <p className="font-medium text-amber-900">Out of stock: priority is not applied</p>}
+    {inactive ? <p className="font-medium text-amber-900">Product is inactive: priority is not applied</p>
+      : scores.sellableStock === 0 && <p className="font-medium text-amber-900">Out of stock: priority is not applied</p>}
     {onSaved ? <form className="mt-3 space-y-2" onSubmit={event => { event.preventDefault(); void save(); }}>
       <div className="flex flex-wrap items-end gap-3">
         <label className="block font-medium">Saved priority (0–1)
