@@ -57,7 +57,7 @@ export const f06Api = {
   },
   async list(params: RecListParams = {}, signal?: AbortSignal): Promise<RecPage> {
     requireRecommendationRole();
-    recommendationFields(params, ['miningRunId', 'snapshotId', 'type', 'reviewStatus', 'page', 'pageSize']);
+    recommendationFields(params, ['miningRunId', 'snapshotId', 'type', 'reviewStatus', 'visibility', 'page', 'pageSize']);
     const { page, pageSize, query } = pagination(params);
     if (params.miningRunId !== undefined) query.set('miningRunId', String(recommendationInteger(params.miningRunId, 'miningRunId')));
     if (params.snapshotId !== undefined) query.set('snapshotId', String(recommendationInteger(params.snapshotId, 'snapshotId', 1, INT32_MAX)));
@@ -68,6 +68,10 @@ export const f06Api = {
     if (params.reviewStatus !== undefined) {
       if (!REVIEW_STATUSES.includes(params.reviewStatus)) throw new F06ApiError(400, 'Invalid review status.');
       query.set('reviewStatus', params.reviewStatus);
+    }
+    if (params.visibility !== undefined) {
+      if (!['DEFAULT', 'ALL', 'HIDDEN'].includes(params.visibility) || params.miningRunId === undefined) throw new F06ApiError(400, 'Invalid recommendation visibility.');
+      query.set('visibility', params.visibility);
     }
     const ordering = params.miningRunId === undefined ? 'CREATED_DESC' : 'RANKED_WITHIN_SOURCE_RUN';
     const result = await recommendationRequest<unknown>(`?${query}`, { signal });

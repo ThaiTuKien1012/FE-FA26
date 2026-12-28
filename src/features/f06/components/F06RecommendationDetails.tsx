@@ -6,6 +6,7 @@ import type { EligibilityEvidence, RecView } from '../f06.types';
 import type { RecommendationBrowseState, RecommendationBrowser } from '../f06.browse';
 import { crossSellDirection, recommendationPurchaseEvidence, recommendationWarning } from '../f06.presentation';
 import { detailPercentage } from '../f06.details.presentation';
+import { F06Evidence } from './F06Evidence';
 import { AvailabilityWarnings, F06AnalysisInformation } from './F06AnalysisInformation';
 import { F06ProductImage } from './F06ProductImage';
 import { F06ReviewActions } from './F06ReviewForm';
@@ -37,7 +38,7 @@ export function F06RecommendationDetailContent({item,names={},images={},savedNot
    <p className="mt-2 text-xs text-[#6D7974]">Stock checked {miningDate(check.checkedAt)}</p><AvailabilityWarnings check={check} names={names}/>
    <div className="mt-3 empty:hidden"><F06SellingPriority ids={item.productIds} names={names}/></div>
   </section>
-  <section aria-label="Historical purchase evidence" data-evidence-status={item.evidence.status}><h3 className="text-base font-semibold">Why this recommendation?</h3><dl className={'mt-3 grid auto-rows-fr gap-2 '+(fields.length===3?'grid-cols-1 sm:grid-cols-3':'grid-cols-2')}>{fields.map(([title,value,caption])=><div key={title} className="flex min-w-0 flex-col rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd><dd className="mt-auto pt-2 text-xs leading-5 text-[#586C60]">{caption}</dd></div>)}</dl></section>
+  <section aria-label="Historical purchase evidence" data-evidence-status={item.evidence.status}><h3 className="text-base font-semibold">Why this recommendation?</h3><dl className={'mt-3 grid auto-rows-fr gap-2 '+(fields.length===3?'grid-cols-1 sm:grid-cols-3':'grid-cols-2')}>{fields.map(([title,value,caption])=><div key={title} className="flex min-w-0 flex-col rounded-xl bg-[#EFF5F1] p-3"><dt className="text-xs text-[#586C60]">{title}</dt><dd className="mt-1 break-words text-lg font-semibold text-[#243B30]">{value}</dd><dd className="mt-auto pt-2 text-xs leading-5 text-[#586C60]">{caption}</dd></div>)}</dl><F06Evidence item={item} names={names}/></section>
   {item.reviewStatus!=='PENDING_REVIEW'&&<section aria-label="Saved Decision" className="rounded-xl bg-[#F6F8F5] p-3"><p className="text-sm font-semibold">{label(item.reviewStatus)}{item.reviewedAt&&<span className="ml-2 text-xs font-normal text-[#6D7974]">{miningDate(item.reviewedAt)}</span>}</p><p role="status" className="mt-1 text-xs text-[#6D7974]">{item.reviewStatus==='APPROVED'?(item.readyForConsumption?'Approved and ready for layout.':'Saved approval is not currently ready for Layout. Check current availability.') :savedNotice??'Recommendation rejected. Your decision has been saved.'}</p></section>}
   <F06AnalysisInformation item={item} names={names}/>
 

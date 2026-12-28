@@ -2,7 +2,7 @@ import { reviewRejectButton, reviewApproveButton } from './F06ReviewForm';
 import { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { ArrowRight, Check, X, Loader2 } from 'lucide-react';
 import type { RecPage, RecView } from '../f06.types';
-import { crossSellDirection, productNames, recommendationRationale, recommendationTypeCopy } from '../f06.presentation';
+import { crossSellDirection, productNames, recommendationLabels, recommendationRationale, recommendationTypeCopy } from '../f06.presentation';
 import { F06ProductTiles } from './F06ProductImage';
 import { RecommendationBadge } from './F06ReadShared';
 import { useProductExpiry } from './F06ExpiryContext';
@@ -27,6 +27,8 @@ export function F06RecommendationCards({data,names={},images={},onOpen,onReview,
         <button type="button" data-candidate-id={item.recommendationId} data-group-open={index} data-rank={item.rank??undefined} aria-haspopup="dialog" aria-label={'View Details for '+recommendationTypeCopy[item.type].title+' - '+title} disabled={reviewBusy} onClick={event=>{event.currentTarget.focus({preventScroll:true});onOpen(item.recommendationId,event.currentTarget);}} className="ml-auto shrink-0 rounded-lg border border-[#D5DFD7] px-2.5 py-1.5 text-xs font-semibold text-[#356B54] hover:bg-[#EDF5F0] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:opacity-50 enabled:after:absolute enabled:after:inset-0 enabled:after:rounded-2xl enabled:after:content-[''] enabled:hover:after:bg-[#1E3A2F]/[0.03]">View Details</button>
       </div>
       <p data-retail-proposal className="mt-3 line-clamp-3 break-words text-sm font-medium leading-6 text-[#57534E]" title={recommendationRationale(item,names)}>{recommendationRationale(item,names)}</p>
+      <div className="mt-2 flex flex-wrap items-center gap-2 text-xs"><span data-recommendation-label title={item.analysis?recommendationLabels[item.analysis.label].description:undefined} className="rounded-full border border-[#D5DFD7] px-2.5 py-1 font-semibold text-[#356B54]">{item.analysis?recommendationLabels[item.analysis.label].title:'Label: Not available'}</span>{item.ruleCheck?.createdUnderOlderRules&&<span className="rounded-full bg-[#FAF4E7] px-2.5 py-1 font-semibold text-[#805614]">Created under older rules</span>}</div>
+      {item.analysis?.summary[0]&&<p className="mt-2 break-words text-xs leading-5 text-[#6D7974]">{item.analysis.summary[0]}</p>}
       {direction?<div aria-label="Cross-sell direction" className="mt-3 grid min-w-0 grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-2 sm:gap-3">
         <div className="min-w-0"><p className="mb-2 text-xs font-medium text-[#6D7974]">Starting product</p><div className="[&>div]:grid-cols-1"><F06ProductTiles retail ids={[direction.anchor]} names={names} images={images} expiryPriority={priority}/></div></div>
         <ArrowRight aria-hidden="true" className="mt-10 h-4 w-4 shrink-0 text-[#356B54]"/>

@@ -1,4 +1,4 @@
-import type { EligibilityV2, RecEligibility, RecExpiryPage, RecGenerationResult, RecPolicy, RecPolicyRequest, RecRunSummary, RecView } from '../src/features/f06/f06.types';
+import type { EligibilityV2, RecEligibility, RecExpiryPage, RecGenerationResult, RecPolicy, RecPolicyRequest, RecAnalysis, RecRunSummary, RecView } from '../src/features/f06/f06.types';
 
 // Test-only wire fixtures. No runtime service imports these values.
 export const policy: RecPolicy = {
@@ -68,4 +68,11 @@ export const runSummary = (): RecRunSummary => ({
     { type: 'BANNER', created: 9, reused: 0, skippedGroups: 0, skippedChecks: 0, skipReasons: [],
       approved: 0, rejected: 2, pending: 7, hiddenPending: 0, approvalRate: 0 }
   ]
+});
+export const analysis = (): RecAnalysis => ({
+  label: 'HYBRID',
+  metrics: { totalTransactions: 6, supportCount: 2, supportRatio: 0.333333, anchorSupportCount: null, restSupportCount: null, anySupportCount: 5,
+    confidence: null, lift: null, bond: 0.4, lowestPairLift: { productA: 31, productB: 32, togetherCount: 2, lift: 1.5 },
+    coPurchaseEvidence: true, priority: true, priorityProductIds: [31], utilityRank: 1, runGroupCount: 9 },
+  summary: ['These 2 products were bought together in 2 of 6 baskets (33.3%), 1.5 times as often as expected by chance.', 'No product has a priority weight above 1.']
 });

@@ -111,7 +111,7 @@ test('fresh Details reconcile availability, version and ranking without changing
   assert.equal(state.list?.items[0].version,5);
   assert.equal(state.list?.items[0].rank,22);
   assert.equal(state.detailId,62);
-  assert.deepEqual(f.list.mock.calls.at(-1)?.arguments[0],{type:'BUNDLE',reviewStatus:'APPROVED',pageSize:10,page:2,miningRunId:42});
+  assert.deepEqual(f.list.mock.calls.at(-1)?.arguments[0],{type:'BUNDLE',reviewStatus:'APPROVED',pageSize:10,page:2,miningRunId:42,visibility:'DEFAULT'});
   listed={...unavailable,rank:27};
   ranked.resolve({items:[listed],page:2,pageSize:10,totalElements:45,ordering:'RANKED_WITHIN_SOURCE_RUN'});
   await flush();assert.equal(f.browser.getSnapshot().list?.items[0].rank,27);

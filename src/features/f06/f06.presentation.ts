@@ -1,4 +1,4 @@
-import type { RecType, RecView } from './f06.types';
+import type { Decimal, RecLabel, RecType, RecView } from './f06.types';
 import { recommendationNumber, recommendationPercent } from './f06.format';
 
 /** Presentation only. Qualification, eligibility and ranking remain server decisions. */
@@ -7,6 +7,17 @@ export const recommendationTypeCopy: Record<RecType, { title: string; descriptio
   CROSS_SELL: { title: 'Cross-sell', description: 'Suggest additional products based on what a customer buys.', purpose: 'Starting product → Suggested additions' },
   FBT: { title: 'Frequently Bought Together', description: 'Find product groups that customers often purchase together.', purpose: 'Historical co-purchases' },
   BANNER: { title: 'Banner', description: 'Identify products or groups worth considering for promotion.', purpose: 'Promotional candidate' }
+};
+
+export const recommendationLabels: Record<RecLabel, { title: string; description: string }> = {
+  HYBRID: { title: 'Bought together, with priority', description: 'The products are bought together more often than chance, and at least one has a priority weight above 1.' },
+  BEHAVIOR: { title: 'Bought together', description: 'The products are bought together more often than chance. No product has a priority weight above 1.' },
+  BUSINESS: { title: 'Priority only', description: 'At least one product has a priority weight above 1, but there is no evidence that the products are bought together.' },
+  VALUE_ONLY: { title: 'High value only, check carefully', description: 'The group has a high weighted value, but no evidence of buying together and no priority weight above 1.' }
+};
+export const timesText = (value: Decimal): string => {
+  const rounded = Number(Number(String(value)).toFixed(2));
+  return `${rounded === 0 && Number(String(value)) > 0 ? '<0.01' : rounded.toLocaleString('en-US')} times`;
 };
 
 const skipReasons: Record<string, string> = {
