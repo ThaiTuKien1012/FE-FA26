@@ -22,3 +22,37 @@ test('unavailable priorities and missing season remain backend results rather th
   for (const label of ['No active season', 'Unavailable', 'Priority Strength exceeds', 'no Push Day', 'Custom saved warning']) assert.ok(html.includes(label), label);
   assert.equal(html.includes('1.14'), false);
 });
+
+test('Stock priority keeps the saved value separate from hints and effective U', async () => {
+  const { StockPriorityEditor, parsePriority } = await import('../src/features/f03/components/StockPriorityEditor');
+  for (const [text, value] of [['', 0], ['0', 0], ['1', 1], ['0.123456', 0.123456], ['-1', null], ['1.01', null], ['0.0000001', null]] as const)
+    assert.equal(parsePriority(text), value);
+  const data = { ...scores, prioritySource: 'STOCK' as const, stockPriority: '0.7', priorityValue: 0, stockPriorityVersion: 3,
+    sellableStock: 0, estimatedDaysToSellOut: 0, lambda: '0', expiryEvidence: {...scores.expiryEvidence, unitsSold: 0, dailySalesRate: 0} };
+  const html = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data, onSaved: () => {} }));
+  for (const text of ['value="0.7"', 'Out of stock: priority is not applied', 'No sales in the last', 'priorities do not change W', 'Save priority'])
+    assert.ok(html.includes(text), text);
+  const readOnly = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data }));
+  assert.doesNotMatch(readOnly, /<input|Save priority/);
+});
+
+test('an inactive product shows its real stock, never as sellable, and its own reason', async () => {
+  const { StockPriorityEditor } = await import('../src/features/f03/components/StockPriorityEditor');
+  const data = { ...scores, prioritySource: 'STOCK' as const, stockPriority: '0.7', priorityValue: 0, stockPriorityVersion: 3,
+    sellableStock: 0, stockOnHand: 17, productStatus: 'INACTIVE' as const, estimatedDaysToSellOut: null, lambda: '0.3' };
+  const html = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: data, onSaved: () => {} }));
+  assert.ok(html.includes('Product is inactive: priority is not applied'));
+  assert.match(html, /Units on hand \(not for sale\)<\/dt><dd[^>]*>17</);
+  assert.doesNotMatch(html, /Sellable units|Out of stock/);
+  const active = renderToStaticMarkup(createElement(StockPriorityEditor, { scores: { ...data, productStatus: 'ACTIVE', sellableStock: 12 } }));
+  assert.match(active, /Sellable units on hand<\/dt><dd[^>]*>12</);
+  assert.doesNotMatch(active, /inactive|Out of stock/);
+});
+
+test('a stock-priority product shows no expiry figures under Sales and stock', () => {
+  const stock = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: { ...structuredClone(scores), prioritySource: 'STOCK', priorityValue: 0.7 } }));
+  for (const label of ['Expiry Status', 'Stock at Risk', 'Eligible Stock']) assert.equal(stock.includes(label), false, label);
+  for (const label of ['Sales Window (days)', 'Units Sold', 'Daily Sales Rate']) assert.ok(stock.includes(label), label);
+  const expiry = renderToStaticMarkup(createElement(ProductPriorityContent, { scores: { ...structuredClone(scores), prioritySource: 'EXPIRY' } }));
+  for (const label of ['Expiry Status', 'Stock at Risk', 'Eligible Stock']) assert.ok(expiry.includes(label), label);
+});

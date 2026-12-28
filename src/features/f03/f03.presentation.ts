@@ -31,7 +31,7 @@ export function matrixRowWarnings(row: F03MatrixItem, warnings: string[]): strin
   const evidence = row.expiryEvidence;
   return [...new Set([...productWarnings, ...(evidence && isFefoEvidence(evidence) ? evidence.warnings : [])])];
 }
-export type MatrixSortKey = 'transactionId' | 'productId' | 'quantity' | 'expiryRisk' | 'seasonWeight' | 'weightValue' | 'weightedUtility';
+export type MatrixSortKey = 'transactionId' | 'productId' | 'quantity' | 'priorityValue' | 'expiryRisk' | 'seasonWeight' | 'weightValue' | 'weightedUtility';
 export type MatrixSort = { key: MatrixSortKey; direction: 'asc' | 'desc' };
 export const completeMatrix = (result: F03MatrixPage) => result.page === 0 && result.items.length === result.totalElements;
 export function sortMatrix(result: F03MatrixPage, sort: MatrixSort | null, names: Record<number, string> = {}): F03MatrixItem[] {

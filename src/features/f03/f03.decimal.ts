@@ -1,7 +1,7 @@
 /** F03 wire decimals only; independent of the F05/F06 readers. */
 export type F03Decimal = number | string;
 const tokenPattern = /"(?:[^"\\]|\\.)*"|(-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?)/g;
-const decimalKeys = new Set(['alpha','beta','gamma','lambda','lambdaMin','lambdaMax','weight','expiryRisk','seasonWeight','weightValue','baseUtility','stockScore','expiryScore','seasonalScore','weightedUtility','transactionUtility','totalWeightedUtility','dailySalesRate','riskQuantity','expectedSoldQuantity','score']);
+const decimalKeys = new Set(['priorityValue','stockPriority','estimatedDaysToSellOut','alpha','beta','gamma','lambda','lambdaMin','lambdaMax','weight','expiryRisk','seasonWeight','weightValue','baseUtility','stockScore','expiryScore','seasonalScore','weightedUtility','transactionUtility','totalWeightedUtility','dailySalesRate','riskQuantity','expectedSoldQuantity','score']);
 
 export function decimalText(value: F03Decimal): string {
   const source = String(value);

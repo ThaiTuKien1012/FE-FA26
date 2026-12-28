@@ -119,8 +119,8 @@ async function selectProduct(id, search = 'SKU-' + id) {
   await until("document.querySelector('input[aria-label=\"Select product\"]').getAttribute('aria-expanded')==='false'", 'Selector closed');
 }
 async function selectorKey(key) { await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').dispatchEvent(new KeyboardEvent('keydown',{key:"+JSON.stringify(key)+",bubbles:true,cancelable:true}))"); }
-async function batchAction(code, action) { await until("Boolean([...document.querySelectorAll('[aria-label=\"Inventory batch table\"] tbody tr:not(.f02-table-empty)')].find(r=>r.textContent.includes("+JSON.stringify(code)+"))?.querySelector('button:not(:disabled)'))",code+' actions'); await page.evaluate("(()=>{const r=[...document.querySelectorAll('[aria-label=\"Inventory batch table\"] tbody tr:not(.f02-table-empty)')].find(r=>r.querySelector('td')?.textContent==="+JSON.stringify(code)+");[...r.querySelectorAll('button')].find(b=>b.textContent.trim()==="+JSON.stringify(action)+").click()})()"); }
-async function summaryValues() { return page.evaluate("Object.fromEntries([...document.querySelectorAll('[aria-label=\"Inventory summary\"] dl>div')].map(e=>[e.querySelector('dt').textContent,Number(e.querySelector('dd').textContent.replaceAll(',',''))]))"); }
+async function batchAction(code, action) { await until("Boolean([...document.querySelectorAll('table.f02-batch-table tbody tr:not(.f02-table-empty)')].find(r=>r.textContent.includes("+JSON.stringify(code)+"))?.querySelector('button:not(:disabled)'))",code+' actions'); await page.evaluate("(()=>{const r=[...document.querySelectorAll('table.f02-batch-table tbody tr:not(.f02-table-empty)')].find(r=>r.querySelector('td')?.textContent==="+JSON.stringify(code)+");[...r.querySelectorAll('button')].find(b=>b.textContent.trim()==="+JSON.stringify(action)+").click()})()"); }
+async function summaryValues() { return page.evaluate("Object.fromEntries([...document.querySelectorAll('[aria-label=\"Inventory summary\"] dl>div')].map(e=>[e.querySelector('dt > span:first-child').textContent,Number(e.querySelector('dd').textContent.replaceAll(',',''))]))"); }
 async function login(role = 'STORE_ADMIN') {
   state.role = role;
   await page.evaluate('(async()=>{const auth=' + session + ';auth.endLocal();await auth.authenticate("/api/auth/login",{email:"fixture@example.invalid",password:"fixture-only"});})()');
@@ -193,6 +193,7 @@ async function fixture({ requestId, request }) {
       else { assert.equal(method, 'PATCH'); assert.ok(Object.keys(payload).every(key => ['remainingQuantity', 'status', 'pushDay', 'expiryDate'].includes(key))); if(!state.unconfirmedStatus) Object.assign(body, Object.fromEntries(Object.entries(payload).filter(([,v])=>v!==null))); }
     } else { unexpected.push(method + ' ' + path); responseCode = 500; body = { error: 'Unexpected fixture write' }; }
   } else if (state.readError && /batches|inventory-summary/.test(path)) { responseCode = 503; body = { error: 'Controlled read unavailable' }; }
+  else if (method === 'GET' && path === '/api/store/profile') body = { industry: 'ELECTRONICS' };
   else if (path === '/api/products' && state.productError) { responseCode = 503; body = { error: 'Controlled product lookup failed' }; }
   else if (path === '/api/products') {
     const search = (url.searchParams.get('search') || '').toLowerCase(), index = Number(url.searchParams.get('page') || 0), size = Number(url.searchParams.get('pageSize') || 20);
@@ -342,7 +343,7 @@ try {
   await input('Product name','Unsaved overview draft');await input('Cost price','');
   assert.equal(await page.evaluate(`document.querySelector('button[type="submit"]').disabled`),true,'Invalid details cannot save');
   await productTab('Inventory Batches');await has('BATCH-9');
-  assert.equal(await page.evaluate(`document.querySelector('[aria-label="Currently viewing"]')===null`),true,'Embedded batches omit duplicate identity');
+  assert.equal(await page.evaluate(`document.querySelector('[aria-label="Clear selected product"]')===null`),true,'Embedded batches omit duplicate identity');
   for(const width of [1440,1280,1024,768,390]){
     await page.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await page.evaluate('document.documentElement.scrollWidth<=innerWidth+1'),true,'Details fits viewport '+width);
@@ -443,15 +444,15 @@ try {
   assert.equal(await page.evaluate("Boolean(document.querySelector('select[aria-label=Product],nav[aria-label=\"Product search pagination\"]'))"), false);
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').placeholder"), 'Search by product name or SKU');
   await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').click()"); await until("document.querySelectorAll('[role=option]').length===20", 'First server page only'); await capture('selector-desktop');
-  assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Currently viewing\"]'))"), false, 'Loading results does not auto-select');
+  assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Clear selected product\"]'))"), false, 'Loading results does not auto-select');
   for(let number=1;number<=6;number++) { const before = fulfilled.length; await click('Load more products'); await waitFor(()=>fulfilled.slice(before).some(c=>c.path==='/api/products'&&c.query.includes('page='+number)), 'Load more page '+number); }
   await until("Boolean([...document.querySelectorAll('[role=option]')].find(e=>e.id.endsWith('-option-1109')))", 'Product beyond first 100');
-  assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Currently viewing\"]'))"), false, 'Load more never changes selection');
+  assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Clear selected product\"]'))"), false, 'Load more never changes selection');
   await page.evaluate("[...document.querySelectorAll('[role=option]')].find(e=>e.id.endsWith('-option-1')).click()"); await has('BATCH-9');
   assert.deepEqual(await summaryValues(), {'Total stock':100,Sellable:60,Expired:15,Blocked:25,'Expiring in 7 days':40});
   await has('40 units expiring within 7 days');
-  const info = await page.evaluate("document.querySelector('[aria-label=\"Currently viewing\"]').textContent"); assert.ok(info.includes('Fixture product 1')&&info.includes('SKU: SKU-1')&&info.includes('Expiry date required'));
-  const badges = await page.evaluate("Object.fromEntries([...document.querySelectorAll('[aria-label=\"Inventory batch table\"] tbody tr:not(.f02-table-empty)')].map(r=>[r.querySelector('td').textContent,r.children[2].textContent]))");
+  const info = await page.evaluate(`[document.querySelector('[aria-label="Select inventory product"] input[role=combobox]').value,document.querySelector('[aria-label="Select inventory product"] .batch-expiry-badge').textContent]`); assert.deepEqual(info,['Fixture product 1 · SKU-1','Expiry date required']);
+  const badges = await page.evaluate("Object.fromEntries([...document.querySelectorAll('table.f02-batch-table tbody tr:not(.f02-table-empty)')].map(r=>[r.querySelector('td').textContent,r.children[2].textContent]))");
   assert.ok(badges.SOON.includes('Expiring soon')); assert.ok(badges.EXPIRED.includes('Expired')&&!badges.EXPIRED.includes('Expiring soon'));
   for(const code of ['BATCH-9','LATER']) assert.equal(badges[code].includes('Expiring soon'),false,code);
   for (const code of ['TODAY', 'TOMORROW', 'BLOCKED-SOON', 'EMPTY-SOON']) assert.match(badges[code], /Expiring soon/);
@@ -459,7 +460,7 @@ try {
   const statuses = await page.evaluate("Array.from(document.querySelectorAll('.f02-batch-table tbody tr:not(.f02-table-empty)')).map(row => row.children[5].textContent)");
   assert.deepEqual(statuses, ['Expired']);
   await input('Filter batch status', '', 'select');
-  const pushBadges = await page.evaluate("Object.fromEntries([...document.querySelectorAll('[aria-label=\"Inventory batch table\"] tbody tr:not(.f02-table-empty)')].map(r=>[r.children[0].textContent,r.children[3].textContent]))");
+  const pushBadges = await page.evaluate("Object.fromEntries([...document.querySelectorAll('table.f02-batch-table tbody tr:not(.f02-table-empty)')].map(r=>[r.children[0].textContent,r.children[3].textContent]))");
   for (const code of ['SOON', 'BLOCKED-SOON', 'EMPTY-SOON', 'LATER']) assert.match(pushBadges[code], /Push Day not set/);
   for (const code of ['BATCH-9', 'EXPIRED']) assert.doesNotMatch(pushBadges[code], /Push Day not set/);
   await batchAction('EMPTY-SOON', 'Edit');
@@ -467,7 +468,7 @@ try {
   await click('Cancel');
   const inventoryReadsBeforeSearch=calls.filter(c=>/\/(batches|inventory-summary)$/.test(c.path)).length;
   await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').click()"); await input('Select product','does-not-exist'); await has('No matching products'); await has('BATCH-9');
-  assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Currently viewing\"] h2').textContent"),'Fixture product 1');
+  assert.equal(await page.evaluate(`document.querySelector('[aria-label="Select inventory product"] input[role=combobox]').title`),'SKU-1 — Fixture product 1');
   const beforeDebounce=calls.length; await input('Select product','SKU-EXTRA'); await input('Select product','SKU-EXTRA-10'); await input('Select product','SKU-EXTRA-109');
   await until("Boolean([...document.querySelectorAll('[role=option]')].find(e=>e.id.endsWith('-option-1109')))",'Debounced result'); assert.equal(calls.slice(beforeDebounce).filter(c=>c.path==='/api/products').length,1);
   const staleSearch='SKU-EXTRA-10'; state.heldSearches.add(staleSearch); const beforeStale=calls.length, beforeOldResponse=fulfilled.length;
@@ -480,11 +481,11 @@ try {
   const beforeAppend=fulfilled.length; state.heldSearches.add(''); await click('Load more products'); await waitFor(()=>calls.some(c=>c.path==='/api/products'&&new URLSearchParams(c.query).get('search')===null&&new URLSearchParams(c.query).get('page')==='2'),'Append held');
   await input('Select product','SKU-11'); await until("document.querySelectorAll('[role=option]').length===1",'New query during append'); state.heldSearches.delete(''); await waitFor(()=>fulfilled.slice(beforeAppend).some(c=>c.path==='/api/products'&&new URLSearchParams(c.query).get('page')==='2'),'Old append settled'); await sleep(80); assert.equal(await page.evaluate("document.querySelectorAll('[role=option]').length"),1,'Stale appended page ignored');
   assert.equal(calls.filter(c=>/\/(batches|inventory-summary)$/.test(c.path)).length,inventoryReadsBeforeSearch,'Search/load more preserves Batch and Summary');
-  await selectorKey('Escape'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').value"),'SKU-1');
+  await selectorKey('Escape'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').value"),'Fixture product 1 · SKU-1');
   await page.evaluate("document.querySelector('input[aria-label=\"Select product\"]').click()"); await input('Select product','SKU-2'); await until("document.querySelectorAll('[role=option]').length===1",'Keyboard result');
   await selectorKey('ArrowDown'); assert.ok(await page.evaluate("document.querySelector('input[role=combobox]').getAttribute('aria-activedescendant')")); await selectorKey('Enter'); await has('NO-EXPIRY-BATCH'); await has('Expiry date optional');
   assert.equal((await summaryValues())['Total stock'],22); assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Expiring stock\"]'))"),false);
-  assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Inventory batch table\"]').textContent.includes('Push Day not set')"),false);
+  assert.equal(await page.evaluate("document.querySelector('table.f02-batch-table').textContent.includes('Push Day not set')"),false);
   await batchAction('NO-EXPIRY-BATCH', 'Edit');
   await checkCodeField('Batch code', 'NO-EXPIRY-BATCH'); await checkFormLabels({'Batch code':'Batch code','Remaining quantity':'Remaining quantity *','Expiry date':'Expiry date','Push Day':'Push Day'});
   assert.equal(await page.evaluate("Boolean(document.querySelector('input[aria-label=\"Received at\"],input[aria-label=\"Initial quantity\"]'))"),false);
@@ -531,11 +532,11 @@ try {
   const summaryTop=await page.evaluate("document.querySelector('[aria-label=\"Inventory summary\"]').getBoundingClientRect().top"); const beforeBlock=calls.length; state.hold=true; await batchAction('SINGLE-159','Block'); await waitFor(()=>calls.slice(beforeBlock).some(c=>c.method==='PATCH'),'Status write pending');
   assert.equal(await page.evaluate("Boolean(document.querySelector('[data-f02-toast][role=status]'))"),false,'No success before confirmation'); state.hold=false; await has('Batch blocked successfully.');
   assert.deepEqual(await summaryValues(),{'Total stock':159,Sellable:0,Expired:0,Blocked:159,'Expiring in 7 days':0});
-  assert.equal(await page.evaluate("[...document.querySelectorAll('[aria-label=\"Inventory batch table\"] tbody tr:not(.f02-table-empty)')].find(r=>r.textContent.includes('SINGLE-159')).textContent.includes('Unblock')"),true);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('table.f02-batch-table tbody tr:not(.f02-table-empty)')].find(r=>r.textContent.includes('SINGLE-159')).textContent.includes('Unblock')"),true);
   assert.equal(await page.evaluate("Boolean(document.querySelector('[aria-label=\"Expiring stock\"]'))"),false);
   assert.ok(calls.slice(beforeBlock).some(c=>c.path==='/api/products/3/inventory-summary'&&c.method==='GET'));
   assert.ok(Math.abs(await page.evaluate("document.querySelector('[aria-label=\"Inventory summary\"]').getBoundingClientRect().top")-summaryTop)<1,'Toast does not shift content');
-  assert.equal(await page.evaluate("(()=>{const t=document.querySelector('[data-f02-toast]').getBoundingClientRect(),a=document.querySelector('[data-batch-actions]').getBoundingClientRect(),table=document.querySelector('[aria-label=\"Inventory batch table\"]').getBoundingClientRect();return t.top>=a.bottom&&t.bottom<table.top&&t.right<=innerWidth&&t.left>=0})()"),true,'Toast avoids controls and table');
+  assert.equal(await page.evaluate("(()=>{const t=document.querySelector('[data-f02-toast]').getBoundingClientRect(),a=document.querySelector('[data-batch-actions]').getBoundingClientRect(),table=document.querySelector('table.f02-batch-table').getBoundingClientRect();return t.top>=a.bottom&&t.bottom<table.top&&t.right<=innerWidth&&t.left>=0})()"),true,'Toast avoids controls and table');
   await capture('blocked-toast-desktop'); await sleep(4200); assert.equal(await page.evaluate("Boolean(document.querySelector('[data-f02-toast]'))"),false,'Success auto-dismisses');
   await batchAction('SINGLE-159','Unblock'); await has('Batch unblocked successfully.'); assert.deepEqual(await summaryValues(),{'Total stock':159,Sellable:159,Expired:0,Blocked:0,'Expiring in 7 days':159}); await has('159 units expiring within 7 days');
   checks.push('Block/Unblock authoritative response and refreshed Summary 159/0, no success on failure/unconfirmed response, specific accessible toast, persistent errors, auto-dismiss success, no layout shift');
@@ -552,7 +553,7 @@ try {
   checks.push('Batch Push Day validation/equality, minimal PATCH, explicit DELETE, immutable fields, summary refresh, quantity, block/unblock');
   state.nextBatchCode = 'BATCH-20261118-947'; await click('Add batch'); await checkCodeField('Batch code', 'Generated after saving'); await has('Batch code is generated automatically when the batch is saved.'); await checkFormLabels({'Batch code':'Batch code','Received at':'Received at *','Initial quantity':'Initial quantity *','Expiry date':'Expiry date *','Push Day':'Push Day'}); await input('Initial quantity', '10'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Expiry date\"]').required"), true);
   await input('Received at', '2026-11-18T14:30'); await checkCodeField('Batch code','Generated after saving'); const receivedInstant = await page.evaluate("new Date('2026-11-18T14:30').toISOString()"); await input('Expiry date', '2099-12-15'); await input('Push Day', '2020-01-01'); await capture('batch-create-filled-desktop'); state.writeError = 'Controlled batch save rejection'; await click('Save batch'); await has('Controlled batch save rejection'); assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Initial quantity\"]').value"), '10');
-  state.writeError = ''; await click('Save batch'); await has('Inventory batch added successfully.'); assert.equal(writes().at(-1).body.pushDay, '2020-01-01'); assert.equal(writes().at(-1).body.receivedAt, receivedInstant); await has(batches.at(-1).batchCode); assert.equal(batches.at(-1).batchCode, 'BATCH-20261118-947'); await has('Inventory batch added successfully. Batch code: BATCH-20261118-947'); assert.equal(await page.evaluate("document.querySelector('[aria-label=\"Inventory batch table\"] tbody').textContent.includes('BATCH-20261118-947')"),true); for(const key of ['id','productId','batchCode']) assert.equal(key in writes().at(-1).body,false); assert.equal(writes().at(-1).body.expiryDate, '2099-12-15'); assert.equal('remainingQuantity' in writes().at(-1).body, false);
+  state.writeError = ''; await click('Save batch'); await has('Inventory batch added successfully.'); assert.equal(writes().at(-1).body.pushDay, '2020-01-01'); assert.equal(writes().at(-1).body.receivedAt, receivedInstant); await has(batches.at(-1).batchCode); assert.equal(batches.at(-1).batchCode, 'BATCH-20261118-947'); await has('Inventory batch added successfully. Batch code: BATCH-20261118-947'); assert.equal(await page.evaluate("document.querySelector('table.f02-batch-table tbody').textContent.includes('BATCH-20261118-947')"),true); for(const key of ['id','productId','batchCode']) assert.equal(key in writes().at(-1).body,false); assert.equal(writes().at(-1).body.expiryDate, '2099-12-15'); assert.equal('remainingQuantity' in writes().at(-1).body, false);
   await click('Add batch'); await has('Push Day not set. You can still save.');
   await input('Initial quantity', '2'); await input('Expiry date', '2099-12-15');
   assert.equal(await page.evaluate("document.querySelector('input[aria-label=\"Push Day\"]').value"), '');
@@ -568,8 +569,8 @@ try {
     const cards = await page.evaluate("[...document.querySelectorAll('[aria-label=\"Inventory summary\"] dl>div')].map(e=>({height:e.getBoundingClientRect().height,background:getComputedStyle(e).backgroundColor}))");
     assert.equal(cards.length,5); assert.ok(cards.slice(0,4).every(card=>card.background==='rgb(255, 255, 255)')); assert.notEqual(cards[4].background,'rgb(255, 255, 255)'); assert.ok(Math.max(...cards.map(c=>c.height))-Math.min(...cards.map(c=>c.height))<=1); assert.ok(cards.every(card=>card.height<=110));
     assert.equal(await page.evaluate("document.querySelector('input[role=combobox]').getBoundingClientRect().width<=document.querySelector('main').getBoundingClientRect().width"),true,'Single selector fits content');
-    assert.equal(await page.evaluate("(()=>{const b=[...document.querySelectorAll('[aria-label=\"Inventory batch table\"] tbody tr:not(.f02-table-empty):first-child button')];return b.length===2&&b.every(e=>e.getBoundingClientRect().height>=40)&&b[1].getBoundingClientRect().left-b[0].getBoundingClientRect().right>=12;})()"),true,'Batch actions have usable hit areas and separation');
-    assert.equal(await page.evaluate("(()=>{const toast=document.querySelector('[data-f02-toast]');if(!toast)return true;const t=toast.getBoundingClientRect(),a=document.querySelector('[data-batch-actions]').getBoundingClientRect(),table=document.querySelector('[aria-label=\"Inventory batch table\"]').getBoundingClientRect();return t.left>=0&&t.right<=innerWidth&&t.top>=a.bottom&&t.bottom<table.top})()"),true,'Responsive toast stays clear of controls/table');
+    assert.equal(await page.evaluate("(()=>{const b=[...document.querySelectorAll('table.f02-batch-table tbody tr:not(.f02-table-empty):first-child button')];return b.length===2&&b.every(e=>e.getBoundingClientRect().height>=40)&&b[1].getBoundingClientRect().left-b[0].getBoundingClientRect().right>=12;})()"),true,'Batch actions have usable hit areas and separation');
+    assert.equal(await page.evaluate("(()=>{const toast=document.querySelector('[data-f02-toast]');if(!toast)return true;const t=toast.getBoundingClientRect(),a=document.querySelector('[data-batch-actions]').getBoundingClientRect(),table=document.querySelector('table.f02-batch-table').getBoundingClientRect();return t.left>=0&&t.right<=innerWidth&&t.top>=a.bottom&&t.bottom<table.top})()"),true,'Responsive toast stays clear of controls/table');
     await capture('batches-'+width);
   }
   await page.call('Page.bringToFront'); await page.evaluate("document.querySelector('input[role=combobox]').blur();document.querySelector('input[role=combobox]').focus()"); await until("document.querySelector('input[role=combobox]').getAttribute('aria-expanded')==='true'",'Keyboard focus opens selector'); await selectorKey('Escape');

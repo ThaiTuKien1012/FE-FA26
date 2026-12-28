@@ -1,3 +1,4 @@
+import { STOCK_VERSION } from '../f03.api';
 import type { F03ExactSnapshot as F03Snapshot } from '../f03.api';
 import { importancePercent, utilityNumber } from '../f03.presentation';
 import { X } from 'lucide-react';
@@ -35,7 +36,7 @@ export function SnapshotMetadataContent({ snapshot, showHeader = true }: { snaps
     <section className="border-t border-[#e7e2d8] pt-4"><h3 className="mb-3 text-sm font-semibold text-[#254f3a]">Saved Weight Settings</h3>
       {configuration ? <>
         <dl data-saved-weight-settings className="grid gap-x-6 gap-y-4 sm:grid-cols-2">{('salesWindowDays' in configuration.config ? [
-          ['Expiry Importance', importancePercent(configuration.config.alpha)], ['Season Importance', importancePercent(configuration.config.beta)],
+          [configuration.config.scoringVersion === STOCK_VERSION ? 'Expiry or Stock Importance' : 'Expiry Importance', importancePercent(configuration.config.alpha)], ['Season Importance', importancePercent(configuration.config.beta)],
           ['Priority Strength', utilityNumber(configuration.config.lambda)], ['Sales Window (days)', configuration.config.salesWindowDays]
         ] : [
           ['Stock Importance', importancePercent(configuration.config.alpha)], ['Expiry Importance', importancePercent(configuration.config.beta)], ['Season Importance', importancePercent(configuration.config.gamma)],

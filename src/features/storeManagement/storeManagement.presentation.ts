@@ -18,7 +18,7 @@ export function storeFieldErrors(values:StoreFields,identity:boolean):Partial<Re
   if(values.phone.trim().length>30||!/^[0-9 +().-]*$/.test(values.phone.trim()))errors.phone='Use up to 30 characters: numbers, spaces, + ( ) . or -';
   return errors;
 }
-export function storeInput(values:StoreFields):Required<StoreInput>{
+export function storeInput(values:StoreFields):Required<Omit<StoreInput,'industry'>>{
   return {name:values.name.trim(),slug:values.slug.trim(),address:values.address.trim()||null,phone:values.phone.trim()||null};
 }
 export const storeRoleLabel=(role:string)=>({SYSTEM_ADMIN:'System Admin',STORE_ADMIN:'Store Admin',MERCHANDISER:'Merchandiser',END_CUSTOMER:'Customer'}[role]||role.replace(/_/g,' ').toLowerCase());

@@ -1,3 +1,4 @@
+import { STOCK_VERSION } from '../f03.api';
 import { formatDateRange } from '../../../utils/dateTime';
 import { isFrozenV2, type F03FrozenConfiguration, type F03MatrixPage, type F03ExactSnapshot as F03Snapshot } from '../f03.api';
 import { utilityNumber } from '../f03.presentation';
@@ -9,7 +10,7 @@ export function FrozenConfiguration({ configuration }: { configuration?: F03Froz
   return <>
     {!isFrozenV2(configuration) && <p className="mb-4 text-sm text-[#6d7974]">Historical scoring model. These saved values remain unchanged.</p>}
     <Metrics values={isFrozenV2(configuration) ? [
-      ['Expiry Importance', configuration.config.alpha], ['Season Importance', configuration.config.beta],
+      [configuration.config.scoringVersion === STOCK_VERSION ? 'Expiry or Stock Importance' : 'Expiry Importance', configuration.config.alpha], ['Season Importance', configuration.config.beta],
       ['Priority Strength', configuration.config.lambda], ['Sales Window', configuration.config.salesWindowDays + ' days']
     ] : 'enableStock' in config ? [
       ['Enabled Priorities', [config.enableStock && 'Stock', config.enableExpiry && 'Expiry', config.enableSeason && 'Seasonal'].filter(Boolean).join(', ') || 'None'],

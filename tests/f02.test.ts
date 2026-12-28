@@ -467,3 +467,23 @@ test('ProductImageEditor: placeholder, current relative image, and file selectio
   const external = render({ product, form: { ...emptyProductForm, imageUrl: 'https://example.com/a.png' }, onChange: noop, onProduct: noop, onBusyChange: noop });
   assert.match(external, /<img src="https:\/\/example\.com\/a\.png"/); assert.match(external, /Remove image/);
 });
+
+test('Industry defaults only apply to new products and remain editable', async () => {
+  const { newProductForm } = await import('../src/features/store/f02.forms');
+  for (const industry of ['FOOD_BEVERAGE', 'COSMETICS', 'ELECTRONICS', 'FASHION', 'HOUSEHOLD', 'OTHER'] as const) {
+    const form = newProductForm(industry);
+    assert.equal(form.requiresExpiry, ['FOOD_BEVERAGE', 'COSMETICS'].includes(industry));
+    form.requiresExpiry = !form.requiresExpiry;
+    assert.notEqual(newProductForm(industry).requiresExpiry, form.requiresExpiry);
+  }
+});
+
+test('New product help names the industry and puts its default expiry option first', () => {
+  for (const industry of ['ELECTRONICS','COSMETICS'] as const) {
+    const html = renderToStaticMarkup(createElement(ProductFields, {
+      form: emptyProductForm, categories: [], industry, onChange: () => {},
+    }));
+    assert.ok(html.includes(industry === 'ELECTRONICS' ? 'Electronics' : 'Cosmetics'));
+    assert.equal(html.indexOf('Expiry date optional') < html.indexOf('Expiry date required'), industry === 'ELECTRONICS');
+  }
+});

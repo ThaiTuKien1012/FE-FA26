@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import {readFileSync} from 'node:fs';
 import {test} from 'node:test';
 import {createElement as h} from 'react';
 import {renderToStaticMarkup as render} from 'react-dom/server';
@@ -54,4 +55,10 @@ test('Details reuses product fields while showing SKU only in the saved overview
  assert.ok(details.includes('Product image'));assert.ok(details.includes('maxLength="2000"'));
  assert.ok(details.indexOf('aria-label="Description"')<details.indexOf('aria-label="Inventory settings"'));
  assert.match(render(h(ProductFields,common)),/aria-label="SKU"/);
+});
+test('Add product keeps the same primary button style as Add batch and Add category',()=>{
+  for(const [file,label] of [['ProductInventoryView','Add product'],['StoreBatchesView','Add batch'],['StoreCategoriesView','Add category']]) {
+    const source=readFileSync(new URL(`../src/features/store/components/${file}.tsx`,import.meta.url),'utf8');
+    assert.match(source,new RegExp(`className="f02-add-button">${label}`,'i'),label);
+  }
 });

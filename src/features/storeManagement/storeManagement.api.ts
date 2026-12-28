@@ -1,9 +1,15 @@
 import { authService } from '../../services/authService';
 
+export const industries = {
+  FOOD_BEVERAGE: 'Food & beverage', COSMETICS: 'Cosmetics', FASHION: 'Fashion',
+  ELECTRONICS: 'Electronics', HOUSEHOLD: 'Household', OTHER: 'Other',
+} as const;
+export type Industry = keyof typeof industries;
 export type StoreStatus = 'ACTIVE' | 'INACTIVE';
 export type ImageKind = 'icon' | 'banner';
 export interface StoreView {
   storeId: number;
+  industry?: Industry;
   name: string;
   slug: string;
   status: StoreStatus;
@@ -23,7 +29,7 @@ export interface StoreDetail extends StoreView {
 }
 export interface StorePage { items: StoreView[]; page: number; pageSize: number; totalElements: number }
 type Contact = { address: string | null; phone: string | null };
-export type StoreInput = { name: string; slug: string } & Partial<Contact>;
+export type StoreInput = { name: string; slug: string; industry?: Industry } & Partial<Contact>;
 
 export class StoreRequestError extends Error {
   constructor(public status:number|null,message:string){super(message);}
@@ -65,7 +71,7 @@ export const storesApi = {
   },
   create: (data: StoreInput) => json<StoreDetail>(systemStores, write('POST', data)),
   detail: getStoreDetail,
-  update: (id: number, data: Required<StoreInput> & { expectedVersion: number }) =>
+  update: (id: number, data: StoreInput & Contact & { expectedVersion: number }) =>
     json<StoreDetail>(systemStores + '/' + id, write('PUT', data)),
   status: (id: number, expectedVersion: number, status: StoreStatus) =>
     json<StoreDetail>(systemStores + '/' + id + '/status', write('PATCH', { expectedVersion, status })),

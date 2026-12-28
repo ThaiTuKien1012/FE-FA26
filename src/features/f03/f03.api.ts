@@ -1,8 +1,10 @@
 import { parseF03Json, decimalBody, type F03Decimal } from './f03.decimal';
 import { authService } from '../../services/authService';
 
+export const STOCK_VERSION = 'W2_EXPIRY_STOCK_SEASON_V1' as const;
+type Priority = { prioritySource?: 'EXPIRY' | 'STOCK'; priorityValue?: F03Decimal };
 export const W2 = 'W2_EXPIRY_SEASON_V1' as const;
-export interface WeightV2 { scoringVersion: typeof W2; alpha: F03Decimal; beta: F03Decimal; lambda: F03Decimal; salesWindowDays: number; version: number; }
+export interface WeightV2 { scoringVersion: typeof W2 | typeof STOCK_VERSION; alpha: F03Decimal; beta: F03Decimal; lambda: F03Decimal; salesWindowDays: number; version: number; }
 export interface LambdaV2 { scoringVersion: typeof W2; lambdaMax: F03Decimal; version: number; }
 export type F03Config = WeightV2;
 export type F03Policy = LambdaV2;
@@ -20,7 +22,7 @@ export interface FefoEvidence { scoringVersion: typeof W2; asOfDate: string; rea
 export interface DueBatch { productId: number; batchId: number; pushDay: string; expiryDate: string | null; daysToPush: number; remainingQuantity: number; }
 export type F03PushBatch = DueBatch;
 export interface F03PushPage extends Page<DueBatch> { asOfDate: string; timeZone: string; warnings: string[]; }
-export interface F03Scores { productId: number; expiryRisk: F03Decimal; seasonWeight: F03Decimal; seasonId: number | null; weightValue: F03Decimal | null; expiryStatus: string; expiryEvidence: FefoEvidence; batchesMissingPushDay: number[]; activeSeasons: SeasonCopy[]; asOfDate: string; timeZone: string; configVersion: number; scoringVersion: typeof W2; lambdaValid: boolean; ready: boolean; warnings: string[]; }
+export interface F03Scores extends Priority { stockPriority?: F03Decimal; stockPriorityVersion?: number; sellableStock?: number; stockOnHand?: number; productStatus?: 'ACTIVE' | 'INACTIVE'; estimatedDaysToSellOut?: F03Decimal | null; lambda?: F03Decimal; productId: number; expiryRisk: F03Decimal; seasonWeight: F03Decimal; seasonId: number | null; weightValue: F03Decimal | null; expiryStatus: string; expiryEvidence: FefoEvidence; batchesMissingPushDay: number[]; activeSeasons: SeasonCopy[]; asOfDate: string; timeZone: string; configVersion: number; scoringVersion: typeof W2 | typeof STOCK_VERSION; lambdaValid: boolean; ready: boolean; warnings: string[]; }
 
 // Frozen legacy JSON is read-only. It is never used as a live request DTO.
 export interface LegacyWeightConfig { enableStock: boolean; enableExpiry: boolean; enableSeason: boolean; alpha: F03Decimal; beta: F03Decimal; gamma: F03Decimal; lambda: F03Decimal; expiryWindowDays: number | null; version: number; scoringVersion: string | null; }
@@ -31,9 +33,9 @@ interface FrozenMetadata { analysisDate: string; source: string; utilityScale: n
 export interface FrozenV2 extends FrozenMetadata { config: WeightV2; lambdaPolicy: LambdaV2; effectiveCoefficients: { alpha: F03Decimal; beta: F03Decimal }; weightScale: number; weightRoundingMode: string; seasons: SeasonCopy[]; }
 export interface LegacyFrozenConfiguration extends FrozenMetadata { config: LegacyWeightConfig; lambdaPolicy: LegacyLambdaPolicy; effectiveCoefficients: { alpha: F03Decimal; beta: F03Decimal; gamma: F03Decimal }; }
 export type F03FrozenConfiguration = FrozenV2 | LegacyFrozenConfiguration;
-export const isFrozenV2 = (value: F03FrozenConfiguration): value is FrozenV2 => value.config.scoringVersion === W2;
+export const isFrozenV2 = (value: F03FrozenConfiguration): value is FrozenV2 => value.config.scoringVersion === W2 || value.config.scoringVersion === STOCK_VERSION;
 export const isFefoEvidence = (value: FefoEvidence | LegacyExpiryEvidence): value is FefoEvidence => 'scoringVersion' in value && value.scoringVersion === W2;
-export interface F03MatrixItem { transactionId: number; productId: number; algorithmItemId: number; quantity: number; baseUtility: F03Decimal; stockScore: F03Decimal | null; expiryScore: F03Decimal | null; seasonalScore: F03Decimal | null; expiryStatus: string; weightValue: F03Decimal | null; weightedUtility: F03Decimal | null; transactionUtility: F03Decimal | null; expiryEvidence: FefoEvidence | LegacyExpiryEvidence | null; expiryRisk: F03Decimal | null; seasonWeight: F03Decimal | null; seasonId: number | null; }
+export interface F03MatrixItem extends Priority { transactionId: number; productId: number; algorithmItemId: number; quantity: number; baseUtility: F03Decimal; stockScore: F03Decimal | null; expiryScore: F03Decimal | null; seasonalScore: F03Decimal | null; expiryStatus: string; weightValue: F03Decimal | null; weightedUtility: F03Decimal | null; transactionUtility: F03Decimal | null; expiryEvidence: FefoEvidence | LegacyExpiryEvidence | null; expiryRisk: F03Decimal | null; seasonWeight: F03Decimal | null; seasonId: number | null; }
 export interface F03MatrixPage extends Page<F03MatrixItem> { totalWeightedUtility: F03Decimal | null; sourceHash: string; matrixHash: string; warnings: string[]; ready: boolean; configuration?: F03FrozenConfiguration | null; }
 // Existing number-only consumers retain their model; F03 transport uses F03ExactSnapshot.
 export interface F03Snapshot<TUtility = number> { snapshotId: number; storeId: number; createdBy: number; rangeStart: string; rangeEnd: string; asOfDate: string; configuration?: F03FrozenConfiguration | null; sourceHash: string; matrixHash: string; totalWeightedUtility: TUtility; roundingScale: number; status: string; createdAt: string; warnings: string[]; }
@@ -66,7 +68,7 @@ async function request<T>(path: string, access: Access = 'read', init: RequestIn
   return data as T;
 }
 function requireVersion(version: unknown, live = false) {
-  if (version === W2 || (!live && (version == null || version === 'F03_LINEAR_V1' || version === 'EXPIRY_PRODUCT_EARLIEST_BATCH_BINARY_V1'))) return;
+  if (version === STOCK_VERSION || version === W2 || (!live && (version == null || version === 'F03_LINEAR_V1' || version === 'EXPIRY_PRODUCT_EARLIEST_BATCH_BINARY_V1'))) return;
   throw new F03ApiError(409, 'This scoring version is not supported. Contact your administrator before retrying.', 'UNSUPPORTED_SCORING_VERSION');
 }
 async function liveConfig(promise: Promise<F03ConfigView>) { const result = await promise; requireVersion(result.config?.scoringVersion, true); requireVersion(result.lambdaPolicy?.scoringVersion, true); return result; }
@@ -79,6 +81,12 @@ export const f03Api = {
   updatePolicy: async ({ lambdaMax }: { lambdaMax: F03Decimal }) => { const value = await request<LambdaV2>('/api/system/utility/lambda-policy', 'system', { method: 'PUT', body: decimalBody({ lambdaMax }, ['lambdaMax']) }); requireVersion(value.scoringVersion, true); return value; },
   getConfig: () => liveConfig(request<F03ConfigView>('/api/utility/config')),
   updateConfig: ({ alpha, beta, lambda, salesWindowDays }: WeightUpdate) => liveConfig(request<F03ConfigView>('/api/utility/config', 'merchant', { method: 'PUT', body: decimalBody({ alpha, beta, lambda, salesWindowDays }, ['alpha','beta','lambda']) })),
+  saveStockPriority: async (id: number, stockPriority: number, expectedVersion: number) => {
+    const value = await request<F03Scores>(`/api/utility/products/${id}/stock-priority`, 'merchant',
+      { method: 'PUT', body: JSON.stringify({ stockPriority, expectedVersion }) });
+    requireVersion(value.scoringVersion, true);
+    return value;
+  },
   getScores: async (id: number) => { const value = await request<F03Scores>(`/api/utility/products/${id}/scores`); requireVersion(value.scoringVersion, true); return value; },
   getExpiryPushBatches: (params: { productId?: number; asOfDate?: string; page?: number; pageSize?: number } = {}) => request<F03PushPage>(`/api/utility/expiry-push-batches${query({ productId: params.productId, asOfDate: params.asOfDate, page: params.page, pageSize: params.pageSize })}`),
   listSeasons: (page = 0, pageSize = 20) => request<SeasonPage>(`/api/utility/seasons${query({ page, pageSize })}`),

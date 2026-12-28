@@ -240,7 +240,7 @@ async function snapshotAnalysisHandoffChecks() {
   }
   await cdp.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1000,deviceScaleFactor:1,mobile:false});
   const posts=count('/api/mining/requests','POST');
-  await click('Continue to Analysis');await has('Snapshot #1002 selected.');
+  await click('Continue to Analysis');await until("document.querySelector('#mining-submit-title + p')?.innerText.trim()==='Snapshot #1002 selected'",'Exact selection for Snapshot #1002');
   assert.equal(await evaluate('location.pathname+location.search'),'/mining?view=setup&snapshotId=1002');
   assert.ok(calls.some(c=>c.path==='/api/utility/snapshots/1002'&&c.method==='GET'));
   assert.equal(await evaluate("[...document.querySelectorAll('input[name=snapshotId]')].some(e=>e.checked&&e.value!=='1002')"),false,'No different snapshot is selected even when the target is outside the loaded page');
@@ -254,18 +254,18 @@ async function snapshotAnalysisHandoffChecks() {
   assert.equal(await evaluate("[...document.querySelectorAll('input[name=snapshotId]')].every(e=>e.disabled)"),true,'Pending submission keeps all snapshot selection locked');
   assert.equal(count('/api/utility/snapshots/1002','GET'),reads,'Handoff does not replace or revalidate a pending submission');
   assert.deepEqual(await evaluate('JSON.parse(sessionStorage.getItem("paspm:f05:efim:v3:Merchandiser:usr-12:store:1"))'),pending);
-  await click('Discard saved attempt');await has('Snapshot #1002 selected.');
+  await click('Discard saved attempt');await until("document.querySelector('#mining-submit-title + p')?.innerText.trim()==='Snapshot #1002 selected'",'Exact selection for Snapshot #1002');
   state.handoffMissing=true;
   await session('Merchandiser','/mining?view=setup&snapshotId=1002');await has('No other snapshot was selected.');
   assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').querySelector('form button[type=submit]').disabled"),true);assert.equal(await evaluate("!!document.querySelector('input[name=snapshotId]:checked')"),false);
-  state.handoffMissing=false;await click('Retry Snapshot Selection');await has('Snapshot #1002 selected.');
+  state.handoffMissing=false;await click('Retry Snapshot Selection');await until("document.querySelector('#mining-submit-title + p')?.innerText.trim()==='Snapshot #1002 selected'",'Exact selection for Snapshot #1002');
   const beforeDelayed=count('/api/utility/snapshots/1002','GET');state.handoffDelay=700;
   await session('Merchandiser','/mining?view=setup&snapshotId=1002');await has('Checking Snapshot #1002');
   for(let attempt=0;attempt<100&&count('/api/utility/snapshots/1002','GET')===beforeDelayed;attempt++)await sleep(20);
   assert.ok(count('/api/utility/snapshots/1002','GET')>beforeDelayed);state.handoffDelay=0;
   await evaluate("history.pushState({screen:'f05-mining'},'', '/mining?view=setup&snapshotId=1003');window.dispatchEvent(new PopStateEvent('popstate'))");
-  await has('Snapshot #1003 selected.');await sleep(750);
-  assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').innerText.includes('Snapshot #1002 selected.')"),false,'Late handoff data never replaces another snapshot');
+  await until("document.querySelector('#mining-submit-title + p')?.innerText.trim()==='Snapshot #1003 selected'",'Exact selection for Snapshot #1003');await sleep(750);
+  assert.equal(await evaluate("document.querySelector('#mining-submit-title').closest('section').innerText.includes('Snapshot #1002 selected')"),false,'Late handoff data never replaces another snapshot');
   const beforeReadOnly=calls.filter(c=>c.path.startsWith('/api/utility/snapshots/')).length;
   await session('Store Admin','/mining?view=setup&snapshotId=1002');await has('Saved Analyses');
   assert.equal(await enabled('Run Analysis'),false);
@@ -276,8 +276,8 @@ async function snapshotAnalysisHandoffChecks() {
 }
 async function weightFormulaLayoutChecks() {
   const section="document.querySelector('#f03-weight-formula').closest('section')";
-  assert.deepEqual(await evaluate("[..."+section+".querySelectorAll('h3')].map(e=>e.innerText)"),['Overall Weight','Expiry Priority','Seasonal Priority']);
-  assert.deepEqual(await evaluate("[..."+section+".querySelectorAll('dl')].map(dl=>[...dl.querySelectorAll('dd')].map(e=>e.innerText))"),[['Product Weight','Priority Strength'],['Expiry Importance','Expiry Risk'],['Season Importance','Season Priority']]);
+  assert.deepEqual(await evaluate("[..."+section+".querySelectorAll('h3')].map(e=>e.innerText)"),['Overall Weight','Expiry or stock','Seasonal Priority']);
+  assert.deepEqual(await evaluate("[..."+section+".querySelectorAll('dl')].map(dl=>[...dl.querySelectorAll('dd')].map(e=>e.innerText))"),[['Product Weight','Priority Strength'],['Expiry or Stock Importance','Expiry Risk or Stock Priority'],['Season Importance','Season Priority']]);
   for(const width of [1440,1024,820,640,390,320]) {
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:1000,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await evaluate("(()=>{const s="+section+",f=s.querySelector('p[aria-label]'),g=s.querySelector('[data-weight-variables]'),style=getComputedStyle(s),r=s.getBoundingClientRect();return style.backgroundColor==='rgb(244, 247, 242)'&&style.borderTopColor==='rgb(220, 229, 220)'&&getComputedStyle(f).justifyContent==='center'&&parseFloat(getComputedStyle(f).borderBottomWidth)===1&&parseFloat(getComputedStyle(s.lastElementChild).borderTopWidth)===1&&getComputedStyle(g).gridTemplateColumns.trim().split(/\\s+/).length===(innerWidth<1024?1:3)&&s.scrollWidth<=s.clientWidth+1&&[...s.querySelectorAll('dt,dd')].every(e=>e.getBoundingClientRect().right<=r.right)&&!s.querySelector('svg')})()"),true,'Balanced responsive formula groups and subtle dividers at '+width);
@@ -492,7 +492,7 @@ async function calendarWorkflowChecks() {
   const setClock=async value=>evaluate('window.__f03Clock={value:'+Date.parse(value)+',at:performance.now()}');
   assert.deepEqual(await dates(),['01/11/2026','30/11/2026','2026-11-30']);
   assert.equal(await evaluate("document.querySelectorAll('input[aria-label=\"Analysis Date\"],button[aria-label=\"Open calendar for Analysis Date\"]').length"),0);
-  await has('Today');await has("Product priorities are based on today's expiry risks and active seasons.");
+  await has('Today');await has("Product priorities are based on today's expiry risks, stock priorities and active seasons.");
   for(const width of [1440,820,390,320]) {
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await evaluate("(()=>{const f=document.querySelector('[data-create-snapshot] form'),s=f.querySelector('fieldset'),a=f.querySelector('[data-analysis-date]'),r=s.getBoundingClientRect(),t=a.getBoundingClientRect(),start=s.querySelector('input[aria-label=\"Start Date\"]').getBoundingClientRect(),end=s.querySelector('input[aria-label=\"End Date\"]').getBoundingClientRect(),heading=s.querySelector('h3').getBoundingClientRect(),shortcut=s.querySelector('button').getBoundingClientRect();return Math.abs(r.width-t.width)<1&&r.bottom<t.top&&document.documentElement.scrollWidth<=innerWidth+1&&(innerWidth<640||(Math.abs(start.width-end.width)<1&&Math.abs(start.top-end.top)<1&&Math.abs(heading.top-shortcut.top)<12))})()"),true,'Full-width period, equal columns, heading shortcuts and compact date panel at '+width);
@@ -542,6 +542,7 @@ async function paused({ requestId, request }) {
     if (path === '/api/public/products/1/images/fixture.png') { await cdp.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: samplePngBase64 }); return; }
     if (path === '/api/auth/refresh') body = { accessToken: 'browser-test-only-token', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
     else if (path === '/api/auth/me') body = { userId: fixtureRole === 'System Admin' ? 1 : 12, name: 'Fixture User', email: 'fixture@example.invalid', roleCode: ({ 'System Admin': 'SYSTEM_ADMIN', 'Store Admin': 'STORE_ADMIN', Merchandiser: 'MERCHANDISER', 'End-Customer': 'END_CUSTOMER' })[fixtureRole], storeId: fixtureRole === 'System Admin' ? null : 1, status: 'ACTIVE', emailVerified: true };
+    else if (method === 'GET' && path === '/api/store/profile') body = { industry: 'FOOD_BEVERAGE' };
     else if (path === '/api/utility/config') {
       if (method === 'PUT') { await sleep(state.configDelay || 0); if (state.configError) { code = 409; body = { error: 'Fixture configuration conflict' }; } else { state.config.config = { ...state.config.config, ...payload, version: state.config.config.version + 1 }; body = state.config; } } else if(state.configReadError){code=503;body={error:'Fixture settings read failed'};}else {body=structuredClone(state.config);await sleep(state.configReadDelay||0);}
     } else if (path === '/api/categories') { if(state.categoryError){code=503;body={error:'Fixture categories unavailable'};}else body=categories;
@@ -630,8 +631,8 @@ try {
   const postsBeforePreviewNavigation = count('/api/utility/snapshots', 'POST');assert.equal(await evaluate("document.querySelector('[data-create-snapshot]').innerText.includes('Preview')"),false);
   assert.equal(count('/api/utility/snapshots', 'POST'), postsBeforePreviewNavigation);
   state.config.config.alpha=0.333333;state.config.config.beta=0.666667;
-  await session('Merchandiser'); await has('Save Settings');await has('Saved importance uses finer precision'); await has('Saved allocation: Expiry 0.333333; Seasons 0.666667.');
-  assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"),'0.3');
+  await session('Merchandiser'); await has('Save Settings');await has('Saved importance uses finer precision'); await has('Saved allocation: Expiry or stock 0.333333; Seasons 0.666667.');
+  assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry or Stock Importance\"]').value"),'0.3');
   assert.equal(count('/api/utility/config','PUT'),0,'loading must not rewrite the saved coefficients');
   await prioritySteppingChecks();
   await input('Priority Strength','0.4');await click('Save Settings');await has('Weight Settings saved');
@@ -640,17 +641,17 @@ try {
   assert.equal(await evaluate("document.querySelectorAll('nav[aria-label=\"Utility Planner tabs\"] button').length"), 4);
   await evaluate("(()=>{const e=document.querySelector('nav[aria-label=\"Utility Planner tabs\"] button');e.focus();e.dispatchEvent(new KeyboardEvent('keydown',{key:'ArrowRight',bubbles:true}));})()");
   assert.equal(await evaluate('document.activeElement.innerText'), 'Seasons');
-  await input('Expiry Importance', '0.3'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"), '0.7');
-  assert.deepEqual(await evaluate("['Expiry Importance','Season Importance','Sales Window'].map(label=>document.querySelector('input[aria-label=\"'+label+'\"]').step)"),['0.1','0.1','1']);
-  await nativeSpin('Expiry Importance',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"),'0.4');
-  await nativeSpin('Expiry Importance',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"),'0.3');
+  await input('Expiry or Stock Importance', '0.3'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"), '0.7');
+  assert.deepEqual(await evaluate("['Expiry or Stock Importance','Season Importance','Sales Window'].map(label=>document.querySelector('input[aria-label=\"'+label+'\"]').step)"),['0.1','0.1','1']);
+  await nativeSpin('Expiry or Stock Importance',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry or Stock Importance\"]').value"),'0.4');
+  await nativeSpin('Expiry or Stock Importance',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry or Stock Importance\"]').value"),'0.3');
   await nativeSpin('Season Importance',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"),'0.8');
   await nativeSpin('Season Importance',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Season Importance\"]').value"),'0.7');
   await nativeSpin('Sales Window',1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Sales Window\"]').value"),'31');
   await nativeSpin('Sales Window',-1);assert.equal(await evaluate("document.querySelector('input[aria-label=\"Sales Window\"]').value"),'30');
   await input('Priority Strength', '0.500001'); assert.equal(await enabled('Save Settings'), false);
   await input('Priority Strength', '0.3'); await input('Sales Window', '366'); assert.equal(await enabled('Save Settings'), false);
-  await input('Sales Window', '30'); state.configError = true; await click('Save Settings'); await has('The saved information changed');assert.equal(await evaluate("[...document.querySelectorAll('main button')].some(b=>b.getClientRects().length&&b.innerText==='Retry Settings')"),false,'A failed save never offers a reload that could discard the draft'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry Importance\"]').value"), '0.3');
+  await input('Sales Window', '30'); state.configError = true; await click('Save Settings'); await has('The saved information changed');assert.equal(await evaluate("[...document.querySelectorAll('main button')].some(b=>b.getClientRects().length&&b.innerText==='Retry Settings')"),false,'A failed save never offers a reload that could discard the draft'); assert.equal(await evaluate("document.querySelector('input[aria-label=\"Expiry or Stock Importance\"]').value"), '0.3');
   state.configError = false; await click('Save Settings'); await has('Weight Settings saved');
   assert.deepEqual(Object.keys(JSON.parse(calls.findLast(c => c.path === '/api/utility/config' && c.method === 'PUT').body)).sort(), ['alpha', 'beta', 'lambda', 'salesWindowDays']);
   await capture('configuration-1440'); checks.push('W2 config exact complement, validation, preserved failed draft, four-field PUT');

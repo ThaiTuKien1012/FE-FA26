@@ -1,3 +1,4 @@
+import { industries, type Industry } from './storeManagement.api';
 import {useId,useRef,useState,type FormEvent} from 'react';
 import {customerPath} from '../customer/customerRoutes';
 import type {StoreView,StoreInput} from './storeManagement.api';
@@ -8,19 +9,21 @@ const field='mt-2 h-11 w-full rounded-xl border border-[#DDE4DC] bg-white px-3.5
 const secondary='inline-flex h-11 items-center justify-center rounded-xl border border-[#D7E0D3] bg-white px-4 text-sm font-semibold text-[#47613D] transition hover:bg-[#F2F6EC] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:opacity-50';
 const primary='inline-flex h-11 min-w-0 flex-1 items-center justify-center rounded-xl bg-[#1E3A2F] px-4 text-sm font-semibold text-white transition hover:bg-[#2D604A] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356B54] disabled:cursor-not-allowed disabled:opacity-50 sm:flex-none';
 
-export function StoreManagementForm({store,identity,busy,serverError,onSubmit,onCancel,dialog=false,blocked=false}:{store?:StoreView;identity:boolean;busy:boolean;serverError:string;onSubmit:(values:Required<StoreInput>)=>Promise<boolean>;onCancel:()=>void;dialog?:boolean;blocked?:boolean}){
+export function StoreManagementForm({store,identity,busy,serverError,onSubmit,onCancel,dialog=false,blocked=false}:{store?:StoreView;identity:boolean;busy:boolean;serverError:string;onSubmit:(values:StoreInput & {address:string|null;phone:string|null})=>Promise<boolean>;onCancel:()=>void;dialog?:boolean;blocked?:boolean}){
+ const initialIndustry = store?.industry ?? 'FOOD_BEVERAGE';
+ const [industry, setIndustry] = useState<Industry>(initialIndustry);
  const initial=useRef<StoreFields>({name:store?.name??'',slug:store?.slug??'',address:store?.address??'',phone:store?.phone??''});
  const [values,setValues]=useState(initial.current),[automatic,setAutomatic]=useState(!store),[errors,setErrors]=useState<Partial<Record<keyof StoreFields,string>>>({});
  const id=useId(),creating=!store,normalized=storeInput(values),baseline=storeInput(initial.current),liveErrors=storeFieldErrors(values,identity);
  if(!identity){delete liveErrors.phone;const phoneError=myStorePhoneError(values.phone);if(phoneError)liveErrors.phone=phoneError;}
- const dirty=identity?JSON.stringify(normalized)!==JSON.stringify(baseline):normalized.address!==baseline.address||normalized.phone!==baseline.phone;
+ const dirty=identity?industry!==initialIndustry||JSON.stringify(normalized)!==JSON.stringify(baseline):normalized.address!==baseline.address||normalized.phone!==baseline.phone;
  const requiredInvalid=identity&&Boolean(liveErrors.name||liveErrors.slug);
  const duplicate=serverError==='Store name already exists'?'name':serverError==='Store slug already exists'?'slug':null;
  const submit=(event:FormEvent)=>{
   event.preventDefault();if(busy||blocked||(!creating&&!dirty))return;
   setErrors(liveErrors);
   if(Object.keys(liveErrors).length){document.getElementById(id+'-'+Object.keys(liveErrors)[0])?.focus();return;}
-  void onSubmit(normalized);
+  void onSubmit(identity ? {...normalized,industry} : normalized);
  };
  const input=(key:keyof StoreFields,label:string,placeholder:string)=>{
   const message=errors[key]||(duplicate===key?(key==='name'?'This store name is already in use.':'This store URL is already in use.'):'');
@@ -45,6 +48,12 @@ export function StoreManagementForm({store,identity,busy,serverError,onSubmit,on
      {!creating&&values.slug!==initial.current.slug&&<p role="note" className="mt-2 text-xs text-amber-900">Changing the store URL will change its public storefront address.</p>}
      <div className="mt-2 rounded-lg border border-[#E7EADF] bg-[#F4F8EF] px-3 py-2 text-xs leading-4"><p className="text-[#6D7974]">Storefront URL preview</p><p className="mt-1 break-all text-[#356B54]">{normalized.slug&&!liveErrors.slug?customerPath(normalized.slug):'Enter a valid store URL to see the preview.'}</p></div>
     </div>
+    <label className="block text-sm font-medium">Industry
+     <select className={field} value={industry} onChange={event=>setIndustry(event.target.value as Industry)}>
+      {Object.entries(industries).map(([key,label])=><option key={key} value={key}>{label}</option>)}
+     </select>
+     <span className="block mt-1 text-xs text-[#526459]">Sets the expiry default for new products. Existing products keep their settings.</span>
+    </label>
    </fieldset>}
    <fieldset disabled={busy} className={'min-w-0 space-y-3 '+(identity?'border-t border-[#E7EADF] pt-3':'')}>
     {identity&&<legend className="mb-2 pr-2 text-sm font-semibold text-[#2E4733]">Contact Information</legend>}
