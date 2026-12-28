@@ -71,11 +71,11 @@ describe('customer offers (FR-09.6)', () => {
   it('gives Customer Home a Product Promotions section next to the priority sections', () => {
     const zone = (type: Placement['type'], id: number) => ({ name: type, placements: [{ ...bundle([product(id, { promotion: offer })]), type }] });
     const store = { store: STOREFRONT_STORE, home: { store: STOREFRONT_STORE, campaignName: 'C', fallbackType: null, catalog: [],
-      zones: [zone('PROMOTION', 4), zone('EXPIRY', 1), zone('SEASONAL', 2), zone('BANNER', 3)] } };
+      zones: [zone('PROMOTION', 4), zone('EXPIRY', 1), zone('STOCK', 5), zone('SEASONAL', 2), zone('BANNER', 3)] } };
     expect(homePrioritySections(store).map(section => [section.type, section.title, section.products.map(item => item.productId)])).toEqual([
-      ['EXPIRY', 'Enjoy soon', [1]], ['SEASONAL', 'In season', [2]], ['PROMOTION', 'Product Promotions', [4]],
+      ['EXPIRY', 'Enjoy soon', [1]], ['SEASONAL', 'In season', [2]], ['STOCK', 'Store picks', [5]], ['PROMOTION', 'Product Promotions', [4]],
     ]);
-    expect(homePrioritySections(store)[2].products[0]).toMatchObject({ storeSlug: STOREFRONT_STORE.storeSlug, promotion: offer });
+    expect(homePrioritySections(store)[3].products[0]).toMatchObject({ storeSlug: STOREFRONT_STORE.storeSlug, promotion: offer });
     expect(homePrioritySections(undefined)).toEqual([]);
   });
 });

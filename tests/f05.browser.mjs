@@ -125,7 +125,7 @@ async function paused({requestId,request}){
     }
     else if(path==='/api/roles')body=[{code:'SYSTEM_ADMIN',display_name:'System Admin'},{code:'STORE_ADMIN',display_name:'Store Admin'},{code:'MERCHANDISER',display_name:'Merchandiser'},{code:'END_CUSTOMER',display_name:'End-Customer'}];
     else if(path==='/api/system/layouts/capacity-policy'){
-      state.capacity??={version:1,totalPlacements:30,updatedBy:null,updatedAt:'2026-11-25T00:00:00Z',sections:Object.fromEntries(['EXPIRY','SEASONAL','BANNER','BUNDLE','CROSS_SELL','FBT','PROMOTION'].map(zone=>[zone,{maxBlocks:2,maxPlacements:6}]))};
+      state.capacity??={version:1,totalPlacements:30,updatedBy:null,updatedAt:'2026-11-25T00:00:00Z',sections:Object.fromEntries(['EXPIRY','SEASONAL','STOCK','BANNER','BUNDLE','CROSS_SELL','FBT','PROMOTION'].map(zone=>[zone,{maxBlocks:2,maxPlacements:6}]))};
       if(method==='PUT'){
         const {expectedVersion,...limits}=JSON.parse(request.postData);
         assert.deepEqual({expectedVersion,...limits},{expectedVersion:1,totalPlacements:30,sections:{...state.capacity.sections,EXPIRY:{maxBlocks:3,maxPlacements:6}}});

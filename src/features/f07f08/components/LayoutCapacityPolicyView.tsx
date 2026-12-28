@@ -1,4 +1,4 @@
-import { ArrowLeftRight, CalendarClock, Info, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
+import { ArrowLeftRight, Boxes, CalendarClock, Info, LayoutTemplate, Megaphone, Package, RefreshCw, ShoppingBasket, Sun, Tag } from 'lucide-react';
 import { PolicyInformationPanel } from '../../../components/common/PolicyInformationPanel';
 import { useEffect, useId, useRef, useState, type FormEvent } from 'react';
 import {
@@ -15,7 +15,7 @@ const secondary = button + ' bg-white text-[#1E3A2F] hover:bg-[#EDF5F0]';
 const primary = button + ' bg-[#1E3A2F] text-white hover:bg-[#2D604A]';
 const iconBox = 'inline-flex shrink-0 items-center justify-center rounded-lg bg-[#EDF5F0] text-[#356B54]';
 const icons = {
-  EXPIRY: CalendarClock, SEASONAL: Sun, BANNER: Megaphone, BUNDLE: Package,
+  EXPIRY: CalendarClock, SEASONAL: Sun, STOCK: Boxes, BANNER: Megaphone, BUNDLE: Package,
   CROSS_SELL: ArrowLeftRight, FBT: ShoppingBasket, PROMOTION: Tag,
 };
 

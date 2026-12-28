@@ -59,8 +59,8 @@ describe('F09/F10 API adapter', () => {
   });
 
   it('normalizes omitted branding from an older backend', async () => {
-    const { storeSlug, name } = STOREFRONT_STORE;
-    const api = createCustomerApi(async () => ok([{ storeSlug, name }]), vi.fn());
+    const { storeSlug, name, industry } = STOREFRONT_STORE;
+    const api = createCustomerApi(async () => ok([{ storeSlug, name, industry }]), vi.fn());
     await expect(api.stores()).resolves.toEqual([STOREFRONT_STORE]);
   });
 

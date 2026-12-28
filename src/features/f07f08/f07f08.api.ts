@@ -8,7 +8,7 @@ export type LayoutRole = 'A' | 'B';
 export type LayoutStatus = 'DRAFT' | 'READY' | 'ARCHIVED';
 import type { LayoutCapacityPolicy } from './f07.capacity';
 
-export type PriorityMode = 'SEASONAL_ONLY' | 'EXPIRY_ONLY' | 'COMBINED';
+export type PriorityMode = 'SEASONAL_ONLY' | 'EXPIRY_ONLY' | 'STOCK_ONLY' | 'COMBINED';
 export type PrioritySuggestions = {
   policyVersion: string; referenceDate: string;
   expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
@@ -68,7 +68,7 @@ export interface LayoutSummary {
 export interface PlacementRequest {
   placementId?: number;
   productId: number;
-  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
+  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'STOCK' | 'PROMOTION';
   blockNo: number;
   position: number;
   sourceRecommendationId: number | null;
@@ -87,7 +87,7 @@ export interface Placement {
   blockNo: number;
   position: number;
   snapshotWeightedUtility: number | null;
-  priorityEvidence?: { source: string; rankingPosition: number; referenceDate: string; policyVersion: string } | null;
+  priorityEvidence?: { source: string; rankingPosition: number; referenceDate: string; policyVersion: string; stockPriority?: number; sellableQuantity?: number } | null;
   valid: boolean;
   validationErrors: string[];
 }

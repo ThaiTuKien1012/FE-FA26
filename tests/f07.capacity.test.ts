@@ -18,7 +18,8 @@ test('capacity policy saves all section limits with the loaded optimistic versio
   const update = buildCapacityUpdate(7, { totalPlacements: '77', sections: limits });
   assert.equal(update.expectedVersion, 7);
   assert.equal(update.totalPlacements, 77);
-  assert.equal(Object.keys(update.sections).length, 7);
+  assert.equal(Object.keys(update.sections).length, 8);
+  assert.deepEqual(update.sections.STOCK, { maxBlocks: 1, maxPlacements: 8 });
   assert.deepEqual(update.sections.EXPIRY, { maxBlocks: 1, maxPlacements: 8 });
   for (const value of ['0', '-1', '1.5', '1e3', '2147483648', '']) {
     assert.throws(() => buildCapacityUpdate(7, { totalPlacements: value, sections: limits }), /positive whole number/);
