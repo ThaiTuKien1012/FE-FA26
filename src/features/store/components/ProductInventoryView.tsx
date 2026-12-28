@@ -1,4 +1,4 @@
-import { storesApi } from '../../storeManagement/storeManagement.api';
+import { storesApi, type Industry } from '../../storeManagement/storeManagement.api';
 import { ProductImageEditor } from './ProductImageEditor';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
 import React, { useEffect, useRef, useState } from 'react';
@@ -25,11 +25,13 @@ const productViewStateKey = 'f02-products-view-state';
 const readProductViewState = () => { try { return restoreProductViewState(sessionStorage.getItem(productViewStateKey)); } catch { return restoreProductViewState(null); } };
 export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => void }> = ({ onOpenProduct }) => {
   const canManage = canManageCatalog(), restoredState = readProductViewState(), unitScope = productUnitScope();
+  const [industry, setIndustry] = useState<Industry>();
   const [opening, setOpening] = useState(false);
   async function openNewProduct() {
     setOpening(true);
     try {
       const profile = await storesApi.profile();
+      setIndustry(profile.industry);
       setForm(newProductForm(profile.industry ?? 'FOOD_BEVERAGE'));
       setCreated(null);
       setImageFile(null);
@@ -166,7 +168,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
           {(formError||productSave.error)&&<p role="alert" className="rounded-xl bg-red-50 p-3 text-sm text-red-700">{formError||productSave.error}</p>}
           {uploadError&&<p role="alert" className="rounded-xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">{uploadError}</p>}
           <fieldset disabled={busy||Boolean(productSave.confirmation)||Boolean(created)||productSave.uncertain}>
-            <ProductFields form={form} categories={categories} onChange={setForm} display={<ProductImageEditor product={null} form={form} onChange={setForm} selectedFile={imageFile} onFileChange={setImageFile} onProduct={()=>{}} onBusyChange={setImageBusy} disabled={busy||Boolean(created)||productSave.uncertain}/>}/>
+            <ProductFields industry={industry} form={form} categories={categories} onChange={setForm} display={<ProductImageEditor product={null} form={form} onChange={setForm} selectedFile={imageFile} onFileChange={setImageFile} onProduct={()=>{}} onBusyChange={setImageBusy} disabled={busy||Boolean(created)||productSave.uncertain}/>}/>
           </fieldset>
         </div>
         <footer className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-[#E7E2D8] bg-[#F8F7F4] px-5 py-4 sm:px-6">

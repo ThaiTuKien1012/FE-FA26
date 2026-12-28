@@ -477,3 +477,13 @@ test('Industry defaults only apply to new products and remain editable', async (
     assert.notEqual(newProductForm(industry).requiresExpiry, form.requiresExpiry);
   }
 });
+
+test('New product help names the industry and puts its default expiry option first', () => {
+  for (const industry of ['ELECTRONICS','COSMETICS'] as const) {
+    const html = renderToStaticMarkup(createElement(ProductFields, {
+      form: emptyProductForm, categories: [], industry, onChange: () => {},
+    }));
+    assert.ok(html.includes(industry === 'ELECTRONICS' ? 'Electronics' : 'Cosmetics'));
+    assert.equal(html.indexOf('Expiry date optional') < html.indexOf('Expiry date required'), industry === 'ELECTRONICS');
+  }
+});

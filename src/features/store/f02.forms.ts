@@ -98,6 +98,8 @@ export function batchPatchRequest(batch: F02Batch, form: BatchForm, requiresExpi
   return patch;
 }
 
+export const expiryDefault = (industry: Industry) => industry === 'FOOD_BEVERAGE' || industry === 'COSMETICS';
+
 export function newProductForm(industry: Industry): ProductForm {
-  return { ...emptyProductForm, requiresExpiry: industry === 'FOOD_BEVERAGE' || industry === 'COSMETICS' };
+  return { ...emptyProductForm, requiresExpiry: expiryDefault(industry) };
 }

@@ -1,3 +1,5 @@
+import { type Industry, industries } from '../../storeManagement/storeManagement.api';
+import { expiryDefault } from '../f02.forms';
 import {useId, type ReactNode} from 'react';
 import {CalendarClock, Calendar, ChevronDown} from 'lucide-react';
 import type {F02Category,F02Product,F02Status} from '../store.api';
@@ -7,7 +9,7 @@ import {ProductUnitInput} from './ProductUnitInput';
 import {ProductImageEditor} from './ProductImageEditor';
 
 const inputClass='mt-2 w-full rounded-xl border border-[#E7E2D8] bg-white px-3 py-2.5 text-sm outline-none transition focus:border-[#689477] focus:ring-2 focus:ring-[#356B54]/10';
-export function ProductFields({form,categories,onChange,product,display,details=false}:{form:ProductForm;categories:F02Category[];onChange:(form:ProductForm)=>void;product?:F02Product|null;display?:ReactNode;details?:boolean}) {
+export function ProductFields({industry,form,categories,onChange,product,display,details=false}:{industry?:Industry;form:ProductForm;categories:F02Category[];onChange:(form:ProductForm)=>void;product?:F02Product|null;display?:ReactNode;details?:boolean}) {
  const radioName=useId(),descriptionId=useId();
  return <div className="space-y-6 text-sm text-[#405447]">
   <section aria-label="Product information" className="space-y-4"><h3 className="text-base font-semibold text-[#1E3A2F]">Product information</h3>
@@ -22,9 +24,9 @@ export function ProductFields({form,categories,onChange,product,display,details=
   </section>
   <div><label className="block">Description<textarea aria-label="Description" aria-describedby={descriptionId} maxLength={DESCRIPTION_MAX} rows={4} value={form.description} onChange={event=>onChange({...form,description:event.target.value})} className={inputClass}/></label><p id={descriptionId} className="mt-1 text-right text-xs tabular-nums text-[#6D7974]">{form.description.length}/{DESCRIPTION_MAX}</p></div>
   <section aria-label="Inventory settings" className="border-t border-[#E7E2D8] pt-5"><h3 className="mb-4 text-base font-semibold text-[#1E3A2F]">Inventory settings</h3>
-   <fieldset><legend className="font-semibold text-[#1E3A2F]">Expiry date requirement</legend><p className="mt-1 text-sm text-[#6D7974]">Choose whether inventory batches must have an expiry date.</p>
-    <div className="mt-3 grid gap-3 sm:grid-cols-2">{[true,false].map(required=>{const selected=form.requiresExpiry===required,Icon=required?CalendarClock:Calendar;return <label key={String(required)} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition focus-within:ring-2 focus-within:ring-[#356B54] focus-within:ring-offset-2 '+(selected?'border-[#689477] bg-[#F0F6F1]':'border-[#E7E2D8] bg-white hover:border-[#689477]')}>
-     <input type="radio" name={radioName} value={String(required)} checked={selected} onChange={()=>onChange({...form,requiresExpiry:required})} className="mt-1 h-4 w-4 shrink-0 accent-[#356B54]"/><span className="min-w-0"><Icon aria-hidden="true" className="mb-2 h-5 w-5 text-[#356B54]"/><span className="block font-semibold text-[#1E3A2F]">Expiry date {required?'required':'optional'}</span><span className="mt-1 block text-xs leading-5 text-[#6D7974]">{required?'Every inventory batch must have an expiry date.':'Inventory batches can be saved without an expiry date.'}</span><span className="mt-2 block text-xs leading-5 text-[#6D7974]">{required?'e.g. Milk, yogurt, fresh food.':'e.g. Toothbrushes, household items.'}</span></span>
+   <fieldset><legend className="font-semibold text-[#1E3A2F]">Expiry date requirement</legend><p className="mt-1 text-sm text-[#6D7974]">{industry ? industries[industry] + ' defaults to ' + (expiryDefault(industry) ? 'required' : 'optional') + ' expiry dates. You can change this for this product.' : 'Choose whether inventory batches must have an expiry date.'}</p>
+    <div className="mt-3 grid gap-3 sm:grid-cols-2">{(industry && !expiryDefault(industry) ? [false,true] : [true,false]).map(required=>{const selected=form.requiresExpiry===required,Icon=required?CalendarClock:Calendar;return <label key={String(required)} className={'flex cursor-pointer items-start gap-3 rounded-xl border p-4 transition focus-within:ring-2 focus-within:ring-[#356B54] focus-within:ring-offset-2 '+(selected?'border-[#689477] bg-[#F0F6F1]':'border-[#E7E2D8] bg-white hover:border-[#689477]')}>
+     <input type="radio" name={radioName} value={String(required)} checked={selected} onChange={()=>onChange({...form,requiresExpiry:required})} className="mt-1 h-4 w-4 shrink-0 accent-[#356B54]"/><span className="min-w-0"><Icon aria-hidden="true" className="mb-2 h-5 w-5 text-[#356B54]"/><span className="block font-semibold text-[#1E3A2F]">Expiry date {required?'required':'optional'}</span><span className="mt-1 block text-xs leading-5 text-[#6D7974]">{required?'Every inventory batch must have an expiry date.':'Inventory batches can be saved without an expiry date.'}</span><span className="mt-2 block text-xs leading-5 text-[#6D7974]">{required?'Uses expiry risk based on batch push days.':'A Merchandiser can set stock priority.'}</span></span>
     </label>;})}</div>
    </fieldset>
   </section>
