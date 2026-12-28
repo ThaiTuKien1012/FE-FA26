@@ -1,9 +1,9 @@
 import { f05Api, F05ApiError } from '../f05/f05.api';
 import { authService } from '../../services/authService';
 import { assertRecommendationSession, F06ApiError, recommendationRequest, recommendationSession, requireRecommendationRole } from './f06.http';
-import { isRecExpiryPage, isRecGenerationResult, isRecPage, isRecPolicy, isRecView } from './f06.read-contracts';
+import { isRecExpiryPage, isRecGenerationResult, isRecPage, isRecPolicy, isRecRunSummary, isRecView } from './f06.read-contracts';
 import { INT32_MAX, REC_TYPES, REVIEW_STATUSES, recommendationFields, recommendationInteger, validateGeneration, validatePolicy, validateReview } from './f06.validation';
-import type { RecExpiryPage, RecExpiryParams, RecGenerateRequest, RecGenerationResult, RecListParams, RecPage, RecPolicy, RecPolicyRequest, RecReviewRequest, RecView } from './f06.types';
+import type { RecExpiryPage, RecExpiryParams, RecGenerateRequest, RecGenerationResult, RecListParams, RecPage, RecPolicy, RecPolicyRequest, RecReviewRequest, RecRunSummary, RecView } from './f06.types';
 export { F06ApiError } from './f06.http';
 
 function assertResponse(valid: boolean): asserts valid {
@@ -57,7 +57,7 @@ export const f06Api = {
   },
   async list(params: RecListParams = {}, signal?: AbortSignal): Promise<RecPage> {
     requireRecommendationRole();
-    recommendationFields(params, ['miningRunId', 'snapshotId', 'type', 'reviewStatus', 'page', 'pageSize']);
+    recommendationFields(params, ['miningRunId', 'snapshotId', 'type', 'reviewStatus', 'visibility', 'page', 'pageSize']);
     const { page, pageSize, query } = pagination(params);
     if (params.miningRunId !== undefined) query.set('miningRunId', String(recommendationInteger(params.miningRunId, 'miningRunId')));
     if (params.snapshotId !== undefined) query.set('snapshotId', String(recommendationInteger(params.snapshotId, 'snapshotId', 1, INT32_MAX)));
@@ -69,9 +69,21 @@ export const f06Api = {
       if (!REVIEW_STATUSES.includes(params.reviewStatus)) throw new F06ApiError(400, 'Invalid review status.');
       query.set('reviewStatus', params.reviewStatus);
     }
+    if (params.visibility !== undefined) {
+      if (!['DEFAULT', 'ALL', 'HIDDEN'].includes(params.visibility) || params.miningRunId === undefined) throw new F06ApiError(400, 'Invalid recommendation visibility.');
+      query.set('visibility', params.visibility);
+    }
     const ordering = params.miningRunId === undefined ? 'CREATED_DESC' : 'RANKED_WITHIN_SOURCE_RUN';
     const result = await recommendationRequest<unknown>(`?${query}`, { signal });
     assertResponse(isRecPage(result) && matchingPage(result, page, pageSize) && result.ordering === ordering && result.items.every(item => ownStore(item.storeId)));
+    return result;
+  },
+  /** What the last generation of one analysis did, and the review decisions so far. */
+  async summary(miningRunId: number, signal?: AbortSignal): Promise<RecRunSummary> {
+    requireRecommendationRole();
+    recommendationInteger(miningRunId, 'miningRunId');
+    const result = await recommendationRequest<unknown>(`/summary?miningRunId=${miningRunId}`, { signal });
+    assertResponse(isRecRunSummary(result) && result.miningRunId === miningRunId);
     return result;
   },
   async get(id: number, signal?: AbortSignal): Promise<RecView> {

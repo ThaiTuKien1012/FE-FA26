@@ -1,4 +1,4 @@
-import type { RecType, RecView } from './f06.types';
+import type { Decimal, RecLabel, RecType, RecView } from './f06.types';
 import { recommendationNumber, recommendationPercent } from './f06.format';
 
 /** Presentation only. Qualification, eligibility and ranking remain server decisions. */
@@ -8,6 +8,29 @@ export const recommendationTypeCopy: Record<RecType, { title: string; descriptio
   FBT: { title: 'Frequently Bought Together', description: 'Find product groups that customers often purchase together.', purpose: 'Historical co-purchases' },
   BANNER: { title: 'Banner', description: 'Identify products or groups worth considering for promotion.', purpose: 'Promotional candidate' }
 };
+
+export const recommendationLabels: Record<RecLabel, { title: string; description: string }> = {
+  HYBRID: { title: 'Bought together, with priority', description: 'The products are bought together more often than chance, and at least one has a priority weight above 1.' },
+  BEHAVIOR: { title: 'Bought together', description: 'The products are bought together more often than chance. No product has a priority weight above 1.' },
+  BUSINESS: { title: 'Priority only', description: 'At least one product has a priority weight above 1, but there is not enough evidence that the products are bought together.' },
+  VALUE_ONLY: { title: 'High value only, check carefully', description: 'The group has a high weighted value, but not enough evidence of buying together and no priority weight above 1.' }
+};
+export const timesText = (value: Decimal): string => {
+  const rounded = Number(Number(String(value)).toFixed(2));
+  return `${rounded === 0 && Number(String(value)) > 0 ? '<0.01' : rounded.toLocaleString('en-US')} times`;
+};
+
+const skipReasons: Record<string, string> = {
+  PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS: 'This type needs at least two products. The group has only one.',
+  BUNDLE_EXCEEDS_MAX_SIZE: 'The group has more products than the store’s bundle size limit.',
+  TRANSACTION_EVIDENCE_UNAVAILABLE: 'There is not enough purchase history to check this type.',
+  SUPPORT_POLICY_NOT_MET: 'These products were not bought together often enough to meet the store’s rules.',
+  CONFIDENCE_POLICY_NOT_MET: 'Shoppers who bought the main product did not buy the others often enough to meet the store’s rules.',
+  LIFT_NOT_ABOVE_ONE: 'The main product and the others were not bought together more often than expected by chance.',
+  BANNER_BELOW_TOP_N: 'Other groups of this analysis have a higher weighted value. Only the top groups become banners.'
+};
+export const skipReasonText = (reason: string): string => skipReasons[reason]
+  ?? reason.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase()) + '.';
 
 export function crossSellDirection(item: Pick<RecView, 'type' | 'anchorProductId' | 'productIds'>) {
   if (item.type !== 'CROSS_SELL' || item.anchorProductId === null || !item.productIds.includes(item.anchorProductId)) return null;

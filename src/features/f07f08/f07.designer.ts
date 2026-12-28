@@ -60,10 +60,11 @@ function positiveInteger(value: number): boolean {
   return Number.isSafeInteger(value) && value > 0;
 }
 
+/** Same rule and wording as the server's READY check: the message names the block and how to fix it. */
 export function bundleValidationErrors(rows: DraftPlacement[]): string[] {
-  return groupedPlacements(rows, 'BUNDLE')
+  return (['BUNDLE', 'FBT', 'CROSS_SELL'] as const).flatMap(zone => groupedPlacements(rows, zone)
     .filter(block => new Set(block.products.map(product => product.productId)).size < 2)
-    .map(block => `BUNDLE block ${block.blockNo}: A bundle must contain at least two different products.`);
+    .map(block => `${zone} block ${block.blockNo}: A ${zone === 'BUNDLE' ? 'bundle' : 'group'} must contain at least two different products. Add another product to this block or remove the block.`));
 }
 
 const comparableZones = ['BUNDLE', 'FBT', 'CROSS_SELL'] as const;
@@ -168,32 +169,38 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
   return null;
 }
 
-/** Pick whole approved F06 groups for a new Layout B allowing overlap between groups and preserving zone limits. */
+/** Pick whole approved F06 groups for an empty Layout B, within its limits. No product set is used twice.
+ * Groups that add a product come first; the remaining places go to the other groups, both in rank order.
+ * When that would fill fewer places than rank order alone, rank order wins. */
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
-  const selected: number[] = [];
-  const groupKeys = new Set<string>();
-  let placements = 0;
-  const zoneCounts = new Map<string, { blocks: number; products: number }>();
   const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
-  for (const option of ranked) {
+  const byRank = fillLayout(ranked, policy, false), varied = fillLayout(ranked, policy, true);
+  const selected = varied.placements < byRank.placements ? byRank.ids : varied.ids;
+  return ranked.map(option => option.recommendationId).filter(id => selected.has(id));
+}
+
+function fillLayout(ranked: RecommendationOption[], policy: LayoutPolicy, newProductsFirst: boolean) {
+  const ids = new Set<number>(), productSets = new Set<string>(), products = new Set<number>();
+  const zoneCounts = new Map<string, { blocks: number; products: number }>();
+  let placements = 0;
+  for (const onlyNew of newProductsFirst ? [true, false] : [false]) for (const option of ranked) {
     const zone = policy.zones.find(item => item.zone === option.type);
     const count = zoneCounts.get(option.type) ?? { blocks: 0, products: 0 };
     const unique = new Set(option.productIds);
-    if (!zone || unique.size !== option.productIds.length || !unique.size
+    // One product set takes one block of the whole layout, whatever its zone, type or main product.
+    const key = [...unique].sort((a, b) => a - b).join();
+    if (!zone || unique.size !== option.productIds.length || !unique.size || productSets.has(key)
+      || (onlyNew && option.productIds.every(id => products.has(id)))
       || (policy.phase3Capacity && placements + unique.size > policy.phase3Capacity.totalPlacements)
       || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
       || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
-    const key = comparableZones.includes(option.type as ComparableZone)
-      ? groupKey(option.type as ComparableZone, option.productIds.map(productId => ({
-        productId, anchorProductId: option.anchorProductId, recommendationType: option.type,
-      })))?.key : null;
-    if (key && groupKeys.has(key)) continue;
-    if (key) groupKeys.add(key);
-    selected.push(option.recommendationId);
+    ids.add(option.recommendationId);
+    productSets.add(key);
+    unique.forEach(id => products.add(id));
     placements += unique.size;
     zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });
   }
-  return selected;
+  return { ids, placements };
 }
 
 export function groupedPlacements(rows: DraftPlacement[], zone: string) {

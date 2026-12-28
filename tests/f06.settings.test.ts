@@ -102,3 +102,13 @@ test('expiry clears all old Store data and ignores late results on scope change'
   const f = setup(t), flow = await alerts(t); const wait = deferred<RecExpiryPage>(); f.expiry.mock.mockImplementation(() => wait.promise); const pending = flow.refresh(); f.change(null, 'next-session'); assert.equal(flow.getSnapshot().data, null); assert.deepEqual(flow.getSnapshot().names, {});
   wait.resolve(expiryPage()); await pending; assert.equal(flow.getSnapshot().data, null);
 });
+
+test('the banner limit is kept, checked and sent only when the server knows it', () => {
+  const current = { ...policy, bannerTopN: 20 };
+  assert.equal(ruleInputs(current).bannerTopN, '20');
+  assert.equal(parseRuleInputs({ ...ruleInputs(current), bannerTopN: '2000' }, 1).bannerTopN, 2000);
+  for (const value of ['0', '2001', '1.5', '']) assert.throws(() => parseRuleInputs({ ...ruleInputs(current), bannerTopN: value }, 1));
+  assert.equal(ruleInputs(policy).bannerTopN, undefined);
+  assert.equal('bannerTopN' in parseRuleInputs(ruleInputs(policy), 1), false);
+  assert.equal(ruleInputs({ ...policy, bannerTopN: null }).bannerTopN, undefined);
+});

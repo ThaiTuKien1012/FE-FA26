@@ -50,7 +50,7 @@ test('main summary and generation action retain actual request/run identity and 
 });
 
 test('generation feedback accurately distinguishes new, reused and no-result responses without altering decisions',()=>{
- for(const [created,reused,expected] of [[12,0,'12 created · 1 skipped'],[0,8,'0 created · 8 reused · 1 skipped'],[0,0,'0 created · 1 skipped']] as const){const result={...generation,createdCount:created,reusedCount:reused},before=JSON.stringify(result),html=render(h(F06GenerationToast,{result,onDismiss:()=>{}}));assert.ok(html.includes(expected));assert.equal(JSON.stringify(result),before);}
+ for(const [created,reused,expected] of [[12,0,'12 created · 1 group with skips (1 check)'],[0,8,'0 created · 8 reused · 1 group with skips (1 check)'],[0,0,'0 created · 1 group with skips (1 check)']] as const){const result={...generation,createdCount:created,reusedCount:reused},before=JSON.stringify(result),html=render(h(F06GenerationToast,{result,onDismiss:()=>{}}));assert.ok(html.includes(expected));assert.equal(JSON.stringify(result),before);}
 });
 
 test('first generation includes all four types with static checks and no selection toolbar',t=>{
@@ -62,5 +62,5 @@ test('first generation includes all four types with static checks and no selecti
 test('generation toast uses a fixed position outside the Library layout',t=>{
  setup(t);const flow=new RecommendationBrowser(),state={...flow.getSnapshot(),request:source.request,sourceRun:source.run,miningRunId:42,runTotal:36},result={...generation,createdCount:0,reusedCount:159};
  const library=render(h(F06DashboardContent,{state,workflow:flow}));assert.ok(library.includes('Recommendation Library'));assert.doesNotMatch(library,/data-f06-generation-toast/);
- const toast=render(h(F06GenerationToast,{result,onDismiss:()=>{}}));assert.match(toast,/fixed right-4 top-4/);assert.match(toast,/0 created · 159 reused · 1 skipped/);assert.match(toast,/Dismiss generation notification/);assert.match(toast,/lucide-circle-check/);
+ const toast=render(h(F06GenerationToast,{result,onDismiss:()=>{}}));assert.match(toast,/fixed right-4 top-4/);assert.match(toast,/0 created · 159 reused · 1 group with skips \(1 check\)/);assert.match(toast,/Dismiss generation notification/);assert.match(toast,/lucide-circle-check/);
 });

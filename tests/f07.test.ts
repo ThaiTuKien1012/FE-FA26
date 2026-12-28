@@ -17,6 +17,30 @@ test('new campaign auto-fills whole F06 groups within capacity, including overla
   assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [2, 1])], policy), [1]);
 });
 
+test('auto-fill never repeats one product set in several zones, whatever its order, type or main product', () => {
+  const wide: LayoutPolicy = { ...policy, zones: ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'].map(zone => ({ zone, recommendationType: zone as RecommendationOption['type'], maxBlocks: null, maxProducts: null })) };
+  const same = [option(1, [1, 2]), option(2, [2, 1], 'FBT'), { ...option(3, [1, 2], 'CROSS_SELL'), anchorProductId: 1 }, { ...option(4, [1, 2], 'CROSS_SELL'), anchorProductId: 2 }, option(5, [1, 2], 'BANNER')];
+  assert.deepEqual(initialRecommendationIds(same, wide), [1]);
+  // A smaller or larger group with a shared product is another set.
+  assert.deepEqual(initialRecommendationIds([...same, option(6, [1], 'BANNER'), option(7, [1, 2, 3], 'FBT')], wide), [1, 6, 7]);
+});
+test('a set that does not fit in its first zone can still be used by another zone', () => {
+  const tight: LayoutPolicy = { ...policy, zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 0, maxProducts: 0 }, { zone: 'FBT', recommendationType: 'FBT', maxBlocks: null, maxProducts: null }] };
+  assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [1, 2], 'FBT')], tight), [2]);
+});
+
+test('auto-fill first takes groups that add a product, then fills the rest in rank order', () => {
+  const zones = (maxBlocks: number, maxProducts: number): LayoutPolicy => ({ ...policy, zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks, maxProducts }] });
+  const ranked = [option(1, [1, 2, 3]), option(2, [1, 2]), option(3, [2, 3]), option(4, [4, 5])].map((item, index) => ({ ...item, utility: 90 - index }));
+  assert.deepEqual(initialRecommendationIds(ranked, zones(2, 9)), [1, 4]);
+  assert.deepEqual(initialRecommendationIds(ranked, zones(3, 9)), [1, 2, 4], 'the remaining place goes to the best other group, listed in rank order');
+});
+test('auto-fill never fills fewer places than rank order alone', () => {
+  const zones: LayoutPolicy = { ...policy, zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 2, maxProducts: 9 }] };
+  const ranked = [option(1, [1, 2, 3, 4]), option(2, [1, 2, 3]), option(3, [5, 6])].map((item, index) => ({ ...item, utility: 90 - index }));
+  assert.deepEqual(initialRecommendationIds(ranked, zones), [1, 2]);
+});
+
 const manual: DraftPlacement = {
   productId: 7, zone: 'BUNDLE', blockNo: 4, position: 3, sourceRecommendationId: null,
   recommendationId: null, recommendationType: null, sku: 'SKU-7', productName: 'Seven',
@@ -236,8 +260,11 @@ test('F07 queries paginated snapshot products without inventing a Store input', 
 
 test('reports the incomplete block without disallowing a draft save', () => {
   const first: DraftPlacement = { ...manual, zone: 'BUNDLE', blockNo: 8 };
-  const error = 'BUNDLE block 8: A bundle must contain at least two different products.';
+  const error = 'BUNDLE block 8: A bundle must contain at least two different products. Add another product to this block or remove the block.';
   assert.deepEqual(draftErrors([first], policy), []);
+  assert.deepEqual(bundleValidationErrors([{ ...first, zone: 'FBT' }, { ...first, zone: 'CROSS_SELL', blockNo: 2 }, { ...first, zone: 'BANNER' }]), [
+    'FBT block 8: A group must contain at least two different products. Add another product to this block or remove the block.',
+    'CROSS_SELL block 2: A group must contain at least two different products. Add another product to this block or remove the block.']);
   assert.deepEqual(bundleValidationErrors([first, { ...first, position: first.position + 1 }]), [error]);
   assert.deepEqual(bundleValidationErrors([first, { ...first, productId: first.productId + 1 }]), []);
 });

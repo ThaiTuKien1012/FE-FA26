@@ -113,6 +113,12 @@ test('Selling Priority shows exact relevant batches, complete product total and 
   assert.match(render(createElement(F06SellingPriorityContent,{ids:[32],products:{32:{status:'error',data:null,readAt:0}},refresh:()=>{}})), /expiry information is unavailable/);
   const tiles=render(createElement(F06ProductTiles,{ids:[31,32],names:{31:'Milk',32:'Cookies'},expiryPriority:new Set([31])}));assert.equal((tiles.match(/data-expiry-product=/g)??[]).length,1);assert.ok(tiles.includes('data-expiry-product="31"'));
 });
+test('a policy with a banner limit shows the banner rule and the two rules shared by all product groups',()=>{
+  const html=render(createElement(F06RuleGroups,{policy:{...policy,bannerTopN:20,minSupportRatio:0.01}}));
+  assert.equal((html.match(/<section/g)??[]).length,5);
+  for(const text of ['Maximum banner groups','20 groups','Only the 20 groups with the highest weighted value','bought together in at least 2 transactions','more often than expected by chance','2 transactions and 1% of analyzed transactions'])assert.ok(html.includes(text),text);
+  const edited=render(createElement(F06RuleGroups,{policy:{...policy,bannerTopN:20},draft:ruleInputs({...policy,bannerTopN:20}),onEdit:()=>{}}));assert.equal((edited.match(/<input/g)??[]).length,6);
+});
 test('rules retain all five exact values in four groups, proper units and no technical version heading',()=>{
   const value={...policy,minSupportRatio:0.123456,minimumSellableQuantity:1},before=JSON.stringify(value),html=render(createElement(F06RuleGroups,{policy:value}));
   for(const text of ['Bundle','Frequently Bought Together','Cross-sell','Product Availability','4 products','2 transactions','12.3456%','50%','1 unit'])assert.ok(html.includes(text),text);

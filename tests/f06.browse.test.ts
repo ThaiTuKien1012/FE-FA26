@@ -103,7 +103,7 @@ test('filters reset page to zero and pagination uses backend totalElements/pageS
   const f = setup(t); f.list.mock.mockImplementation(async (params: RecListParams = {}) => resultPage(params, [recommendation()], 45));
   await startSelected(f.workflow); await f.workflow.setPage(1);
   await f.workflow.applyFilters({ snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 20 });
-  assert.deepEqual(f.list.mock.calls.at(-1)!.arguments[0], { miningRunId:42,snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 20, page: 0 });
+  assert.deepEqual(f.list.mock.calls.at(-1)!.arguments[0], { miningRunId:42,snapshotId: 2, type: 'BUNDLE', reviewStatus: 'APPROVED', pageSize: 20, page: 0, visibility: 'DEFAULT' });
   const html = renderToStaticMarkup(createElement(F06DashboardContent, { state: f.workflow.getSnapshot(), workflow: f.workflow }));
   assert.ok(html.includes('Page 1 of 3'));
   assert.match(html, /<button[^>]*>Next<svg/);

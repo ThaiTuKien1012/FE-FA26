@@ -2,20 +2,15 @@ import { isMerchandiser } from '../../../utils/merchandiserCopy';
 import { ArrowRight, CheckCircle2, X } from 'lucide-react';
 import { miningPrimaryButton } from '../../f05/f05.display';
 import type { RecGenerationResult, RecType } from '../f06.types';
+import { skipReasonText } from '../f06.presentation';
 import { recommendationLabel } from './F06ReadShared';
 
-const skippedReason: Record<string, string> = {
-  PATTERN_REQUIRES_AT_LEAST_TWO_PRODUCTS: 'This format needs at least two products. This combination has only one.',
-  BUNDLE_EXCEEDS_MAX_SIZE: 'There are too many products for the store’s bundle size limit.',
-  TRANSACTION_EVIDENCE_UNAVAILABLE: 'There is not enough historical shopping evidence to check this format.',
-  SUPPORT_POLICY_NOT_MET: 'These products were not bought together often enough to meet the store’s rules.',
-  CONFIDENCE_POLICY_NOT_MET: 'Shoppers buying the starting product did not buy this group often enough to meet the store’s rule.'
-};
 export function F06GenerationToast({result,onDismiss}:{result:RecGenerationResult;onDismiss:()=>void}) {
   const number=(n:number)=>n.toLocaleString('en-US');
   const counts=[number(result.createdCount)+' created'];
   if(result.reusedCount>0)counts.push(number(result.reusedCount)+' reused');
-  counts.push(number(result.skipped.length)+' skipped');
+  const groups=new Set(result.skipped.map(item=>item.patternId)).size;
+  counts.push(number(groups)+(groups===1?' group':' groups')+' with skips ('+number(result.skipped.length)+(result.skipped.length===1?' check)':' checks)'));
   return <div data-f06-generation-toast className="fixed right-4 top-4 z-50 flex w-max max-w-[calc(100%-2rem)] items-start gap-2.5 rounded-xl border border-[#D5E3D8] bg-[#EFF5F1] px-3 py-2.5 text-[#243B30] shadow-md sm:right-6">
     <CheckCircle2 aria-hidden="true" className="mt-0.5 h-5 w-5 shrink-0 text-[#356B54]"/>
     <div role="status" aria-atomic="true" className="min-w-0">
@@ -48,7 +43,7 @@ export function F06GenerationResult({ result, types, onViewRecommendations }: { 
         <thead className="sticky top-0 bg-[#FAF8F5] text-xs text-[#6D7974]"><tr>{[...(!isMerchandiser() ? ['Product combination'] : []), 'Format', ...(!isMerchandiser() ? ['Starting product'] : []), 'Why it was not used'].map(label => <th scope="col" key={label} className="p-3 font-semibold">{label}</th>)}</tr></thead>
         <tbody>{result.skipped.map((item, index) => <tr key={`${item.patternId}:${item.type}:${item.anchorProductId}:${index}`} className="border-t border-[#E7E2D8] align-top">
           {!isMerchandiser() && <td className="p-3">Pattern #{item.patternId}</td>}<td className="p-3">{recommendationLabel(item.type)}</td>{!isMerchandiser() && <td className="p-3">{item.anchorProductId === null ? 'N/A' : `Product #${item.anchorProductId}`}</td>}
-          <td className="min-w-56 p-3">{skippedReason[item.reason] || item.reason.replace(/_/g, ' ').toLowerCase()}</td>
+          <td className="min-w-56 p-3">{skipReasonText(item.reason)}</td>
         </tr>)}</tbody>
       </table></div>
     </details> : <p className="mt-4 text-sm text-[#6D7974]">No patterns were skipped.</p>}

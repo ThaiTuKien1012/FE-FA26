@@ -19,6 +19,8 @@ export interface RecPolicyRequest {
   minSupportRatio: Decimal;
   minConfidence: Decimal;
   minimumSellableQuantity: Int32;
+  /** Absent or null in policies stored before F06_RULES_V2. */
+  bannerTopN?: Int32 | null;
 }
 export interface RecPolicy extends Omit<RecPolicyRequest, 'expectedVersion'> {
   version: Int64;
@@ -94,6 +96,62 @@ export interface RecGenerationResult {
   recommendationIds: Int64[];
   skipped: RecSkipped[];
 }
+export type RecLabel = 'BEHAVIOR' | 'BUSINESS' | 'HYBRID' | 'VALUE_ONLY';
+/** Exact counts of the recommendation's own frozen baskets. */
+export interface RecMetrics {
+  totalTransactions: Int32;
+  supportCount: Int32;
+  supportRatio: Decimal;
+  anchorSupportCount: Int32 | null;
+  restSupportCount: Int32 | null;
+  anySupportCount: Int32;
+  confidence: Decimal | null;
+  lift: Decimal | null;
+  bond: Decimal;
+  lowestPairLift: { productA: Int32; productB: Int32; togetherCount: Int32; lift: Decimal } | null;
+  coPurchaseEvidence: boolean;
+  priority: boolean;
+  priorityProductIds: Int32[];
+  utilityRank: Int32;
+  runGroupCount: Int32;
+}
+export interface RecAnalysis { label: RecLabel; metrics: RecMetrics; summary: string[]; }
+export interface RecRuleCheck {
+  createdUnderOlderRules: boolean;
+  unmetReason: string | null;
+  /** Another copy of the same group whose later review counts. */
+  decidedBy: { recommendationId: Int64; reviewStatus: ReviewStatus; reviewedAt: string } | null;
+  hiddenByDefault: boolean;
+}
+export type RecVisibility = 'DEFAULT' | 'ALL' | 'HIDDEN';
+export type RecGenerationState = 'NOT_GENERATED' | 'UP_TO_DATE' | 'RULES_CHANGED';
+/** Groups with this reason, then checks: a cross-sell checks one group once per main product. */
+export interface RecSkipReason { reason: string; groups: Int32; checks: Int32; }
+export interface RecTypeSummary {
+  type: RecType;
+  /** The five fields of the last generation are null when it was never recorded. */
+  created: Int32 | null;
+  reused: Int32 | null;
+  skippedGroups: Int32 | null;
+  skippedChecks: Int32 | null;
+  skipReasons: RecSkipReason[] | null;
+  approved: Int32;
+  rejected: Int32;
+  pending: Int32;
+  hiddenPending: Int32;
+  /** Approved out of all reviewed groups; null before the first review. */
+  approvalRate: Decimal | null;
+}
+export interface RecRunSummary {
+  miningRunId: Int64;
+  snapshotId: Int32;
+  minedGroups: Int32;
+  /** Groups with at least one recommendation other than BANNER, each counted once. */
+  usedGroups: Int32;
+  generationState: RecGenerationState;
+  lastGeneration: { generatedAt: string; policyVersion: Int64; ruleVersion: string } | null;
+  types: RecTypeSummary[];
+}
 export interface RecReview {
   oldStatus: ReviewStatus;
   newStatus: ReviewStatus;
@@ -129,6 +187,9 @@ export interface RecView {
   reviewedAt: string | null;
   reviewReason: string | null;
   createdAt: string;
+  /** Null or absent: "Not available". Never derived in the browser. */
+  analysis?: RecAnalysis | null;
+  ruleCheck?: RecRuleCheck;
   /** Server rank before pagination; null for history, detail and decisions. */
   rank: Int32 | null;
 }
@@ -138,6 +199,8 @@ export interface RecPage {
   pageSize: Int32;
   totalElements: Int64;
   ordering: 'CREATED_DESC' | 'RANKED_WITHIN_SOURCE_RUN';
+  /** Pending recommendations left out of the default list, for the same type and status. */
+  hiddenCount?: Int32 | null;
 }
 export interface RecExpiryBatch {
   productId: Int32;
@@ -165,6 +228,8 @@ export interface RecListParams {
   snapshotId?: Int32;
   type?: RecType;
   reviewStatus?: ReviewStatus;
+  /** Needs miningRunId. The server default is ALL. */
+  visibility?: RecVisibility;
   /** Zero-based, defaults to 0. */
   page?: Int32;
   /** 1..100, defaults to 20. */
