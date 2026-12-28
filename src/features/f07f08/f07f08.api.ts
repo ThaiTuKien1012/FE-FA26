@@ -13,7 +13,10 @@ export type PrioritySuggestions = {
   policyVersion: string; referenceDate: string;
   expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
   seasonal: { productId: number; productName: string; position: number; maxWeight: number }[];
+  /** Absent on a server older than PRIORITY_SECTIONS_V2. */
+  stock?: StockSuggestion[];
 };
+export type StockSuggestion = { productId: number; productName: string; position: number; stockPriority: number; sellableQuantity: number };
 export type CampaignSource = 'OPERATIONAL' | 'ANALYSIS';
 export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'ACTIVE' | 'ENDED';
 export type RecommendationType = 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER';

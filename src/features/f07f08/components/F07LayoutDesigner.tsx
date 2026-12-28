@@ -2,6 +2,7 @@ import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, t
 import { ArrowRight, CheckCircle2, ChevronDown, Eye, LockKeyhole, MoreHorizontal, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
+import { StockPriorityList } from './StockPriorityList';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { storeApi, type F02Product } from '../../store/store.api';
 import { f07f08Api, type PriorityMode, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
@@ -22,7 +23,7 @@ function CrossSellAnchor({ anchor, name }: { anchor: number | null; name?: strin
 }
 
 const productSources = {
-  priority: 'Expiry & season',
+  priority: 'Priority products',
   recommendations: 'Suggested groups',
   promotions: 'Promotion products',
   individual: 'Find a product',
@@ -200,6 +201,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const expiry = suggestions?.expiry.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
   const seasonal = suggestions?.seasonal.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
 
+  // Layout A only: the list has no layout section yet, so Layout B has nothing to add from it.
+  const stock = role === 'A' ? suggestions?.stock?.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [] : [];
   function matchesRank(name: string, id: number) {
     return `${name} ${rankDetails[id]?.sku ?? ''} ${id}`.toLowerCase().includes(priorityQuery.toLowerCase().trim());
   }
@@ -217,7 +220,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     return () => abort.abort();
   }, [Boolean(priority), role, editableLayout, current.layoutId, current.version]);
 
-  const rankIds = [...new Set([...expiry, ...seasonal].map(row => row.productId))].sort((a, b) => a - b).join(',');
+  const rankIds = [...new Set([...expiry, ...seasonal, ...stock].map(row => row.productId))].sort((a, b) => a - b).join(',');
   useEffect(() => {
     if (!rankIds) return;
     let active = true;
@@ -540,8 +543,10 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               `Rank #${row.position} · Seasonal weight ${formatUtility(row.maxWeight)}`, rankDetails[row.productId]))}</div>
             {suggestions && seasonal.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
           </section>}
+          {role === 'A' && <StockPriorityList total={suggestions?.stock?.length ?? 0} rows={stock} details={rankDetails} images={details.images} />}
           {(suggestions?.expiry.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))
-            || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
+            || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))
+            || role === 'A' && suggestions?.stock?.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
             <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
         </div>}
         {supportsPromotions && <section className="f07-source-section" aria-label="Promotion products" hidden={Boolean(priority) && productSource !== 'promotions'}>

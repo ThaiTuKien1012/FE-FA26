@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { AlertTriangle, ChartColumn, ChevronDown } from 'lucide-react';
 import { formatDate } from '../../../utils/dateTime';
 import { miningDate } from '../../f05/f05.display';
-import type { EligibilityEvidence, RecView } from '../f06.types';
+import type { Decimal, EligibilityEvidence, RecView } from '../f06.types';
 import { recommendationWarning } from '../f06.presentation';
 import { detailExpiryScore, detailExpiryScoreChanged } from '../f06.details.presentation';
 import { RecommendationBadge, recommendationLabel as label, recommendationNumber } from './F06ReadShared';
@@ -23,6 +23,13 @@ function GenerationValue({saved,changed,checkedAt,sameDisplay,alignRight=false,s
   {changed!==undefined&&<p className="mt-0.5 break-words text-xs font-normal text-[#6D7974]">{sameDisplay&&'Change below display precision. '}Checked <time dateTime={checkedAt}>{miningDate(checkedAt)}</time></p>}
  </>;
 }
+/** The priority that applies to a product. Evidence without a source was saved before the stock priority existed. */
+function productPriority(product:EligibilityEvidence['products'][number]|undefined):{metric:'Stock Priority'|'Expiry Priority Score';value:Decimal|null}|null{
+ if(!product)return null;
+ return 'prioritySource' in product&&product.prioritySource==='STOCK'
+  ?{metric:'Stock Priority',value:product.priorityValue??null}
+  :{metric:'Expiry Priority Score',value:product.expiryPriorityScore};
+}
 function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<number,string>}){
  const generation = item.generationEligibility;
  const current = item.currentEligibility;
@@ -36,12 +43,16 @@ function ProductInformationAtGeneration({item,names}:{item:RecView;names:Record<
   {item.productIds.map(id=>{
    const name=names[id]||'Product name unavailable';
    const before=atGeneration.get(id),after=currentCheck.get(id);
-   const beforeScore=detailExpiryScore(before?.expiryPriorityScore),afterScore=detailExpiryScore(after?.expiryPriorityScore);
-   const scoreChanged=before&&after&&detailExpiryScoreChanged(before.expiryPriorityScore,after.expiryPriorityScore);
+   const saved=productPriority(before),current=productPriority(after);
+   const comparable=saved!==null&&current!==null&&saved.metric===current.metric;
+   const beforeScore=detailExpiryScore(saved?.value),afterScore=detailExpiryScore(current?.value);
+   const scoreChanged=comparable&&detailExpiryScoreChanged(saved.value,current.value);
    const stockChanged=before!==undefined&&after!==undefined&&before.sellableQuantity!==after.sellableQuantity;
    const rows = [
-    { metric: 'Expiry Priority Score', saved: beforeScore, changed: scoreChanged ? afterScore : undefined,
+    { metric: (saved ?? current)?.metric ?? 'Expiry Priority Score', saved: beforeScore, changed: scoreChanged ? afterScore : undefined,
       sameDisplay: scoreChanged && beforeScore === afterScore },
+    // The product now uses the other priority, or the recommendation is older than the stock priority.
+    ...(saved && current && !comparable && current.metric === 'Stock Priority' ? [{ metric: current.metric, saved: 'Not recorded', changed: afterScore }] : []),
     { metric: 'Sellable stock', saved: stock(before?.sellableQuantity), changed: stockChanged ? stock(after.sellableQuantity) : undefined },
    ];
    const availabilityChanged=before&&after&&before.status!==after.status;

@@ -994,12 +994,12 @@ try {
   await setValue('dialog[open] input[required]', 'Fresh this week');
   await capture('campaign-create-original');
   await click('Create campaign');
-  await until("document.querySelector('[aria-label=\"Product source\"] [aria-pressed=true]')?.textContent === 'Expiry & season'", 'single-layout editor starts on priority products');
+  await until("document.querySelector('[aria-label=\"Product source\"] [aria-pressed=true]')?.textContent === 'Priority products'", 'single-layout editor starts on priority products');
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Search promotion products\"]').getClientRects().length"), 0);
   await click('Promotion products');
   await until("document.querySelector('[aria-label=\"Search promotion products\"]').getClientRects().length > 0", 'promotion source opens on demand');
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Search priority products\"]').getClientRects().length"), 0);
-  await click('Expiry & season');
+  await click('Priority products');
   await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'The guided editor fits a narrow viewport');
   await capture('guided-campaign-mobile');
