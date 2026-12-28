@@ -168,10 +168,10 @@ export function capacityFeedback(rows: DraftPlacement[], policy: LayoutPolicy): 
   return null;
 }
 
-/** Pick whole approved F06 groups for a new Layout B allowing overlap between groups and preserving zone limits. */
+/** Pick whole approved F06 groups for a new Layout B, within zone limits. Groups may share products, but no product set is used twice. */
 export function initialRecommendationIds(options: RecommendationOption[], policy: LayoutPolicy): number[] {
   const selected: number[] = [];
-  const groupKeys = new Set<string>();
+  const productSets = new Set<string>();
   let placements = 0;
   const zoneCounts = new Map<string, { blocks: number; products: number }>();
   const ranked = [...options].sort((a, b) => b.utility - a.utility || a.recommendationId - b.recommendationId);
@@ -183,12 +183,10 @@ export function initialRecommendationIds(options: RecommendationOption[], policy
       || (policy.phase3Capacity && placements + unique.size > policy.phase3Capacity.totalPlacements)
       || (zone.maxBlocks !== null && count.blocks + 1 > zone.maxBlocks)
       || (zone.maxProducts !== null && count.products + unique.size > zone.maxProducts)) continue;
-    const key = comparableZones.includes(option.type as ComparableZone)
-      ? groupKey(option.type as ComparableZone, option.productIds.map(productId => ({
-        productId, anchorProductId: option.anchorProductId, recommendationType: option.type,
-      })))?.key : null;
-    if (key && groupKeys.has(key)) continue;
-    if (key) groupKeys.add(key);
+    // One product set takes one block of the whole layout, whatever its zone, type or main product.
+    const key = [...unique].sort((a, b) => a - b).join();
+    if (productSets.has(key)) continue;
+    productSets.add(key);
     selected.push(option.recommendationId);
     placements += unique.size;
     zoneCounts.set(option.type, { blocks: count.blocks + 1, products: count.products + unique.size });

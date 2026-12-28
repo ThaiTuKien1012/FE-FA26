@@ -17,6 +17,18 @@ test('new campaign auto-fills whole F06 groups within capacity, including overla
   assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [2, 1])], policy), [1]);
 });
 
+test('auto-fill never repeats one product set in several zones, whatever its order, type or main product', () => {
+  const wide: LayoutPolicy = { ...policy, zones: ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'].map(zone => ({ zone, recommendationType: zone as RecommendationOption['type'], maxBlocks: null, maxProducts: null })) };
+  const same = [option(1, [1, 2]), option(2, [2, 1], 'FBT'), { ...option(3, [1, 2], 'CROSS_SELL'), anchorProductId: 1 }, { ...option(4, [1, 2], 'CROSS_SELL'), anchorProductId: 2 }, option(5, [1, 2], 'BANNER')];
+  assert.deepEqual(initialRecommendationIds(same, wide), [1]);
+  // A smaller or larger group with a shared product is another set.
+  assert.deepEqual(initialRecommendationIds([...same, option(6, [1], 'BANNER'), option(7, [1, 2, 3], 'FBT')], wide), [1, 6, 7]);
+});
+test('a set that does not fit in its first zone can still be used by another zone', () => {
+  const tight: LayoutPolicy = { ...policy, zones: [{ zone: 'BUNDLE', recommendationType: 'BUNDLE', maxBlocks: 0, maxProducts: 0 }, { zone: 'FBT', recommendationType: 'FBT', maxBlocks: null, maxProducts: null }] };
+  assert.deepEqual(initialRecommendationIds([option(1, [1, 2]), option(2, [1, 2], 'FBT')], tight), [2]);
+});
+
 const manual: DraftPlacement = {
   productId: 7, zone: 'BUNDLE', blockNo: 4, position: 3, sourceRecommendationId: null,
   recommendationId: null, recommendationType: null, sku: 'SKU-7', productName: 'Seven',
