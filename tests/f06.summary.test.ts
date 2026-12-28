@@ -10,7 +10,7 @@ import { F06RunSummary } from '../src/features/f06/components/F06RunSummary';
 import { user } from './f05.fixtures';
 import { runSummary } from './f06.fixtures';
 
-const render = (summary: RecRunSummary | null, error = '') => renderToStaticMarkup(createElement(F06RunSummary, { summary, error })).replace(/<!-- -->/g, '');
+const render = (summary: RecRunSummary | null, error = '', onGenerate?: () => void) => renderToStaticMarkup(createElement(F06RunSummary, { summary, error, onGenerate })).replace(/<!-- -->/g, '');
 function respond(t: TestContext, body: unknown, status = 200) {
   t.mock.method(authService, 'getCurrentUser', () => ({ ...user, role: 'Merchandiser', storeId: 1 }));
   t.mock.method(authService, 'getToken', () => 'fixture-access');
@@ -54,4 +54,11 @@ test('skips that were never recorded read Not available, never zero', () => {
 test('a failed read says so and does not block the page', () => {
   assert.match(render(null, 'Results of the last generation are not available right now.'), /not available right now/);
   assert.equal(render(null), '');
+});
+test('a rule or policy change offers a new generation; the same rules do not', () => {
+  const changed: RecRunSummary = { ...runSummary(), generationState: 'RULES_CHANGED' };
+  assert.match(render(changed, '', () => {}), /rules changed[\s\S]*Generate Again<\/button>/);
+  const readOnly = render(changed);
+  assert.match(readOnly, /rules changed/); assert.doesNotMatch(readOnly, /<button/);
+  assert.doesNotMatch(render(runSummary(), '', () => {}), /Generate Again|rules changed/);
 });
