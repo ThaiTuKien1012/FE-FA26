@@ -19,8 +19,8 @@ export function validLambda(value: string): boolean {
 export function enabledTotal(draft: Pick<ConfigDraft, 'alpha' | 'beta'>): bigint { return (millionths(draft.alpha) ?? 0n) + (millionths(draft.beta) ?? 0n); }
 export function configErrors(draft: ConfigDraft, policy: F03Policy): string[] {
   const errors: string[] = [];
-  if (![draft.alpha, draft.beta].every(validScore)) errors.push('Expiry and Season Importance must each be between 0 and 1, with at most 6 decimal places.');
-  if (enabledTotal(draft) !== 1000000n) errors.push('Expiry and Season Importance must total exactly 1 (100%).');
+  if (![draft.alpha, draft.beta].every(validScore)) errors.push('Expiry or Stock Importance and Season Importance must each be between 0 and 1, with at most 6 decimal places.');
+  if (enabledTotal(draft) !== 1000000n) errors.push('Expiry or Stock Importance and Season Importance must total exactly 1 (100%).');
   if (!validLambda(draft.lambda) || millionths(draft.lambda)! > (millionths(decimalNumber(policy.lambdaMax)) ?? -1n)) errors.push(`Priority Strength must be between 0 and ${policy.lambdaMax}, with at most 6 decimal places and no loss of numeric precision.`);
   if (!/^\d+$/.test(draft.salesWindowDays) || Number(draft.salesWindowDays) < 1 || Number(draft.salesWindowDays) > 365) errors.push('Sales Window must be a whole number between 1 and 365 days.');
   return errors;

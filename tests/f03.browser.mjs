@@ -492,7 +492,7 @@ async function calendarWorkflowChecks() {
   const setClock=async value=>evaluate('window.__f03Clock={value:'+Date.parse(value)+',at:performance.now()}');
   assert.deepEqual(await dates(),['01/11/2026','30/11/2026','2026-11-30']);
   assert.equal(await evaluate("document.querySelectorAll('input[aria-label=\"Analysis Date\"],button[aria-label=\"Open calendar for Analysis Date\"]').length"),0);
-  await has('Today');await has("Product priorities are based on today's expiry risks and active seasons.");
+  await has('Today');await has("Product priorities are based on today's expiry risks, stock priorities and active seasons.");
   for(const width of [1440,820,390,320]) {
     await cdp.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:width<768});
     assert.equal(await evaluate("(()=>{const f=document.querySelector('[data-create-snapshot] form'),s=f.querySelector('fieldset'),a=f.querySelector('[data-analysis-date]'),r=s.getBoundingClientRect(),t=a.getBoundingClientRect(),start=s.querySelector('input[aria-label=\"Start Date\"]').getBoundingClientRect(),end=s.querySelector('input[aria-label=\"End Date\"]').getBoundingClientRect(),heading=s.querySelector('h3').getBoundingClientRect(),shortcut=s.querySelector('button').getBoundingClientRect();return Math.abs(r.width-t.width)<1&&r.bottom<t.top&&document.documentElement.scrollWidth<=innerWidth+1&&(innerWidth<640||(Math.abs(start.width-end.width)<1&&Math.abs(start.top-end.top)<1&&Math.abs(heading.top-shortcut.top)<12))})()"),true,'Full-width period, equal columns, heading shortcuts and compact date panel at '+width);

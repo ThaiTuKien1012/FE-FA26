@@ -31,7 +31,7 @@ export function SnapshotDates({ flow, disabled }: { flow: SnapshotFlow; disabled
     <div className="flex min-w-0 flex-wrap items-center gap-x-4 gap-y-2 rounded-xl border border-[#d8e5dc] bg-[#eef5f0] px-4 py-3" data-analysis-date={flow.dates.asOfDate}>
       <h3 className="flex items-center gap-2 text-sm font-semibold text-[#254f3a]"><CalendarDays size={16} aria-hidden="true" />Analysis Date</h3>
       <p className="flex flex-wrap items-center gap-2 text-base font-semibold text-[#1e3a2f]"><time dateTime={flow.dates.asOfDate}>{formatDate(flow.dates.asOfDate)}</time><span className="rounded-full bg-white/75 px-2 py-0.5 text-xs font-medium text-[#356b54]">Today</span></p>
-      <p className="basis-full text-xs leading-5 text-[#52685a]">Product priorities are based on today's expiry risks and active seasons.</p>
+      <p className="basis-full text-xs leading-5 text-[#52685a]">Product priorities are based on today's expiry risks, stock priorities and active seasons.</p>
     </div>
   </div>;
 }
