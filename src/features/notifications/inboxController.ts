@@ -21,6 +21,7 @@ export function pollDelay(failures: number) {
 }
 
 const timed = (controller: AbortController) => AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]);
+const accessDenied = (error: unknown) => error instanceof InboxError && (error.status === 401 || error.status === 403);
 
 // One controller per mounted identity. A replacement read supersedes the entire count/page pair.
 export class InboxController {
@@ -110,8 +111,7 @@ export class InboxController {
     this.reading = undefined;
 
     const failed = counter.status === 'rejected' || list.status === 'rejected';
-    const denied = [counter, list].some(result => result.status === 'rejected'
-      && result.reason instanceof InboxError && [401, 403].includes(result.reason.status ?? 0));
+    const denied = [counter, list].some(result => result.status === 'rejected' && accessDenied(result.reason));
     const data = list.status === 'fulfilled' ? list.value : this.state.data;
     const count = counter.status === 'fulfilled' ? counter.value : this.state.count;
     this.failures = failed ? this.failures + 1 : 0;
@@ -137,10 +137,15 @@ export class InboxController {
     try {
       if (row) updated = await this.api.read(row.notificationId, timed(controller));
       else await this.api.readAll(timed(controller));
-    } catch {
+    } catch (error) {
       if (!controller.signal.aborted) {
         this.writing = undefined;
-        this.update({ writing: false, writeError: this.state.open });
+        // A denied write invalidates cached scope. Retry via GET, never replay the PATCH.
+        if (accessDenied(error)) {
+          this.update({ writing: false, data: null, count: null, loadError: this.state.open });
+        } else {
+          this.update({ writing: false, writeError: this.state.open });
+        }
         this.schedule();
       }
       return;

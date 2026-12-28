@@ -85,7 +85,7 @@ async function fixture({ requestId, request }) {
     version: 1, fulfillmentStatus, paymentStatus, paymentMethod: 'SEPAY_TRANSFER',
     createdAt: new Date().toISOString(), expiresAt,
     items: [{ productId: 7, name: 'Fresh oranges', quantity: 1, unitPrice: 18000, discountAmount: 0, lineTotal: 18000 }] };
-  const status = role === 'SYSTEM_ADMIN' ? 'FAILED' : 'COMPLETED';
+  const status = role === 'SYSTEM_ADMIN' || path.includes('/requests/16') ? 'FAILED' : 'COMPLETED';
   const run = { ...runFixture(status), algorithm: 'EFIM', patternCount: 0 };
   const transfer = { orderId: 17, fulfillmentStatus, paymentStatus, attemptStatus, expiresAt, amount: 18000,
     transferDescription: 'Fixture description', bankCode: 'Fixture', accountNumber: '0123', qrUrl: 'https://example.invalid/qr' };
@@ -94,6 +94,8 @@ async function fixture({ requestId, request }) {
     name: 'An Nguyen', email: 'an@example.invalid', status: 'ACTIVE', roleCode: role, emailVerified: true };
   else if (path.startsWith('/api/notifications')) {
     assert.equal(request.postData, undefined);
+    assert.equal(new Headers(request.headers).get('Authorization'), 'Bearer fixture');
+    assert.deepEqual([...url.searchParams.keys()], path === '/api/notifications' ? ['page','pageSize','unreadOnly'] : []);
     assert.ok(role);
     if (method === 'GET' && path === '/api/notifications/unread-count') data = { unreadCount };
     else if (method === 'GET' && path === '/api/notifications') {
@@ -105,7 +107,7 @@ async function fixture({ requestId, request }) {
       if (offline) { code = 503; data = { error: 'Internal fixture error' }; }
     } else if (method === 'PATCH') {
       await sleep(60);
-      if (failWrite) { code = 404; data = {}; }
+      if (failWrite) { code = failWrite; data = { error: 'Private fixture error' }; }
       else if (path === '/api/notifications/read-all') {
         data = { updatedCount: unreadCount };
         rows.forEach(r => { r.isRead = true; });
@@ -134,31 +136,47 @@ async function fixture({ requestId, request }) {
     else if (path === '/api/products') data = { content: [], page: 0, totalPages: 0, pageSize: size, totalElements: 0 };
     else if (path === '/api/utility/config') data = configView;
     else if (path === '/api/utility/expiry-push-batches') data = { ...page([], size), warnings: [], asOfDate: '2026-12-27', timeZone: 'Asia/Ho_Chi_Minh' };
-    else if (path === '/api/utility/snapshots') data = page([snapshot()], size);
+    else if (path === '/api/mining/snapshots') data = page([snapshot()], size);
     else if (path === '/api/utility/snapshots/21') data = snapshot();
+    else if (path === '/api/utility/snapshots/22' || path === '/api/store/orders/20') { code = 404; data = {}; }
     else if (path === '/api/utility/snapshots/21/matrix') data = matrix();
     else if (path === '/api/transactions') data = { content: [], page: 0, totalElements: 0, pageSize: size };
     else if (/^\/api\/(system\/mining\/stores\/1|mining)\/requests/.test(path)) {
       if (path.endsWith('/requests')) data = page([efimRequestFixture(status)], size);
       if (path.endsWith('/17')) data = efimRequestFixture(status);
       if (path.endsWith('/17/runs')) data = [run];
+      if (path.endsWith('/16')) data = { ...efimRequestFixture(status), requestId: 16 };
+      if (path.endsWith('/16/runs')) data = [{ ...run, requestId: 16, runId: 41 }];
+      if (path.endsWith('/16/progress')) data = { ...progressFixture(status), requestId: 16, currentRunId: 41 };
       if (path.endsWith('/17/progress')) data = progressFixture(status);
     } else if (path === '/api/mining/runs/42') data = run;
     else if (path === '/api/mining/runs/42/patterns') data = page([], size);
     else if (path === '/api/storefront/active-layout') data = { defaultLayout: true, campaign: null, layout: null };
-    else if (path === '/api/campaigns') data = page([campaign], size);
+    else if (path === '/api/campaigns') data = page([campaign, { ...campaign, campaignId: 44, name: 'Archived campaign' }], size);
+    else if (path === '/api/dashboard/campaigns/44/analytics') { code = 403; data = { error: 'Private fixture error' }; }
     else if (path === '/api/dashboard/campaigns/43/analytics') data = { ...campaign, intervals: [], dailyRevenue: [], interactionBreakdown: [],
       timeZone: 'Asia/Ho_Chi_Minh', historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
       storeRevenue: 0, completedPaidOrders: 0, totalClicks: 0, totalAddToCartClicks: 0 };
+    else if (path === '/api/store/orders') data = [];
     else if (path === '/api/store/orders/17' || path === checkout + '17') data = order;
+    else if (path === '/api/store/orders/18') data = { ...order, orderId: 18, paymentStatus: 'PAID', fulfillmentStatus: 'CONFIRMED', paidAmount: 18000 };
+    else if (path === checkout + '20' || path === checkout + '21') {
+      code = path.endsWith('/20') ? 404 : 403;
+      data = { error: 'Private fixture error' };
+    }
+    else if (path === checkout.slice(0, -1)) data = [];
     else if (path === checkout + '17/payment') data = { ...transfer, orderId: wrongPayment ? 18 : 17 };
     else if (path === checkout + '18') data = { ...order, orderId: 18 };
     else if (path === checkout + '18/payment') data = { ...transfer, orderId: 18 };
     else if (path === checkout + '19') data = { ...order, orderId: 19, paymentMethod: 'PAY_AT_PICKUP' };
     else if (path === checkout + '19/payment') data = { orderId: 19, paymentStatus, fulfillmentStatus };
     else if (path === '/api/store/payments/sepay/account') data = { configured: false, version: 0 };
-    else if (path === '/api/store/payments/reconciliation' || path === '/api/system/payments/reconciliation')
-      data = [{ eventId: 8, status: 'MANUAL_REVIEW', direction: 'IN', amount: 1000, receivedAt: order.createdAt }];
+    else if (path === '/api/store/payments/reconciliation' || path === '/api/system/payments/reconciliation') {
+      const system = path.includes('/system/');
+      assert.equal(role, system ? 'SYSTEM_ADMIN' : 'STORE_ADMIN');
+      const ids = system ? [7] : url.searchParams.get('page') === '0' ? Array.from({ length: 20 }, (_, i) => 28-i) : [8];
+      data = ids.map(eventId => ({ eventId, status: 'MANUAL_REVIEW', direction: 'IN', amount: 1000, receivedAt: order.createdAt }));
+    }
   }
   if (data === undefined) { browserErrors.push(method + ' ' + path); code = 500; data = {}; }
   return call('Fetch.fulfillRequest', { requestId, responseCode: code, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
@@ -212,28 +230,59 @@ try {
     await closed();
   };
   async function openRow(item) {
-    rows = [item];
+    rows = [{ ...item, isRead: false }];
     unreadCount = 1;
     await toggle();
     await waitFor(`${find(dialog)}?.innerText.includes(${JSON.stringify(item.title)})`, item.title);
+    assert.ok(await evaluate(`${find(dialog)}.textContent.includes(${JSON.stringify(item.message)})`), item.type);
     await press(dialog + ' li button');
     await closed();
   }
-  const first = notice('STORE_ORDER_CREATED', 'ORDER', 17, 'New order', 'Order #17 is waiting for preparation.');
-  const sample = [
-    first, notice('PRODUCT_EXPIRING_SOON', 'INVENTORY_BATCH', 9, 'Sản phẩm sắp hết hạn', 'Sữa tươi Đà Lạt · Lô #9 hết hạn ngày 28/12/2026.', 2),
-    notice('STORE_ORDER_PAID', 'ORDER', 18, 'Payment received', 'Order #18 has been paid at pickup.', 3),
-    notice('CAMPAIGN_ACTIVATED', 'CAMPAIGN', 43, 'Campaign activated', 'Weekend essentials is now active.', 4),
-    notice('STORE_WEIGHTS_UPDATED', 'UTILITY_CONFIG', null, 'Store weights updated', 'Review the latest priority settings.', 5),
+  // Notice.java and Inbox.java, including the two System Admin reconciliation variants.
+  const globalNotice = item => ({ ...item, storeId: null, storeSlug: null });
+  const review = notice('PAYMENT_RECONCILIATION_REQUIRED','RECONCILIATION_EVENT',8,'Payment reconciliation required','Review transaction #8 in the reconciliation list.');
+  const system = [
+    notice('ANALYSIS_SYSTEM_ERROR','MINING_REQUEST',17,'Analysis system error','A system error interrupted analysis #17.'),
+    globalNotice({ ...review, entityId: 7, message: 'A payment has not been matched to a store.' }),
+    globalNotice({ ...review, entityId: null, message: 'A store needs to reconcile a payment.' }),
   ];
+  const expiry = notice('PRODUCT_EXPIRING_SOON','INVENTORY_BATCH',9,'Product expiring soon','Sữa tươi Đà Lạt · Batch #9 expires on 2026-12-30.');
+  const merchant = [
+    globalNotice(notice('PRIORITY_STRENGTH_UPDATED','LAMBDA_POLICY',null,'Priority Strength policy updated','The new Priority Strength limit is 2.5.')),
+    notice('SNAPSHOT_COMPLETED','SNAPSHOT',21,'Snapshot ready','Snapshot #21 is ready.'),
+    notice('SNAPSHOT_FAILED','SNAPSHOT',null,'Snapshot creation failed','We could not create the snapshot. Please try again.'),
+    notice('MINING_COMPLETED','MINING_REQUEST',17,'Mining completed','Results are ready for mining request #17.'),
+    notice('MINING_FAILED','MINING_REQUEST',16,'Mining failed','Mining request #16 failed.'),
+    expiry,
+  ];
+  const store = [
+    notice('STORE_ORDER_CREATED','ORDER',17,'New order','You received order #17.'),
+    expiry,
+    notice('STORE_ORDER_PAID','ORDER',18,'Payment received','The customer paid for order #18.'),
+    notice('CAMPAIGN_ACTIVATED','CAMPAIGN',43,'Campaign activated','Campaign #43 is now active.'),
+    notice('STORE_WEIGHTS_UPDATED','UTILITY_CONFIG',null,'Store weights updated','Store weights were updated to version 5.'),
+    review,
+  ];
+  const payment = notice('PAYMENT_REQUIRED','ORDER',17,'Payment required','Please complete payment for order #17.');
+  const customer = [
+    notice('ORDER_CREATED','ORDER',17,'Order placed','Your order #17 has been placed.'),
+    notice('ORDER_CANCELLED','ORDER',18,'Order cancelled','Order #18 has been cancelled.'),
+    notice('ORDER_COMPLETED','ORDER',19,'Order completed','Order #19 is complete.'),
+    notice('ORDER_READY','ORDER',19,'Ready for pickup','Order #19 is ready for pickup.'),
+    notice('ORDER_PREPARING','ORDER',19,'Preparing your order','The store is preparing order #19.'),
+    notice('ORDER_PAYMENT_SUCCEEDED','ORDER',19,'Payment successful','We received your payment for order #19.'),
+  ];
+  const samples = { SYSTEM_ADMIN: system, MERCHANDISER: merchant, STORE_ADMIN: store, END_CUSTOMER: [payment, ...customer] };
+  assert.equal(new Set(Object.values(samples).flat().map(item => item.type)).size, 19);
   for (const [next, path] of [['SYSTEM_ADMIN','/admin/mining/history'],['MERCHANDISER','/f03/configuration'],
     ['END_CUSTOMER','/customer-home'],['STORE_ADMIN','/store/profile'],['STORE_ADMIN','/store/orders?order=17']]) {
-    rows = structuredClone(sample);
-    rows[2].isRead = rows[4].isRead = true;
-    unreadCount = 3;
+    rows = samples[next].map((item, i, all) => ({ ...item, notificationId: all.length-i, isRead: i >= 3,
+      createdAt: new Date(Date.now() - (i+1)*300000).toISOString() }));
+    unreadCount = rows.filter(item => !item.isRead).length;
     await login(next, path);
     await toggle();
-    await has('Sản phẩm sắp hết hạn');
+    await has(rows[0].message);
+    if (rows.some(item => item.type === expiry.type)) await has(expiry.message);
     for (const width of [320,375,390,420,768,1024,1280,1440]) {
       await resize(width);
       await evaluate('new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() => resolve(true))))');
@@ -244,7 +293,7 @@ try {
         return rect.left>=0 && rect.right<=innerWidth && rect.bottom<=innerHeight && panel.scrollWidth<=panel.clientWidth
           && bell.right<=account.left && bell.width>=40 && bell.top>=0 && bell.bottom<innerHeight && account.right<=innerWidth;
       })()`), true, next + ' ' + width);
-      if (next === 'STORE_ADMIN' && [390,1440].includes(width)) await screenshot('inbox-' + width);
+      if (path !== '/store/profile' && [390,1440].includes(width)) await screenshot(next + '-' + width);
     }
     await close();
     console.log('PASS responsive', next, path);
@@ -296,13 +345,25 @@ try {
   await click('button', 'Unread');
   await click('button', 'Next');
   await has('Alert 21');
-  failWrite = true;
+  for (const status of [401, 403]) {
+    failWrite = status;
+    await press(dialog + ' li button');
+    await has('Unable to load notifications');
+    assert.equal(await evaluate(find(dialog + ' li')), null);
+    assert.equal(await evaluate(find(badge) + '.ariaLabel'), 'Notifications');
+    assert.equal(await evaluate("document.body.innerText.includes('Private fixture error')"), false);
+    await click('button', 'Try again');
+    await has('Alert 21');
+  }
+  const deniedWrites = calls.filter(c => c.endsWith('/21/read')).length;
+  assert.equal(deniedWrites, 2);
+  failWrite = 404;
   await press(dialog + ' li button');
   await has('Unable to mark as read');
   failWrite = false;
   await evaluate(`(()=>{const b=${find(dialog + ' li button')}; b.click();b.click()})()`);
   await has('Alert 1');
-  assert.equal(calls.filter(c => c.endsWith('/21/read')).length, 2);
+  assert.equal(calls.filter(c => c.endsWith('/21/read')).length - deniedWrites, 2);
   assert.ok(calls.includes('GET /api/notifications?page=1&pageSize=20&unreadOnly=true'));
   await press('[title="Mark as read"]');
   await waitFor(`${find(badge)}.ariaLabel==='Notifications, 19 unread'`,'read one');
@@ -323,26 +384,42 @@ try {
   await close();
   console.log('PASS badge, keyboard, filters, retry, read, paging, visibility');
   await resize(1280);
-  await openRow(first);
+  await openRow(store[0]);
   await has('Order #17');
-  await openRow(sample[1]);
+  await openRow(store[2]);
+  await has('Order #18');
+  await has('Paid');
+  await evaluate('history.back()');
+  await has('Order #17');
+  await evaluate('history.forward()');
+  await has('Order #18');
+  await openRow({ ...store[0], entityId: 20, message: 'You received order #20.' });
+  await has('This Store has no orders yet.');
+  assert.equal(await evaluate(find('[aria-label="Store order detail"]')), null);
+  await openRow(expiry);
   await has('No batches are due');
-  await openRow(sample[4]);
+  await openRow(store[4]);
   await has('Weight Settings');
-  await openRow(sample[3]);
+  await waitFor("document.querySelector('input[aria-label=\"Priority Strength\"]')?.disabled", 'read-only Store weights');
+  assert.equal(await evaluate(`Boolean(${el('button','Save Settings')})`), false);
+  await openRow(store[3]);
   await has('Weekend essentials');
   await waitFor("location.search==='?campaignId=43'", 'campaign');
-  const review = notice('PAYMENT_RECONCILIATION_REQUIRED','RECONCILIATION_EVENT',8,'Store review','Payment exception');
+  await waitFor("performance.getEntriesByType('resource').some(e=>e.name.includes('/api/dashboard/campaigns/43/analytics'))", 'campaign analytics');
+  await openRow({ ...store[3], entityId: 44, message: 'Campaign #44 is now active.' });
+  await has('The selected campaign was not found.');
+  assert.equal(await evaluate("document.body.innerText.includes('Private fixture error')"), false);
   if (enabled) {
     await openRow(review);
     await has('Event #8');
+    await has('Page 2');
     await waitFor("document.querySelector('li[aria-current=true]')?.innerText.includes('Event #8')", 'selected event');
   } else {
     const previous = await evaluate('location.href');
     rows = [review];
     unreadCount = 1;
     await toggle();
-    await has('Store review');
+    await has(review.title);
     await press(dialog + ' li button');
     await waitFor(`${find(badge)}.ariaLabel==='Notifications, 0 unread'`, 'read with payments disabled');
     assert.equal(await evaluate('location.href'), previous);
@@ -351,28 +428,68 @@ try {
   }
   await login('SYSTEM_ADMIN','/admin/mining/history');
   if (enabled) {
-    await openRow({ ...notice('PAYMENT_RECONCILIATION_REQUIRED','RECONCILIATION_EVENT',null,'System review','Payment exception'), storeId:null, storeSlug:null });
+    await openRow(system[1]);
+    await waitFor("document.querySelector('li[aria-current=true]')?.innerText.includes('Event #7')", 'unassigned payment');
+    await openRow(system[2]);
     await has('Events not assigned to a Store.');
+    assert.equal(await evaluate('location.search'), '');
+    assert.equal(await evaluate(find('li[aria-current=true]')), null);
   }
-  await openRow(notice('ANALYSIS_SYSTEM_ERROR','MINING_REQUEST',17,'Analysis error','Processing failed'));
+  await openRow(system[0]);
   await has('This analysis could not be completed.');
+  assert.equal(await evaluate('location.search'), '?storeId=1&requestId=17');
   await login('MERCHANDISER','/f03/configuration');
-  await openRow(notice('SNAPSHOT_COMPLETED','SNAPSHOT',21,'Snapshot saved','Open snapshot'));
+  await openRow(expiry);
+  await has('No batches are due');
+  await openRow(merchant[0]);
+  await has('Weight Settings');
+  await has('Save Settings');
+  await openRow(merchant[2]);
+  await has('Create Snapshot');
+  await waitFor("location.pathname==='/f03/snapshots'", 'snapshot list');
+  await openRow(merchant[1]);
   await has('Snapshot Matrix');
-  await openRow(notice('MINING_COMPLETED','MINING_REQUEST',17,'Analysis finished','Open results'));
+  assert.equal(await evaluate('location.search'), '?id=21');
+  await openRow({ ...merchant[1], entityId: 22, message: 'Snapshot #22 is ready.' });
+  await waitFor("location.pathname==='/f03/snapshots' && !location.search", 'deleted snapshot');
+  await has('Create Snapshot');
+  await openRow(merchant[3]);
   await waitFor("location.search==='?view=history&requestId=17'",'requestId');
   await has('Analysis Overview');
   await waitFor("performance.getEntriesByType('resource').some(e=>e.name.includes('/api/mining/runs/42'))", 'resolved run');
   assert.ok(calls.includes('GET /api/mining/runs/42'));
+  await openRow(merchant[4]);
+  await waitFor("location.search==='?view=history&requestId=16'", 'failed request');
+  await waitFor("document.querySelector('[aria-label=\"Analysis Progress\"] [role=status]')?.innerText==='Failed'", 'failed mining');
   await login('END_CUSTOMER','/orders');
-  const payment = notice('PAYMENT_REQUIRED','ORDER',17,'Payment requested','Review order #17');
   const qr = find('[alt="SePay bank transfer QR code"]');
+  for (const id of [20, 21]) {
+    await openRow({ ...customer[0], entityId: id, message: 'Your order #' + id + ' has been placed.' });
+    await has('No orders yet');
+    assert.ok(calls.includes('GET ' + checkout + id));
+    assert.equal(await evaluate('location.search'), '?store=fixture-store');
+  }
+  for (const item of customer) {
+    fulfillmentStatus = item.entityId === 19 ? 'COMPLETED' : item.entityId === 18 ? 'CANCELLED' : 'PENDING_PAYMENT';
+    paymentStatus = item.entityId === 19 ? 'PAID' : 'UNPAID';
+    const path = checkout + item.entityId;
+    const reads = calls.filter(c => c === 'GET ' + path + '/payment').length;
+    await openRow(item);
+    await has('Order #' + item.entityId);
+    await waitFor(`performance.getEntriesByType('resource').filter(e=>e.name.endsWith('${path}/payment')).length > ${reads}`, item.type);
+    assert.equal(await evaluate('location.search'), '?store=fixture-store&order=' + item.entityId);
+    if (item.entityId !== 17) assert.equal(await evaluate(qr), null);
+  }
+  paymentStatus = 'UNPAID';
+  fulfillmentStatus = 'PENDING_PAYMENT';
+  console.log('PASS role-specific navigation, back/forward and missing or forbidden orders');
+  const previousReads = calls.filter(c => c.endsWith('/17/payment')).length;
   await openRow(payment);
   await has('Waiting for payment');
   assert.ok(await evaluate('!!' + qr));
   assert.equal(await evaluate('location.search'), '?store=fixture-store&order=17');
   assert.equal(await evaluate("document.body.innerText.includes('Payment confirmed.')"), false);
-  await waitFor("performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/17/payment')).length >= 2", 'SePay polling');
+  await waitFor(`performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/17/payment')).length >= ${previousReads + 2}`, 'SePay polling');
   for (const [pay, fulfillment, attempt, expected] of [
     ['PAID','CONFIRMED','PAID','Payment confirmed.'],
     ['UNPAID','CANCELLED',null,'no longer accepting transfers'],
@@ -434,13 +551,13 @@ try {
   assert.equal(attempts.length, 3);
   console.log('PASS SePay polling, notification isolation, ordinary attempts, retry keys and pickup');
   await toggle();
-  await has('Payment requested');
+  await has(payment.title);
   rows = [];
   unreadCount = 0;
   await login('END_CUSTOMER','/orders');
   await toggle();
   await has('No notifications yet');
-  assert.ok(!await evaluate("document.body.innerText.includes('Payment requested')"));
+  assert.ok(!await evaluate("document.body.innerText.includes('Payment required')"));
   await evaluate(`(async()=>{const {authService}=${auth};authService.endLocal()})()`);
   await closed();
   assert.equal(await evaluate(find(badge)), null);

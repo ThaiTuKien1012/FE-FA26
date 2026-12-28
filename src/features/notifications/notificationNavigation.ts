@@ -65,7 +65,7 @@ export function notificationPath(row: NotificationItem, user: AuthUser): string 
       return allowed('admin-mining-history') ? systemScreenUrl('admin-mining-history', params.toString()) : null;
     }
     case 'payments':
-      if (!BANK_TRANSFER_ENABLED || (user.role === 'System Admin' && storeId !== null)) return null;
+      if (!BANK_TRANSFER_ENABLED || (user.role === 'System Admin' && (storeId !== null || row.storeSlug !== null))) return null;
       return path('payment-operations', id ? '?eventId=' + id : '');
     case 'settings': return path('f03-configuration');
     case 'snapshot':
@@ -88,7 +88,7 @@ export function openNotification(path: string) {
 
 // Keep ordinary deep links and their existing error/retry behaviour intact.
 export function returnToListIfMissing(error: unknown, list: string) {
-  if (!error || typeof error !== 'object' || !('status' in error) || error.status !== 404
+  if (!error || typeof error !== 'object' || !('status' in error) || (error.status !== 404 && error.status !== 403)
     || typeof window === 'undefined' || !window.history.state?.fromNotification) return false;
   window.history.replaceState({}, '', list);
   window.dispatchEvent(new PopStateEvent('popstate'));

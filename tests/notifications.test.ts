@@ -9,7 +9,7 @@ import { BANK_TRANSFER_ENABLED } from '../src/config/features';
 
 const id = '9223372036854775807';
 const row: NotificationItem = {
-  notificationId: id, type: 'ORDER_READY', title: 'Đơn hàng', message: '<b>Đã sẵn sàng</b>',
+  notificationId: id, type: 'ORDER_READY', title: 'Ready for pickup', message: 'Order #9007199254740993 is ready for pickup.',
   entityType: 'ORDER', entityId: '9007199254740993', storeId: 1, storeSlug: 'fixture-store',
   isRead: false, createdAt: '2026-12-25T00:00:00Z',
 };
@@ -40,6 +40,16 @@ test('all four requests preserve int64 and plain text, send only approved parame
     ['/api/notifications/read-all', 'PATCH', undefined, 'normal'],
   ]);
 });
+test('API text is preserved even for an unknown event with Vietnamese and markup', async () => {
+  const text = wire.replace('ORDER_READY', 'FUTURE').replace('Ready for pickup', 'Đơn hàng')
+    .replace(row.message, '<b>Đã sẵn sàng</b>');
+  const api = createInbox(async () => new Response(`{"items":[${text}],"page":0,"pageSize":20,"totalElements":1}`));
+  const [item] = (await api.list(0, false, signal)).items;
+  assert.equal(item.title, 'Đơn hàng');
+  assert.equal(item.message, '<b>Đã sẵn sàng</b>');
+  assert.equal(notificationPath(item, account('End-Customer')), null);
+});
+
 test('invalid responses and denied requests fail without exposing raw errors', async () => {
   for (const status of [400, 401, 403, 404, 500, 503]) {
     await assert.rejects(createInbox(async () => new Response('private', { status })).read(id, signal),
@@ -228,6 +238,49 @@ test('failed read-all remains retryable, revocation clears stale inbox data', as
   assert.equal(controller.snapshot().data, null);
   assert.equal(controller.snapshot().count, null);
   stop();
+});
+
+test('denied PATCH clears cached scope and retry only reads the current inbox', async () => {
+  for (const status of [401, 403]) for (const selected of [row, undefined]) {
+    let writes = 0;
+    const deny = async () => { writes++; throw new InboxError(status); };
+    const controller = new InboxController({ ...fixture(), read: deny, readAll: deny });
+    const stop = controller.start(true);
+    controller.show();
+    await flush();
+    await controller.mark(selected, () => assert.fail('unexpected navigation'));
+    const state = controller.snapshot();
+    assert.equal(state.loadError, true);
+    assert.equal(state.count, null);
+    assert.equal(state.data, null);
+    assert.equal(state.writing, false);
+    await controller.refresh();
+    assert.equal(controller.snapshot().loadError, false);
+    assert.deepEqual(controller.snapshot().data, page());
+    assert.equal(writes, 1);
+    stop();
+  }
+});
+
+test('timeouts and network errors keep the current page and never follow an unconfirmed write', async () => {
+  for (const failure of [new DOMException('timeout', 'TimeoutError'), new TypeError('network')]) {
+    let offline = false;
+    const controller = new InboxController({ ...fixture(),
+      list: async () => { if (offline) throw failure; return page(); },
+      read: async () => { throw failure; },
+    });
+    const stop = controller.start(true);
+    controller.show();
+    await flush();
+    offline = true;
+    await controller.refresh(true);
+    assert.ok(controller.snapshot().loadError);
+    await controller.mark(row, () => assert.fail('unexpected navigation'));
+    assert.ok(controller.snapshot().writeError);
+    assert.deepEqual(controller.snapshot().data, page());
+    assert.equal(controller.snapshot().count, 23);
+    stop();
+  }
 });
 
 test('closing, logout or a new session cannot follow a late PATCH', async () => {

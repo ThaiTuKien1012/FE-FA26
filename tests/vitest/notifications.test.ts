@@ -70,6 +70,9 @@ it.each(['true', 'false'])('payment route and permissions follow the build flag 
   const store = { ...account('STORE_ADMIN'), ...ROLE_PERMISSIONS['Store Admin'] };
   expect(notificationPath({ ...event, storeId: null, storeSlug: null }, admin))
     .toBe(flag === 'true' ? '/payments/operations' : null);
+  expect(notificationPath({ ...event, entityId: '7', storeId: null, storeSlug: null }, admin))
+    .toBe(flag === 'true' ? '/payments/operations?eventId=7' : null);
+  expect(notificationPath({ ...event, entityId: '7', storeId: null }, admin)).toBeNull();
   expect(notificationPath({ ...event, entityId: '9007199254740993' }, store))
     .toBe(flag === 'true' ? '/payments/operations?eventId=9007199254740993' : null);
   expect(notificationPath({ ...event, storeId: 7 }, store)).toBeNull();

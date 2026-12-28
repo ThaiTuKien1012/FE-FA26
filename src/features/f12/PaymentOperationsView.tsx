@@ -60,9 +60,11 @@ function Reconciliation({ scope }: { scope: 'store' | 'system' }) {
   const reveal = useCallback((node: HTMLLIElement | null) => {
     node?.scrollIntoView({ block: 'center' });
   }, []);
-  const [page, setPage] = useState(0);
+  const [requestedPage, setPage] = useState<number | null>(null);
   const [revision, setRevision] = useState(0);
-  const [events, setEvents] = useState<ReconciliationEvent[] | null>(null);
+  const [result, setResult] = useState<{ page: number; events: ReconciliationEvent[] } | null>(null);
+  const page = result?.page ?? requestedPage ?? 0;
+  const events = result?.events;
   const [error, setError] = useState('');
   const [selected, setSelected] = useState<string | null>(null);
   const [decision, setDecision] = useState<ReconciliationDecision>({ resolution: 'ACKNOWLEDGED', reason: '', reference: '' });
@@ -72,12 +74,29 @@ function Reconciliation({ scope }: { scope: 'store' | 'system' }) {
   const load = useCallback(() => setRevision(n => n + 1), []);
   useEffect(() => {
     const controller = new AbortController();
-    setEvents(null); setError('');
-    void paymentOperationsApi.reconciliation(scope, page, 20, controller.signal).then(data => {
-      if (!controller.signal.aborted) setEvents(data);
+    setResult(null); setError('');
+    // Only a notification asks to locate an event. The API exposes scoped pages, no detail GET.
+    async function readPage() {
+      const locate = requestedPage === null && target && window.history.state?.fromNotification;
+      const signal = locate ? AbortSignal.any([controller.signal, AbortSignal.timeout(15_000)]) : controller.signal;
+      const read = (index: number) => paymentOperationsApi.reconciliation(scope, index, 20, signal);
+      const first = await read(requestedPage ?? 0);
+      if (!locate) return { page: requestedPage ?? 0, events: first };
+      const seen = new Set<string>();
+      let rows = first;
+      for (let index = 0; !signal.aborted; index++) {
+        if (rows.some(row => row.eventId === target)) return { page: index, events: rows };
+        if (rows.length < 20 || seen.has(rows[0].eventId)) break;
+        seen.add(rows[0].eventId);
+        rows = await read(index + 1);
+      }
+      return { page: 0, events: first };
+    }
+    void readPage().then(data => {
+      if (!controller.signal.aborted) setResult(data);
     }, cause => { if (!controller.signal.aborted) setError(paymentOperationMessage(cause)); });
     return () => controller.abort();
-  }, [scope, page, revision]);
+  }, [scope, requestedPage, revision, target]);
   async function resolve() {
     if (!selected || busy || !decision.reason.trim()) return;
     const body: ReconciliationDecision = { resolution: decision.resolution, reason: decision.reason.trim(), reference: decision.reference?.trim() || undefined };
@@ -123,8 +142,8 @@ function Reconciliation({ scope }: { scope: 'store' | 'system' }) {
           <button type="button" className={button} disabled={busy} onClick={() => setSelected(null)}>Close</button></div>
       </form>}
     </li>)}</ul>}
-    <nav className="flex items-center gap-3" aria-label="Reconciliation pages"><button type="button" className={button} disabled={page === 0} onClick={() => setPage(p => p - 1)}>Previous</button>
-      <span>Page {page + 1}</span><button type="button" className={button} disabled={!events || events.length < 20} onClick={() => setPage(p => p + 1)}>Next</button></nav>
+    <nav className="flex items-center gap-3" aria-label="Reconciliation pages"><button type="button" className={button} disabled={page === 0} onClick={() => setPage(page - 1)}>Previous</button>
+      <span>Page {page + 1}</span><button type="button" className={button} disabled={!events || events.length < 20} onClick={() => setPage(page + 1)}>Next</button></nav>
   </section>;
 }
 
