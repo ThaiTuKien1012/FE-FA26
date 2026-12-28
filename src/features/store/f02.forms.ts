@@ -1,3 +1,4 @@
+import type { Industry } from '../storeManagement/storeManagement.api';
 import { formatWholeVnd } from '../../utils/money';
 import { formatDateTime } from '../../utils/dateTime';
 import type { F02Batch, F02BatchCreateRequest, F02BatchPatchRequest, F02Category, F02ProductRequest, F02Status } from './store.api';
@@ -95,4 +96,8 @@ export function batchPatchRequest(batch: F02Batch, form: BatchForm, requiresExpi
   if (form.pushDay && form.pushDay !== batch.pushDay) patch.pushDay = form.pushDay;
   if (!Object.keys(patch).length) throw new Error('No changes to save.');
   return patch;
+}
+
+export function newProductForm(industry: Industry): ProductForm {
+  return { ...emptyProductForm, requiresExpiry: industry === 'FOOD_BEVERAGE' || industry === 'COSMETICS' };
 }

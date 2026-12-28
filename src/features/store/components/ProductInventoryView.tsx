@@ -1,10 +1,11 @@
+import { storesApi } from '../../storeManagement/storeManagement.api';
 import { ProductImageEditor } from './ProductImageEditor';
 import { ProductDeleteDialog } from './ProductDeleteDialog';
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertTriangle, Check, Package, RefreshCw, X, type LucideIcon } from 'lucide-react';
 import { ProductTableHeader } from '../../../components/common/ProductTableHeader';
 import { STORE_PRODUCT_LIMIT, canManageCatalog, f02ErrorMessage, storeApi, type F02Category, type F02Product, type F02Status } from '../store.api';
-import { emptyProductForm, money, productRequest, type ProductForm } from '../f02.forms';
+import { newProductForm, emptyProductForm, money, productRequest, type ProductForm } from '../f02.forms';
 import { F02Dialog } from './F02Dialog';
 import { ProductNameConfirmation, useProductSave } from './ProductNameConfirmation';
 import { F02FilterSummary, F02TableFrame, F02TablePagination, F02TableEmpty } from './F02Table';
@@ -24,6 +25,25 @@ const productViewStateKey = 'f02-products-view-state';
 const readProductViewState = () => { try { return restoreProductViewState(sessionStorage.getItem(productViewStateKey)); } catch { return restoreProductViewState(null); } };
 export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => void }> = ({ onOpenProduct }) => {
   const canManage = canManageCatalog(), restoredState = readProductViewState(), unitScope = productUnitScope();
+  const [opening, setOpening] = useState(false);
+  async function openNewProduct() {
+    setOpening(true);
+    try {
+      const profile = await storesApi.profile();
+      setForm(newProductForm(profile.industry ?? 'FOOD_BEVERAGE'));
+      setCreated(null);
+      setImageFile(null);
+      setFormError('');
+      setUploadError('');
+      productSave.reset();
+      setNotice(null);
+      setShowForm(true);
+    } catch {
+      setNotice({type: 'error', text: 'Could not load the store industry. Please try again.'});
+    } finally {
+      setOpening(false);
+    }
+  }
   const stats = useProductStats();
   const [lastKnownAtLimit, setLastKnownAtLimit] = useState(false);
   const totalProducts = stats.values?.total;
@@ -104,7 +124,7 @@ export const ProductInventoryView: React.FC<{ onOpenProduct?: (id: number) => vo
   };
   const emptyMessage = loading ? 'Loading products...' : loadError ? 'Product data is unavailable. Please retry.' : query || status || categoryId ? 'No matching products.' : 'This store has no products yet.';
   return <div className="f02-product-view f02-wide-table-view mx-auto max-w-[1680px] space-y-6 bg-[#F8F7F4] text-[#191c1b]">
-    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold tracking-tight">Product Management</h1><p className="mt-1 text-[#6d7974]">Manage your store's products and pricing.</p></div><div className="flex gap-2"><button aria-label="Refresh products" disabled={busy || loading || stats.loading} onClick={() => void Promise.all([load(), stats.refresh()])} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={busy || loading || stats.loading || atLimit || Boolean(loadError)} aria-describedby={atLimit ? 'product-limit-reason' : undefined} onClick={() => { setCreated(null);setImageFile(null);setUploadError('');setForm(emptyProductForm); setFormError(''); productSave.reset(); setNotice(null); setShowForm(true); }} className="f02-add-button">Add product</button>}</div></div>
+    <div className="flex flex-wrap items-center justify-between gap-3"><div><h1 className="text-3xl font-semibold tracking-tight">Product Management</h1><p className="mt-1 text-[#6d7974]">Manage your store's products and pricing.</p></div><div className="flex gap-2"><button aria-label="Refresh products" disabled={busy || loading || stats.loading} onClick={() => void Promise.all([load(), stats.refresh()])} className="rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm disabled:opacity-40"><RefreshCw className="h-4 w-4" /></button>{canManage && <button disabled={opening || busy || loading || stats.loading || atLimit || Boolean(loadError)} aria-describedby={atLimit ? 'product-limit-reason' : undefined} onClick={openNewProduct}>Add product</button>}</div></div>
     {notice && <div role={notice.type === 'error' ? 'alert' : 'status'} className={`flex items-center justify-between rounded-xl border px-4 py-3 ${notice.type === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-emerald-200 bg-emerald-50 text-emerald-700'}`}><span>{notice.text}</span><button aria-label="Dismiss message" onClick={() => setNotice(null)}><X className="h-4 w-4" /></button></div>}
     {loadError && <p role="alert" className="rounded-xl border border-red-200 bg-red-50 p-3 text-red-700">{loadError} {products.length > 0 && <span>Showing the previous results. </span>}<button disabled={loading || busy} onClick={() => void load()} className="ml-2 underline">Retry products</button></p>}
     <section aria-label="Store product statistics" aria-busy={stats.loading}>
