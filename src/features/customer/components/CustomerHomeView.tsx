@@ -109,7 +109,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             </div>
           </div>}
         </div>
-        <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
+        {prioritySections.some(section => section.type === 'PROMOTION') && <a className="freshora-hot-sale-link" href="#fm-promotions" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>}
         {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
         <div className="freshora-store-menu-wrap">
           <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
@@ -145,7 +145,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
-        {prioritySections.map(section => <section key={section.type} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
+        {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
           <div className="freshora-section-heading"><h2>{section.title}</h2></div>
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{section.products.map(homeCard)}</div>
         </section>)}
@@ -162,7 +162,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </div>
         </div></section>}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
+          <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
           <div className="catalog-toolbar">
             <span className="catalog-result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
             <div className="catalog-toolbar-controls">

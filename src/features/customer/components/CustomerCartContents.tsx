@@ -49,7 +49,7 @@ export function CustomerCartContents({ state, user, onLogin, showSubtotal = true
           ? <button onClick={onLogin} className="text-xs font-semibold text-[#088178] underline">{english ? 'Sign in' : 'Đăng nhập'}</button>
           : state.needsReload && !state.pending && <button onClick={() => void state.load()}
             className="text-xs font-semibold text-[#088178] underline">{english ? 'Reload cart' : 'Tải lại giỏ hàng'}</button>}
-        {state.cart?.items.length === 0 && <div className="customer-cart-empty"><span><ShoppingCart size={38} strokeWidth={1.5} /></span><h3>{english ? 'Your cart is empty.' : 'Giỏ hàng đang trống.'}</h3><p>{english ? 'Explore the store and add products you like.' : 'Khám phá cửa hàng và thêm những sản phẩm bạn thích.'}</p>{onContinueShopping && <button type="button" onClick={onContinueShopping}>{english ? 'Explore products' : 'Khám phá sản phẩm'}</button>}</div>}
+        {!state.signInRequired && state.cart?.items.length === 0 && <div className="customer-cart-empty"><span><ShoppingCart size={38} strokeWidth={1.5} /></span><h3>{english ? 'Your cart is empty.' : 'Giỏ hàng đang trống.'}</h3><p>{english ? 'Explore the store and add products you like.' : 'Khám phá cửa hàng và thêm những sản phẩm bạn thích.'}</p>{onContinueShopping && <button type="button" onClick={onContinueShopping}>{english ? 'Explore products' : 'Khám phá sản phẩm'}</button>}</div>}
         {!!state.cart?.items.length && <ul className="customer-cart-lines">
           {state.cart.items.map(line => {
             const name = line.name ?? (english ? 'Product no longer available' : 'Sản phẩm không còn bán');

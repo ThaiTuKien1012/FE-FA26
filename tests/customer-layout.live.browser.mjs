@@ -100,7 +100,7 @@ try {
   assert.equal(await evaluate('document.querySelectorAll(".customer-recommendations").length'), 0);
   checks.push('Inactive product returns not-found without leaking private product fields');
   if (process.argv.includes('--cart')) {
-    await navigate(storePath, '.customer-combo-card'); await click('Sign in to add bundle');
+    await navigate(storePath, '.customer-combo-card'); await click('Sign in to add combo');
     await until('!!document.querySelector("#identifier")', 'guest bundle login');
     assert.equal(await evaluate('new URLSearchParams(location.search).get("returnStore")'), qa.store.storeSlug);
     for (const [selector, value] of [['#identifier', config.shopper.email], ['#passcode', config.shopper.password]]) await evaluate(`(()=>{const input=document.querySelector(${JSON.stringify(selector)});Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,${JSON.stringify(value)});input.dispatchEvent(new Event('input',{bubbles:true}));})()`);
@@ -113,7 +113,7 @@ try {
     await until('!document.querySelector(".customer-placement-cross_sell .fm-add-cart").disabled', 'cart ready');
     await evaluate('document.querySelector(".customer-placement-cross_sell .fm-add-cart").click()');
     await until('document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'single item added');
-    await click('Add bundle to cart');
+    await click('Add combo to cart');
     await until('document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(2)")', 'bundle added');
     await navigate(cartPath, '.fm-cart-content li'); await until('document.querySelectorAll(".fm-cart-content li").length === 2', 'both cart lines');
     await responsive('cart');

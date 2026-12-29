@@ -14,12 +14,17 @@ export function customerCartPath(slug: string | null): string {
   return '/cart' + (isStoreSlug(slug) ? '?' + new URLSearchParams({ store: slug }) : '');
 }
 
-export function customerLoginPath(slug: string | null, productId: string | null = null, cart = false, home = false): string {
+export function customerComboPath(slug: string, bundleNo: number): string {
+  return '/storefront?' + new URLSearchParams({ store: slug, bundle: String(bundleNo) });
+}
+
+export function customerLoginPath(slug: string | null, productId: string | null = null, cart = false, home = false, bundleNo: number | null = null): string {
   if (!isStoreSlug(slug)) return '/login';
   const query = new URLSearchParams({ returnStore: slug });
   if (productId) query.set('returnProduct', productId);
   if (cart) query.set('returnCart', '1');
   if (home) query.set('returnHome', '1');
+  if (bundleNo) query.set('returnBundle', String(bundleNo));
   return '/login?' + query;
 }
 
@@ -44,7 +49,7 @@ export function customerOrdersLoginPath(slug: string | null, orderId: string | n
   return '/login?' + params;
 }
 
-type CustomerLoginTarget = { slug: string | null; productId: string | null; cart?: true; home?: true; orders?: true; orderId?: string | null };
+type CustomerLoginTarget = { slug: string | null; productId: string | null; cart?: true; home?: true; orders?: true; orderId?: string | null; bundleNo?: number };
 
 export function customerLoginTarget(pathname: string, search: string): CustomerLoginTarget | null {
   if (pathname !== '/login') return null;
@@ -57,5 +62,7 @@ export function customerLoginTarget(pathname: string, search: string): CustomerL
   const product = params.get('returnProduct');
   if (!isStoreSlug(slug)) return null;
   const productId = product && /^[1-9]\d{0,9}$/.test(product) && Number(product) <= 2147483647 ? product : null;
-  return { slug, productId, ...(params.get('returnHome') === '1' ? { home: true as const } : {}), ...(params.get('returnCart') === '1' ? { cart: true as const } : {}) };
+  const bundle = params.get('returnBundle');
+  const bundleNo = bundle && /^[1-9]\d{0,9}$/.test(bundle) && Number(bundle) <= 2147483647 ? Number(bundle) : null;
+  return { slug, productId, ...(bundleNo ? { bundleNo } : {}), ...(params.get('returnHome') === '1' ? { home: true as const } : {}), ...(params.get('returnCart') === '1' ? { cart: true as const } : {}) };
 }

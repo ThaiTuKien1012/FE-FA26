@@ -64,13 +64,13 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
       <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>
       <header className="customer-orders-hero">
         <div><span className="customer-orders-eyebrow">YOUR ACCOUNT</span><h1>{rawId !== null ? 'Order details' : 'My orders'}</h1>
-          <p>{rawId !== null ? 'Check your order and the items you chose.' : store ? `Orders from ${selectedStore?.name ?? store}` : 'Find your orders by store.'}</p></div>
+          <p>{rawId !== null ? 'Check your order and the items you chose.' : store ? `Orders from ${selectedStore?.name ?? 'this store'}` : 'Find your orders by store.'}</p></div>
         <span className="customer-orders-hero-icon" aria-hidden="true"><Package size={64} strokeWidth={1.3} /></span>
       </header>
       {store && <div className="customer-orders-context">
         {rawId !== null && <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>}
         {customer && <label>Store<select value={store} onChange={event => window.location.assign(customerOrdersPath(event.target.value))}>
-          {!hasCurrentStore && <option value={store}>{store}</option>}
+          {!hasCurrentStore && <option value={store}>This store</option>}
           {availableStores.map(item => <option key={item.storeSlug} value={item.storeSlug}>{item.name}</option>)}
         </select></label>}
       </div>}

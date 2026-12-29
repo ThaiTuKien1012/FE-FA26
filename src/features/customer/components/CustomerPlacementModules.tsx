@@ -26,7 +26,7 @@ function spaLink(open: () => void, track: () => void) {
 export const comboPath = (storeSlug: string, blockNo: number) => '/storefront?' + new URLSearchParams({ store: storeSlug, bundle: String(blockNo) });
 
 export function comboTitle(products: StoreProduct[]) {
-  return products.length ? products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') : 'Product bundle';
+  return products.length ? products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') : 'Product combo';
 }
 
 /** Store page: the BANNER placements as prominent featured products (at most 3, selected by the caller). */
@@ -68,8 +68,8 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
   const total = customerBundlePrice(placement);
   const title = comboTitle(products);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
-  const addLabel = !placement.bundleKey ? 'Bundle unavailable' : available === 0 ? 'Bundle out of stock' : user ? 'Add bundle to cart' : 'Sign in to add bundle';
-  return <article className="customer-combo-card" data-store={storeSlug} data-placement={placement.blockNo} data-combo={placement.blockNo} aria-label={`Bundle: ${title}`}>
+  const addLabel = !placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Combo out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo';
+  return <article className="customer-combo-card" data-store={storeSlug} data-placement={placement.blockNo} data-combo={placement.blockNo} aria-label={`Combo: ${title}`}>
     <div className="customer-combo-card-body">
       {storeName && <p className="customer-combo-card-store">{storeName}</p>}
       <Heading>{title}</Heading>
@@ -89,7 +89,7 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
         </li>;
       })}</ul>
       {available > 0 && available < products.length && <p className="customer-reco-note">Only in-stock products can be added.</p>}
-      <p className="customer-combo-card-total"><span>Bundle total</span><strong>{money(total)}</strong></p>
+      <p className="customer-combo-card-total"><span>Combo total</span><strong>{money(total)}</strong></p>
       <CustomerOfferDetails offer={customerBundleOffer(placement)} />
       <div className="customer-combo-card-actions">
         <button type="button" className="customer-reco-primary" disabled={!placement.bundleKey || available === 0 || (Boolean(user) && blocked)} onClick={() => {
@@ -98,7 +98,7 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
         }}>
           <ShoppingBag size={17} aria-hidden="true" />{addLabel}</button>
         <a className="customer-reco-secondary" href={comboPath(storeSlug, placement.blockNo)} onClick={spaLink(() => onOpen(placement.blockNo, source), () => recordCustomerInteraction(user, 'CLICK', source))}>
-          View bundle details<span className="sr-only">: {title}</span></a>
+          View combo details<span className="sr-only">: {title}</span></a>
       </div>
       {feedback}
     </div>
@@ -108,7 +108,7 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
 /** Server result of one whole-bundle add: each component's requested and added quantity (added 0 = skipped). */
 export function CustomerBundleResult({ components, products }: { components: BundleComponent[]; products: StoreProduct[] }) {
   const name = (id: number) => products.find(product => product.productId === id)?.name ?? `Product #${id}`;
-  return <ul className="customer-bundle-result" aria-label="Bundle add results">{components.map(item =>
+  return <ul className="customer-bundle-result" aria-label="Combo add results">{components.map(item =>
     <li key={item.productId} data-added={item.added}>{item.added > 0 ? 'Added' : 'Skipped'}: {name(item.productId)} {item.added}/{item.requested}</li>)}</ul>;
 }
 

@@ -104,7 +104,7 @@ export function CustomerBannerCarousel({ slides, featuredProduct, onBrowseProduc
                   <h2 className="mt-3 line-clamp-3 text-[49px] leading-[1.08] font-[650] tracking-[-1.8px] max-[1100px]:text-[42px] max-[800px]:text-[33px] max-[580px]:mt-3 max-[580px]:text-[34px] max-[580px]:tracking-[-1.3px] max-[360px]:text-[29px]">
                     {slide.storeName}
                   </h2>
-                  <p className="mt-4 max-w-[310px] text-xs leading-[1.8] opacity-75 max-[800px]:mt-3 max-[800px]:text-[10px] max-[580px]:mt-3 max-[580px]:max-w-[290px] max-[580px]:text-[11px] max-[360px]:text-[10px]">Browse products and bundles from this store.</p>
+                  <p className="mt-4 max-w-[310px] text-xs leading-[1.8] opacity-75 max-[800px]:mt-3 max-[800px]:text-[10px] max-[580px]:mt-3 max-[580px]:max-w-[290px] max-[580px]:text-[11px] max-[360px]:text-[10px]">Browse products and combos from this store.</p>
                   <button onClick={() => onShopStore(slide.storeSlug)} className="mt-5 inline-flex items-center gap-5 rounded-full py-1.5 pr-1.5 pl-4 text-[11px] font-medium text-white hover:brightness-110 max-[580px]:mt-4 max-[580px]:text-[10px]" style={{ backgroundColor: art.accent }}>Visit store<span className="grid size-7 place-items-center rounded-full bg-white/95 max-[580px]:size-6" style={{ color: art.accent }}><ArrowUpRight size={16} /></span></button>
                 </motion.div>
               </motion.article>

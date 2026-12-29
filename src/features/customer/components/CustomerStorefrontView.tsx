@@ -257,6 +257,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
 export function StoreMessage({ text, retry }: { text: string; retry?: () => void }) {
   return <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e2ebe5] bg-white p-5">
     <p className="text-[#436858]">{text}</p>
-    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Thử lại</button>}
+    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Try again</button>}
   </div>;
 }

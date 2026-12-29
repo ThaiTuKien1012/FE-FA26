@@ -272,7 +272,7 @@ try {
     assert.ok(geometry.every(card => geometry.filter(other => other.top === card.top).every(other => Math.abs(other.height - card.height) < 1)), 'cards in each row share a height');
     await moduleShot(`homepage-bundles-${width}`, '#fm-bundles');
   }
-  await clickButton('Sign in to add bundle', homepageBundle(1));
+  await clickButton('Sign in to add combo', homepageBundle(1));
   await until('location.pathname === "/login"', 'Homepage bundle prompts sign in');
   state.homepageBundles = false;
   state.storeBundles = true;
@@ -283,7 +283,7 @@ try {
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BANNER] [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.apple, P.iceCream, P.oil], 'BANNER: response order, deduplicated, max 3');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2, 3, 4], 'BUNDLE: all four eligible blocks');
   const combo2 = await page.evaluate('document.querySelector("[data-combo=\\"2\\"]").innerText');
-  for (const expected of ['2 of 3 in stock', 'Bundle total', '128.000 ₫', 'Out of Stock', 'Sign in to add bundle', 'View bundle details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
+  for (const expected of ['2 of 3 in stock', 'Combo total', '128.000 ₫', 'Out of Stock', 'Sign in to add combo', 'View combo details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
   assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
@@ -299,12 +299,12 @@ try {
     }
   }
   await viewport(390);
-  await clickButton('Sign in to add bundle', 'document.querySelector("[data-combo=\\"1\\"]")');
+  await clickButton('Sign in to add combo', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('location.pathname === "/login"', 'guest combo add asks to sign in');
   assert.equal(writes().length, 0, 'a guest never writes the cart');
   checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, configured offer and standard totals, detail link), guest add -> sign in; 390/768/1280/1440');
 
-  // 2. Store page as a customer: "Add bundle to cart" posts the bundleKey with If-Match and lists the server result.
+  // 2. Store page as a customer: "Add combo to cart" posts the bundleKey with If-Match and lists the server result.
   await signIn(storePath);
   await until('!!document.querySelector("[data-combo=\\"1\\"]")', 'combos after sign-in');
   for (const width of [390, 768, 1280, 1440]) {
@@ -313,7 +313,7 @@ try {
     await moduleShot(`store-customer-bundles-${width}`, '.customer-store-combos');
   }
   await viewport(390);
-  await clickButton('Add bundle to cart', 'document.querySelector("[data-combo=\\"1\\"]")');
+  await clickButton('Add combo to cart', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('!!document.querySelector("[data-module=BUNDLE] .customer-bundle-result")', 'bundle result');
   assert.deepEqual(await texts('[data-module=BUNDLE] .customer-bundle-result li'), [`Added: ${name(P.milk)} 1/1`, `Skipped: ${name(P.bread)} 0/1`]);
   assert.deepEqual(writes().map(call => [call.path.split('/').at(-1), call.ifMatch, call.sent]), [['bundles', '"0"', { bundleKey: 'reco-combo-1' }]]);
@@ -321,7 +321,7 @@ try {
   await moduleShot('store-combo-added-390', '[data-module=BUNDLE]');
   checks.push('Store page: whole-bundle add sends only bundleKey with If-Match; per-component result names added and skipped items');
 
-  await clickButton('Add bundle to cart', `document.querySelector('[data-combo="3"]')`);
+  await clickButton('Add combo to cart', `document.querySelector('[data-combo="3"]')`);
   await until(`document.querySelector('.customer-store-combos .customer-bundle-result')?.children.length === 4`, 'Store overlapping bundle results');
   assert.deepEqual(writes().map(call => [call.ifMatch, call.sent]), [['"0"', { bundleKey: 'reco-combo-1' }], ['"1"', { bundleKey: 'reco-combo-3' }]]);
   assert.equal(cart.items.find(item => item.productId === P.milk)?.quantity, 2, 'Store overlapping bundles increment the shared product');
@@ -339,10 +339,10 @@ try {
   const beforeHomeAdds = writes().length;
   await page.evaluate('document.querySelector(".fm-logo").click()');
   await until(`!!(${homepageBundle(3)})`, 'Homepage reopens with active bundle data');
-  await clickButton('Add bundle to cart', homepageBundle(1));
+  await clickButton('Add combo to cart', homepageBundle(1));
   await until(`!!${homepageBundle(1)}.querySelector('.customer-bundle-result')`, 'Homepage partial add results');
   assert.deepEqual(await texts('#fm-bundles [data-combo="1"] .customer-bundle-result li'), [`Added: ${name(P.milk)} 1/1`, `Skipped: ${name(P.bread)} 0/1`]);
-  await clickButton('Add bundle to cart', homepageBundle(3));
+  await clickButton('Add combo to cart', homepageBundle(3));
   await until(`!!${homepageBundle(3)}.querySelector('.customer-bundle-result')`, 'Homepage second bundle results');
   assert.deepEqual(writes().slice(beforeHomeAdds).map(call => [call.ifMatch, call.sent]), [['"0"', { bundleKey: 'reco-combo-1' }], ['"1"', { bundleKey: 'reco-combo-3' }]]);
   assert.equal(cart.items.find(item => item.productId === P.milk)?.quantity, 2, 'overlapping bundles add the shared product twice');
@@ -371,7 +371,7 @@ try {
   await clickButton(`Add ${name(P.kiwi)} to cart`);
   await until(`${q(fbt)} && document.querySelector(${q(fbt)}).innerText.includes('Cart updated.')`, 'FBT item added');
   assert.deepEqual(writes().at(-1).sent, { productId: P.kiwi, quantity: 1 });
-  await clickButton('Add bundle to cart', 'document.querySelector("section[aria-labelledby=product-combos-title]")');
+  await clickButton('Add combo to cart', 'document.querySelector("section[aria-labelledby=product-combos-title]")');
   await until('!!document.querySelector("section[aria-labelledby=product-combos-title] .customer-bundle-result")', 'product page bundle result');
   assert.deepEqual(writes().at(-1).sent, { bundleKey: 'reco-combo-1' });
   checks.push('Product page (anchors): FBT one add per item and no add-all, CROSS_SELL anchored on the product only, related combo add with result; 390/1440');

@@ -43,7 +43,6 @@ export function CustomerHeader({ query, setQuery, onSearch, cartCount, openCart,
       <div className={`fm-topbar bg-[#088178] text-[10px] text-[#def3ed] max-[580px]:text-[8px] ${searchFocused ? 'customer-search-layer' : ''}`}>
         <div className={`${containerClass} flex min-h-8 items-center justify-between gap-5 max-[580px]:min-h-[30px] max-[580px]:gap-2`}>
           <span>{english ? 'Find something good, every day.' : 'Nhiều cửa hàng.'} <strong className="font-medium text-[#e4f0a2]">{english ? 'From stores you love.' : 'Mua sắm trong cùng một nơi.'}</strong></span>
-          <span className="flex items-center gap-[13px] max-[580px]:text-[0px]">{english ? 'Discover more' : 'Khám phá sản phẩm'} <span className="rounded-full border border-white/30 px-[9px] py-px text-[8px] max-[580px]:text-[7px]">{english ? 'Shop now' : 'Cửa hàng'}</span></span>
         </div>
       </div>
 

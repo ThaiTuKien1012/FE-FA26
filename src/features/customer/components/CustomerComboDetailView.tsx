@@ -42,7 +42,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
   const total = placement ? customerBundlePrice(placement) : null;
-  const title = products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') || 'Product bundle';
+  const title = products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') || 'Product combo';
   const addCombo = () => {
     if (!user) { onLogin(); return; }
     setNotice(null);

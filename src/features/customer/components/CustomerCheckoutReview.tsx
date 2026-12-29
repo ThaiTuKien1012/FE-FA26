@@ -138,12 +138,14 @@ export function CustomerCheckoutReview({ store, available, cartVersion, blockerI
         <header className="customer-checkout-heading"><div><span>CHECK YOUR ORDER</span><h2 id="checkout-heading" ref={heading} tabIndex={-1}>Review your order</h2>
           <p>{method === transfer ? 'Transfer after placing your order.' : 'Pay at the store when you collect your order.'}</p></div>
           <button type="button" aria-label="Close order review" onClick={() => dialog.current?.close()}><X size={22} /></button></header>
-        <div className="customer-checkout-body">
+        <div className="customer-checkout-body" tabIndex={0}>
           <section aria-label="Items in this order"><h3>Your items <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
               <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
                 {item.discountAmount > 0 && <span>Discount −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
+        </div>
+        <div className="customer-checkout-summary">
           {methods.includes(transfer) && <fieldset className="customer-checkout-methods">
             <legend>Payment method</legend>
             {methods.map(value => <label key={value}>
