@@ -83,6 +83,9 @@ test('date presentation uses Vietnamese day-first time and preserves relative la
   assert.equal(notificationTime('2026-12-28T04:00:00Z', now), '1 hour ago');
   assert.equal(notificationTime('2026-12-27T04:00:00Z', now), 'Yesterday');
   assert.equal(notificationTime('2026-12-25T04:00:00Z', now), '25-12-2026');
+  const afterMidnight = new Date('2026-12-31T17:05:00Z');
+  assert.equal(notificationTime('2026-12-31T16:55:00Z', afterMidnight), 'Yesterday');
+  assert.equal(notificationTime('2026-12-30T16:55:00Z', afterMidnight), '30-12-2026');
 });
 
 test('notification message dates convert independently and invalid dates stay unchanged', () => {

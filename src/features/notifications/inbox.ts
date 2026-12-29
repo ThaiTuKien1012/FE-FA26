@@ -147,7 +147,7 @@ export function notificationTime(createdAt: string, now = new Date()) {
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60000);
   if (minutes < 1) return 'Just now';
   const today = calendarDay(now);
-  const previousDay = calendarDay(new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() - 1)));
+  const previousDay = calendarDay(new Date(now.getTime() - dayMilliseconds));
   const createdDay = calendarDay(date);
   if (createdDay === previousDay) return 'Yesterday';
   if (createdDay !== today) return notificationDate(date);
