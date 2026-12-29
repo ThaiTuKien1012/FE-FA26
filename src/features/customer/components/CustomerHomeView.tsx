@@ -12,6 +12,7 @@ import { peekSearch } from '../customerSearchHandoff';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
+import { CustomerProductRow } from './CustomerProductRow';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
 import { CustomerAddNotice } from './CustomerAddNotice';
@@ -153,14 +154,11 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
         {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
-          <div className="freshora-section-heading"><h2>{section.title}</h2></div>
-          <div className="fm-products-grid customer-product-grid freshora-products-grid">{section.products.map(homeCard)}</div>
+          <CustomerProductRow key={selectedStoreSlug} title={section.title} heading={<h2>{section.title}</h2>} count={section.products.length}>{section.products.map(homeCard)}</CustomerProductRow>
         </section>)}
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
-          <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured products</h2></div>
-          </div>
+          <CustomerProductRow key={selectedStoreSlug} title="Featured products" heading={<h2 id="fm-banner-title">Featured products</h2>} count={banners.length}>{banners.map(hotCard)}</CustomerProductRow>
           {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
-          <div className="fm-products-grid customer-product-grid freshora-products-grid freshora-hot-grid">{banners.map(hotCard)}</div>
         </section>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>

@@ -19,7 +19,6 @@ export function CustomerRelatedCombos({ combos, store, storeCart, user, loading,
   if (!combos.length) return null;
   return <section className="customer-product-related customer-related-combos" aria-labelledby="product-combos-title" data-module="BUNDLE">
     <div className="customer-product-related-heading">
-      <span className="customer-product-category">SHOP TOGETHER</span>
       <h2 id="product-combos-title">More to enjoy together</h2>
       <p>Explore products paired with this item.</p>
     </div>
