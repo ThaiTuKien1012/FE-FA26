@@ -122,6 +122,12 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     </section>;
   };
   const prioritySections = homePrioritySections(selectedHome);
+  // A Store whose products or home layout did not load is an error, not an empty Store.
+  const productsFailed = Boolean(selectedHome && !selectedHome.page);
+  const sectionsFailed = Boolean(selectedHome && !selectedHome.home);
+  const cartProblem = cart.message === 'Cart updated.' ? '' : cart.message;
+  const [problemDismissed, setProblemDismissed] = useState(false);
+  useEffect(() => { if (!cartProblem) setProblemDismissed(false); }, [cartProblem]);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
   const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>
@@ -149,7 +155,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   }));
 
   return <div className="customer-shopping customer-home freshora-home" lang="en">
-    {addedProduct && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
+    {cartProblem && !problemDismissed && <div className="customer-cart-problem" role="alert">
+      <p>{cartProblem}</p>
+      {cart.signInRequired ? <button type="button" onClick={onLogin}>Sign in</button>
+        : cart.needsReload && !cart.pending && <button type="button" onClick={() => void cart.load()}>Reload cart</button>}
+      <button type="button" aria-label="Dismiss message" onClick={() => setProblemDismissed(true)}><X size={18} aria-hidden="true" /></button>
+    </div>}
+    {addedProduct && !cartProblem && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
     <a className="customer-skip" href="#fm-main">Skip to main content</a>
     <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} storeSlug={selectedStoreSlug} stores={stores} onStore={selectStore} cartCount={selectedStoreSlug ? cart.count : null}
       openCart={openQuickCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout}
@@ -206,6 +218,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
+        {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">We could not load this store’s offers and picks. <button type="button" disabled={home.loading} onClick={home.reload}>Try again</button></div>}
         {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
         {personalised && !suggestions.enabled && <div className={`${containerClass} freshora-shell customer-suggestion-off`}>{toggleLink}</div>}
         {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
@@ -213,7 +226,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         </section>)}
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
           <CustomerProductRow key={selectedStoreSlug} title="Featured products" heading={<h2 id="fm-banner-title">Featured products</h2>} count={banners.length}>{banners.map(hotCard)}</CustomerProductRow>
-          {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
         </section>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
@@ -224,6 +236,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         {suggestionSection('Buy again', 'BUY_AGAIN', suggestions.data?.buyAgain)}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title" tabIndex={-1}>Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
+          {productsFailed ? <div className="customer-empty-state" role="alert"><h3>Could not load the products</h3><button type="button" className="customer-button" disabled={home.loading} onClick={home.reload}>Try again</button></div> : <>
           <div className="catalog-toolbar">
             <span className="catalog-result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
             <div className="catalog-toolbar-controls">
@@ -260,6 +273,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <span aria-live="polite">Page {home.page} of {home.totalPages}</span>
             <button disabled={home.page === home.totalPages} onClick={() => home.setPage(home.page + 1)} aria-label="Next page">Next <ArrowRight size={17} /></button>
           </nav>}
+          </>}
         </section>
         <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
         <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">

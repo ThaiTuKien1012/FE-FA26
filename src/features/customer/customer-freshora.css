@@ -69,7 +69,6 @@
 .freshora-home .freshora-catalog-product .fm-favorite{top:14px;bottom:auto;right:14px;width:38px;height:38px;border:1px solid #dce6df;background:#fff;color:#3e5854}
 .freshora-home .fm-favorite[aria-pressed="true"]{border-color:#f2d3d0;background:#fff0ee;color:#d8433a}
 
-.freshora-cart-message{margin-bottom:12px;padding:10px 14px;border-radius:8px;background:#eef8f1;color:#174b46;font-size:13px}
 
 .freshora-promo-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px;padding-block:20px 70px}
 .freshora-promo{position:relative;overflow:hidden;display:flex;align-items:center;min-height:285px;border-radius:15px;padding:31px 35px}
@@ -372,3 +371,8 @@
 .customer-suggestion-heading{display:flex;min-width:0;flex-wrap:wrap;align-items:baseline;column-gap:16px}
 .freshora-home .customer-suggestion-link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:transparent;color:#06494d;font-size:14px;text-decoration:underline;text-underline-offset:3px}
 .freshora-home .customer-suggestion-off{padding-top:12px}
+.customer-cart-problem{position:fixed;z-index:60;top:12px;left:50%;display:flex;width:min(560px,calc(100vw - 24px));align-items:center;gap:8px;padding:6px 6px 6px 14px;transform:translateX(-50%);border:1px solid #d9968a;border-radius:12px;background:#fff4f2;box-shadow:0 10px 30px #3d120a26;color:#7a2418;font-size:14px}
+.customer-cart-problem p{min-width:0;flex:1}
+.customer-cart-problem button{display:inline-flex;flex:none;min-width:44px;min-height:44px;align-items:center;justify-content:center;border:0;background:transparent;color:inherit;font-size:14px;font-weight:700;text-decoration:underline}
+.freshora-home .customer-load-failed{font-size:14px;color:#6b5220}
+.freshora-home .customer-load-failed button{min-height:44px;min-width:44px}
