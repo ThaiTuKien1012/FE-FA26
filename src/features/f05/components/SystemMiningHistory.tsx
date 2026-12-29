@@ -9,6 +9,8 @@ import {SystemHistoryStorePicker} from './SystemHistoryStorePicker';
 import {SystemHistoryList} from './SystemHistoryList';
 import {SystemAnalysisDetails} from './SystemAnalysisDetails';
 import {historyButton} from './SystemHistoryDialog';
+import {returnToListIfMissing} from '../../notifications/notificationNavigation';
+import {systemScreenUrl} from '../f05.navigation';
 
 function History({reader,storeName,requestId,runId,onSelect}:{reader:MiningReader;storeName:string|null;requestId:number|null;runId:number|null;onSelect:(id:number|null,runId?:number|null)=>void}){
  const [page,setPage]=useState(0),[revision,setRevision]=useState(0),[accessError,setAccessError]=useState('');
@@ -21,7 +23,13 @@ function History({reader,storeName,requestId,runId,onSelect}:{reader:MiningReade
   }).catch(error=>{if(!c.signal.aborted)setResult({key,error:miningErrorMessage(error)});});return()=>c.abort();
  },[reader,page,key,token]);
  const onUpdated=useCallback((request:RequestView)=>{setResult(previous=>previous?.data?{...previous,data:{...previous.data,items:previous.data.items.map(item=>item.requestId===request.requestId?request:item)}}:previous);},[]);
- const onReadError=useCallback((error:unknown)=>{if(error instanceof F05ApiError&&(error.status===401||error.status===403))setAccessError(miningErrorMessage(error));},[]);
+ const onReadError=useCallback((error:unknown)=>{
+  const query=new URLSearchParams(window.location.search);
+  query.delete('requestId');
+  query.delete('runId');
+  if(returnToListIfMissing(error,systemScreenUrl('admin-mining-history',query.toString())))return;
+  if(error instanceof F05ApiError&&(error.status===401||error.status===403))setAccessError(miningErrorMessage(error));
+ },[]);
  const error=accessError||current?.error,data=accessError?undefined:current?.data,loading=!current&&!accessError;
  const pages=data?Math.max(1,Math.ceil(data.totalElements/data.pageSize)):1;
  return <>

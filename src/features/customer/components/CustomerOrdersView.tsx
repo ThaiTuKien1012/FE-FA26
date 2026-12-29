@@ -6,6 +6,7 @@ import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrderId, customerOrdersPath } from '../customerRoutes';
+import { returnToListIfMissing } from '../../notifications/notificationNavigation';
 import type { OrderDetail, OrderSummary, PaymentView } from '../customer.types';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
@@ -46,6 +47,9 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const stores = useCustomerResource(useCallback(signal => customer ? customerApi.stores(signal) : Promise.resolve([]), [customer]));
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
     ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, store, orderId]));
+  useEffect(() => {
+    if (order.error) returnToListIfMissing(order.error, customerOrdersPath(store));
+  }, [order.error, store]);
   const history = useCustomerResource(useCallback(async signal => {
     if (!customer || !store || rawId !== null) return undefined;
     const rows = await customerApi.orders(store, page, pageSize, signal);

@@ -89,7 +89,8 @@ async function fixture(page, { requestId, request }) {
   const header = name => Object.entries(request.headers).find(([key]) => key.toLowerCase() === name.toLowerCase())?.[1];
   try {
     if (state.network) return page.call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
-    if (['/api/auth/login', '/api/auth/google', '/api/auth/refresh'].includes(path)) {
+    if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') body = { unreadCount: 0 };
+    else if (['/api/auth/login', '/api/auth/google', '/api/auth/refresh'].includes(path)) {
       if (path.endsWith('/refresh')) {
         while (state.holdRefresh) await sleep(20);
         assert.equal(header('X-CSRF-Token'), state.csrf, 'CSRF must match the latest rotation');

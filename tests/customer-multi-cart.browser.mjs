@@ -91,7 +91,8 @@ async function respond({ requestId, request }) {
     return page.call('Fetch.fulfillRequest', { requestId, responseCode: 502, body: '' });
   }
   let body;
-  if (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/refresh') {
+  if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') body = { unreadCount: 0 };
+  else if (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/refresh') {
     body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   } else if (url.pathname === '/api/auth/me') {
     body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };

@@ -325,7 +325,7 @@ export class AuthSession<U> {
     return this.logoutPromise;
   };
   /** Preserve Response semantics and caller-specific parsing. Never replay any write. */
-  request = async (input: RequestInfo | URL, init: RequestInit = {}): Promise<Response> => {
+  request = async (input: RequestInfo | URL, init: RequestInit = {}, mode: 'normal' | 'passive' = 'normal'): Promise<Response> => {
     const signal = init.signal ?? (input instanceof Request ? input.signal : undefined);
     signal?.throwIfAborted();
     const url = new URL(input instanceof Request ? input.url : String(input), typeof location === 'undefined' ? 'http://localhost' : location.origin);
@@ -333,7 +333,11 @@ export class AuthSession<U> {
     const excluded = /^\/api\/auth\/(login|google$|refresh|logout(?:-all)?$|register|otp|activate|password-reset)/.test(url.pathname);
     if (url.origin !== origin || !url.pathname.startsWith('/api/') || excluded) return fetch(input, init);
     const epoch = this.epoch;
-    if (this.credentials && this.credentials.expiresAt <= this.now()) {
+    // Background polling may use a valid token, but must never initiate session renewal.
+    if (mode === 'passive' && (!this.credentials || this.credentials.expiresAt <= this.now() || this.state.attention)) {
+      return new Response(null, { status: 401 });
+    }
+    if (mode === 'normal' && this.credentials && this.credentials.expiresAt <= this.now()) {
       this.checkActivity();
       if (!this.state.attention) {
         try { await this.refresh(); } catch (error) {
@@ -357,7 +361,7 @@ export class AuthSession<U> {
       (this.credentials?.expiresAt ?? Infinity) <= this.now() ||
       /error="invalid_token"/i.test(response.headers.get('WWW-Authenticate') || '')
     );
-    if (!expiryFailure || epoch !== this.epoch || this.state.attention) return response;
+    if (mode === 'passive' || !expiryFailure || epoch !== this.epoch || this.state.attention) return response;
     try { await this.refresh(false, token); } catch { return response; }
     // Even a 401 on a write may be emitted after side effects by a proxy/service: no replay.
     if (!['GET', 'HEAD'].includes(method)) return response;

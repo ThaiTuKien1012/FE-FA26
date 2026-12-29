@@ -604,7 +604,11 @@ try{
   state.failPost=true;await click('Try again');await until("[...document.querySelectorAll('button')].some(b=>b.innerText==='Try again')&&document.body.innerText.includes('Submission not confirmed.')",'Try again returns after a second failure');
   assert.equal(postBodies.length,storePostBefore+4);assert.equal(postBodies.at(-1),postBodies.at(-2),'Try again reuses the saved request and its key');
   const unknownBody=postBodies.at(-1),beforeReload=postBodies.length;
-  if(initId){await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;}await cdp.call('Page.reload');await textIncludes('Submission not confirmed.');assert.equal(postBodies.length,beforeReload);
+  if(initId){await cdp.call('Page.removeScriptToEvaluateOnNewDocument',{identifier:initId});initId=null;}
+  await evaluate('window.submissionReloadMarker = true');
+  await cdp.call('Page.reload');
+  await until("!window.submissionReloadMarker && !!document.querySelector('[aria-labelledby=mining-submit-title]')",'Reloaded submission panel');
+  await textIncludes('Submission not confirmed.');assert.equal(postBodies.length,beforeReload);
   assert.equal(await evaluate("!!document.querySelector('main button[type=submit]')"),false,'Reload keeps a new submission locked');
   assert.equal(await evaluate("/Saved submission|Retry same submission|Discard saved attempt/.test(document.querySelector('[aria-labelledby=mining-submit-title]').innerText)"),false);
   assert.deepEqual(Object.keys(JSON.parse(unknownBody)).sort(),['requestKey','snapshotId']);assert.match(JSON.parse(unknownBody).requestKey,/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/);
@@ -891,7 +895,7 @@ try{
     state.requestReads=5;const before=state.calls.length;
     await session(role,'/mining?view=history',true);await textIncludes('Product Analysis');
     await click('View Details');await textIncludes('Product Combinations');await textIncludes('01/09/2026');await textIncludes('30/09/2026');await textIncludes('Utility Score');await noStoreDebug();
-    assert.ok(state.calls.slice(before).filter(x=>!x.path.startsWith('/api/auth/')).every(x=>x.method==='GET'&&(x.path.startsWith('/api/mining/')||x.path.startsWith('/api/products/'))));
+    assert.ok(state.calls.slice(before).filter(x=>!x.path.startsWith('/api/auth/')).every(x=>x.method==='GET'&&(x.path.startsWith('/api/mining/')||x.path.startsWith('/api/products/')||x.path==='/api/notifications/unread-count')));
     assert.equal(await evaluate("Boolean(document.querySelector('nav[aria-label=Breadcrumb]'))"),false);
     if(role==='Store Admin'){
       assert.equal(await evaluate("[...document.querySelectorAll('nav[aria-label=\"Mining workspace\"] button')].some(e=>e.innerText==='Run Analysis')"),false);
@@ -961,7 +965,7 @@ try{
   checks.push('Raw numeric precision: exact BigDecimal Pattern results, System summary with hidden int64 diagnostics, completed history and no Mining replay');
   await session('Merchandiser','/f03/configuration');await textIncludes('Save Settings');
   assert.equal(await evaluate("[...document.querySelectorAll('main button')].find(b=>b.innerText.includes('Save Settings')).disabled"),false);
-  const featureCalls=()=>state.calls.filter(c=>!c.path.startsWith('/api/auth/')).length;const beforeCustomer=featureCalls();await session('End-Customer');await textIncludes('Access Restricted');assert.equal(featureCalls(),beforeCustomer);
+  const featureCalls=()=>state.calls.filter(c=>!c.path.startsWith('/api/auth/') && !(c.method==='GET' && c.path==='/api/notifications/unread-count')).length;const beforeCustomer=featureCalls();await session('End-Customer');await textIncludes('Access Restricted');assert.equal(featureCalls(),beforeCustomer);
   await session('Store Admin','/admin/setup');await textIncludes('Access Restricted');
   await session('System Admin','/admin/api-connections');await expectRoute('/admin/overview','Mining Overview');
   assert.equal(state.calls.some(x=>/connection/i.test(x.path)),false);

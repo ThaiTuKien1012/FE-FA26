@@ -23,6 +23,7 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
   onPaymentChanged: (payment: PaymentView | null) => void;
 }) {
   const { orderId, expiresAt, paymentStatus, fulfillmentStatus } = order;
+  const [fromNotification] = useState(() => typeof window !== 'undefined' && Boolean(window.history.state?.fromNotification));
   const [payment, setPayment] = useState<PaymentView | null>(null);
   const [busy, setBusy] = useState(true);
   const [version, setVersion] = useState(0);
@@ -52,7 +53,9 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
       try {
         let result = await customerApi.payment(store, orderId, signal);
         if (signal.aborted) return;
-        if (initial && !result.attemptStatus && result.paymentStatus === 'UNPAID'
+        if (fromNotification && result.orderId !== orderId) throw new CustomerApiError(502);
+        // A notification opens an existing order for inspection only, including on retry.
+        if (initial && !fromNotification && !result.attemptStatus && result.paymentStatus === 'UNPAID'
           && (result.fulfillmentStatus ?? fulfillmentStatus) === 'PENDING_PAYMENT' && canCancelOrder(snapshot)) {
           key.current ||= crypto.randomUUID();
           result = await customerApi.createPaymentAttempt(store, orderId, key.current, signal);
@@ -84,14 +87,15 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
 
     void read(true);
     return () => { controller.abort(); window.clearTimeout(timer); };
-  }, [store, orderId, expiresAt, paymentStatus, fulfillmentStatus, version, onOrderChanged, onPaymentChanged]);
+  }, [store, orderId, expiresAt, paymentStatus, fulfillmentStatus, version, onOrderChanged, onPaymentChanged, fromNotification]);
 
   async function copy(text: string, field: string) {
     try { await navigator.clipboard.writeText(text); setCopied(`${field} copied.`); }
     catch { setCopied('Could not copy. Select and copy the displayed value.'); }
   }
 
-  const show = state === 'waiting' && payment && !error;
+  const show = state === 'waiting' && payment && !error
+    && (!fromNotification || canCancelOrder(order, now));
   const amount = payment?.amount == null ? '' : String(payment.amount);
   const copyButton = (field: string, value: string) => <button type="button" className="customer-transfer-copy"
     aria-label={`Copy ${field.toLowerCase()}`} onClick={() => void copy(value, field)}><Copy size={15} aria-hidden="true" /></button>;
