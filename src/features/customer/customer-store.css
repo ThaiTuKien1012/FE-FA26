@@ -1,10 +1,5 @@
 .customer-storefront{--store-ink:#06494d;--store-lime:#bdf078;color:var(--store-ink);background:#fff}
-.customer-storefront .fm-topbar{background:#06494d;color:#fff}
-.customer-storefront .fm-topbar strong{color:var(--store-lime)}
-.customer-storefront .fm-logo{color:var(--store-ink)}
-.customer-storefront .fm-search{background:#f3f5f4;border:0}
-.customer-storefront .fm-search button,.customer-storefront .customer-sign-in{background:var(--store-ink);color:#fff}
-.customer-storefront .fm-header-actions>button:not(.customer-sign-in){color:var(--store-ink)}
+
 .customer-store-primary-nav{border-block:1px solid #edf0ec;background:#fff}
 .customer-store-primary-nav>div{display:flex;align-items:center;gap:clamp(20px,3.5vw,58px);min-height:52px;flex-wrap:wrap}
 .customer-store-primary-nav>div::-webkit-scrollbar{display:none}

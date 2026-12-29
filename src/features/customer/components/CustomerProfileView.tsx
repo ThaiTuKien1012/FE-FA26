@@ -1,0 +1,25 @@
+import { ArrowLeft } from 'lucide-react';
+import { ProfileView } from '../../auth/components/ProfileView';
+import type { AuthUser } from '../../../services/authService';
+import { isStoreSlug } from '../customer.api';
+import { useCustomerCart } from '../hooks/useCustomerCart';
+import { containerClass } from './CustomerCommerce';
+import { CustomerHeader } from './CustomerHeader';
+import type { CustomerNavigation } from './CustomerStorefrontView';
+
+type Props = CustomerNavigation & { user: AuthUser; storeSlug: string | null; onLogoutAll: () => void };
+
+/** A customer's Profile, under the customer header. Staff keep the staff shell. */
+export function CustomerProfileView({ storeSlug, onLogoutAll, ...navigation }: Props) {
+  const store = isStoreSlug(storeSlug) ? storeSlug : null;
+  const cart = useCustomerCart(store ?? '', navigation.user);
+  return <div className="min-h-dvh bg-white" lang="en">
+    <CustomerHeader {...navigation} storeSlug={store} cartCount={store ? cart.count : null} openCart={() => navigation.onCartForStore?.(store)} />
+    <main className={`${containerClass} py-6`}>
+      <button type="button" className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#06494D] hover:underline" onClick={() => navigation.onStore(store)}>
+        <ArrowLeft size={16} aria-hidden="true" />Continue shopping
+      </button>
+      <ProfileView currentUser={navigation.user} onLogout={navigation.onLogout!} onLogoutAll={onLogoutAll} />
+    </main>
+  </div>;
+}

@@ -60,7 +60,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
 
   return <div className="customer-shopping customer-cart" lang="en">
     <a className="customer-skip" href="#cart-main">Skip to cart</a>
-    <CustomerHeader {...navigation} query="" cartCount={valid ? cart.count : null} openCart={openQuickCart} showSignInLabel english />
+    <CustomerHeader {...navigation} storeSlug={valid ? storeSlug : null} stores={stores.data ?? []} cartCount={valid ? cart.count : null} openCart={openQuickCart} />
     <main id="cart-main" className={`${containerClass} customer-cart-main${valid && customer && hasItems ? ' customer-cart-has-checkout' : ''}`}>
       <button type="button" onClick={() => valid ? navigation.onStore(storeSlug) : navigation.onHome()} className="customer-cart-back"><ArrowLeft size={17} />Continue shopping</button>
 

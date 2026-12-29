@@ -179,11 +179,12 @@ try {
   // 1. The restored design, fed by the F09 fixture.
   await openHome();
   await until('!!document.querySelector(".fm-product")', 'product card');
-  for (const [selector, label] of [['.fm-topbar', 'top bar'], ['.fm-header', 'header'], ['.customer-navigation', 'navigation bar'],
+  for (const [selector, label] of [['.fm-header', 'header'], ['.customer-navigation', 'navigation bar'],
     ['.customer-hero', 'introduction'], ['#fm-products', 'product section'],
     ['#fm-stores', 'Store section'], ['#fm-recommendations', 'campaign section'], ['.customer-footer', 'footer']]) {
     assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), true, 'Restored section: ' + label);
   }
+  assert.equal(await page.evaluate('!!document.querySelector(".fm-topbar")'), false, 'The customer header has no top bar');
   assert.equal(await page.evaluate('document.title'), 'PASPM | Stores, Brands & Everyday Favorites');
   const card = await page.evaluate('document.querySelector(".fm-product").innerText');
   for (const expected of [STOREFRONT_PRODUCT.name, 'Dairy', 'Bán tại Fixture Store', '32.001 ₫', 'Xem sản phẩm']) assert.ok(card.includes(expected), 'Product card shows ' + expected + ': ' + card);

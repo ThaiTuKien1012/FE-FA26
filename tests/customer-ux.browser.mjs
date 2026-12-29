@@ -1,4 +1,4 @@
-// Browser fixture for three customer flows: checkout dialog, sign-in from a combo, and a cart after sign-out.
+// Browser fixture for customer flows: checkout dialog, sign-in from a combo, the shared header, and a cart after sign-out.
 // Start Vite, then: node --import tsx tests/customer-ux.browser.mjs (PASPM_TEST_ORIGIN, CUSTOMER_TEST_CHROME).
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -131,6 +131,50 @@ try {
     assert.deepEqual({ ...state, listHeight: state.listHeight >= 100 }, { confirm: true, total: true, listScrolls: true, listHeight: true, dialogScrolls: false }, `checkout at ${width}x${height}: ${JSON.stringify(state)}`);
   }
   checks.push('Checkout total and Place order stay visible at 390x844, 390x667, 768x1024 and 1280x800 with 12 items');
+
+  // One header on every customer page: on a phone the Store and the search sit under the logo, cart and account.
+  const headerState = () => evaluate(`(() => {
+    const top = selector => Math.round(document.querySelector('.customer-header ' + selector).getBoundingClientRect().top);
+    return { overflow: document.documentElement.scrollWidth - innerWidth, firstRow: Math.abs(top('.fm-logo') - top('.fm-header-actions')) <= 4,
+      below: top('.customer-header-store') > top('.fm-logo') + 40 && top('.fm-search') > top('.customer-header-store') + 40,
+      store: document.querySelector('select[aria-label="Current store"]').selectedOptions[0].textContent,
+      topBar: Boolean(document.querySelector('.fm-topbar')), tagline: document.querySelector('.customer-header').innerText.includes('Retail Intelligence') };
+  })()`);
+  const header = { overflow: 0, firstRow: true, below: true, store: STOREFRONT_STORE.name, topBar: false, tagline: false };
+  await size(390, 844);
+  cartWrites.length = 0;
+  await call('Page.navigate', { url: origin + `/cart?store=${STOREFRONT_SLUG}` });
+  await until(`document.querySelector('select[aria-label="Current store"]')?.selectedOptions[0]?.textContent === ${JSON.stringify(STOREFRONT_STORE.name)}`, 'cart header');
+  assert.deepEqual(await headerState(), header, 'cart header at 390');
+
+  // Search typed on the cart opens the home results for it.
+  const word = STOREFRONT_PRODUCT.name.split(' ').at(-1);
+  await evaluate(`(() => { const input = document.querySelector('.customer-header input[type=search]');
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, ${JSON.stringify(word)});
+    input.dispatchEvent(new Event('input', { bubbles: true })); input.form.requestSubmit(); })()`);
+  await until(`location.pathname + location.search === ${JSON.stringify(`/customer-home?store=${STOREFRONT_SLUG}`)} && !!document.querySelector('#fm-products .fm-product')`, 'home results');
+  assert.equal(await evaluate(`document.querySelector('.customer-header input[type=search]').value`), word);
+  assert.equal(await evaluate(`document.querySelector('#fm-products .fm-product').innerText.includes(${JSON.stringify(STOREFRONT_PRODUCT.name)})`), true);
+  assert.deepEqual(await headerState(), header, 'home header at 390');
+
+  // Without one Store the header asks for one; choosing it opens that Store's home and writes no cart.
+  await call('Page.navigate', { url: origin + '/cart' });
+  await until(`document.querySelector('select[aria-label="Current store"]')?.options.length === 2`, 'all carts header');
+  assert.equal((await headerState()).store, 'Choose a store');
+  await evaluate(`(() => { const select = document.querySelector('select[aria-label="Current store"]');
+    Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value').set.call(select, ${JSON.stringify(STOREFRONT_SLUG)});
+    select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+  await until(`location.pathname + location.search === ${JSON.stringify(`/customer-home?store=${STOREFRONT_SLUG}`)}`, 'chosen Store home');
+
+  // A customer's Profile uses the same header, not the staff shell.
+  await evaluate(`document.querySelector('.customer-header button[aria-label="Account menu"]').click()`);
+  await evaluate(`${button('Profile & Security')}.click()`);
+  await until('location.pathname === "/profile" && !!document.querySelector(".profile-page")', 'customer Profile');
+  await until(`document.querySelector('select[aria-label="Current store"]')?.value === ${JSON.stringify(STOREFRONT_SLUG)}`, 'Profile keeps the Store');
+  assert.equal(await evaluate('!document.querySelector("aside")'), true, 'No staff sidebar for a customer');
+  assert.deepEqual(await headerState(), header, 'Profile header at 390');
+  assert.deepEqual(cartWrites, [], 'the header writes no cart');
+  checks.push('One header on cart, home and Profile; search and Store choice open the Store home without a cart write');
 
   // The cart was empty, then the session stops working: ask to sign in, do not call the cart empty.
   await size(390, 844);

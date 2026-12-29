@@ -8,6 +8,7 @@ import { homeCategories, homePrioritySections, matchingProductNames, type HomePr
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
+import { peekSearch } from '../customerSearchHandoff';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
@@ -39,6 +40,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     const timeout = window.setTimeout(() => setAddedProduct(null), 8000);
     return () => window.clearTimeout(timeout);
   }, [addedProduct]);
+  // A search typed on another page opens here; show its results once the products are in.
+  const searchedElsewhere = useRef(peekSearch() !== '');
+  useEffect(() => {
+    if (!model || !searchedElsewhere.current) return;
+    searchedElsewhere.current = false;
+    scrollTo('fm-products');
+  }, [model]);
 
   const stores = model?.stores ?? [];
   const selectedStoreSlug = home.selectedStoreSlug;
@@ -90,8 +98,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   return <div className="customer-shopping customer-home freshora-home" lang="en">
     {addedProduct && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
     <a className="customer-skip" href="#fm-main">Skip to main content</a>
-    <CustomerHeader brandVariant="homepage" query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} cartCount={selectedStoreSlug ? cart.count : null}
-      openCart={openQuickCart} onLogin={onLogin} onHome={onHome} showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout}
+    <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} storeSlug={selectedStoreSlug} stores={stores} onStore={selectStore} cartCount={selectedStoreSlug ? cart.count : null}
+      openCart={openQuickCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout}
       menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} searchSuggestions={searchMatches}
       onSuggestionSelect={suggestion => { const [slug, id] = suggestion.key.split('/'); onProduct(slug, Number(id)); }} english />
     <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">

@@ -8,6 +8,8 @@ const wordmarkVariants = {
   homepage: { icon: 'size-[45px]', name: 'text-[27px] leading-[28px]', tagline: 'text-[13px] leading-[15px]', spacing: 'gap-0.5' },
   overlay: { icon: 'size-[43px]', name: 'text-lg leading-[24px]', tagline: 'text-xs leading-[17px]', spacing: 'gap-0.5' },
   compact: { icon: 'size-[41px]', name: 'text-lg leading-[23px]', tagline: 'text-xs leading-[17px]', spacing: 'gap-px' },
+  // The customer header shows the name alone.
+  customer: { icon: 'size-10', name: 'text-2xl leading-10', tagline: null, spacing: '' },
 } as const;
 
 export function AppWordmark({ variant = 'compact' }: { variant?: keyof typeof wordmarkVariants }) {
@@ -18,9 +20,9 @@ export function AppWordmark({ variant = 'compact' }: { variant?: keyof typeof wo
       <AppLogo decorative className={styles.icon} />
       <span className={`flex flex-col whitespace-nowrap ${styles.spacing}`}>
         <strong className={`font-bold tracking-tight ${styles.name}`}>{APP_BRAND.name}</strong>
-        <span className={`font-semibold tracking-normal ${styles.tagline} ${inverse ? 'text-white/90' : 'text-[var(--hupm-info)]'}`}>
+        {styles.tagline && <span className={`font-semibold tracking-normal ${styles.tagline} ${inverse ? 'text-white/90' : 'text-[var(--hupm-info)]'}`}>
           {APP_BRAND.tagline}
-        </span>
+        </span>}
       </span>
     </span>
   );

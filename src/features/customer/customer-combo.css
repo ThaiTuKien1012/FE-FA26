@@ -1,6 +1,5 @@
 .customer-combo-detail{--shop-ink:#073d40;--shop-green:#064f50;color:#073d40;background:#f7faf6}
-.customer-combo-detail .fm-topbar{background:#06494d}
-.customer-combo-detail .fm-header{background:#fff}
+
 .customer-combo-main{padding-block:26px 80px}
 .customer-combo-back{display:inline-flex;align-items:center;gap:8px;margin-bottom:30px;border:0;background:transparent;color:#17655f;font-size:13px;font-weight:700}
 .customer-combo-heading{text-align:center;margin-bottom:32px}

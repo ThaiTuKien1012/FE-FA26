@@ -1,6 +1,5 @@
 .customer-cart{--cart-ink:#06494d;--cart-lime:#bdf078;background:#f8faf7;color:var(--cart-ink)}
-.customer-cart .fm-topbar{background:#06494d;color:#fff}
-.customer-cart .fm-header{background:#fff}
+
 .customer-cart-main{padding-top:28px;padding-bottom:90px}
 .customer-cart-back{display:inline-flex;align-items:center;gap:9px;min-height:44px;margin-bottom:22px;color:#42645d;font-size:13px;font-weight:650}
 .customer-cart-back:hover{color:#087366}

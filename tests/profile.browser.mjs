@@ -157,11 +157,14 @@ const route = path => evaluate(`history.pushState({}, '', ${JSON.stringify(path)
 async function brand(full) {
   await until('!!document.querySelector(\'header img[src="/paspm.svg"], aside img[src="/paspm.svg"]\')?.naturalWidth');
   await has('PASPM');
-  if (full) await has('Retail Intelligence');
+  // The customer header shows the name alone; other pages keep the tagline.
+  const customer = await evaluate('!!document.querySelector(\'[data-brand-variant="customer"]\')');
+  if (full && !customer) await has('Retail Intelligence');
+  if (customer) assert.equal(await evaluate('document.querySelector(".customer-header").innerText.includes("Retail Intelligence")'), false);
   assert.equal(await evaluate(`(() => {
     const mark = document.querySelector('[data-brand-variant]');
     const [icon, text] = [...mark.children].map(child => child.getBoundingClientRect());
-    const size = { homepage: 45, overlay: 43, compact: 41 }[mark.dataset.brandVariant];
+    const size = { homepage: 45, overlay: 43, compact: 41, customer: 40 }[mark.dataset.brandVariant];
     const actions = mark.closest('header')?.querySelector('.fm-header-actions')?.getBoundingClientRect();
     const bounds = mark.getBoundingClientRect();
     if (actions && bounds.right > actions.left && bounds.bottom > actions.top && actions.bottom > bounds.top) return false;
@@ -297,8 +300,11 @@ try {
     await has('Account status');
     assert.equal(await evaluate('document.querySelector(".profile-active-status").textContent'), 'Active');
     if (role.code === 'END_CUSTOMER') {
-      await has('SHOPPING');
-      assert.equal(await evaluate('document.querySelector(\'[data-purpose="user-profile-badge"]\').innerText.includes("Customer")'), true);
+      assert.equal(await evaluate('!!document.querySelector(".customer-header") && !document.querySelector("aside")'), true, 'Customers get the customer header, not the staff shell');
+      assert.equal(await evaluate('document.querySelector(\'select[aria-label="Current store"]\').value'), STOREFRONT_SLUG);
+      await evaluate(`${accountButton}.click()`);
+      assert.equal(await evaluate('document.querySelector(\'[aria-label="Account actions"]\').innerText.includes("Customer")'), true);
+      await evaluate(`${accountButton}.click()`);
       assert.equal(await evaluate('/Retail Loyalty Customer|End.Customer|Storefront Kiosk/.test(document.body.innerText)'), false);
     }
     assert.equal(await evaluate('document.querySelector(".profile-page").innerText.split("reviewer@example.invalid").length'), 2);

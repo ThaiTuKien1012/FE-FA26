@@ -48,7 +48,7 @@ export function CustomerStorefrontView(props: Props) {
   return <div className="customer-shopping customer-storefront" lang="en">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
-      <CustomerHeader query="" cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
+      <CustomerHeader {...props} storeSlug={null} stores={stores.data ?? []} cartCount={null} openCart={props.onCart} />
       <main id="shop-main" className={`${containerClass} py-9`}>
         <SectionHeading id="shop-stores-title" title="Explore stores" />
         {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
@@ -147,7 +147,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
     <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
       searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
-      cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
+      storeSlug={storeSlug} stores={stores} onStore={onStore} cartCount={cart.count} openCart={store ? openCart : undefined} />
     {store && <nav className="customer-store-primary-nav" aria-label="Store navigation"><div className={containerClass}>
       <button type="button" onClick={navigation.onHome}>Home</button>
       <details className="customer-store-category-menu"><summary>Categories <ChevronDown size={15} aria-hidden="true" /></summary>

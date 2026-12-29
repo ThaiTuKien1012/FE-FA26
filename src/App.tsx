@@ -25,6 +25,7 @@ import { RegisterView } from './features/auth/components/RegisterView';
 import { ActivateView } from './features/auth/components/ActivateView';
 import { ProfileView } from './features/auth/components/ProfileView';
 import { CustomerHomeView } from './features/customer/components/CustomerHomeView';
+import { CustomerProfileView } from './features/customer/components/CustomerProfileView';
 import { CustomerStorefrontView } from './features/customer/components/CustomerStorefrontView';
 import { customerCartPath, customerComboPath, customerHomePath, customerLoginPath, customerLoginTarget, customerOrderId, customerOrdersLoginPath, customerOrdersPath, customerPath } from './features/customer/customerRoutes';
 import { MerchandiserRecommendationsView } from './features/merchandiser/components/MerchandiserRecommendationsView';
@@ -390,6 +391,10 @@ export default function App() {
         onBundle={(blockNo, source) => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo, source)}
         onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
     }
+  }
+
+  if (currentScreen === 'profile' && currentUser?.role === 'End-Customer') {
+    return <CustomerProfileView key={currentUser.id} {...customerNavigation} user={currentUser} storeSlug={customerStoreSlug} onLogoutAll={handleLogoutAll} />;
   }
 
   // 3. For administrative roles (Store Admin, System Admin, Merchandiser), render within AppLayout

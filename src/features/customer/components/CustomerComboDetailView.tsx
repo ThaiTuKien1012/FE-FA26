@@ -66,8 +66,8 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
   return <div className="customer-shopping customer-combo-detail" lang="en">
     {notice && <CustomerComboNotice components={notice.components} error={notice.error} products={products} storeName={home.data?.store.name ?? 'this store'} onDismiss={() => setNotice(null)} onCart={() => { setNotice(null); (onCart ?? openQuickCart)(); }} />}
     <a className="customer-skip" href="#combo-main">Skip to combo</a>
-    <CustomerHeader query="" cartCount={cart.count} openCart={openQuickCart} onLogin={onLogin} onHome={onHome}
-      showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout} english />
+    <CustomerHeader storeSlug={storeSlug} onStore={onStore} cartCount={cart.count} openCart={openQuickCart} onLogin={onLogin} onHome={onHome}
+      user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="combo-main" className={`${containerClass} customer-combo-main`}>
       <button className="customer-combo-back" onClick={() => onStore(storeSlug)}><ArrowLeft size={17} /> Back to {home.data?.store.name ?? 'store'}</button>
       {home.loading && <p role="status" className="customer-loading">Loading your combo…</p>}

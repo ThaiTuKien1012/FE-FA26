@@ -11,6 +11,7 @@ import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
 import { CustomerTransferPayment } from './CustomerTransferPayment';
 import { CustomerHeader } from './CustomerHeader';
+import { useCustomerCart } from '../hooks/useCustomerCart';
 import { StoreImage } from './CustomerMedia';
 import { StoreMessage, type CustomerNavigation } from './CustomerStorefrontView';
 import '../customer-orders.css';
@@ -53,13 +54,14 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
     return { rows, hasNext };
   }, [customer, store, rawId, page]));
   const availableStores = stores.data ?? [];
+  const cart = useCustomerCart(store ?? '', navigation.user);
   const hasCurrentStore = availableStores.some(item => item.storeSlug === store);
 
   const selectedStore = availableStores.find(item => item.storeSlug === store);
 
   return <div className="customer-shopping customer-orders" lang="en">
-    <div className="bg-white"><CustomerHeader {...navigation} query=""
-      cartCount={null} openCart={navigation.onCart} showSignInLabel /></div>
+    <CustomerHeader {...navigation} storeSlug={store} stores={availableStores}
+      cartCount={store && customer ? cart.count : null} openCart={navigation.onCart} />
     <main className={`${containerClass} customer-orders-main`}>
       <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>
       <header className="customer-orders-hero">

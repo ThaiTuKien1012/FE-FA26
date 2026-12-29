@@ -75,8 +75,8 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   return <div className="customer-shopping customer-product-page" lang="en">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
-    <CustomerHeader query="" cartCount={cart.count} openCart={product ? openCart : onCart}
-      onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} showSignInLabel english />
+    <CustomerHeader storeSlug={isStoreSlug(storeSlug) ? storeSlug : null} stores={stores.data ?? []} onStore={onStore} cartCount={cart.count} openCart={product ? openCart : onCart}
+      onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="product-main" className={`${containerClass} customer-product-main`}>
       <div className="customer-product-topline"><button type="button" onClick={onBack}><ArrowLeft size={17} /> Back to {storeName}</button><CustomerRefreshButton loading={result.loading || home.loading || stores.loading} onRefresh={() => { result.reload(); home.reload(); stores.reload(); }} /></div>
       {result.loading && <p role="status" className="customer-product-state">Loading product…</p>}
