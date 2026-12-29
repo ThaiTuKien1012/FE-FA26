@@ -1,3 +1,4 @@
+import { CustomerPreferences } from './CustomerPreferences';
 import { isMerchandiser, merchandiserError } from '../../../utils/merchandiserCopy';
 import { isNoTransactionDataMessage } from '../../guidance/noTransactionData';
 import { NoTransactionDataOr, NoTransactionDataPanel } from '../../guidance/NoTransactionDataPanel';
@@ -455,6 +456,16 @@ export function F07F08WorkspaceView() {
       return true;
     });
   };
+  const savePreferences = (enabled: boolean, repeat?: boolean) => {
+    if (!bundle || dirty || working || !merchant || bundle.campaign.status !== 'DRAFT') return;
+    void run(async () => {
+      const campaign = await f07f08Api.personalisation(bundle.campaign.campaignId, bundle.campaign.version, enabled, repeat);
+      if (!alive.current) return;
+      setBundle(current => current && current.campaign.campaignId === campaign.campaignId ? { ...current, campaign } : current);
+      setCampaigns(current => current.map(item => item.campaignId === campaign.campaignId ? campaign : item));
+      setNotice('Customer suggestions saved.');
+    });
+  };
   const decide = (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => {
     if (!bundle || dirty || bundle.campaign.decision === decision) return;
     void run(async () => {
@@ -777,6 +788,9 @@ export function F07F08WorkspaceView() {
         </button>)}
       </div></div>}
       {detailLoading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading this campaign…</p> : bundle && policy ? (<>
+        {(merchant || (storeAdmin && bundle.campaign.status !== 'DRAFT')) && <CustomerPreferences
+          readOnly={bundle.campaign.status !== 'DRAFT'} enabled={!!bundle.campaign.personalisation}
+          repeat={!!bundle.campaign.buyAgain} disabled={working || dirty} save={savePreferences} />}
         <div id="f07-panel-layout" role="tabpanel" aria-labelledby="f07-tab-layout" hidden={selectedTab !== 'layout'}>
           {merchant && bundle.campaign.status === 'DRAFT' && (legacyCampaign
             ? <section className="f07-flow" aria-label="Approved product groups">

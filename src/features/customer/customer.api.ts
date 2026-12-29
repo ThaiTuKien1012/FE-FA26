@@ -129,6 +129,11 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
         publicRequest, `${storePath(slug)}/home`, { signal });
       return { ...home, store: normalizeStore(home.store) };
     },
+    async suggestions(slug: string, viewedProductIds: number[], signedIn: boolean, signal: AbortSignal) {
+      return read<import('./customer.types').Suggestions>(signedIn ? cartRequest : publicRequest,
+        `${storePath(slug)}/suggestions`, { method: 'POST', signal,
+          headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ viewedProductIds }) }, signedIn);
+    },
     async recordInteraction(slug: string, event: InteractionRequest, authenticated: boolean): Promise<void> {
       const request = authenticated ? cartRequest : publicRequest;
       const path = `${storePath(slug)}/interactions`;
