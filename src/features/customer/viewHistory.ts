@@ -6,32 +6,33 @@ const off = 'paspm.suggestions.off';
 const week = 7 * 86400000;
 
 export class ViewHistory {
-  private owner: string;
-  constructor(private storage: StorageAccess, private session: string) {
-    this.owner = 'guest:' + session;
+  private owner = 'guest';
+  constructor(private local: StorageAccess, private tab: StorageAccess) {}
+  private get storage() { return this.owner === 'guest' ? this.tab : this.local; }
+  private data(storage = this.storage): HistoryData | null {
+    try { return JSON.parse(storage.getItem(key) ?? 'null'); } catch { return null; }
   }
-  private data(): HistoryData | null {
-    try { return JSON.parse(this.storage.getItem(key) ?? 'null'); } catch { return null; }
-  }
-  private save(data: HistoryData | null) {
+  private save(data: HistoryData | null, storage = this.storage) {
     try {
-      if (data) this.storage.setItem(key, JSON.stringify(data));
-      else this.storage.removeItem(key);
+      if (data) storage.setItem(key, JSON.stringify(data));
+      else storage.removeItem(key);
     } catch { /* A blocked browser store must not prevent shopping. */ }
   }
-  account(id: string | null) {
-    const data = this.data();
-    this.owner = id === null ? 'guest:' + this.session : 'user:' + id;
-    if (!data || data.owner === this.owner) return;
-    if (id !== null && data.owner === 'guest:' + this.session) this.save({ ...data, owner: this.owner });
-    else if (id !== null || !data.owner?.startsWith('guest:')) this.save(null);
+  account(id: string | null, directSignIn = false) {
+    const owner = id === null ? 'guest' : 'user:' + id;
+    if (owner === this.owner) return;
+    const guest = this.owner === 'guest' && directSignIn ? this.data(this.tab) : null;
+    this.save(null, this.tab);
+    this.owner = owner;
+    if (id === null || this.data(this.local)?.owner !== owner) this.save(null, this.local);
+    if (id !== null && guest?.owner === 'guest') this.save({ owner, stores: guest.stores }, this.local);
   }
   enabled() {
-    try { return this.storage.getItem(off) !== '1'; } catch { return false; }
+    try { return this.local.getItem(off) !== '1'; } catch { return false; }
   }
   toggle(enabled: boolean) {
-    if (!enabled) this.save(null);
-    try { this.storage.setItem(off, enabled ? '0' : '1'); } catch { /* Keep the in-memory choice. */ }
+    if (!enabled) { this.save(null, this.tab); this.save(null, this.local); }
+    try { this.local.setItem(off, enabled ? '0' : '1'); } catch { /* Keep the in-memory choice. */ }
   }
   private current(now: number) {
     const data = this.data();
@@ -40,7 +41,7 @@ export class ViewHistory {
       for (const [slug, entries] of Object.entries(data.stores)) {
         if (!Array.isArray(entries)) continue;
         const valid = entries.filter(v => v && Number.isSafeInteger(v.id) && v.id > 0
-          && v.time <= now && now - v.time <= week).slice(0,10);
+          && v.time <= now && (this.owner === 'guest' || now - v.time <= week)).slice(0,10);
         if (valid.length) stores[slug] = valid;
       }
     }
@@ -62,10 +63,9 @@ export class ViewHistory {
 
 export const views = (() => {
   try {
-    const session = sessionStorage.getItem('paspm.guest') || crypto.randomUUID();
-    sessionStorage.setItem('paspm.guest', session);
-    return new ViewHistory(localStorage, session);
+    return new ViewHistory(localStorage, sessionStorage);
   } catch {
-    return new ViewHistory({ getItem: () => null, setItem() {}, removeItem() {} }, '');
+    const disabled = { getItem: () => null, setItem() {}, removeItem() {} };
+    return new ViewHistory(disabled, disabled);
   }
 })();

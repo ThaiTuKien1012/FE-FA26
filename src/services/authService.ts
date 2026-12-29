@@ -1,3 +1,4 @@
+import { views } from '../features/customer/viewHistory';
 import { BANK_TRANSFER_ENABLED } from '../config/features';
 import { authCopy, authResponseMessage } from '../features/auth/authMessages';
 import { AuthSession, SessionError } from './authSession';
@@ -356,6 +357,17 @@ export function mapAuthUser(me: any): AuthUser {
 
 class AuthService extends AuthSession<AuthUser> {
   constructor() { super(mapAuthUser); }
+  private signingInHere = false;
+  override async authenticate(path: '/api/auth/login' | '/api/auth/google', body: unknown) {
+    this.signingInHere = true;
+    try { return await super.authenticate(path, body); }
+    finally { this.signingInHere = false; }
+  }
+  syncViews() {
+    const { status, user } = this.getSnapshot();
+    if (status === 'authenticated' || status === 'anonymous')
+      views.account(user?.role === 'End-Customer' ? user.id : null, this.signingInHere);
+  }
   public isAuthenticated(): boolean { return this.getSnapshot().status === 'authenticated' && this.getCurrentUser() !== null; }
   public isScreenAllowed(user: AuthUser | null, screen: ActiveNavScreen): boolean {
     return !!user && !!ROLE_PERMISSIONS[user.role]?.allowedScreens.includes(screen);
@@ -527,9 +539,4 @@ class AuthService extends AuthSession<AuthUser> {
 
 export const authService = new AuthService();
 
-import { views } from '../features/customer/viewHistory';
-authService.subscribe(() => {
-  const { status, user } = authService.getSnapshot();
-  if (status === 'authenticated' || status === 'anonymous')
-    views.account(user?.role === 'End-Customer' ? user.id : null);
-});
+authService.subscribe(() => authService.syncViews());
