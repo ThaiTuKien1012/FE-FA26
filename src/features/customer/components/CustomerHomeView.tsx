@@ -95,7 +95,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   };
   const keepSuggestionFocus = useCallback((node: HTMLDivElement | null) => () => {
     if (!node?.contains(document.activeElement)) return;
-    queueMicrotask(() => { if (document.activeElement === document.body) focusAfterCard(); });
+    const id = node.dataset.suggestion;
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      // A refresh can move a product to the other section: follow it there, and into view.
+      const moved = document.querySelector<HTMLElement>(`[data-suggestion="${id}"] .fm-add-cart:not(:disabled)`);
+      if (moved) moved.focus(); else focusAfterCard();
+    });
   }, []);
   const hasForYou = Boolean(suggestions.data?.forYou.length);
   const suggestionSection = (title: string, type: 'FOR_YOU' | 'BUY_AGAIN', rows?: Suggestion[]) => {
