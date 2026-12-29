@@ -16,6 +16,18 @@ const statusCopy: Record<Exclude<TransferState, 'waiting'>, string> = {
 };
 const label = (status: string) => status.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
 
+function TransferQr({ url, download }: { url: string; download: (url: string) => Promise<void> }) {
+  const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
+  if (status === 'failed') return <p role="status">Transfer manually using the details below.</p>;
+  return <div className="customer-transfer-qr">
+    <img src={url} referrerPolicy="no-referrer" alt="SePay bank transfer QR code" width={200} height={200}
+      onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
+    {status === 'ready' && <button type="button" className={refreshClass} onClick={() => void download(url)}>
+      <Download size={16} aria-hidden="true" />Download QR
+    </button>}
+  </div>;
+}
+
 export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymentChanged }: {
   store: string;
   order: OrderDetail;
@@ -130,10 +142,7 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
     {state === 'unavailable' && !busy && !error && <p role="status" className="text-sm">{statusCopy.unavailable}</p>}
     {show && <>
       <div className="customer-transfer-instructions">
-        {qrUrl && <div className="customer-transfer-qr">
-          <img src={qrUrl} referrerPolicy="no-referrer" alt="SePay bank transfer QR code" width={200} height={200} />
-          <button type="button" className={refreshClass} onClick={() => void downloadQr(qrUrl)}><Download size={16} aria-hidden="true" />Download QR</button>
-        </div>}
+        {qrUrl && <TransferQr key={qrUrl} url={qrUrl} download={downloadQr} />}
         <dl className="customer-transfer-key">
           <div><dt>Exact amount</dt><dd>{money(payment.amount)}{copyButton('Amount', amount)}</dd></div>
           <div><dt>Transfer content</dt><dd>{payment.transferDescription}{copyButton('Transfer content', payment.transferDescription!)}</dd></div>

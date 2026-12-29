@@ -3,7 +3,8 @@ import { ArrowRight } from 'lucide-react';
 import type { CartView } from '../customer.types';
 import { customerCartsItemCount } from '../customerCartOverview';
 import { formatCustomerMoney } from '../customerMoney';
-import { ProductImage } from './CustomerMedia';
+import { ProductImage, StoreImage } from './CustomerMedia';
+import { CustomerStoreLogo } from './CustomerStoreLogo';
 import '../customer-carts-overview.css';
 
 export function CustomerCartsSummary({ carts, onOpenCart, compact = false }: {
@@ -13,7 +14,10 @@ export function CustomerCartsSummary({ carts, onOpenCart, compact = false }: {
 }) {
   return <div className={`customer-carts-overview${compact ? ' is-compact' : ''}`}>
     {carts.map(cart => <section className="customer-carts-store" key={cart.store.storeSlug} aria-label={`Cart at ${cart.store.name}`}>
-      <div className="customer-carts-store-heading"><h3>{cart.store.name}</h3>{!compact && <span>{customerCartsItemCount([cart])} {customerCartsItemCount([cart]) === 1 ? 'item' : 'items'}</span>}</div>
+      {!compact && <StoreImage src={cart.store.bannerUrl} alt={`Banner for ${cart.store.name}`} className="w-full h-24 object-cover" />}
+      <div className="customer-carts-store-heading"><h3 className="flex items-center gap-2">
+        {!compact && <CustomerStoreLogo store={cart.store} className="size-9" />}{cart.store.name}
+      </h3>{!compact && <span>{customerCartsItemCount([cart])} {customerCartsItemCount([cart]) === 1 ? 'item' : 'items'}</span>}</div>
       <ul>{cart.items.map(line => <li key={line.itemId}>
         <span className="customer-carts-item-image"><ProductImage src={line.imageUrl} name={line.name ?? 'Product'} english /></span>
         <span className="customer-carts-item-name"><strong>{line.name ?? 'Product no longer available'}</strong><small>{compact ? `Quantity: ${line.quantity}` : `${line.quantity} × ${formatCustomerMoney(line.unitPrice)}`}</small></span>

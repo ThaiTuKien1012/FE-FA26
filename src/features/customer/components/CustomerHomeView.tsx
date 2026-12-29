@@ -1,6 +1,6 @@
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
 import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, SearchX, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
@@ -27,6 +27,21 @@ import '../customer-freshora.css';
 
 type Props = CustomerNavigation & { initialStoreSlug?: string | null; onSelectStore: (storeSlug: string) => void; onProduct: (storeSlug: string, productId: number, source?: InteractionSource) => void; onBundle: (storeSlug: string, blockNo: number, source?: InteractionSource) => void; onCartForStore: (storeSlug: string | null) => void };
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+
+const revealSuggestionFocus = (node: HTMLElement) =>
+  node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+
+// A refresh or sideways scroll can move the focused Add button out of view between keystrokes.
+function guardSuggestionAdd(event: KeyboardEvent<HTMLElement>) {
+  const button = event.target;
+  if (event.key !== 'Enter' || !(button instanceof HTMLButtonElement) || !button.matches('.fm-add-cart')) return;
+  const rect = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  if (!button.contains(hit)) {
+    event.preventDefault();
+    revealSuggestionFocus(button);
+  } else if (event.repeat) event.preventDefault();
+}
 
 export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, onProduct, onBundle, onCart, onCartForStore, initialStoreSlug, onSelectStore }: Props) {
   const home = useCustomerHome(initialStoreSlug);
@@ -84,23 +99,26 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const toggleLink = <button type="button" className="customer-suggestion-link" ref={toggleRef} onClick={() => { focusToggle.current = true; suggestions.toggle(); }}>
     {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
   </button>;
-  // Focus after a suggestion card goes away: the next Add button, else another one, else the product list title.
-  const focusAfterCard = (card?: Element | null) => {
-    const addIn = (node: Element | null | undefined) => node?.querySelector<HTMLElement>('.fm-add-cart:not(:disabled)');
-    let target: HTMLElement | null | undefined;
-    for (let next = card?.nextElementSibling; next && !target; next = next.nextElementSibling) target = addIn(next);
-    for (let previous = card?.previousElementSibling; previous && !target; previous = previous.previousElementSibling) target = addIn(previous);
-    target ??= [...document.querySelectorAll<HTMLElement>('[data-suggestion] .fm-add-cart:not(:disabled)')].find(button => !card?.contains(button));
-    (target ?? document.getElementById('fm-products-title'))?.focus({ preventScroll: true });
-  };
-  const keepSuggestionFocus = useCallback((node: HTMLDivElement | null) => () => {
-    if (!node?.contains(document.activeElement)) return;
-    const id = node.dataset.suggestion;
+  // Capture the row before React removes the card. Other rows are never Add targets.
+  const keepSuggestionFocus = useCallback((card: HTMLDivElement | null) => () => {
+    if (!card?.contains(document.activeElement)) return;
+    const row = card.parentElement;
+    const section = card.closest('section');
+    if (!row || !section) return;
+    const index = Array.from(row.children).indexOf(card);
+    const headings: HTMLElement[] = [];
+    for (let next = section.nextElementSibling; next; next = next.nextElementSibling) {
+      const heading = next.querySelector('h2');
+      if (heading) headings.push(heading);
+    }
     queueMicrotask(() => {
       if (document.activeElement !== document.body) return;
-      // A refresh can move a product to the other section: follow it there, and into view.
-      const moved = document.querySelector<HTMLElement>(`[data-suggestion="${id}"] .fm-add-cart:not(:disabled)`);
-      if (moved) moved.focus(); else focusAfterCard();
+      const buttons = row.isConnected ? row.querySelectorAll<HTMLButtonElement>('.fm-add-cart:not(:disabled)') : [];
+      const target = buttons[Math.min(index, buttons.length - 1)] ?? headings.find(node => node.getClientRects().length);
+      if (!target) return;
+      if (target.tagName === 'H2') target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      revealSuggestionFocus(target);
     });
   }, []);
   const hasForYou = Boolean(suggestions.data?.forYou.length);
@@ -108,7 +126,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
     const withToggle = type === (hasForYou ? 'FOR_YOU' : 'BUY_AGAIN');
-    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title}>
+    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={guardSuggestionAdd}>
       <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2>{withToggle && toggleLink}</div>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };
@@ -118,10 +136,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <ProductCard product={product} note={row.reason} blocked={cart.blocked} keepFocusable iconOnlyAdd english showQuantityBadge={false}
               quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
               onOpen={() => { recordCustomerInteraction(user, 'CLICK', source); onProduct(storeSlug, product.productId, source); }}
-              onAdd={() => {
-                focusAfterCard(document.querySelector(`section[aria-label="${title}"] [data-suggestion="${product.productId}"]`));
-                addProduct(product, source);
-              }} />
+              onAdd={() => addProduct(product, source)} />
           </div>;
         })}
       </CustomerProductRow>

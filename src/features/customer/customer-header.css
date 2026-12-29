@@ -55,3 +55,7 @@
   .customer-header .fm-search>button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
 @media(max-width:359px){.customer-header .fm-logo [data-brand-variant]>span:last-child{display:none}}
+
+@media(max-width:760px){
+  body:has(.customer-header .customer-sign-in) [data-session-toast]{top:auto;bottom:max(16px,env(safe-area-inset-bottom))}
+}
