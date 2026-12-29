@@ -31,16 +31,20 @@ const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ b
 const revealSuggestionFocus = (node: HTMLElement) =>
   node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
 
-// A refresh or sideways scroll can move the focused Add button out of view between keystrokes.
+// A refresh or a scroll can move the focused Add button out of view between keystrokes.
+// Enter activates a button on key down, Space on key up, so both events are guarded.
 function guardSuggestionAdd(event: KeyboardEvent<HTMLElement>) {
   const button = event.target;
-  if (event.key !== 'Enter' || !(button instanceof HTMLButtonElement) || !button.matches('.fm-add-cart')) return;
+  if ((event.key !== 'Enter' && event.key !== ' ') || !(button instanceof HTMLButtonElement) || !button.matches('.fm-add-cart')) return;
   const rect = button.getBoundingClientRect();
   const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
   if (!button.contains(hit)) {
     event.preventDefault();
+    button.dataset.unseen = '';
     revealSuggestionFocus(button);
-  } else if (event.repeat) event.preventDefault();
+  } else if (event.repeat || (event.type === 'keyup' && 'unseen' in button.dataset)) event.preventDefault();
+  // The press that only revealed the button must not add on release.
+  if (event.type === 'keyup') delete button.dataset.unseen;
 }
 
 export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, onProduct, onBundle, onCart, onCartForStore, initialStoreSlug, onSelectStore }: Props) {
@@ -126,7 +130,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
     const withToggle = type === (hasForYou ? 'FOR_YOU' : 'BUY_AGAIN');
-    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={guardSuggestionAdd}>
+    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={guardSuggestionAdd} onKeyUp={guardSuggestionAdd}>
       <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2>{withToggle && toggleLink}</div>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };

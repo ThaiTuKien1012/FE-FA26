@@ -66,7 +66,8 @@ try {
 
   await page.unroute('**/' + store + '/cart/items');
   await page.unroute('**/' + store + '/suggestions');
-  const product = await (await page.request.get(origin + '/api/storefront/' + store + '/products/1')).json();
+  // Any real product of this Store is a valid card template; its ids differ from one database to another.
+  const product = (await (await page.request.get(origin + '/api/storefront/' + store + '/products?pageSize=1')).json()).items[0];
   const rows = Array.from({ length: 7 }, (_, index) => ({
     product: { ...product, productId: index + 1, name: 'Keyboard ' + index }, reason: 'Fixture',
   }));
@@ -110,8 +111,21 @@ try {
       await page.keyboard.press('Enter');
       assert(await visibleFocus(target), 'Enter reveals the hidden button without activating it');
       assert.deepEqual(writes, [count]);
+      // Space is what a shopper presses to page down, and it activates a focused button on key up.
+      for (const hide of [
+        () => section.locator('.customer-row').evaluate(row => row.scrollTo({ left: 0, behavior: 'instant' })),
+        () => page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' })),
+      ]) {
+        await hide();
+        assert.equal(await visibleFocus(target), false);
+        await page.keyboard.press('Space');
+        assert(await visibleFocus(target), 'Space reveals the hidden button without activating it');
+        await page.waitForLoadState('networkidle');
+        assert.deepEqual(writes, [count]);
+      }
     }
-    await page.keyboard.press('Enter');
+    // A visible button still works with either key.
+    await page.keyboard.press(section === repeat ? 'Space' : 'Enter');
     if (count > 1) {
       await page.waitForFunction(n => document.querySelectorAll('[data-suggestion]').length === n, count - 1);
       await page.getByRole('button', { name: 'Open cart (2)' }).waitFor();

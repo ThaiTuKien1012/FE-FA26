@@ -185,10 +185,10 @@ try {
   await page.evaluate('history.pushState({}, "", "/cart"); window.dispatchEvent(new PopStateEvent("popstate"))');
   await until('location.pathname === "/cart" && document.querySelector(".customer-carts-overview")?.innerText.includes("Bread from A")', 'all carts page');
   assert.equal(await page.evaluate('document.querySelector(".customer-carts-overview").innerText.includes("Milk from B")'), true);
-  await until(`['logo', 'banner'].every(kind => document.querySelector('.customer-carts-overview:not(.is-compact) img[src="/fixture/' + kind + '.svg"]')?.naturalWidth === 180)`, 'signed-in carts display the Store logo and banner');
+  await until(`document.querySelector('.customer-carts-overview:not(.is-compact) img[src="/fixture/logo.svg"]')?.naturalWidth === 180`, 'signed-in carts display the Store logo');
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.customer-carts-overview:not(.is-compact) .customer-carts-store')].map(store =>
     [...store.querySelectorAll('img[src^="/fixture/"]')].map(img => img.alt).sort())`),
-    [['Banner for Demo Store A', 'Logo for Demo Store A'], []], 'images belong to the correct Store');
+    [['Logo for Demo Store A'], []], 'only the logo, on the correct Store');
   await page.evaluate('document.querySelector(".customer-carts-store button").click()');
   await until('location.pathname + location.search === "/cart?store=demo-a" && document.querySelector(".customer-cart-items")?.innerText.includes("Bread from A")', 'Store A cart editor');
   assert.equal(await page.evaluate('document.querySelector(".customer-cart-items").innerText.includes("Milk from B")'), false);
