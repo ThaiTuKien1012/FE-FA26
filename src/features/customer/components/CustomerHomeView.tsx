@@ -135,12 +135,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </div>}
         </div>
         <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
-        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
-        {personalised && <div className={`${containerClass} freshora-shell`}>
-          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} onClick={suggestions.toggle}>
-            {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
-          </button>
-        </div>}
         {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
         <div className="freshora-store-menu-wrap">
           <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
@@ -186,6 +180,12 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
           <div className="fm-products-grid customer-product-grid freshora-products-grid freshora-hot-grid">{banners.map(hotCard)}</div>
         </section>}
+        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
+        {personalised && <div className={`${containerClass} freshora-shell`}>
+          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} onClick={suggestions.toggle}>
+            {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
+          </button>
+        </div>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
           <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src={defaultStoreImage(selectedStore?.industry)} alt="" loading="lazy" /></div>
