@@ -364,9 +364,17 @@ try {
 
   const guestStorefront = 'location.pathname==="/customer-home" && !location.search && !!document.querySelector(".customer-home .customer-sign-in") && !document.querySelector("dialog[open]")';
   await clickText('Account menu');
+  await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await clickText('Sign out');
   await until(guestStorefront, 'Guest Storefront after customer logout');
   await has('Signed out successfully.');
+  assert.equal(await page.evaluate(`(() => {
+    const signIn = document.querySelector('.customer-sign-in');
+    const button = signIn.getBoundingClientRect();
+    const toast = document.querySelector('[data-session-toast]').getBoundingClientRect();
+    return (toast.top >= button.bottom || toast.bottom <= button.top) &&
+      signIn.contains(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2));
+  })()`), true, 'Sign in stays unobstructed during the phone sign-out notice');
   assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
   checks.push('End-Customer logout returns to Guest Storefront with success notice');
 

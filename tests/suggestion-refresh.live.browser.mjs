@@ -41,7 +41,7 @@ try {
     const { productId } = route.request().postDataJSON();
     added.resolve();
     await release.promise;
-    await route.fulfill({ json: { ...cart, version: Number(cart.version) + 1, items: [{ productId, quantity: 1 }] } });
+    await route.fulfill({ json: { ...cart, version: Number(cart.version) + 1, items: [{ itemId: productId, productId, quantity: 1 }] } });
   });
   await page.route('**/' + store + '/suggestions', async route => {
     refresh.resolve();
@@ -63,6 +63,61 @@ try {
   assert(await page.locator('#fm-products-title').evaluate(node => node === document.activeElement),
     'keep focus when the refresh fails');
   assert.equal(await page.getByRole('button', { name: 'Turn off suggestions' }).count(), 0, 'no section, no link');
+
+  await page.unroute('**/' + store + '/cart/items');
+  await page.unroute('**/' + store + '/suggestions');
+  const product = await (await page.request.get(origin + '/api/storefront/' + store + '/products/1')).json();
+  const rows = Array.from({ length: 7 }, (_, index) => ({
+    product: { ...product, productId: index + 1, name: 'Keyboard ' + index }, reason: 'Fixture',
+  }));
+  const writes = [];
+  let results;
+  await page.route('**/' + store + '/suggestions', route => route.fulfill({ json: results }));
+  await page.route('**/' + store + '/cart/items', async route => {
+    const { productId } = route.request().postDataJSON();
+    writes.push(productId);
+    const items = writes.map(id => ({ itemId: id, productId: id, quantity: 1 }));
+    await route.fulfill({ json: { ...cart, version: Number(cart.version) + writes.length, items } });
+  });
+  const visibleFocus = locator => locator.evaluate(node => {
+    const r = node.getBoundingClientRect();
+    const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    const row = node.closest('.customer-row')?.getBoundingClientRect();
+    return document.activeElement === node && r.top >= 0 && r.bottom <= innerHeight &&
+      r.left >= 0 && r.right <= innerWidth && (!row || (r.left >= row.left && r.right <= row.right)) && node.contains(hit);
+  });
+  for (const [width, section, count] of [[1440, repeat, 1], [390, direct, 1], [390, repeat, 6], [390, direct, 6]]) {
+    const items = rows.slice(0, count);
+    results = section === repeat ? { forYou: rows.slice(6), buyAgain: items } : { forYou: items, buyAgain: rows.slice(6) };
+    await page.setViewportSize({ width, height: 844 });
+    await page.goto(origin + '/customer-home?store=' + store, { waitUntil: 'networkidle' });
+    const buttons = section.locator('.fm-add-cart');
+    assert.equal(await buttons.count(), count);
+    assert(await repeat.evaluate(node => node.nextElementSibling.id === 'fm-products'));
+    const title = await section.evaluate(node => node.nextElementSibling.querySelector('h2').textContent);
+    const target = count === 1 ? page.getByRole('heading', { name: title, exact: true }) : buttons.last();
+    await buttons.last().scrollIntoViewIfNeeded();
+    await buttons.last().focus();
+    writes.length = 0;
+    await page.keyboard.press('Enter');
+    await page.getByLabel('Item added to cart').waitFor();
+    await page.waitForLoadState('networkidle');
+    assert(await visibleFocus(target), 'focus is on screen and uncovered in ' + width + 'px after adding from ' + count + ' cards');
+    if (count > 1) {
+      // A horizontal scroll between keystrokes must not turn Enter into a blind purchase.
+      await section.locator('.customer-row').evaluate(row => row.scrollTo({ left: 0, behavior: 'instant' }));
+      assert.equal(await visibleFocus(target), false);
+      await page.keyboard.press('Enter');
+      assert(await visibleFocus(target), 'Enter reveals the hidden button without activating it');
+      assert.deepEqual(writes, [count]);
+    }
+    await page.keyboard.press('Enter');
+    if (count > 1) {
+      await page.waitForFunction(n => document.querySelectorAll('[data-suggestion]').length === n, count - 1);
+      await page.getByRole('button', { name: 'Open cart (2)' }).waitFor();
+    }
+    assert.deepEqual(writes, count === 1 ? [1] : [count, count - 1]);
+  }
 } finally {
   await browser.close();
 }

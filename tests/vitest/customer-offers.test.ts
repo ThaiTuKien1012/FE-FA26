@@ -48,6 +48,21 @@ describe('customer offers (FR-09.6)', () => {
     expect(customerOfferLabel({ ...offer, referencePrice: 1000000, promotionalPrice: 996000, discountAmount: 4000 }).replace(/\u00a0/g, ' ')).toBe('-4.000 ₫');
   });
 
+  for (const kind of ['product', 'combo']) {
+    it(`reserves -100% for a free ${kind}`, () => {
+      const render = (promotionalPrice: number) => {
+        const promotion = { ...offer, promotionalPrice, discountAmount: 31000 - promotionalPrice };
+        return text(renderToStaticMarkup(kind === 'product'
+          ? createElement(ProductCard, { product: product(1, { promotion }), quantity: 0, onOpen: nothing })
+          : createElement(CustomerComboCard, { storeSlug: 's', blocked: false, onAdd: nothing, onOpen: nothing,
+            onProduct: nothing, placement: bundle([product(1, { sellingPrice: 15000 }), product(2, { sellingPrice: 16000 })], promotion) })));
+      };
+      expect(render(0)).toContain('-100%');
+      expect(render(150)).toContain('-30.850 ₫');
+      expect(render(150)).not.toContain('-100%');
+    });
+  }
+
   it('shows the new price, the old price and the label on product cards with an offer', () => {
     const card = (item: StoreProduct) => renderToStaticMarkup(createElement(ProductCard, { product: item, quantity: 0, onOpen: nothing }));
     const banner = (item: StoreProduct) => renderToStaticMarkup(createElement(CustomerFeaturedBanners, { storeSlug: 's', onProduct: nothing,

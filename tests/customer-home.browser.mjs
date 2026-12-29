@@ -56,16 +56,19 @@ class CDP {
 let page, closing = false;
 const calls = [], unexpected = [], errors = [], checks = [], cartWrites = [];
 // `stores`, `productsStatus` and `bundle` bend the shared fixture for the empty/error/partial/bundle states only.
-const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false, allZones: false, extraStores: false, homeStatus: 200, placements: false, highlights: false };
+const state = { mixedCategories: false, role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false, allZones: false, extraStores: false, homeStatus: 200, placements: false, highlights: false };
 function allZoneFixtures() {
   const product = (id, extra = {}) => ({ ...STOREFRONT_PRODUCT, productId: id, name: `Fixture product ${id}`, imageUrl: '/images/catalogue-2026/oat-milk.png', ...extra });
   const placement = (type, blockNo, products, extra = {}) => ({ type, blockNo, startPosition: blockNo + 2, products, ...extra });
   return [
+    ...['EXPIRY', 'SEASONAL', 'STOCK', 'PROMOTION'].map((name, index) => ({
+      name, placements: [placement(name, 1, [product(940 + index), product(930 + index)])],
+    })),
     { name: 'FBT', placements: [placement('FBT', 3, [product(901), product(902)])] },
     { name: 'BANNER', placements: [placement('BANNER', 2, [product(903), product(904)])] },
     { name: 'CROSS_SELL', placements: [placement('CROSS_SELL', 1, [product(905), product(906)])] },
     { name: 'BUNDLE', placements: Array.from({ length: 6 }, (_, i) => placement('BUNDLE', i + 1,
-      i === 2 ? [] : [product(910 + i, i === 1 ? { availability: 'OUT_OF_STOCK' } : {})], i === 3 ? {} : { bundleKey: `fixture-key-${i}` })) },
+      i === 2 ? [] : i === 0 ? [product(910), product(917), product(916)] : [product(910 + i, i === 1 ? { availability: 'OUT_OF_STOCK' } : {})], i === 3 ? {} : { bundleKey: `fixture-key-${i}` })) },
   ];
 }
 const pixelPng = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVQIHWP4z8DwHwAFgAI/ScLbtAAAAABJRU5ErkJggg==';
@@ -146,6 +149,10 @@ async function fixture({ requestId, request }) {
   }
   else if (front = storefrontFixture(url.pathname, request.method, state.storefront, state.placements ? origin : undefined, state.highlights ? origin : undefined)) {
     responseCode = front.status; body = front.body;
+    if (state.mixedCategories && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/products`) {
+      const pantry = { ...STOREFRONT_PRODUCT, productId: 503, name: 'Fixture rice', category: { categoryId: 8, name: 'Pantry' } };
+      body = { ...body, items: [STOREFRONT_PRODUCT, pantry], totalElements: 2 };
+    }
     if (state.bundle && url.pathname === `/api/storefront/${STOREFRONT_SLUG}/products` && url.searchParams.get('pageSize') === '100') {
       const page = Number(url.searchParams.get('page'));
       const item = page === 0 ? STOREFRONT_PRODUCT : { ...STOREFRONT_PRODUCT, productId: 503, category: { categoryId: 8, name: 'Pantry' } };
@@ -237,6 +244,7 @@ try {
   state.storefront = STOREFRONT_STORE;
 
   // 3. Navigation from the home.
+  state.mixedCategories = true;
   await openHome();
   await ready();
   await clickText('Stores');
@@ -244,7 +252,11 @@ try {
   await until(`location.pathname + location.search === "${storeHome}"`, 'picking a Store opens its home');
   await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading');
   await clickText('Categories');
+  await until(`document.querySelector('#fm-products').innerText.includes('Fixture rice')`, 'the other category is present before filtering');
   await clickText('Dairy');
+  await until(`document.querySelectorAll('${card}').length === 1`, 'only the Dairy product remains');
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('${card}')].map(node => Number(node.dataset.productId))`), [STOREFRONT_PRODUCT_ID]);
+  state.mixedCategories = false;
   await until("document.querySelector('.catalog-active-filters')?.innerText.includes('Dairy') && document.querySelector('#fm-products').innerText.includes('Fixture oat milk')", 'selected Store category');
   assert.ok(calls.some(call => call.path === `/api/storefront/${STOREFRONT_SLUG}/products`), 'The category filters the Store catalogue');
   await saveEvidence('after-store-category');
@@ -280,6 +292,8 @@ try {
   await until('document.querySelector("#home-title")?.textContent === "Fixture Store" && !document.querySelector(".customer-loading")', 'Store shown despite product failure');
   await until('!!document.querySelector("#fm-main [role=alert]")', 'a partial failure is reported to the shopper');
   state.productsStatus = 200;
+  await clickText('Try again'); await ready();
+  await until('!document.querySelector("#fm-main [role=alert]")', 'product failure notice clears on recovery');
   checks.push('Empty, error + retry and partial-failure states');
 
   // 4c. Combos come from the BUNDLE placements of the Store homepage.
@@ -313,6 +327,22 @@ try {
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles .customer-combo-card')].map(block=>({no:Number(block.dataset.placement),disabled:block.querySelector('.customer-combo-card-actions button').disabled}))`),
     [1, 2, 3, 5, 6].map(no => ({ no, disabled: no === 2 || no === 3 })), 'Combos in server order; out-of-stock and empty blocks stay visible with disabled actions; no four-bundle cutoff');
   assert.equal(await page.evaluate(`[...document.querySelectorAll('.customer-combo-card [data-product-id], #fm-bundles li')].some(node => /Fixture product (901|902|905|906)/.test(node.textContent))`), false, 'FBT/CROSS_SELL never use the whole-bundle card');
+  const assertLayout = async () => {
+    const expected = allZoneFixtures().filter(zone => !['FBT', 'CROSS_SELL'].includes(zone.name)).map(zone => ({
+      name: zone.name,
+      blocks: zone.name === 'BUNDLE' ? zone.placements.filter(block => block.bundleKey || block.products.length >= 2)
+        .map(block => ({ no: block.blockNo, ids: block.products.map(product => product.productId) })) : [],
+      ids: zone.name === 'BUNDLE' ? [] : zone.placements.flatMap(block => block.products.map(product => product.productId)),
+    }));
+    assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('main > section[data-module]')].map(section => ({
+      name: section.dataset.module,
+      blocks: [...section.querySelectorAll('[data-combo]')].map(card => ({
+        no: Number(card.dataset.placement), ids: [...card.querySelectorAll('li[data-product-id]')].map(item => Number(item.dataset.productId))
+      })),
+      ids: [...section.querySelectorAll('.fm-product[data-product-id]')].map(item => Number(item.dataset.productId))
+    }))`), expected, 'home sections, combo blocks and their products follow the API order');
+  };
+  await assertLayout();
   await saveEvidence('after-clean-recommendations');
   await page.evaluate("document.querySelector('#fm-banner .fm-picture-button').click()");
   await until('location.pathname === "/product/903"', 'banner detail navigation');
@@ -323,6 +353,7 @@ try {
   await until('location.pathname === "/product/906"', 'cross-sell detail navigation');
   for (const width of [320, 390, 768, 1440]) {
     await openEighth(width);
+    await assertLayout();
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Complete layouts fit ${width}px`);
     if (width === 390) {
       await page.evaluate("document.querySelector('.customer-combo-card').scrollIntoView()");
@@ -334,7 +365,11 @@ try {
   await hasNot('Private layout capacity');
   assert.equal(await page.evaluate('document.querySelectorAll("[data-module]").length'), 0, 'No catalogue substituted as campaign recommendations');
   await until('!!document.querySelector("#fm-main [role=alert]")', 'a failed Store layout is reported to the shopper');
-  state.homeStatus = 200; await clickText('Try again'); await ready();
+  await has('We could not load this store’s offers and picks.');
+  state.homeStatus = 200; state.allZones = true;
+  await clickText('Try again'); await ready();
+  await until(`!document.querySelector('#fm-main [role=alert]') && !!document.querySelector('#fm-bundles .customer-combo-card') && !!document.querySelector('#fm-banner .fm-product')`, '503 alert disappears and both sections return');
+  await assertLayout();
   checks.push('Shown zones, eighth Store, six bundle blocks, empty/missing-key blocks, banner/cross-sell detail links, 503 recovery, 320/390/768/1440px');
 
   // A campaign changes while the shopper remains on the page: returning to the tab
