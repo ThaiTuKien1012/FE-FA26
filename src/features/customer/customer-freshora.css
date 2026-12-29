@@ -363,3 +363,5 @@
 @media(max-width:800px){.freshora-home .customer-row.freshora-products-grid{--row-columns:2}}
 @media(max-width:600px){.freshora-home .customer-row.freshora-products-grid{--row-gap:10px}
 .customer-row.is-single .fm-product-picture{width:128px;min-height:150px}}
+.freshora-home .customer-empty-icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#f1f7ea;color:#06494d}
+.freshora-home .customer-empty-state .customer-button{min-height:44px;background:#bdf078;color:#06494d;font-size:14px}

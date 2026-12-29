@@ -127,7 +127,7 @@ export function CustomerCheckoutReview({ store, available, cartVersion, blockerI
       <div className="fixed right-4 top-4 z-[1100] flex w-[min(480px,calc(100%-2rem))] items-start gap-2.5 rounded-xl border border-[#E8D0D0] bg-[#F8EEEE] p-3.5 text-sm leading-5 text-[#A63D40] shadow-lg">
         <AlertCircle size={20} aria-hidden="true" className="shrink-0" />
         <p role="alert" className="min-w-0 flex-1">{error}</p>
-        <button type="button" aria-label="Dismiss checkout notification" onClick={() => setError('')} className="grid h-8 w-8 shrink-0 place-items-center rounded-lg hover:bg-black/5 focus-visible:outline-2">
+        <button type="button" aria-label="Dismiss checkout notification" onClick={() => setError('')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-black/5 focus-visible:outline-2">
           <X size={16} aria-hidden="true" />
         </button>
       </div>,

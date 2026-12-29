@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, SearchX, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
@@ -198,7 +198,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <button type="button" onClick={home.reset}>Clear filters <X size={13} aria-hidden="true" /></button>
           </div>}
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
-          {!filtered.length && <div className="customer-empty-state"><h3>{home.products.length === 0 ? 'No products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
+          {!filtered.length && <div className="customer-empty-state"><span className="customer-empty-icon"><SearchX size={24} aria-hidden="true" /></span><h3>{home.products.length === 0 ? 'No products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
           {home.totalPages > 1 && <nav className="customer-home-pagination" aria-label="Product pages">
             <button disabled={home.page === 1} onClick={() => home.setPage(home.page - 1)} aria-label="Previous page"><ArrowLeft size={17} /> Previous</button>
             <span aria-live="polite">Page {home.page} of {home.totalPages}</span>

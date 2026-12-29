@@ -61,19 +61,16 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
 
   return <div className="customer-shopping customer-orders" lang="en">
     <CustomerHeader {...navigation} storeSlug={store} stores={availableStores}
-      cartCount={store && customer ? cart.count : null} openCart={navigation.onCart} />
+      cartCount={store && customer ? cart.count : null} openCart={navigation.onCart}
+      onPickStore={slug => window.location.assign(customerOrdersPath(slug))} />
     <main className={`${containerClass} customer-orders-main`}>
-      <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>
-      <h1 className="customer-orders-title">{rawId !== null ? 'Order details' : 'My orders'}</h1>
-      {store && <div className="customer-orders-context">
-        {rawId !== null && <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>}
-        {customer && <label>Store<select value={store} onChange={event => window.location.assign(customerOrdersPath(event.target.value))}>
-          {!hasCurrentStore && <option value={store}>This store</option>}
-          {availableStores.map(item => <option key={item.storeSlug} value={item.storeSlug}>{item.name}</option>)}
-        </select></label>}
+      {rawId === null && <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>}
+      {store && rawId !== null && <div className="customer-orders-context">
+        <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>
       </div>}
+      <h1 className="customer-orders-title">{rawId !== null ? 'Order details' : 'My orders'}</h1>
       {!customer ? <section className={`${panel} grid justify-items-center gap-4 py-12 text-center`}>
-        <Package size={36} className="text-[#088178]" aria-hidden="true" />
+        <Package size={36} className="text-[#06494d]" aria-hidden="true" />
         <h2 className="text-xl font-semibold">Sign in to view your orders</h2>
         <button type="button" className={link} onClick={navigation.onLogin}>Sign in</button>
       </section> : !store ? <section className="customer-orders-stores">
@@ -98,19 +95,19 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         history.loading ? <StoreMessage text="Loading orders…" />
         : history.error ? <StoreMessage text={history.error.status === 404 ? 'Orders are unavailable for this store.' : 'Could not load your orders.'} retry={history.reload} />
         : history.data && <section className="customer-orders-history" aria-label="Order history">
-          <div className="customer-orders-section-title"><span className="customer-orders-eyebrow">ORDER HISTORY</span><h2>Your orders</h2></div>
           {history.data.rows.length ? <ul className="customer-orders-list">
             {history.data.rows.map(row => <li className="customer-orders-row" key={row.orderId}>
-              <div className="customer-orders-row-top"><div><h3>Order #{row.orderId}</h3>
+              <div className="customer-orders-row-id"><h2>Order #{row.orderId}</h2>
                 <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time></div>
-                <strong>{money(row.totalAmount)}</strong></div>
-              <div className="customer-orders-row-bottom"><dl><OrderStatuses order={row} /></dl>
-                <a href={customerOrdersPath(store, row.orderId, page)} aria-label={`View details for order #${row.orderId}`}>View order <ArrowRight size={17} aria-hidden="true" /></a></div>
+              <strong className="customer-orders-row-total">{money(row.totalAmount)}</strong>
+              <dl className="customer-orders-row-status"><OrderStatuses order={row} /></dl>
+              <a href={customerOrdersPath(store, row.orderId, page)} aria-label={`View details for order #${row.orderId}`}>View order <ArrowRight size={17} aria-hidden="true" /></a>
             </li>)}
-          </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={35} strokeWidth={1.5} aria-hidden="true" /></span><h3>{page > 0 ? 'No orders on this page' : 'No orders yet'}</h3>
-            <p>{page > 0 ? 'Go back to see your earlier orders.' : `When you order from ${selectedStore?.name ?? 'this store'}, you’ll find it here.`}</p>
-            {page === 0 && <a href={store ? `/customer-home?store=${encodeURIComponent(store)}` : '/customer-home'}>Explore this store <ArrowRight size={17} /></a>}</section>}
-          {(page > 0 || history.data.hasNext) && <nav aria-label="Order history pagination" className="mt-5 flex flex-wrap items-center gap-3">
+          </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span>
+            <h2>{page > 0 ? 'No orders on this page.' : `No orders yet at ${selectedStore?.name ?? 'this store'}.`}</h2>
+            {page > 0 ? <a href={customerOrdersPath(store, null, page - 1)}>Previous page</a>
+              : <a href={`/customer-home?store=${encodeURIComponent(store)}`}>Explore this store <ArrowRight size={17} aria-hidden="true" /></a>}</section>}
+          {history.data.rows.length > 0 && (page > 0 || history.data.hasNext) && <nav aria-label="Order history pagination" className="mt-5 flex flex-wrap items-center gap-3">
             {page > 0 && <a className={link} href={customerOrdersPath(store, null, page - 1)}>Previous</a>}
             <span className={muted}>Page {page + 1}</span>
             {history.data.hasNext && <a className={link} href={customerOrdersPath(store, null, page + 1)}>Next</a>}
@@ -243,8 +240,8 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
           <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div><dt className={muted}>Quantity</dt><dd>{item.quantity}</dd></div>
             <div><dt className={muted}>Unit price</dt><dd>{money(item.unitPrice)}</dd></div>
-            <div><dt className={muted}>Discount</dt><dd>{money(item.discountAmount)}</dd></div>
-            <div><dt className={muted}>Line total</dt><dd className="font-semibold">{money(item.lineTotal)}</dd></div>
+            {item.discountAmount > 0 && <div><dt className={muted}>Discount</dt><dd>{money(item.discountAmount)}</dd></div>}
+            <div className="sm:col-start-4"><dt className={muted}>Line total</dt><dd className="font-semibold">{money(item.lineTotal)}</dd></div>
           </dl>
         </li>)}
       </ul>

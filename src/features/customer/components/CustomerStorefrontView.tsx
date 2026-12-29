@@ -231,12 +231,15 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
                 className="customer-store-filter-select">
                 <option value="name">Name A–Z</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
               </select>
-              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Clear search</button>}
+              {search && !(products.data && !visible.length) && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Clear search</button>}
             </div>
             {search && <p className="customer-store-search-note">Results for “{search}”</p>}
             {products.loading && <p role="status">Loading products…</p>}
             {products.error && <StoreMessage text={products.error.message} retry={products.reload} />}
-            {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />No products found.</p>}
+            {products.data && !visible.length && <div className="flex flex-col items-center gap-3 rounded-xl bg-white p-8 text-center text-[#06494d]">
+              <Package size={24} aria-hidden="true" /><p role="status">No products found.</p>
+              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="min-h-11 rounded-[10px] bg-[#bdf078] px-4 text-sm font-bold">Clear search</button>}
+            </div>}
             <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>
             {products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
               <nav aria-label="Product pages" className="customer-store-pagination">

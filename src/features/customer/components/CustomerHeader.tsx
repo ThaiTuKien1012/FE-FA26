@@ -37,6 +37,8 @@ interface CustomerHeaderProps {
   user?: AuthUser | null;
   onProfile?: () => void;
   onLogout?: () => void;
+  /** What the Store picker opens, when it is not that Store's home. */
+  onPickStore?: (storeSlug: string) => void;
   menuOpen?: boolean;
   onToggleMenu?: () => void;
   english?: boolean;
@@ -61,7 +63,7 @@ function LoadedStorePicker(props: Omit<Parameters<typeof StorePicker>[0], 'store
   return <StorePicker {...props} stores={stores.data ?? []} />;
 }
 
-export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stores, onStore, cartCount, openCart, onLogin, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, searchSuggestions = [], onSuggestionSelect }: CustomerHeaderProps) {
+export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stores, onStore, cartCount, openCart, onLogin, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, searchSuggestions = [], onSuggestionSelect, onPickStore }: CustomerHeaderProps) {
   const [searchFocused, setSearchFocused] = useState(false);
   const [draft, setDraft] = useState('');
   const value = setQuery ? query : draft;
@@ -74,7 +76,7 @@ export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stor
   };
   // Only the home has the product list that suggestions come from.
   const suggesting = Boolean(setQuery) && searchFocused && value.trim() !== '';
-  const picker = { storeSlug, onStore, english };
+  const picker = { storeSlug, onStore: onPickStore ?? onStore, english };
 
   return (<>
     {searchFocused && setQuery && <button type="button" tabIndex={-1} className="customer-search-backdrop" aria-label={english ? 'Close search suggestions' : 'Đóng gợi ý tìm kiếm'} onClick={() => { setSearchFocused(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} />}

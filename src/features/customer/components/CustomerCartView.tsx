@@ -31,6 +31,8 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const customer = navigation.user?.role === 'End-Customer';
   const shopperId = customer ? navigation.user?.id : null;
   const hasItems = Boolean(cart.cart?.items.length);
+  // A loaded cart with nothing in it shows one empty state instead of an empty list and a zero summary.
+  const emptyCart = cart.cart?.items.length === 0 && !cart.needsReload;
   const availability = useCustomerResource(useCallback(signal => valid && shopperId != null && hasItems
     ? customerApi.paymentMethods(storeSlug, signal) : Promise.resolve(undefined), [valid, shopperId, hasItems, storeSlug]));
   const checkoutBlocker = cart.pending ? undefined : cartCheckoutBlocker(cart.cart, cart.needsReload);
@@ -72,16 +74,16 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
             : overview.loading ? <p role="status" className="customer-cart-state">Loading your carts…</p>
             : overview.error ? <div role="alert" className="customer-cart-state">We couldn't load your carts. <button type="button" onClick={overview.reload}>Try again</button></div>
             : activeCarts.length ? <CustomerCartsSummary carts={activeCarts} onOpenCart={openStoreCart} />
-            : <div className="customer-cart-state"><p>Your carts are empty. Find something you like at a store.</p><button type="button" onClick={navigation.onHome}>Continue shopping</button></div>}
+            : <div className="customer-cart-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span><h3>Your carts are empty.</h3><button type="button" onClick={navigation.onHome}>Continue shopping</button></div>}
           {!!overview.data?.failedStores.length && <div role="alert" className="customer-cart-state">Some store carts could not be loaded. <button type="button" onClick={overview.reload}>Try again</button></div>}
         </section>
       </> : <>
         <h1 className="customer-cart-title">Shopping cart</h1>
         {!customer || cart.signInRequired ? <section className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your cart</h2><p>Your cart is saved to your account for each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></section>
         : <div className="customer-cart-layout"><section id="cart-items" className="customer-cart-items" aria-label="Items in your cart" tabIndex={-1}>
-          <div className="customer-cart-items-heading"><div><h2>Items in your cart <span>{cart.cart ? cart.count : '—'}</span></h2></div><button type="button" onClick={() => void refreshCart()} disabled={cart.pending}>Refresh</button></div>
+          <div className="customer-cart-items-heading" hidden={emptyCart}><div><h2>Items in your cart <span>{cart.cart ? cart.count : '—'}</span></h2></div><button type="button" onClick={() => void refreshCart()} disabled={cart.pending}>Refresh</button></div>
           <CustomerCartContents state={cart} onLogin={navigation.onLogin} showSubtotal={false} showSuggestions={false} onContinueShopping={() => navigation.onStore(storeSlug)} english />
-        </section><aside className="customer-cart-summary" aria-label="Cart summary"><h2>Cart summary</h2>
+        </section><aside className="customer-cart-summary" aria-label="Cart summary" hidden={emptyCart}><h2>Cart summary</h2>
           <p>{selected?.name ?? 'Your store'}</p><div><span>Items</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
           <CustomerAmountRows subtotal={cart.cart?.subtotal} savings={cart.cart?.savings} />
           <div><span>Estimated total</span><strong className="customer-cart-subtotal">{cartTotal}</strong></div>
