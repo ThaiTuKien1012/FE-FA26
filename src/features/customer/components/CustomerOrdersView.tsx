@@ -235,13 +235,13 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
     <section className={`${panel} customer-orders-detail-items`} aria-label="Order items">
       <h2 className="mb-4 text-lg font-semibold">Items</h2>
       <ul className="divide-y divide-[#e2ebe5]">
-        {order.items.map((item, index) => <li key={`${item.productId}:${item.unitPrice}:${index}`} className="grid min-w-0 gap-2 py-4 md:grid-cols-[minmax(11rem,1fr)_2fr]">
+        {order.items.map((item, index) => <li key={`${item.productId}:${item.unitPrice}:${index}`} className="grid min-w-0 gap-2 py-3 md:grid-cols-[minmax(11rem,1fr)_2fr] md:py-4">
           <h3 className="min-w-0 break-words font-semibold">{item.name}</h3>
-          <dl className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          <dl className="customer-orders-item grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div><dt className={muted}>Quantity</dt><dd>{item.quantity}</dd></div>
-            <div><dt className={muted}>Unit price</dt><dd>{money(item.unitPrice)}</dd></div>
-            {item.discountAmount > 0 && <div><dt className={muted}>Discount</dt><dd>{money(item.discountAmount)}</dd></div>}
-            <div className="sm:col-start-4"><dt className={muted}>Line total</dt><dd className="font-semibold">{money(item.lineTotal)}</dd></div>
+            <div className="customer-orders-item-price"><dt className={muted}>Unit price</dt><dd>{money(item.unitPrice)}</dd></div>
+            {item.discountAmount > 0 && <div className="customer-orders-item-discount"><dt className={muted}>Discount</dt><dd>{money(item.discountAmount)}</dd></div>}
+            <div className="customer-orders-item-total sm:col-start-4"><dt className={muted}>Line total</dt><dd className="font-semibold">{money(item.lineTotal)}</dd></div>
           </dl>
         </li>)}
       </ul>

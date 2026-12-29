@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
@@ -85,13 +85,11 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
       {product && <>
         <div className="customer-product-layout">
           <section className={`customer-product-gallery${product.promotion ? ' is-offer' : ''}`} aria-label="Product image">
-            <span className="customer-product-gallery-label">FROM {storeName}</span>
             <ProductImage src={product.imageUrl} name={product.name} className="customer-product-photo" english />
           </section>
           <section className="customer-product-purchase" aria-label="Product information">
             {product.category?.name && <span className="customer-product-category">{product.category.name}</span>}
             <h1>{product.name}</h1>
-            <button type="button" className="customer-product-store-link" onClick={() => onStore(storeSlug)}><Store size={16} /> {storeName} <ArrowRight size={15} /></button>
             <div className="customer-product-price"><strong>{money(customerProductPrice(product))}</strong><span>/ {unitNames[product.unit] ?? product.unit}</span></div>
             <CustomerOfferDetails offer={product.promotion} />
             <div className={`customer-product-stock ${product.availability === 'AVAILABLE' ? 'is-available' : 'is-unavailable'}`}><span />{product.availability === 'AVAILABLE' ? 'In stock' : 'Out of stock'}</div>

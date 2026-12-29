@@ -67,9 +67,9 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
       {(!valid || !customer || cart.signInRequired) && <button type="button" onClick={() => valid ? navigation.onStore(storeSlug) : navigation.onHome()} className="customer-cart-back"><ArrowLeft size={17} />Continue shopping</button>}
 
       {!valid ? <>
-        <h1 className="customer-cart-title">Everything in your carts</h1>
+        <h1 className="customer-cart-title" id="cart-stores-title">Everything in your carts</h1>
         <section className="customer-cart-store-section" aria-labelledby="cart-stores-title">
-          <div className="customer-cart-section-heading"><div><h2 id="cart-stores-title">{activeCarts.length ? `Items from ${activeCarts.length} ${activeCarts.length === 1 ? 'store' : 'stores'}` : 'Your carts'}</h2></div>{activeCarts.length > 0 && <span>{customerCartsItemCount(activeCarts)} items</span>}</div>
+          {activeCarts.length > 0 && <p className="customer-cart-count">{customerCartsItemCount(activeCarts)} {customerCartsItemCount(activeCarts) === 1 ? 'item' : 'items'} from {activeCarts.length} {activeCarts.length === 1 ? 'store' : 'stores'}</p>}
           {!customer ? <div className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your carts</h2><p>Your picks are saved to your account at each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></div>
             : overview.loading ? <p role="status" className="customer-cart-state">Loading your carts…</p>
             : overview.error ? <div role="alert" className="customer-cart-state">We couldn't load your carts. <button type="button" onClick={overview.reload}>Try again</button></div>
