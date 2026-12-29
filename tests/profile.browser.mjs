@@ -260,7 +260,8 @@ try {
       while (avatarReads() === beforeAvatarReads && Date.now() < deadline) await pause();
       assert.equal(avatarReads(), beforeAvatarReads + 1);
       await evaluate('document.querySelector(\'[data-purpose="user-profile-badge"] button[aria-label="Sign out"]\').click()');
-      await has('Sign in to your account');
+      await until('location.pathname === "/customer-home" && !!document.querySelector(".customer-sign-in") && !document.querySelector(\'button[aria-label="Account menu"]\')');
+      await has('Signed out successfully.');
       holdAvatar = false;
       continue;
     } else if (avatar && avatarStatus === 200) {

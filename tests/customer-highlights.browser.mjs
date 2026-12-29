@@ -1,8 +1,8 @@
 // Run with Vite serving locally: node --import tsx tests/customer-highlights.browser.mjs
 // Cold-start highlights (F09 `highlights`, PUSH_PRIORITY / SEASONAL / NEW_ARRIVALS), driven in a real (headless) browser:
-//   1. the customer home and the Store page show the three sections above the catalogue, a product only in the first section
+//   1. the customer home (also reached by the old Store address) shows the three sections after the catalogue, a product only in the first section
 //      it belongs to, with no discount labels, and nothing when the field is missing;
-//   2. a highlight card on the Store page adds to the Store cart through the versioned (If-Match) flow: a stale version (409
+//   2. a highlight card on the Store home adds to the Store cart through the versioned (If-Match) flow: a stale version (409
 //      CART_VERSION_CONFLICT) reloads the cart with a GET, the POST is not replayed, the message is shown, and the second add
 //      sends the strong version of the reloaded cart.
 // All API traffic is intercepted with fixtures, never a real backend, account or cart write.
@@ -201,39 +201,38 @@ try {
   await until(`location.pathname + location.search === "/product/511?store=${STOREFRONT_SLUG}"`, 'a highlight card opens the product in its Store');
   checks.push('Home: three highlight sections after the catalogue, first-section deduplication, no discount labels, a card opens its product');
 
-  // 1b. The Store page, opened from the Store hero action of the home.
-  await openAsGuest('/customer-home');
-  await until('!!document.querySelector(".freshora-primary-button")', 'home again');
-  await page.evaluate('document.querySelector(".freshora-primary-button").click()');
-  await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'Store page');
-  await until('!!document.querySelector("#shop-highlights")', 'cold-start highlights on the Store page');
-  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#shop-highlights h2')].map(h => h.textContent)"), titles);
-  assert.equal(await page.evaluate("document.querySelector('#shop-highlights').compareDocumentPosition(document.querySelector('#shop-products')) & 4"), 4, 'Store highlights come before the catalogue');
-  assert.equal(await page.evaluate("document.querySelectorAll('#shop-highlights .fm-product').length"), 5, 'five distinct products in the three sections');
-  await page.evaluate("document.querySelector('#shop-highlights').scrollIntoView()");
-  await until("[...document.querySelectorAll('#shop-highlights img')].every(img => img.naturalWidth > 0)", 'Store highlight images decoded');
+  // 1b. The old Store address now opens the Store's home, which shows the same three sections.
+  const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
+  await page.call('Page.navigate', { url: origin + `/storefront?store=${STOREFRONT_SLUG}` });
+  await until(`location.pathname + location.search === ${JSON.stringify(storeHome)}`, 'the Store address opens the Store home');
+  await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the Store home');
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);
+  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights on the Store home');
+  assert.equal(await page.evaluate("document.querySelectorAll('#fm-highlights .fm-product').length"), 5, 'five distinct products in the three sections');
+  await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
+  await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'Store highlight images decoded');
   await shot('store-highlights');
-  checks.push('Store page: three highlight sections above the catalogue, five distinct products, images decoded');
+  checks.push('Store address: the Store home with three highlight sections, five distinct products, images decoded');
 
   // 1c. Missing field (older backend or an active campaign) means no section.
   state.highlights = false;
   await openAsGuest('/customer-home'); await until('!!document.querySelector(".freshora-primary-button")', 'home without highlights');
   assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a home without the highlights field shows no section (missing means [])');
-  await openAsGuest(`/storefront?store=${STOREFRONT_SLUG}`); await has('Fixture Store');
-  assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a Store page without the highlights field shows no section');
+  await openAsGuest(storeHome); await has('Fixture oat milk');
+  assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a Store home without the highlights field shows no section');
   checks.push('No highlights field: no section on the home or the Store page');
 
-  // 2. A highlight card on the Store page: the existing versioned cart flow, no discount label.
+  // 2. A highlight card on the Store home: the existing versioned cart flow, no discount label.
   state.highlights = true; state.cartVersion = 0; state.cartQuantity = 0; // a fresh server cart at version 0 for this check
   await signOutLocally();
-  await openAsGuest(`/storefront?store=${STOREFRONT_SLUG}`);
+  await openAsGuest(storeHome);
   await has('Fixture Store');
   await clickText('Sign in');
   await until('location.pathname==="/login"', 'login page');
   await signInThroughForm('END_CUSTOMER');
-  await until(`location.pathname + location.search === ${JSON.stringify(`/storefront?store=${STOREFRONT_SLUG}`)}`, 'back on the Store storefront');
-  await until('!!document.querySelector("#shop-highlights .fm-product")', 'highlight cards on the Store page');
-  const honey = "[...document.querySelectorAll('#shop-highlights .fm-product')].find(card => card.innerText.includes('Mật ong nguyên chất'))";
+  await until(`location.pathname + location.search === ${JSON.stringify(storeHome)}`, 'back on the Store home');
+  await until('!!document.querySelector("#fm-highlights .fm-product")', 'highlight cards on the Store home');
+  const honey = "[...document.querySelectorAll('#fm-highlights .fm-product')].find(card => card.innerText.includes('Mật ong nguyên chất'))";
   await until(`!!(${honey}) && !${honey}.querySelector('.fm-add-cart').disabled`, 'the highlight add button is enabled');
   const before = writes().length;
   const addHighlight = () => page.evaluate(`${honey}.querySelector('.fm-add-cart').click()`);
@@ -242,11 +241,12 @@ try {
   await until(`!!(${honey}) && !${honey}.querySelector('.fm-add-cart').disabled`, 'cart reloaded after the conflict');
   assert.equal(cartCalls().at(-1).method, 'GET', 'the conflict reloads the cart and does not replay the POST');
   await addHighlight();
-  await has('Cart updated.');
+  // The home confirms a successful add with its notice instead of the "Cart updated." line.
+  await until(`document.querySelector('.freshora-add-notice[aria-label="Item added to cart"]')?.innerText.includes('Mật ong nguyên chất')`, 'the add is confirmed with the product name');
   assert.deepEqual(writes().slice(before).map(({ ifMatch, sent }) => [ifMatch, sent]), [
     ['"0"', { productId: RELATED_PRODUCT_ID, quantity: 1 }], ['"1"', { productId: RELATED_PRODUCT_ID, quantity: 1 }],
   ], 'the stale version is not replayed; the second add sends the strong version of the reloaded cart');
-  assert.equal(await page.evaluate("[...document.querySelectorAll('#shop-highlights .fm-product')].some(card => /giảm giá|khuyến mãi|discount|%/i.test(card.innerText))"), false, 'no discount labels');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('#fm-highlights .fm-product')].some(card => /giảm giá|khuyến mãi|discount|%/i.test(card.innerText))"), false, 'no discount labels');
   state.highlights = false;
   checks.push('Highlight card adds to the Store cart through the existing versioned (If-Match) flow; a 409 reloads the cart and is not replayed');
 

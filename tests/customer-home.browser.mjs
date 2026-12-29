@@ -1,11 +1,11 @@
 // Run with Vite serving locally: node --import tsx tests/customer-home.browser.mjs
 // The customer home (/customer-home), driven in a real (headless) browser. Every Store, product, price and
 // bundle on it comes from the public F09 API, answered here by the shared storefrontFixture():
-//   1. the customer design is shown with real data: header, navigation, introduction, product cards, Store cards;
-//   2. Store cards (icon/banner behaviour), including unavailable media;
-//   3. navigation: Store card -> storefront, back to the home, product card -> product page, bundle -> its Store;
-//   4. search, Store-local category and saved filters; loading/empty/error/partial-failure states; bundles from the API;
-//   5. a 390 px wide screen has no horizontal overflow; a signed-in End-Customer keeps the home (no join banner).
+//   1. the present design is shown with real data: header, navigation, introduction, product cards, Store choice;
+//   2. the Store banner and icon, including unavailable media;
+//   3. navigation: Store menu -> its home, category, product card -> product page, combo -> its Store;
+//   4. search and Store-local category; loading/empty/error/partial-failure states; combos from the API;
+//   5. a 390 px wide screen has no horizontal overflow; a signed-in End-Customer comes back to the home and adds.
 // All API traffic is intercepted with fixtures, never a real backend, account or cart write.
 // Any request outside the fixtures lands in `unexpected` and fails the test.
 import assert from 'node:assert/strict';
@@ -54,7 +54,7 @@ class CDP {
   }
 }
 let page, closing = false;
-const calls = [], unexpected = [], errors = [], checks = [];
+const calls = [], unexpected = [], errors = [], checks = [], cartWrites = [];
 // `stores`, `productsStatus` and `bundle` bend the shared fixture for the empty/error/partial/bundle states only.
 const state = { role: 'END_CUSTOMER', storeId: null, storefront: STOREFRONT_STORE, stores: null, productsStatus: 200, bundle: false, allZones: false, extraStores: false, homeStatus: 200, placements: false, highlights: false };
 function allZoneFixtures() {
@@ -92,7 +92,7 @@ async function setValue(id, value) {
   await page.evaluate('(()=>{const e=document.getElementById(' + JSON.stringify(id) + ');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
 }
 async function setSearch(value) {
-  await page.evaluate('(()=>{const e=document.querySelector("input[aria-label=\\"Tìm sản phẩm\\"]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
+  await page.evaluate('(()=>{const e=document.querySelector("input[aria-label=\\"Search products\\"]");Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,"value").set.call(e,' + JSON.stringify(value) + ');e.dispatchEvent(new Event("input",{bubbles:true}));})()');
 }
 async function signInThroughForm(role) {
   state.role = role; state.storeId = role === 'MERCHANDISER' ? 1 : null;
@@ -112,6 +112,13 @@ async function fixture({ requestId, request }) {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' })
   });
   calls.push({ path: url.pathname, method: request.method, query: url.searchParams });
+  if (request.method === 'POST' && /^\/api\/storefront\/[^/]+\/cart\/items$/.test(url.pathname)) {
+    const ifMatch = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'if-match')?.[1];
+    cartWrites.push({ path: url.pathname, ifMatch, sent: JSON.parse(request.postData) });
+    const cart = { cartId: 31, store: state.storefront, version: 1, currency: 'VND', updatedAt: null, subtotal: 32000.5,
+      items: [{ itemId: 71, productId: STOREFRONT_PRODUCT_ID, name: STOREFRONT_PRODUCT.name, imageUrl: null, unit: 'carton', quantity: 1, unitPrice: 32000.5, lineTotal: 32000.5, state: 'AVAILABLE' }] };
+    return page.call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(cart)).toString('base64') });
+  }
   if ([STOREFRONT_WITH_IMAGES.iconUrl, STOREFRONT_WITH_IMAGES.bannerUrl].includes(url.pathname)) {
     return page.call('Fetch.fulfillRequest', { requestId, responseCode: 200,
       responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: pixelPng });
@@ -154,7 +161,6 @@ async function fixture({ requestId, request }) {
   else { unexpected.push(request.method + ' ' + url.pathname + url.search); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }], body: Buffer.from(JSON.stringify(body)).toString('base64') });
 }
-const bannerImage = id => `document.querySelector('[data-banner-id="store-${STOREFRONT_SLUG}"] img')`;
 try {
   const pageUrl = await waitForDevToolsPage(profile);
   assert.ok(pageUrl, 'Chrome DevTools started');
@@ -176,245 +182,248 @@ try {
     writeFileSync(join(evidence, name + '.png'), Buffer.from(screenshot.data, 'base64'));
   };
 
-  // 1. The restored design, fed by the F09 fixture.
+  // 1. The present home, fed by the F09 fixture. It shows one Store: the first one until the shopper picks another.
+  const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
+  const card = '#fm-products .fm-product';
+  const ready = () => until(`!!document.querySelector('${card}')`, 'product card');
   await openHome();
-  await until('!!document.querySelector(".fm-product")', 'product card');
-  for (const [selector, label] of [['.fm-header', 'header'], ['.customer-navigation', 'navigation bar'],
-    ['.customer-hero', 'introduction'], ['#fm-products', 'product section'],
-    ['#fm-stores', 'Store section'], ['#fm-recommendations', 'campaign section'], ['.customer-footer', 'footer']]) {
-    assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), true, 'Restored section: ' + label);
+  await ready();
+  for (const [selector, label] of [['.customer-header', 'header'], ['.customer-navigation', 'navigation bar'],
+    ['.freshora-hero', 'introduction'], ['#fm-products', 'product section'],
+    ['select[aria-label="Current store"]', 'Store choice'], ['.customer-footer', 'footer']]) {
+    assert.equal(await page.evaluate(`!!document.querySelector(${JSON.stringify(selector)})`), true, 'Home section: ' + label);
   }
   assert.equal(await page.evaluate('!!document.querySelector(".fm-topbar")'), false, 'The customer header has no top bar');
   assert.equal(await page.evaluate('document.title'), 'PASPM | Stores, Brands & Everyday Favorites');
-  const card = await page.evaluate('document.querySelector(".fm-product").innerText');
-  for (const expected of [STOREFRONT_PRODUCT.name, 'Dairy', 'Bán tại Fixture Store', '32.001 ₫', 'Xem sản phẩm']) assert.ok(card.includes(expected), 'Product card shows ' + expected + ': ' + card);
-  assert.equal(await page.evaluate('!document.querySelector(".fm-add-cart")'), true, 'The home has no add-to-cart: a cart belongs to one Store');
-  assert.equal(await page.evaluate("document.querySelector('#fm-stores h2')?.textContent"), 'Cửa hàng của bạn');
-  assert.equal(await page.evaluate("!document.querySelector('#fm-categories,.fm-category-tabs') && (document.querySelector('#fm-stores').compareDocumentPosition(document.querySelector('#fm-products')) & Node.DOCUMENT_POSITION_FOLLOWING) !== 0"), true);
+  const cardText = await page.evaluate(`document.querySelector('${card}').innerText`);
+  for (const expected of [STOREFRONT_PRODUCT.name, 'Dairy', '32.001 ₫', '/ carton', 'Add']) assert.ok(cardText.includes(expected), 'Product card shows ' + expected + ': ' + cardText);
+  assert.equal(await page.evaluate("document.querySelector('#fm-products-title').textContent"), 'Products at Fixture Store');
+  assert.deepEqual(await page.evaluate(`[...document.querySelector('select[aria-label="Current store"]').options].map(o => o.textContent)`), ['Fixture Store']);
+  assert.equal(await page.evaluate("!document.querySelector('#fm-categories,.fm-category-tabs')"), true);
   assert.ok(calls.some(call => call.method === 'GET' && call.path === '/api/storefront/stores'));
-  assert.equal(await page.evaluate("[...document.querySelectorAll('.fm-header button')].filter(b=>b.innerText.trim()==='Đăng nhập').length"), 1);
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.customer-header button')].filter(b=>b.innerText.trim()==='Sign in').length"), 1);
   await saveEvidence('after-home-header');
-  await page.evaluate("document.querySelector('#fm-stores').scrollIntoView()");
-  await saveEvidence('after-home-directory');
   const page1 = await text();
-  assert.ok(page1.includes('1 sản phẩm'), 'Store card shows the API product total');
+  assert.ok(page1.includes('Discover 1 product for your everyday shop.'), 'The introduction shows the API product total');
   // Mock leftovers of the old design must not come back.
   for (const forbidden of ['Bản xem thử', 'minh họa', 'Ưu đãi', 'Mới trên', 'Thảo Điền', 'Ba Đình', 'Hải Châu', 'Ninh Kiều']) assert.ok(!page1.includes(forbidden), 'No mock copy: ' + forbidden);
-  assert.equal(await page.evaluate('!document.querySelector("#fm-featured")'), true, 'No featured products from the catalog fallback');
-  assert.equal(await page.evaluate('!document.querySelector("#fm-bundles")'), true, 'No bundle section without a bundle placement');
+  assert.equal(await page.evaluate('!document.querySelector("#fm-banner")'), true, 'No featured products from the catalog fallback');
+  assert.equal(await page.evaluate('!document.querySelector("#fm-bundles")'), true, 'No combo section without a bundle placement');
   assert.equal(await page.evaluate('[...document.querySelectorAll(".fm-product img")].every(i=>!i.src.includes("/images/customer-home/fresh/"))'), true, 'Product pictures come from API products');
-  checks.push('Restored homepage design with Store, product and price data from the F09 fixture');
+  // A guest cannot add: sign in first, and nothing is written to a cart.
+  await clickText(`Add to cart ${STOREFRONT_PRODUCT.name}`);
+  await until('location.pathname === "/login"', 'a guest is asked to sign in');
+  assert.deepEqual(cartWrites, [], 'A guest writes no cart');
+  checks.push('Present home design with Store, product and price data from the F09 fixture; a guest add asks to sign in');
 
-  // 2. Store card icon/banner behaviour and the hero banner fallback, for each Store image state.
-  const cardIcon = 'img[alt="Biểu tượng Fixture Store"]';
-  const cardBanner = 'img[alt="Ảnh bìa Fixture Store"]';
-  const loaded = selector => `document.querySelector(${JSON.stringify('.home-store-card ' + selector)})?.naturalWidth > 0`;
+  // 2. The Store's banner and icon, with their fallbacks, for each Store image state.
+  const heroImage = 'document.querySelector(".freshora-hero-art img")';
+  const storeMenu = '#freshora-store-menu';
   for (const [mode, store] of [['available', STOREFRONT_WITH_IMAGES], ['null', STOREFRONT_STORE], ['broken', STOREFRONT_WITH_BROKEN_IMAGES]]) {
     state.storefront = store;
     await openHome();
-    await until('!!document.querySelector(".home-store-card")', 'Store card: ' + mode);
+    await ready();
+    await clickText('Stores');
     if (mode === 'available') {
-      await until(`${loaded(cardIcon)} && ${loaded(cardBanner)}`, 'Store card icon and banner decoded');
+      await until(`${heroImage}?.src.includes(${JSON.stringify(store.bannerUrl)}) && ${heroImage}.naturalWidth > 0`, 'Store banner decoded');
+      await until(`document.querySelector('${storeMenu} img[alt="Logo for Fixture Store"]')?.naturalWidth > 0`, 'Store icon decoded');
     } else {
-      await until(`document.querySelector('.home-store-card .customer-store-copy > span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
-      await until(`!document.querySelector(${JSON.stringify('.home-store-card ' + cardBanner)})`, 'No Store card banner: ' + mode);
+      await until(`!!${heroImage} && !${heroImage}.src.includes('/api/public/stores/') && ${heroImage}.naturalWidth > 0`, 'default banner: ' + mode);
+      await until(`document.querySelector('${storeMenu} [role=menuitem] span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
+      assert.equal(await page.evaluate(`!document.querySelector('${storeMenu} img')`), true, 'No Store icon image: ' + mode);
     }
-    checks.push('Store images and hero banner: ' + mode);
+    checks.push('Store banner and icon: ' + mode);
   }
   state.storefront = STOREFRONT_STORE;
 
   // 3. Navigation from the home.
   await openHome();
-  await until('!!document.querySelector(".home-store-card")', 'Store card');
-  await page.evaluate('document.querySelector(".home-store-card").click()');
-  await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'Store storefront');
-  await until('document.querySelector("#shop-main h1")?.textContent === "Fixture Store"', 'Store heading');
-  await until("!!document.querySelector('#shop-products select[aria-label=\"Danh mục sản phẩm\"] option[value=\"7\"]')", 'category from Store products');
-  const from = calls.length;
-  await page.evaluate(`(()=>{const select=document.querySelector('#shop-products select[aria-label="Danh mục sản phẩm"]');select.value='7';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
-  await until("document.querySelector('#shop-products select').value==='7' && document.querySelector('#shop-products').innerText.includes('Fixture oat milk')", 'selected Store category');
-  assert.ok(calls.slice(from).some(call=>call.path===`/api/storefront/${STOREFRONT_SLUG}/products` && call.query.get('categoryId')==='7'));
-  await page.evaluate("document.querySelector('#shop-products').scrollIntoView()");
+  await ready();
+  await clickText('Stores');
+  await page.evaluate(`document.querySelector('${storeMenu} [role=menuitem]').click()`);
+  await until(`location.pathname + location.search === "${storeHome}"`, 'picking a Store opens its home');
+  await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading');
+  await clickText('Categories');
+  await clickText('Dairy');
+  await until("document.querySelector('.catalog-active-filters')?.innerText.includes('Dairy') && document.querySelector('#fm-products').innerText.includes('Fixture oat milk')", 'selected Store category');
+  assert.ok(calls.some(call => call.path === `/api/storefront/${STOREFRONT_SLUG}/products`), 'The category filters the Store catalogue');
   await saveEvidence('after-store-category');
-  await clickText('Các cửa hàng');
-  await until('location.pathname === "/customer-home" && !!document.querySelector(".home-store-card")', 'back on the home');
-  await page.evaluate('document.querySelector(".fm-view-product").click()');
+  await page.evaluate(`document.querySelector('${card} h3 button').click()`);
   await until(`location.pathname + location.search === "/product/${STOREFRONT_PRODUCT_ID}?store=${STOREFRONT_SLUG}"`, 'product page');
   await has(STOREFRONT_PRODUCT.name);
-  checks.push('Home -> Store -> back to home -> product page');
+  checks.push('Home -> pick a Store -> category -> product page');
 
-  // 4a. Search, Store and saved filters on the home.
+  // 4a. Search on the home.
+  const found = count => until(`document.querySelectorAll('${card}').length === ${count}`, count + ' search results');
   await openHome();
-  await until('!!document.querySelector(".fm-product")', 'product card');
-  await setSearch('OAT'); await until('document.querySelectorAll("#fm-products .fm-product").length === 1', 'case-insensitive search');
-  await setSearch('khong co'); await has('Không tìm thấy sản phẩm');
-  assert.equal(await page.evaluate('document.querySelectorAll(".fm-product").length'), 0);
-  await clickText('Xóa bộ lọc'); await until('document.querySelectorAll(".fm-product").length === 1', 'filters cleared');
-  await setSearch('sua'); await has('Không tìm thấy sản phẩm'); await clickText('Xóa bộ lọc');
-  await clickText(`Lưu ${STOREFRONT_PRODUCT.name}`);
-  await until(`!!document.querySelector('button[aria-label="Sản phẩm đã lưu (1)"]')`, 'saved count');
-  await clickText('Sản phẩm đã lưu (1)'); await until('document.querySelectorAll(".fm-product").length === 1', 'saved only');
-  await clickText('Sản phẩm đã lưu (1)');
-  await clickText(`Bỏ lưu ${STOREFRONT_PRODUCT.name}`); await clickText('Sản phẩm đã lưu (0)');
-  await has('Chưa có sản phẩm đã lưu'); await clickText('Sản phẩm đã lưu (0)');
-  checks.push('Search (case and diacritics), saved filters and Store-local category');
+  await ready();
+  await setSearch('OAT'); await found(1);
+  await setSearch('khong co'); await has('No products found'); await found(0);
+  await clickText('Browse all products'); await found(1);
+  await setSearch('sua'); await has('No products found'); await clickText('Browse all products'); await found(1);
+  checks.push('Search (case and diacritics) and clearing it');
 
   // 4b. Loading is followed by empty, error, retry and partial-failure states.
   state.stores = json([]);
   await openHome();
-  await has('Chưa có cửa hàng đang hoạt động.'); await has('Chưa có sản phẩm để hiển thị');
-  assert.equal(await page.evaluate('document.querySelectorAll(".customer-recommendations").length'), 0, 'No invented campaign placements');
+  await has('No products yet');
+  await clickText('Stores'); await has('No stores are open right now.');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-module]").length'), 0, 'No invented campaign placements');
   state.stores = json({ error: 'down' }, 503);
   await openHome();
-  await has('Dịch vụ tạm thời không khả dụng. Vui lòng thử lại.');
-  assert.equal(await page.evaluate('!document.querySelector(".home-store-card")'), true);
+  await has('We could not load the stores right now.');
+  assert.equal(await page.evaluate('!document.querySelector(".fm-product")'), true);
   state.stores = null;
-  await clickText('Thử lại'); await until('!!document.querySelector(".home-store-card")', 'retry recovers');
+  await clickText('Try again'); await ready();
   state.productsStatus = 500;
   await openHome();
-  await has('Một số nội dung cửa hàng chưa tải được.');
-  await until('!!document.querySelector(".home-store-card")', 'Store card despite product failure');
+  await until('document.querySelector("#home-title")?.textContent === "Fixture Store" && !document.querySelector(".customer-loading")', 'Store shown despite product failure');
+  await until('!!document.querySelector("#fm-main [role=alert]")', 'a partial failure is reported to the shopper');
   state.productsStatus = 200;
   checks.push('Empty, error + retry and partial-failure states');
 
-  // 4c. Bundles come from the BUNDLE placements of the Store homepage and open their Store.
+  // 4c. Combos come from the BUNDLE placements of the Store homepage.
   state.bundle = true;
   await openHome();
-  await until('!!document.querySelector("#fm-recommendations .customer-placement-bundle")', 'bundle card');
-  const bundleText = await page.evaluate('document.querySelector("#fm-recommendations").innerText');
-  for (const expected of ['Gói sản phẩm', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Fixture Store', 'Hết hàng', 'Chỉ thêm sản phẩm còn hàng.']) assert.ok(bundleText.includes(expected), 'Bundle card shows ' + expected);
-  await clickText('Xem gói tại cửa hàng');
-  await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'bundle opens its Store');
-  await until('[...document.querySelectorAll("button")].some(b=>b.innerText.includes("Thêm gói vào giỏ"))', 'bundle add stays on the Store page');
-  await until("document.querySelector('#shop-products select option[value=\"8\"]')?.textContent==='Pantry'", 'category from a later catalog page during an active campaign');
+  await until('!!document.querySelector("#fm-bundles .customer-combo-card")', 'combo card');
+  const bundleText = await page.evaluate('document.querySelector("#fm-bundles").innerText');
+  for (const expected of ['Combos', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Fixture Store', 'Out of Stock', 'Only in-stock products can be added.']) assert.ok(bundleText.includes(expected), 'Combo card shows ' + expected + ': ' + bundleText);
+  await clickText('Categories');
+  await until('[...document.querySelectorAll("#freshora-category-menu button")].some(b => b.textContent === "Pantry")', 'category from a later catalog page during an active campaign');
+  await page.evaluate('document.querySelector("#fm-bundles .customer-combo-card-actions a").click()');
+  await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}&bundle=1"`, 'combo details open in their Store');
+  await until('[...document.querySelectorAll("button")].some(b=>b.innerText.includes("Sign in to add combo"))', 'combo add stays on the combo page');
   state.bundle = false;
-  checks.push('Bundles open in their Store; campaign Store categories include unplaced products from later catalog pages');
+  checks.push('Combos open in their Store; categories include unplaced products from later catalog pages');
 
-  // Complete layouts: >6 Stores, >4 bundles, empty blocks and every banner product.
+  // Complete layouts: >6 Stores, every shown zone, empty blocks and every banner product.
   state.allZones = true; state.extraStores = true;
-  await openHome();
-  await until('document.querySelectorAll(".customer-recommendations").length === 2', 'layouts include the eighth Store');
-  const projection = await page.evaluate(`(()=>{const root=document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"]');return [...root.querySelectorAll('[data-zone]')].map(zone=>({name:zone.dataset.zone,blocks:[...zone.querySelectorAll('[data-placement]')].map(block=>({type:block.dataset.type,no:Number(block.dataset.placement),position:Number(block.dataset.position),ids:[...block.querySelectorAll('[data-product-id]')].map(p=>Number(p.dataset.productId))}))}));})()`);
-  assert.deepEqual(projection, allZoneFixtures().map(zone => ({ name: zone.name, blocks: zone.placements.map(p => ({ type: p.type, no: p.blockNo, position: p.startPosition, ids: p.products.map(p => p.productId) })) })), 'Every zone/block/product follows server order');
-  assert.equal(await page.evaluate('document.querySelectorAll("[data-store=extra-6] .customer-placement-bundle").length'), 6, 'No four-bundle or six-Store cutoff');
-  await has('Gói tạm hết hàng.');
-  await page.evaluate("document.querySelector('#fm-recommendations').scrollIntoView()");
+  const eighth = '/customer-home?store=extra-6';
+  const openEighth = async (width = 1440) => {
+    await openHome(width);
+    await until('document.querySelector(\'select[aria-label="Current store"]\')?.options.length === 8', 'eight Stores');
+    await page.evaluate(`(()=>{const s=document.querySelector('select[aria-label="Current store"]');s.value='extra-6';s.dispatchEvent(new Event('change',{bubbles:true}));})()`);
+    await until(`location.pathname + location.search === "${eighth}" && !!document.querySelector('#fm-bundles .customer-combo-card')`, 'layout of the eighth Store');
+  };
+  await openEighth();
+  const zoneProducts = name => allZoneFixtures().find(zone => zone.name === name).placements;
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-banner .fm-product')].map(p => Number(p.dataset.productId))"),
+    zoneProducts('BANNER').flatMap(p => p.products.map(item => item.productId)), 'Every banner product follows server order');
+  // A combo needs an issued key or two public products, so block 4 (one product, no key) is not one.
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles .customer-combo-card')].map(block=>({no:Number(block.dataset.placement),disabled:block.querySelector('.customer-combo-card-actions button').disabled}))`),
+    [1, 2, 3, 5, 6].map(no => ({ no, disabled: no === 2 || no === 3 })), 'Combos in server order; out-of-stock and empty blocks stay visible with disabled actions; no four-bundle cutoff');
+  assert.equal(await page.evaluate(`[...document.querySelectorAll('.customer-combo-card [data-product-id], #fm-bundles li')].some(node => /Fixture product (901|902|905|906)/.test(node.textContent))`), false, 'FBT/CROSS_SELL never use the whole-bundle card');
   await saveEvidence('after-clean-recommendations');
-  await page.evaluate(`document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"] .customer-banner-image').click()`);
+  await page.evaluate("document.querySelector('#fm-banner .fm-picture-button').click()");
   await until('location.pathname === "/product/903"', 'banner detail navigation');
-  await openHome(); await until('document.querySelectorAll(".customer-recommendations").length === 2', 'all zones loaded');
-  await page.evaluate(`document.querySelector('.customer-recommendations[data-store="${STOREFRONT_SLUG}"] .customer-placement-cross_sell .fm-view-product').click()`);
-  await until('location.pathname === "/product/905"', 'cross-sell detail navigation');
+  await page.call('Page.navigate', { url: origin + '/product/905?store=extra-6' });
+  await until('!!document.querySelector("[data-module=CROSS_SELL] .fm-product")', 'cross-sell on the product page');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('[data-module=CROSS_SELL] button, [data-module=FBT] button')].some(b => /combo/i.test(b.innerText))"), false, 'FBT/CROSS_SELL never use whole-bundle API');
+  await page.evaluate("document.querySelector('[data-module=CROSS_SELL] .fm-picture-button').click()");
+  await until('location.pathname === "/product/906"', 'cross-sell detail navigation');
   for (const width of [320, 390, 768, 1440]) {
-    await openHome(width); await until('document.querySelectorAll(".customer-recommendations").length === 2', 'all zones at ' + width);
+    await openEighth(width);
     assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, `Complete layouts fit ${width}px`);
     if (width === 390) {
-      await page.evaluate("document.querySelector('.customer-placement-bundle').scrollIntoView()");
+      await page.evaluate("document.querySelector('.customer-combo-card').scrollIntoView()");
       await saveEvidence('after-clean-bundle-mobile');
     }
   }
-  state.extraStores = false;
-  await page.call('Page.navigate', { url: origin + `/storefront?store=${STOREFRONT_SLUG}` });
-  await until('document.querySelectorAll(".customer-placement-bundle").length === 6', 'all Store bundle blocks');
-  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.customer-placement-bundle')].map(block=>({no:Number(block.dataset.placement),disabled:block.querySelector('.customer-bundle-footer button').disabled}))`), Array.from({length:6},(_,i)=>({no:i+1,disabled:[1,2,3].includes(i)})), 'Out-of-stock, empty and missing-key blocks stay visible with disabled actions');
-  assert.equal(await page.evaluate(`!![...document.querySelectorAll('[data-type=FBT] button,[data-type=CROSS_SELL] button')].find(b=>b.innerText.includes('Thêm gói'))`), false, 'FBT/CROSS_SELL never use whole-bundle API');
-  state.allZones = false; state.homeStatus = 503;
-  await openHome(); await has('Một số nội dung cửa hàng chưa tải được.');
+  state.extraStores = false; state.allZones = false; state.homeStatus = 503;
+  await openHome(); await ready();
   await hasNot('Private layout capacity');
-  assert.equal(await page.evaluate('document.querySelectorAll(".customer-recommendations").length'), 0, 'No catalogue substituted as campaign recommendations');
-  state.homeStatus = 200; await clickText('Thử lại'); await has('Cửa hàng chưa có đề xuất đang hiển thị.');
-  checks.push('All four zones, eighth Store, six bundles, empty/missing-key blocks, banner/cross-sell detail links, 503 recovery, 320/390/768/1440px');
+  assert.equal(await page.evaluate('document.querySelectorAll("[data-module]").length'), 0, 'No catalogue substituted as campaign recommendations');
+  await until('!!document.querySelector("#fm-main [role=alert]")', 'a failed Store layout is reported to the shopper');
+  state.homeStatus = 200; await clickText('Try again'); await ready();
+  checks.push('Shown zones, eighth Store, six bundle blocks, empty/missing-key blocks, banner/cross-sell detail links, 503 recovery, 320/390/768/1440px');
 
-  // A campaign changes while the shopper remains on the page: manual refresh and
-  // tab return must re-read F09 and discard the previous campaign projection.
+  // A campaign changes while the shopper remains on the page: returning to the tab
+  // must re-read F09 and discard the previous campaign projection.
   state.allZones = true;
-  await clickText('Cập nhật');
-  await until('document.querySelectorAll(".customer-recommendations").length === 1', 'manual refresh loads the new campaign');
-  await until(`!document.querySelector('button[aria-label="Cập nhật sản phẩm và đề xuất"]').disabled`, 'manual refresh completes');
+  await openHome(); await until('!!document.querySelector("#fm-bundles .customer-combo-card")', 'campaign shown');
   await sleep(1100);
   state.allZones = false;
   const readsBeforeReturn = calls.filter(call => call.path === '/api/storefront/stores').length;
   await page.evaluate("window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange'))");
-  await until('document.querySelectorAll(".customer-recommendations").length === 0', 'tab return removes the ended campaign');
-  await has('Cửa hàng chưa có đề xuất đang hiển thị.');
+  await until('document.querySelectorAll("[data-module]").length === 0', 'tab return removes the ended campaign');
   assert.equal(calls.filter(call => call.path === '/api/storefront/stores').length, readsBeforeReturn + 1, 'focus and visibility events trigger one reload');
-  checks.push('Manual refresh loads a changed campaign; returning to the tab removes an ended campaign without duplicate reads');
+  checks.push('Returning to the tab removes an ended campaign without duplicate reads');
   state.placements = true;
   const startFeatured = calls.length;
   await openHome();
-  const featuredLink = '#fm-featured h3 a';
+  const featuredName = '#fm-banner h3 button';
   const featuredPath = `/product/${FEATURED_PRODUCT_ID}?store=${STOREFRONT_SLUG}`;
-  await until(`document.querySelector('${featuredLink}')?.textContent==='Bánh mì nguyên cám'`, 'featured product from BANNER');
-  assert.equal(await page.evaluate("document.querySelector('#fm-featured h2').textContent"), 'Sản phẩm nổi bật');
-  assert.equal(await page.evaluate("document.querySelectorAll('#fm-featured .fm-product').length"), 1);
-  assert.equal(await page.evaluate(`document.querySelector('${featuredLink}').getAttribute('href')`), featuredPath);
+  await until(`document.querySelector('${featuredName}')?.textContent==='Bánh mì nguyên cám'`, 'featured product from BANNER');
+  assert.equal(await page.evaluate("document.querySelector('#fm-banner h2').textContent"), 'Featured products');
+  assert.equal(await page.evaluate("document.querySelectorAll('#fm-banner .fm-product').length"), 1);
   assert.equal(calls.slice(startFeatured).filter(call => call.path === `/api/storefront/${STOREFRONT_SLUG}/home`).length, 1, 'Featured reuses the existing Store home read');
-  await page.evaluate("document.querySelector('#fm-featured').scrollIntoView()");
-  await until("document.querySelector('#fm-featured img')?.naturalWidth > 0", 'featured image decoded');
+  await page.evaluate("document.querySelector('#fm-banner').scrollIntoView()");
+  await until("document.querySelector('#fm-banner img')?.naturalWidth > 0", 'featured image decoded');
   await saveEvidence('homepage-featured');
-  await page.evaluate(`document.querySelector('${featuredLink}').click()`);
+  await page.evaluate(`document.querySelector('${featuredName}').click()`);
   await until(`location.pathname + location.search === ${JSON.stringify(featuredPath)} && document.querySelector('main h1')?.textContent==='Bánh mì nguyên cám'`, 'featured opens the product in its Store');
   await openHome(390);
-  await until("!!document.querySelector('#fm-featured img')", 'featured on mobile');
-  await page.evaluate("document.querySelector('#fm-featured').scrollIntoView()");
-  await until("document.querySelector('#fm-featured img')?.naturalWidth > 0", 'mobile featured image decoded');
+  await until("!!document.querySelector('#fm-banner img')", 'featured on mobile');
+  await page.evaluate("document.querySelector('#fm-banner').scrollIntoView()");
+  await until("document.querySelector('#fm-banner img')?.naturalWidth > 0", 'mobile featured image decoded');
   assert.ok(await page.evaluate('document.documentElement.scrollWidth <= window.innerWidth'));
   await saveEvidence('homepage-featured-mobile');
   state.placements = false;
-  checks.push('BANNER-only featured section, reused Store home read, localized heading and Store-scoped product link');
+  checks.push('BANNER-only featured section, reused Store home read and Store-scoped product link');
 
-  // 4d. Cold-start highlights: three sections above the catalogue, a product only in the first section it belongs to.
+  // 4d. Cold-start highlights: three sections after the catalogue, a product only in the first section it belongs to.
   state.highlights = true;
   await openHome();
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
+  const titles = ['Priority to sell today', 'In season', 'New arrivals'];
   const section = key => `[...document.querySelectorAll('#fm-highlights [data-highlight="${key}"] h3 button')].map(a => a.textContent)`;
-  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), ['Ưu tiên bán hôm nay', 'Theo mùa', 'Sản phẩm mới']);
+  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);
   assert.deepEqual(await page.evaluate(section('PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
   assert.deepEqual(await page.evaluate(section('SEASONAL')), ['Mật ong nguyên chất']);
   assert.deepEqual(await page.evaluate(section('NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
-  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before the catalogue');
-  assert.equal(/giảm giá|khuyến mãi|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
+  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights');
+  assert.equal(/giảm giá|khuyến mãi|discount|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');
   await saveEvidence('homepage-highlights');
   await page.evaluate('document.querySelector("#fm-highlights [data-highlight=SEASONAL] h3 button").click()');
   await until(`location.pathname + location.search === "/product/511?store=${STOREFRONT_SLUG}"`, 'a highlight card opens the product in its Store');
-  await openHome(); await until('!!document.querySelector(".home-store-card")', 'home again');
-  await page.evaluate('document.querySelector(".home-store-card").click()');
-  await until(`location.pathname + location.search === "/storefront?store=${STOREFRONT_SLUG}"`, 'Store page');
-  await until('!!document.querySelector("#shop-highlights")', 'cold-start highlights on the Store page');
-  assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#shop-highlights h2')].map(h => h.textContent)"), ['Ưu tiên bán hôm nay', 'Theo mùa', 'Sản phẩm mới']);
-  assert.equal(await page.evaluate("document.querySelector('#shop-highlights').compareDocumentPosition(document.querySelector('#shop-products')) & 4"), 4, 'Store highlights come before the catalogue');
-  assert.equal(await page.evaluate("document.querySelectorAll('#shop-highlights .fm-product').length"), 5, 'five distinct products in the three sections');
-  await page.evaluate("document.querySelector('#shop-highlights').scrollIntoView()");
-  await until("[...document.querySelectorAll('#shop-highlights img')].every(img => img.naturalWidth > 0)", 'Store highlight images decoded');
+  await page.call('Page.navigate', { url: origin + `/storefront?store=${STOREFRONT_SLUG}` });
+  await until(`location.pathname + location.search === "${storeHome}" && !!document.querySelector("#fm-highlights")`, 'the old Store address opens the Store home');
+  assert.equal(await page.evaluate("document.querySelectorAll('#fm-highlights .fm-product').length"), 5, 'five distinct products in the three sections');
+  await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'Store highlight images decoded');
   await saveEvidence('store-highlights');
   state.highlights = false;
-  await openHome(); await until('!!document.querySelector(".home-store-card")', 'home without highlights');
+  await openHome(); await ready();
   assert.equal(await page.evaluate('!document.querySelector("#fm-highlights,#shop-highlights")'), true, 'a home without the highlights field shows no section (missing means [])');
-  checks.push('Cold-start highlights: three sections above the catalogue on the home and the Store page, first-section deduplication, no discount labels, none when the field is missing');
+  checks.push('Cold-start highlights: three sections after the catalogue, also from the old Store address, first-section deduplication, no discount labels, none when the field is missing');
 
   // 5a. A narrow screen has no horizontal overflow.
   await openHome(390);
-  await until('!!document.querySelector(".home-store-card")', 'mobile home');
+  await ready();
   const overflow = await page.evaluate('document.documentElement.scrollWidth - window.innerWidth');
   assert.ok(overflow <= 0, 'No horizontal overflow at 390 px: ' + overflow);
-  await clickText('Mở menu'); await until('document.querySelector(".customer-navigation").getClientRects().length > 0', 'mobile menu');
+  await clickText('Open menu'); await until('document.querySelector(".customer-navigation").getClientRects().length > 0', 'mobile menu');
   checks.push('390 px width: no horizontal overflow, menu opens');
 
-  // 5b. A signed-in End-Customer stays on the home; the join banner is gone.
+  // 5b. A signed-in End-Customer comes back to the home; an add goes to the cart of the Store shown.
   await openHome();
   await signOutLocally();
   await openHome();
-  await clickText('Đăng nhập');
+  await clickText('Sign in');
   await until('location.pathname === "/login"', 'login page');
   assert.equal(await where(), '/login', 'Login from the home has no Store to return to');
   await signInThroughForm('END_CUSTOMER');
-  await until('location.pathname === "/customer-home" && !!document.querySelector(".home-store-card")', 'End-Customer lands on /customer-home');
+  await until(`location.pathname === "/customer-home" && !!document.querySelector('${card}')`, 'End-Customer lands on /customer-home');
   assert.equal(await page.evaluate('!document.querySelector("#fm-join")'), true, 'Join banner hidden when signed in');
   await hasNot('Tạo tài khoản');
-  assert.equal(await page.evaluate("[...document.querySelectorAll('.fm-header button')].some(b=>b.innerText.trim()==='Đăng nhập')"), false);
-  checks.push('End-Customer signs in from the home and lands on /customer-home');
+  await hasNot('Create account');
+  assert.equal(await page.evaluate("[...document.querySelectorAll('.customer-header button')].some(b=>b.innerText.trim()==='Sign in')"), false);
+  await until(`!document.querySelector('${card} .fm-add-cart').disabled`, 'add is enabled');
+  await clickText(`Add to cart ${STOREFRONT_PRODUCT.name}`);
+  await until('!!document.querySelector(".freshora-add-notice")', 'add confirmation');
+  assert.deepEqual(cartWrites, [{ path: `/api/storefront/${STOREFRONT_SLUG}/cart/items`, ifMatch: '"0"', sent: { productId: STOREFRONT_PRODUCT_ID, quantity: 1 } }], 'One versioned write to the shown Store cart');
+  checks.push('End-Customer signs in from the home, comes back to it and adds to that Store cart');
 
   assert.deepEqual(unexpected, []); assert.deepEqual(errors, []);
   console.log(JSON.stringify({ result: 'PASS (controlled browser fixtures)', checks, interceptedApiCalls: calls.length, realBackendWrites: 0 }, null, 2));

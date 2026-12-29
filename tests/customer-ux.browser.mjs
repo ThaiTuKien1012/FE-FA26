@@ -182,8 +182,10 @@ try {
   await call('Page.navigate', { url: origin + `/cart?store=${STOREFRONT_SLUG}` });
   await until('document.body.innerText.includes("Your cart is empty.")', 'signed-in empty cart still says empty');
   cartStatus = 401;
-  await evaluate('document.querySelector(".customer-cart-items-heading button").click()');
+  // An empty cart has no Refresh button on screen. The customer taps the cart in the header, which reads it again.
+  await evaluate(`document.querySelector('.customer-header button[aria-label="Open cart (0)"]').click()`);
   await until('!!document.querySelector(".customer-cart-signin")', 'sign-in prompt after 401');
+  await evaluate(`document.querySelector('dialog[open] button[aria-label="Close cart"]')?.click()`);
   const text = await evaluate('document.querySelector("main").innerText');
   assert.match(text, /Sign in to view your cart/);
   assert.doesNotMatch(text, /cart is empty/i);
