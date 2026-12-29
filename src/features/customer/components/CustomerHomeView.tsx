@@ -73,34 +73,52 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
   const personalised = selectedHome?.home?.personalisation && (!user || user.role === 'End-Customer');
   const suggestions = useSuggestions(personalised ? selectedStoreSlug ?? undefined : undefined, user, cart.cart);
-  const toggleSuggestions = useRef<HTMLButtonElement>(null);
-  const keepSuggestionFocus = useCallback((node: HTMLDivElement | null) => () => {
-    if (node?.contains(document.activeElement)) toggleSuggestions.current?.focus({ preventScroll: true });
+  // The on/off link moves between places; after a click it takes the focus back where it appears.
+  const focusToggle = useRef(false);
+  const toggleRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node || !focusToggle.current || document.activeElement !== document.body) return;
+    focusToggle.current = false;
+    node.focus({ preventScroll: true });
   }, []);
+  useEffect(() => { if (suggestions.data) focusToggle.current = false; }, [suggestions.data]);
+  const toggleLink = <button type="button" className="customer-suggestion-link" ref={toggleRef} onClick={() => { focusToggle.current = true; suggestions.toggle(); }}>
+    {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
+  </button>;
+  // Focus after a suggestion card goes away: the next Add button, else another one, else the product list title.
+  const focusAfterCard = (card?: Element | null) => {
+    const addIn = (node: Element | null | undefined) => node?.querySelector<HTMLElement>('.fm-add-cart:not(:disabled)');
+    let target: HTMLElement | null | undefined;
+    for (let next = card?.nextElementSibling; next && !target; next = next.nextElementSibling) target = addIn(next);
+    for (let previous = card?.previousElementSibling; previous && !target; previous = previous.previousElementSibling) target = addIn(previous);
+    target ??= [...document.querySelectorAll<HTMLElement>('[data-suggestion] .fm-add-cart:not(:disabled)')].find(button => !card?.contains(button));
+    (target ?? document.getElementById('fm-products-title'))?.focus({ preventScroll: true });
+  };
+  const keepSuggestionFocus = useCallback((node: HTMLDivElement | null) => () => {
+    if (!node?.contains(document.activeElement)) return;
+    queueMicrotask(() => { if (document.activeElement === document.body) focusAfterCard(); });
+  }, []);
+  const hasForYou = Boolean(suggestions.data?.forYou.length);
   const suggestionSection = (title: string, type: 'FOR_YOU' | 'BUY_AGAIN', rows?: Suggestion[]) => {
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
+    const withToggle = type === (hasForYou ? 'FOR_YOU' : 'BUY_AGAIN');
     return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title}>
-      <div className="freshora-section-heading"><h2>{title}</h2></div>
-      <div className="fm-products-grid customer-product-grid freshora-products-grid">
+      <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2>{withToggle && toggleLink}</div>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };
           const source = row.interactionKey ? { storeSlug, placementType: type, productId: product.productId,
             interactionKey: row.interactionKey } : undefined;
-          return <div key={product.productId} ref={keepSuggestionFocus}>
-            <ProductCard product={product} blocked={cart.blocked} iconOnlyAdd english showQuantityBadge={false}
+          return <div className="freshora-catalog-product" data-suggestion={product.productId} key={product.productId} ref={keepSuggestionFocus}>
+            <ProductCard product={product} note={row.reason} blocked={cart.blocked} keepFocusable iconOnlyAdd english showQuantityBadge={false}
               quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
               onOpen={() => { recordCustomerInteraction(user, 'CLICK', source); onProduct(storeSlug, product.productId, source); }}
               onAdd={() => {
-                const card = document.activeElement?.closest('article')?.parentElement;
-                const neighbor = card?.nextElementSibling ?? card?.previousElementSibling;
-                (neighbor?.querySelector('button') ?? toggleSuggestions.current)?.focus({ preventScroll: true });
+                focusAfterCard(document.querySelector(`section[aria-label="${title}"] [data-suggestion="${product.productId}"]`));
                 addProduct(product, source);
               }} />
-            <p style={{ fontSize: '0.9rem', color: '#24563b', margin: '0.6rem 0' }}>{row.reason}</p>
           </div>;
         })}
-      </div>
+      </CustomerProductRow>
     </section>;
   };
   const prioritySections = homePrioritySections(selectedHome);
@@ -188,6 +206,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
+        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
+        {personalised && !suggestions.enabled && <div className={`${containerClass} freshora-shell customer-suggestion-off`}>{toggleLink}</div>}
         {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
           <CustomerProductRow key={selectedStoreSlug} title={section.title} heading={<h2>{section.title}</h2>} count={section.products.length}>{section.products.map(homeCard)}</CustomerProductRow>
         </section>)}
@@ -195,12 +215,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           <CustomerProductRow key={selectedStoreSlug} title="Featured products" heading={<h2 id="fm-banner-title">Featured products</h2>} count={banners.length}>{banners.map(hotCard)}</CustomerProductRow>
           {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
         </section>}
-        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
-        {personalised && <div className={`${containerClass} freshora-shell`}>
-          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} ref={toggleSuggestions} onClick={suggestions.toggle}>
-            {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
-          </button>
-        </div>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
           <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src={defaultStoreImage(selectedStore?.industry)} alt="" loading="lazy" /></div>
@@ -209,7 +223,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         </div></section>}
         {suggestionSection('Buy again', 'BUY_AGAIN', suggestions.data?.buyAgain)}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
+          <div className="freshora-section-heading"><div><h2 id="fm-products-title" tabIndex={-1}>Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
           <div className="catalog-toolbar">
             <span className="catalog-result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
             <div className="catalog-toolbar-controls">

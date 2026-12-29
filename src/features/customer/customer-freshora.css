@@ -369,3 +369,6 @@
 @media(max-width:600px){.freshora-home .freshora-hero+.freshora-products,.freshora-home .freshora-hero+.freshora-combos{padding-top:28px}
 .freshora-home .customer-home-pagination,.freshora-home .customer-home-pagination button{font-size:12px}}
 .freshora-home .customer-home-pagination button{min-height:44px}
+.customer-suggestion-heading{display:flex;min-width:0;flex-wrap:wrap;align-items:baseline;column-gap:16px}
+.freshora-home .customer-suggestion-link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:transparent;color:#06494d;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+.freshora-home .customer-suggestion-off{padding-top:12px}

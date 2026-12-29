@@ -30,7 +30,7 @@ export function SectionHeading({ id, title, children }: { id?: string; title: st
 
 // `onAdd` is absent on the customer home: a cart belongs to one Store, so the home card opens the
 // product in its Store instead of adding it. `storeLabel` names that Store.
-export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLabel, productHref, showAvailability, iconOnlyAdd = false, showQuantityBadge = true, english = true }: {
+export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLabel, productHref, showAvailability, iconOnlyAdd = false, showQuantityBadge = true, english = true, note, keepFocusable = false }: {
   product: StoreProduct; quantity: number;
   onOpen: () => void; onAdd?: () => void; blocked?: boolean; storeLabel?: string;
   productHref?: string;
@@ -38,6 +38,10 @@ export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLa
   iconOnlyAdd?: boolean;
   showQuantityBadge?: boolean;
   english?: boolean;
+  /** Why this product is shown, under its name. */
+  note?: string;
+  /** Keeps a blocked Add button focusable (the cart is saving), so keyboard focus is not lost. */
+  keepFocusable?: boolean;
 }) {
   const unavailable = product.availability !== 'AVAILABLE';
   const name = productHref ? <a href={productHref} onClick={event => {
@@ -56,12 +60,13 @@ export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLa
         {product.category?.name && <div className="fm-product-brand">{product.category.name}</div>}
         {storeLabel && <div className="fm-product-store">{english ? 'From' : 'Bán tại'} {storeLabel}</div>}
         <h3>{name}</h3>
+        {note && <p className="fm-product-reason">{note}</p>}
         {showAvailability && <p className="fm-product-stock">{english ? (unavailable ? 'Out of stock' : 'In stock') : (unavailable ? 'Hết hàng' : 'Còn hàng')}</p>}
         <div className="fm-product-buy">
           <CustomerWasPrice offer={product.promotion} />
           <div className="fm-product-line">
             <CustomerCardPrice product={product} unit={english ? englishUnitLabel(product.unit) : unitLabel(product.unit)} />
-            {onAdd ? <button type="button" className="fm-add-cart" disabled={blocked || unavailable} onClick={onAdd}
+            {onAdd ? <button type="button" className="fm-add-cart" disabled={unavailable || (blocked && !keepFocusable)} aria-disabled={blocked && keepFocusable && !unavailable ? true : undefined} onClick={blocked ? undefined : onAdd}
               aria-label={iconOnlyAdd ? `${unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add to cart' : 'Thêm vào giỏ')} ${product.name}` : showAvailability ? (english ? `Add ${product.name} to cart` : `Thêm ${product.name} vào giỏ`) : (english ? 'Add to cart' : 'Thêm vào giỏ')}>
               {unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add' : 'Thêm')}
               {quantity > 0 && showQuantityBadge !== false && <span className="fm-in-cart">{quantity}</span>}

@@ -30,6 +30,7 @@ try {
   const direct = page.locator('section[aria-label="For you"]');
   const coffee = repeat.getByRole('button', { name: 'Add to cart Cà phê đen', exact: true });
   const milk = repeat.getByRole('button', { name: 'View Sữa đặc', exact: true });
+  const milkAdd = repeat.getByRole('button', { name: 'Add to cart Sữa đặc', exact: true });
   const ice = direct.getByRole('button', { name: 'View Đá viên', exact: true });
   await Promise.all([coffee.waitFor(), milk.waitFor(), ice.waitFor()]);
   const added = Promise.withResolvers();
@@ -54,13 +55,14 @@ try {
   release.resolve();
   await refresh.promise;
   assert(await milk.isVisible() && await ice.isVisible(), 'retain both sections during refresh');
-  assert(await milk.evaluate(button => document.activeElement === button), 'move focus to the next product');
+  assert(await milkAdd.evaluate(button => document.activeElement === button), 'move focus to the Add button of the next product');
   respond.resolve();
   await repeat.waitFor({ state: 'detached' });
   await direct.waitFor({ state: 'detached' });
   assert(await page.locator('#fm-products').isVisible());
-  assert(await page.getByRole('button', { name: 'Turn off suggestions' }).evaluate(node => node === document.activeElement),
+  assert(await page.locator('#fm-products-title').evaluate(node => node === document.activeElement),
     'keep focus when the refresh fails');
+  assert.equal(await page.getByRole('button', { name: 'Turn off suggestions' }).count(), 0, 'no section, no link');
 } finally {
   await browser.close();
 }

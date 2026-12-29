@@ -788,9 +788,9 @@ export function F07F08WorkspaceView() {
         </button>)}
       </div></div>}
       {detailLoading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading this campaign…</p> : bundle && policy ? (<>
-        {(merchant || (storeAdmin && bundle.campaign.status !== 'DRAFT')) && <CustomerPreferences
+        {(merchant || (storeAdmin && bundle.campaign.status !== 'DRAFT')) && <div style={{ marginBottom: 16 }}><CustomerPreferences
           readOnly={bundle.campaign.status !== 'DRAFT'} enabled={!!bundle.campaign.personalisation}
-          repeat={!!bundle.campaign.buyAgain} disabled={working || dirty} save={savePreferences} />}
+          repeat={!!bundle.campaign.buyAgain} disabled={working || dirty} save={savePreferences} /></div>}
         <div id="f07-panel-layout" role="tabpanel" aria-labelledby="f07-tab-layout" hidden={selectedTab !== 'layout'}>
           {merchant && bundle.campaign.status === 'DRAFT' && (legacyCampaign
             ? <section className="f07-flow" aria-label="Approved product groups">
