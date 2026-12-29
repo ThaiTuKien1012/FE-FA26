@@ -128,10 +128,9 @@ async function moduleShot(name, selector) {
   writeFileSync(join(evidence, name + '.png'), Buffer.from(image.data, 'base64'));
 }
 // Shared checks for every module at every width: no page overflow, 44 px targets, honest copy and whole-đồng prices.
-// Product titles are not counted as actions (h3 a was never counted; the home card title is an h3 button).
 async function moduleChecks(selector, label) {
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, label + ': no horizontal page overflow');
-  const small = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].flatMap(root=>[...root.querySelectorAll('button,a.customer-reco-primary,a.customer-reco-secondary,a.customer-reco-link,.customer-combo-card-items a')]).filter(e=>e.getClientRects().length&&!e.matches('h3 > button')).map(e=>{const r=e.getBoundingClientRect();return [e.textContent.trim(),Math.round(r.width),Math.round(r.height)]}).filter(([,w,h])=>w<44||h<44)`);
+  const small = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].flatMap(root=>[...root.querySelectorAll('button,a.customer-reco-primary,a.customer-reco-secondary,a.customer-reco-link,.customer-combo-card-items a')]).filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return [e.textContent.trim(),Math.round(r.width),Math.round(r.height)]}).filter(([,w,h])=>w<44||h<44)`);
   assert.deepEqual(small, [], label + ': actions are at least 44 × 44 px');
   const shown = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].map(e=>e.innerText).join('\\n')`);
   assert.ok(shown.length > 0, label + ' is shown');

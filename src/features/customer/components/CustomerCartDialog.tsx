@@ -36,7 +36,8 @@ export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin,
   const carts = nonEmptyCustomerCarts(overview.data);
   const currentStoreSlug = state.cart?.store.storeSlug;
   const showOverview = carts.length > 1 || (carts.length === 1 && carts[0].store.storeSlug !== currentStoreSlug);
-  const checking = opened && shopperId !== null && overview.loading;
+  // Lines that are already on screen stay there while the other Stores' carts are being read.
+  const checking = opened && shopperId !== null && overview.loading && !state.cart?.items.length;
   const close = () => dialogRef.current?.close();
   const navigateCart = (storeSlug: string | null) => {
     close();

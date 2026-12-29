@@ -7,7 +7,8 @@
 .fm-product-copy{display:flex;flex:1;flex-direction:column;gap:4px;padding:8px 10px 10px}
 .fm-product-brand,.fm-product-store,.fm-product-stock{margin:0;color:#4a625a;font-size:12px;line-height:1.4;overflow-wrap:anywhere}
 .fm-product h3{min-height:2.7em;margin:0;font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
-.fm-product h3 a,.fm-product h3 button{padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left}
+/* A 44px click area around the name that takes no extra room in the card. */
+.fm-product h3 a,.fm-product h3 button{position:relative;z-index:1;display:inline-block;margin:-14px 0;padding:14px 0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;vertical-align:top}
 .fm-product h3 a:hover,.fm-product h3 button:hover{text-decoration:underline;text-underline-offset:3px}
 .fm-product-reason{margin:0;color:#24563b;font-size:14px;line-height:1.4;overflow-wrap:anywhere}
 .fm-product h3:has(+.fm-product-reason){min-height:0}
