@@ -117,7 +117,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             })}</div>
           </section>;
         })}
-        <CustomerRelatedCombos combos={combos} storeSlug={storeSlug!} user={user} onBundle={onBundle} onProduct={onProduct} />
+        {home.data && <CustomerRelatedCombos combos={combos} store={home.data.store} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
         <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
       </>}
     </main>

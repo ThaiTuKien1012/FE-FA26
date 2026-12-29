@@ -13,8 +13,7 @@ import { CustomerHeader } from './CustomerHeader';
 import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
-import { homeBundlePlacements } from './CustomerHomeBundles';
-import { CustomerHomeBundleCards } from './CustomerHomeBundleCards';
+import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { ProductImage, StoreImage } from './CustomerMedia';
@@ -166,7 +165,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
           <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src={defaultStoreImage(selectedStore?.industry)} alt="" loading="lazy" /></div>
-            <CustomerHomeBundleCards bundles={bundles} user={user} onBundle={onBundle} onProduct={onProduct} />
+            <CustomerHomeBundles bundles={bundles} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">

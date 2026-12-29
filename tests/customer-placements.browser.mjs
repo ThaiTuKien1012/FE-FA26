@@ -130,8 +130,12 @@ async function moduleChecks(selector, label) {
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, label + ': no horizontal page overflow');
   const small = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].flatMap(root=>[...root.querySelectorAll('button,a.customer-reco-primary,a.customer-reco-secondary,a.customer-reco-link,.customer-combo-card-items a')]).filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return [e.textContent.trim(),Math.round(r.width),Math.round(r.height)]}).filter(([,w,h])=>w<44||h<44)`);
   assert.deepEqual(small, [], label + ': actions are at least 44 × 44 px');
-  const text = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].map(e=>e.innerText).join('\\n')`);
-  assert.ok(text.length > 0, label + ' is shown');
+  const shown = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].map(e=>e.innerText).join('\\n')`);
+  assert.ok(shown.length > 0, label + ' is shown');
+  // The one approved claim is the offer label worked out from the two prices of the API (PO decision 29/12/2026).
+  const tags = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].flatMap(root=>[...root.querySelectorAll('.customer-card-tag')].map(e=>e.textContent))`);
+  for (const tag of tags) assert.match(tag, /^-(\d+%|\d{1,3}(\.\d{3})*\s₫)$/, label + ' offer label: ' + tag);
+  const text = tags.reduce((rest, tag) => rest.replace(tag, ''), shown);
   for (const banned of [/%/, /\b(savings|best seller|original price)\b/i, /giảm/i, /tiết kiệm/i, /khuyến mãi/i, /bán chạy/i, /phổ biến/i, /dành riêng cho bạn/i, /giá gốc/i])
     assert.doesNotMatch(text, banned, label + ' makes no invented price or popularity claim');
   for (const price of text.match(/[\d.]+ ₫/g) ?? []) assert.match(price, /^\d{1,3}(\.\d{3})* ₫$/, label + ' shows whole đồng: ' + price);
@@ -287,8 +291,9 @@ try {
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
   assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
-  for (const shown of ['Standard price', '47.001 ₫', 'Discount', '−2.350 ₫', '01/11/2026 07:00', '(Vietnam time)']) assert.ok(combo1.includes(shown), 'bundle offer shows the values of the API (FR-09.6): ' + shown);
-  assert.ok(!combo2.includes('Discount'), 'a bundle without an offer shows only the standard total');
+  for (const shown of ['47.001 ₫', '-5%']) assert.ok(combo1.includes(shown), 'bundle offer shows the old price and its label (FR-09.6): ' + shown);
+  assert.equal(await page.evaluate('document.querySelector("[data-combo=\\"1\\"] s").textContent'), '47.001 ₫', 'the old price is struck through');
+  assert.ok(!/-\d+%/.test(combo2), 'a bundle without an offer shows only the standard total');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
     await moduleShot(`store-guest-bundles-${width}`, '.customer-store-combos');

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CircleAlert, PackageOpen, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, Package, PackageOpen, ShoppingBag } from 'lucide-react';
 import { CustomerOfferDetails } from './CustomerOfferDetails';
 import type { CustomerNavigation } from './CustomerStorefrontView';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
@@ -13,6 +13,7 @@ import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerComboNotice } from './CustomerComboNotice';
 import { CustomerHomeBundles } from './CustomerHomeBundles';
 import { StoreImage } from './CustomerMedia';
+import { comboTitle } from './CustomerPlacementModules';
 import { containerClass } from './CustomerCommerce';
 import '../customer-shopping.css';
 import '../customer-combo.css';
@@ -42,7 +43,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
   const total = placement ? customerBundlePrice(placement) : null;
-  const title = products.slice(0, 2).map(product => product.name).join(' + ') + (products.length > 2 ? ` + ${products.length - 2} more` : '') || 'Product combo';
+  const title = comboTitle(products);
   const addCombo = () => {
     if (!user) { onLogin(); return; }
     setNotice(null);
@@ -77,13 +78,13 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
         <div className="customer-combo-heading"><span>SHOP TOGETHER · {home.data?.store.name}</span><h1>{title}</h1><p>{products.length} items picked to go well together.</p></div>
         <div className="customer-combo-layout">
           <div className="customer-combo-gallery">{products.map(product => <button key={product.productId} className="customer-combo-gallery-item" onClick={() => openProduct(product.productId)} aria-label={`View ${product.name}`}>
-            <span className="customer-combo-gallery-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<PackageOpen size={34} aria-hidden="true" />} /></span>
+            <span className="customer-combo-gallery-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<Package size={28} aria-hidden="true" />} /></span>
             <strong>{product.name}</strong>
           </button>)}</div>
           <div className="customer-combo-info">
             <span className="customer-combo-store">FROM {home.data?.store.name}</span>
             <h2>Everything in this combo</h2>
-            <ul>{products.map(product => <li key={product.productId}><button onClick={() => openProduct(product.productId)}>{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of stock</small>}</li>)}</ul>
+            <ul>{products.map(product => <li key={product.productId}><button onClick={() => openProduct(product.productId)}>{product.availability === 'AVAILABLE' && '1 × '}{product.name}</button><span>{formatCustomerMoney(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>Out of stock</small>}</li>)}</ul>
             <div className="customer-combo-total"><span>Combined price</span><strong>{formatCustomerMoney(total)}</strong></div>
             <CustomerOfferDetails offer={customerBundleOffer(placement)} />
             <p className="customer-combo-stock">{available === products.length ? 'All items available' : `${available} of ${products.length} items available`}</p>

@@ -9,6 +9,12 @@ export function customerProductPrice(product: StoreProduct): number {
   return product.promotion?.promotionalPrice ?? product.sellingPrice;
 }
 
+/** "-15%" from the two prices the backend returned, for display only; the amount when that rounds to 0%. */
+export function customerOfferLabel(offer: PromotionOffer): string {
+  const percent = offer.referencePrice > 0 ? Math.round((offer.referencePrice - offer.promotionalPrice) / offer.referencePrice * 100) : 0;
+  return percent > 0 ? `-${percent}%` : `-${formatCustomerMoney(offer.discountAmount)}`;
+}
+
 /** The bundle offer, only when it can apply: the cart gives it to complete bundles alone. */
 export function customerBundleOffer(placement: Placement): PromotionOffer | undefined {
   return placement.promotion && placement.products.every(product => product.availability === 'AVAILABLE') ? placement.promotion : undefined;

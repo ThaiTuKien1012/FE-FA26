@@ -1,11 +1,11 @@
 import React from 'react';
-import { ArrowUpRight, Plus } from 'lucide-react';
+import { ArrowUpRight } from 'lucide-react';
 import type { StoreProduct } from '../customer.types';
-import { customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import { englishUnitLabel, unitLabel } from '../data/customerLocale';
-import { CustomerOfferDetails } from './CustomerOfferDetails';
+import { CustomerCardPrice, CustomerWasPrice } from './CustomerCardPrice';
 import { ProductImage } from './CustomerMedia';
 import '../customer-shopping.css';
+import '../customer-cards.css';
 
 export const containerClass = 'mx-auto w-[calc(100%_-_80px)] max-w-[1280px] max-[1100px]:w-[calc(100%_-_56px)] max-[800px]:w-[calc(100%_-_40px)] max-[580px]:w-[calc(100%_-_32px)]';
 
@@ -40,35 +40,34 @@ export function ProductCard({ product, quantity, onOpen, onAdd, blocked, storeLa
   english?: boolean;
 }) {
   const unavailable = product.availability !== 'AVAILABLE';
+  const name = productHref ? <a href={productHref} onClick={event => {
+    if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    onOpen();
+  }}>{product.name}</a> : <button type="button" onClick={onOpen}>{product.name}</button>;
   return (
-    <article data-product-id={product.productId} className="fm-product min-w-0 rounded-[15px] border border-white bg-white p-1 text-[#212529] max-[580px]:rounded-xl max-[580px]:p-[3px]">
-      <div className="fm-product-picture relative h-[220px] overflow-hidden rounded-xl bg-[#f5f5f5] max-[1100px]:h-[195px] max-[800px]:h-40 max-[580px]:h-[170px] max-[360px]:h-[150px]">
-        <button className="fm-picture-button group flex size-full items-center justify-center border-0 bg-transparent p-[23px] max-[1100px]:p-[18px] max-[580px]:px-3" onClick={onOpen} aria-label={`${english ? 'View' : 'Xem'} ${product.name}`}>
-          <ProductImage className="size-full object-contain transition-transform duration-250 group-hover:scale-[1.06]" src={product.imageUrl} name={product.name} english={english} />
+    <article data-product-id={product.productId} className={`fm-product${product.promotion ? ' is-offer' : ''}`}>
+      <div className="fm-product-picture">
+        <button type="button" className="fm-picture-button" onClick={onOpen} aria-label={`${english ? 'View' : 'Xem'} ${product.name}`}>
+          <ProductImage src={product.imageUrl} name={product.name} english={english} />
         </button>
       </div>
-      <div className="fm-product-copy px-2 pt-[11px] pb-[6px]">
-        <div className="fm-product-brand text-[9px] text-[#088178]">{product.category?.name}</div>
-        {storeLabel && <div className="fm-product-store mt-0.5 text-[9px] text-[#8a9a90]">{english ? 'From' : 'Bán tại'} {storeLabel}</div>}
-        <h3 className="mt-[7px] mb-2 text-xs font-semibold">
-          {productHref ? <a href={productHref} className="text-left hover:text-[#088178]" onClick={event => {
-            if (event.metaKey || event.altKey || event.ctrlKey || event.shiftKey) return;
-            event.preventDefault();
-            onOpen();
-          }}>{product.name}</a> : <button className="text-left hover:text-[#088178]" onClick={onOpen}>{product.name}</button>}
-        </h3>
-        <div className="fm-product-price mb-[11px] flex flex-wrap items-baseline gap-1">
-          <strong className="text-[15px] font-bold max-[580px]:text-[13px]">{money(customerProductPrice(product))}</strong>
-          <span className="text-[9px] text-[#65796d]">/ {english ? englishUnitLabel(product.unit) : unitLabel(product.unit)}</span>
-          <CustomerOfferDetails offer={product.promotion} />
+      <div className="fm-product-copy">
+        {product.category?.name && <div className="fm-product-brand">{product.category.name}</div>}
+        {storeLabel && <div className="fm-product-store">{english ? 'From' : 'Bán tại'} {storeLabel}</div>}
+        <h3>{name}</h3>
+        {showAvailability && <p className="fm-product-stock">{english ? (unavailable ? 'Out of stock' : 'In stock') : (unavailable ? 'Hết hàng' : 'Còn hàng')}</p>}
+        <div className="fm-product-buy">
+          <CustomerWasPrice offer={product.promotion} />
+          <div className="fm-product-line">
+            <CustomerCardPrice product={product} unit={english ? englishUnitLabel(product.unit) : unitLabel(product.unit)} />
+            {onAdd ? <button type="button" className="fm-add-cart" disabled={blocked || unavailable} onClick={onAdd}
+              aria-label={iconOnlyAdd ? `${unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add to cart' : 'Thêm vào giỏ')} ${product.name}` : showAvailability ? (english ? `Add ${product.name} to cart` : `Thêm ${product.name} vào giỏ`) : (english ? 'Add to cart' : 'Thêm vào giỏ')}>
+              {unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add' : 'Thêm')}
+              {quantity > 0 && showQuantityBadge !== false && <span className="fm-in-cart">{quantity}</span>}
+            </button> : <button type="button" className="fm-view-product" onClick={onOpen}>{english ? (unavailable ? 'Out of stock · View' : 'View product') : (unavailable ? 'Hết hàng · Xem sản phẩm' : 'Xem sản phẩm')}</button>}
+          </div>
         </div>
-        {showAvailability && <p className="mb-2 text-xs text-[#4d6658]">{english ? (unavailable ? 'Out of stock' : 'In stock') : (unavailable ? 'Hết hàng' : 'Còn hàng')}</p>}
-        {onAdd ? <button className="fm-add-cart flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full bg-[#088178] px-2 py-2 text-[10px] text-white hover:bg-[#06685f] disabled:cursor-not-allowed disabled:opacity-50"
-          disabled={blocked || unavailable} onClick={onAdd} aria-label={iconOnlyAdd ? `${unavailable ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'Add to cart' : 'Thêm vào giỏ')} ${product.name}` : showAvailability ? (english ? `Add ${product.name} to cart` : `Thêm ${product.name} vào giỏ`) : undefined}>
-          {iconOnlyAdd ? <Plus size={22} aria-hidden="true" /> : english ? (unavailable && !showAvailability ? 'Out of stock' : 'Add to cart') : (unavailable && !showAvailability ? 'Hết hàng' : 'Thêm vào giỏ')}
-          {quantity > 0 && showQuantityBadge !== false && <span className="fm-in-cart grid size-4 place-items-center rounded-full bg-white/20 text-[8px]">{quantity}</span>}
-        </button> : <button className="fm-view-product flex min-h-8 w-full items-center justify-center gap-[7px] rounded-full border border-[#088178] bg-white px-2 py-2 text-[10px] font-medium text-[#08755d] hover:bg-[#ecf7f1]"
-          onClick={onOpen}>{english ? (unavailable ? 'Out of stock · View' : 'View product') : (unavailable ? 'Hết hàng · Xem sản phẩm' : 'Xem sản phẩm')}</button>}
       </div>
     </article>
   );
