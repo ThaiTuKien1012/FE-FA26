@@ -18,6 +18,11 @@ export class ViewHistory {
       else storage.removeItem(key);
     } catch { /* A blocked browser store must not prevent shopping. */ }
   }
+  clear() {
+    this.save(null, this.tab);
+    this.save(null, this.local);
+    this.owner = 'guest';
+  }
   account(id: string | null, directSignIn = false) {
     const owner = id === null ? 'guest' : 'user:' + id;
     if (owner === this.owner) return;
@@ -25,7 +30,21 @@ export class ViewHistory {
     this.save(null, this.tab);
     this.owner = owner;
     if (id === null || this.data(this.local)?.owner !== owner) this.save(null, this.local);
-    if (id !== null && guest?.owner === 'guest') this.save({ owner, stores: guest.stores }, this.local);
+    if (id === null || guest?.owner !== 'guest' || !guest.stores || !this.enabled()) return;
+    const stored = this.data(this.local);
+    const stores: Record<string, View[]> = Object.create(null);
+    for (const history of [guest, stored?.owner === owner ? stored : null]) {
+      for (const [slug, entries] of Object.entries(history?.stores ?? {})) {
+        if (!Array.isArray(entries)) continue;
+        const seen = new Set<number>();
+        stores[slug] = [...(stores[slug] ?? []), ...entries]
+          .filter(v => v && Number.isSafeInteger(v.id) && v.id > 0 && Number.isFinite(v.time))
+          .sort((a, b) => b.time - a.time)
+          .filter(v => !seen.has(v.id) && seen.add(v.id))
+          .slice(0, 10);
+      }
+    }
+    this.save({ owner, stores }, this.local);
   }
   enabled() {
     try { return this.local.getItem(off) !== '1'; } catch { return false; }
@@ -52,6 +71,15 @@ export class ViewHistory {
     const data = this.current(now);
     if (this.data()?.owner === this.owner) this.save(data);
     return (data.stores[slug] ?? []).map(v => v.id);
+  }
+  // SessionBoundary remounts the page when another tab signs in. That is not a new view.
+  private openProduct?: string;
+  leaveProduct() { this.openProduct = undefined; }
+  open(slug: string, id: number) {
+    const product = slug + '/' + id;
+    if (product === this.openProduct) return;
+    this.openProduct = product;
+    this.add(slug, id);
   }
   add(slug: string, id: number, now = Date.now()) {
     if (!this.enabled()) return;

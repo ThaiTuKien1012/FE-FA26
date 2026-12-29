@@ -74,3 +74,45 @@ test('same-tab sign-in transfers only once and logout removes every Store', () =
   assert.deepEqual(h.read('milk'), []);
   assert.deepEqual(h.read('tea'), []);
 });
+
+test('a copied tab deletes its guest copy and never overwrites the list from the signing tab', () => {
+  const local = storage(), original = storage(), copy = storage();
+  const direct = new ViewHistory(local, original);
+  direct.add('tea', 1);
+  const key = 'paspm.views.v1';
+  copy.setItem(key, original.getItem(key)!);
+  const passive = new ViewHistory(local, copy);
+  passive.add('tea', 2);
+  direct.add('tea', 3);
+  assert.deepEqual(passive.read('tea'), [2,1]);
+  direct.account('B', true);
+  passive.account('B', false);
+  assert.equal(copy.getItem(key), null);
+  assert.equal(original.getItem(key), null);
+  assert.deepEqual(passive.read('tea'), [3,1]);
+  assert.deepEqual(direct.read('tea'), [3,1]);
+});
+
+test('a product still open in a passive tab is not viewed again on session remount', () => {
+  const h = history();
+  h.open('market', 4);
+  h.account('A', false);
+  h.open('market', 4);
+  assert.deepEqual(h.read('market'), []);
+  h.leaveProduct();
+  h.open('market', 4);
+  assert.deepEqual(h.read('market'), [4]);
+});
+
+test('same-account history and direct guest views merge by time without duplicates', () => {
+  const local=storage(), tab=storage();
+  const prior = new ViewHistory(local, storage());
+  prior.account('A');
+  for (let id=1;id<=10;id++) prior.add('market', id, id);
+  const guest = new ViewHistory(local, tab);
+  guest.add('market', 4, 20);
+  guest.add('market', 11, 21);
+  guest.account('A', true);
+  assert.deepEqual(guest.read('market',22),[11,4,10,9,8,7,6,5,3,2]);
+  assert.equal(tab.getItem('paspm.views.v1'), null);
+});

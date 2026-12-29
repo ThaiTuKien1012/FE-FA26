@@ -46,7 +46,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const home = useCustomerResource(loadHome);
   useEffect(() => {
     if (product && storeSlug && home.data?.personalisation && (!user || user.role === 'End-Customer'))
-      views.add(storeSlug, product.productId);
+      views.open(storeSlug, product.productId);
   }, [product?.productId, storeSlug, home.data?.personalisation, user?.id]);
   const combos = productCombos(home.data, id);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);

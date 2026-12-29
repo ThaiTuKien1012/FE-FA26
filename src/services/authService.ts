@@ -357,16 +357,13 @@ export function mapAuthUser(me: any): AuthUser {
 
 class AuthService extends AuthSession<AuthUser> {
   constructor() { super(mapAuthUser); }
-  private signingInHere = false;
-  override async authenticate(path: '/api/auth/login' | '/api/auth/google', body: unknown) {
-    this.signingInHere = true;
-    try { return await super.authenticate(path, body); }
-    finally { this.signingInHere = false; }
+  protected override onDirectSignIn(user: AuthUser) {
+    if (user.role === 'End-Customer') views.account(user.id, true);
   }
   syncViews() {
     const { status, user } = this.getSnapshot();
-    if (status === 'authenticated' || status === 'anonymous')
-      views.account(user?.role === 'End-Customer' ? user.id : null, this.signingInHere);
+    if (status === 'authenticated' && user?.role !== 'End-Customer') views.clear();
+    else if (status === 'authenticated' || status === 'anonymous') views.account(user?.id ?? null);
   }
   public isAuthenticated(): boolean { return this.getSnapshot().status === 'authenticated' && this.getCurrentUser() !== null; }
   public isScreenAllowed(user: AuthUser | null, screen: ActiveNavScreen): boolean {
