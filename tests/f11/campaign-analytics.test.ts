@@ -86,3 +86,15 @@ describe('campaign analytics display', () => {
     expect(html).not.toContain('Unavailable');
   });
 });
+
+it('reports the two suggestion sections outside recommendation totals only when enabled', () => {
+  const suggestionBreakdown = [
+    { section: 'FOR_YOU' as const, clicks: 19, addToCartClicks: 6 },
+    { section: 'BUY_AGAIN' as const, clicks: 2, addToCartClicks: 1 },
+  ];
+  const html = renderToStaticMarkup(createElement(CampaignAnalyticsDetails, { data: { ...analytics, suggestionBreakdown } }));
+  expect(html).toContain('For you');
+  expect(html).toContain('Buy again');
+  expect(html).toContain('>19<');
+  expect(renderToStaticMarkup(createElement(CampaignAnalyticsDetails, { data: analytics }))).not.toContain('Buy again');
+});

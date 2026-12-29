@@ -1,3 +1,4 @@
+import { views } from './features/customer/viewHistory';
 import { isStoreSlug } from './features/customer/customer.api';
 /**
  * @license
@@ -109,6 +110,11 @@ export default function App() {
     previousScreen.current = currentScreen;
   }, [currentScreen]);
 
+  const authScreen = ['login', 'register', 'forgot-password', 'activate'].includes(currentScreen)
+    ? currentScreen : !currentUser && !publicScreens.includes(currentScreen) ? 'login' : null;
+  useEffect(() => {
+    if (currentScreen !== 'customer-product' && !authScreen) views.leaveProduct();
+  }, [currentScreen, authScreen]);
   useEffect(() => authService.subscribe(() => setCurrentUser(authService.getCurrentUser())), []);
 
   // Synchronize browser URL bar on load and handle back/forward browser buttons
@@ -322,8 +328,6 @@ export default function App() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
-  const authScreen = ['login', 'register', 'forgot-password', 'activate'].includes(currentScreen)
-    ? currentScreen : !currentUser && !publicScreens.includes(currentScreen) ? 'login' : null;
   const loginSearch = authScreen && currentScreen === 'login'
     ? window.location.search : authScreen ? window.history.state?.customerLoginSearch ?? '' : '';
   const authReturn = customerLoginTarget('/login', loginSearch);

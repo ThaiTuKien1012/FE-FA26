@@ -175,10 +175,13 @@ export class AuthSession<U> {
     if (!response.ok) throw new SessionError(response.status, response.status === 401 || response.status === 403 ? 'Your account session is no longer available. Please sign in again.' : 'Could not verify your account. Please try again.');
     return this.mapUser(await response.json());
   }
-  private accept(credentials: Credentials, user: U, epoch: string) {
+  // This hook runs only in the tab completing an interactive login, never during sync or refresh.
+  protected onDirectSignIn(_user: U) {}
+  private accept(credentials: Credentials, user: U, epoch: string, direct = false) {
     if (this.meta().signedOut || this.meta().epoch !== epoch) throw new SessionError(401, 'Your session changed. Please sign in again.');
     this.credentials = credentials;
     this.epoch = epoch;
+    if (direct) this.onDirectSignIn(user);
     this.update({ status: 'authenticated', user, expiresAt: credentials.expiresAt, notice: '', attention: false });
     this.channel?.postMessage({ type: 'credentials', epoch, credentials, user, activity: this.lastActivity });
     this.schedule();
@@ -212,7 +215,7 @@ export class AuthSession<U> {
       const epoch = freshEpoch();
       this.writeMeta({ epoch, signedOut: false });
       this.lastActivity = this.now();
-      this.accept(credentials, user, epoch);
+      this.accept(credentials, user, epoch, true);
       return user;
     });
   }

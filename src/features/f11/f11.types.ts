@@ -34,6 +34,7 @@ export interface CampaignAnalytics {
   totalClicks: number | null;
   totalAddToCartClicks: number | null;
   dailyRevenue: Array<{ date: string; revenue: number }>;
+  suggestionBreakdown?: Array<{ section: "FOR_YOU" | "BUY_AGAIN"; clicks: number; addToCartClicks: number }>;
   interactionBreakdown: Array<{
     blockType: 'BANNER' | 'BUNDLE' | 'CROSS_SELL' | 'FBT';
     clicks: number;

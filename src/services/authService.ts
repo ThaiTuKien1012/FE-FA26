@@ -1,3 +1,4 @@
+import { views } from '../features/customer/viewHistory';
 import { BANK_TRANSFER_ENABLED } from '../config/features';
 import { authCopy, authResponseMessage } from '../features/auth/authMessages';
 import { AuthSession, SessionError } from './authSession';
@@ -356,6 +357,14 @@ export function mapAuthUser(me: any): AuthUser {
 
 class AuthService extends AuthSession<AuthUser> {
   constructor() { super(mapAuthUser); }
+  protected override onDirectSignIn(user: AuthUser) {
+    if (user.role === 'End-Customer') views.account(user.id, true);
+  }
+  syncViews() {
+    const { status, user } = this.getSnapshot();
+    if (status === 'authenticated' && user?.role !== 'End-Customer') views.clear();
+    else if (status === 'authenticated' || status === 'anonymous') views.account(user?.id ?? null);
+  }
   public isAuthenticated(): boolean { return this.getSnapshot().status === 'authenticated' && this.getCurrentUser() !== null; }
   public isScreenAllowed(user: AuthUser | null, screen: ActiveNavScreen): boolean {
     return !!user && !!ROLE_PERMISSIONS[user.role]?.allowedScreens.includes(screen);
@@ -526,3 +535,5 @@ class AuthService extends AuthSession<AuthUser> {
 }
 
 export const authService = new AuthService();
+
+authService.subscribe(() => authService.syncViews());

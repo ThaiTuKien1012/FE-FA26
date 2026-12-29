@@ -134,5 +134,16 @@ export function CampaignAnalyticsDetails({ data }: { data: CampaignAnalytics }) 
     <ActivationHistory data={data} />
     <DailyRevenue days={data.dailyRevenue} coverage={data.revenueCoverage} timeZone={data.timeZone} />
     <InteractionBreakdown rows={data.interactionBreakdown} coverage={data.interactionCoverage} />
+    {data.suggestionBreakdown?.length ? <section>
+      <h3>Customer suggestions</h3>
+      <p className="f07-muted">These clicks are counted separately from recommendation totals.</p>
+      <table className="f11-table">
+        <thead><tr><th>Section</th><th>Clicks</th><th>Add-to-Cart Clicks</th></tr></thead>
+        <tbody>{data.suggestionBreakdown.map(row => <tr key={row.section}>
+          <th scope="row">{row.section === 'FOR_YOU' ? 'For you' : 'Buy again'}</th>
+          <td>{row.clicks}</td><td>{row.addToCartClicks}</td>
+        </tr>)}</tbody>
+      </table>
+    </section> : null}
   </div>;
 }

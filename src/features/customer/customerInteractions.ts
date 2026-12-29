@@ -4,7 +4,7 @@ import type { InteractionEventType, Placement } from './customer.types';
 
 export type InteractionSource = {
   storeSlug: string;
-  placementType: Placement['type'];
+  placementType: Placement['type'] | 'FOR_YOU' | 'BUY_AGAIN';
   interactionKey: string;
   productId?: number;
 };

@@ -42,6 +42,7 @@ export type InteractionRequest = {
 export type HighlightKey = 'PUSH_PRIORITY' | 'SEASONAL' | 'NEW_ARRIVALS';
 export type Highlight = { key: HighlightKey; products: StoreProduct[] };
 export type StoreHome = {
+  personalisation?: true;
   store: StoreSummary;
   campaignName: string | null;
   fallbackType: 'DEFAULT_CATALOG' | null;
@@ -146,3 +147,6 @@ export type PaymentView = {
   createdAt: string | null;
   expiresAt: string | null;
 };
+
+export type Suggestion = { product: StoreProduct; level: number; reason: string; interactionKey?: string };
+export type Suggestions = { forYou: Suggestion[]; buyAgain: Suggestion[] };
