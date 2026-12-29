@@ -59,3 +59,10 @@
 @media(max-width:760px){
   body:has(.customer-header .customer-sign-in) [data-session-toast]{top:auto;bottom:max(16px,env(safe-area-inset-bottom))}
 }
+/* Wider screens: just below the header (125px high up to 900px, then 73px), clear of Search, the cart and Sign in. */
+@media(min-width:761px){
+  body:has(.customer-header .customer-sign-in) [data-session-toast]{top:136px}
+}
+@media(min-width:901px){
+  body:has(.customer-header .customer-sign-in) [data-session-toast]{top:84px}
+}

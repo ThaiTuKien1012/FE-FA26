@@ -9,7 +9,7 @@ assert.equal(hostname, '127.0.0.1');
 const store = 'team-demo-grocery';
 const browser = await chromium.launch({ channel: 'chrome', headless: true });
 try {
-  const page = await browser.newPage();
+  const page = await browser.newPage({ hasTouch: true });
   page.setDefaultTimeout(10000);
   await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
   await page.route('**/interactions', route => route.fulfill({ status: 204 }));
@@ -132,6 +132,45 @@ try {
     }
     assert.deepEqual(writes, count === 1 ? [1] : [count, count - 1]);
   }
+
+  // A mouse or a finger press adds without moving the page or the focus: first and last card of a row, and an only card.
+  // Several presses share one page load, because the backend allows 30 session refreshes in 15 minutes.
+  const card = id => ({ product: { ...product, productId: id, name: 'Pointer ' + id }, reason: 'Fixture' });
+  const six = from => Array.from({ length: 6 }, (_, index) => card(from + index));
+  const moved = [];
+  for (const [width, press] of [[1440, 'click'], [390, 'tap']]) {
+    for (const [buyAgain, forYou, presses] of [
+      [six(1), six(7), [[repeat, 0], [repeat, 4], [direct, 0], [direct, 4]]],
+      [[card(1)], [card(2)], [[repeat, 0], [direct, 0]]],
+    ]) {
+      results = { buyAgain, forYou };
+      await page.setViewportSize({ width, height: 844 });
+      await page.goto(origin + '/customer-home?store=' + store, { waitUntil: 'networkidle' });
+      writes.length = 0;
+      for (const [section, position] of presses) {
+        const button = section.locator('.fm-add-cart').nth(position);
+        const name = await button.getAttribute('aria-label');
+        const last = position === await section.locator('.fm-add-cart').count() - 1;
+        // Low on the screen, so that centring another card would show.
+        await button.evaluate(node => {
+          node.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
+          window.scrollBy({ top: 60, behavior: 'instant' });
+        });
+        const before = await page.evaluate(() => Math.round(scrollY));
+        const sent = writes.length;
+        await button[press]();
+        await page.getByLabel('Item added to cart').waitFor();
+        await page.waitForLoadState('networkidle');
+        assert.equal(writes.length, sent + 1, 'one press, one add');
+        const state = await page.evaluate(() => ({ y: Math.round(scrollY), focus: document.activeElement === document.body ? 'body' : document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent }));
+        if (state.y !== before || state.focus !== 'body') {
+          moved.push(`${press} ${width}px ${name}${last ? ' (last in row)' : ''}: scroll ${before} -> ${state.y}, focus ${state.focus}`);
+        }
+        await page.getByRole('button', { name: 'Continue shopping' }).click();
+      }
+    }
+  }
+  assert.deepEqual(moved, [], 'a pointer press leaves the page and the focus where they are');
 } finally {
   await browser.close();
 }

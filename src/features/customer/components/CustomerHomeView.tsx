@@ -103,9 +103,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const toggleLink = <button type="button" className="customer-suggestion-link" ref={toggleRef} onClick={() => { focusToggle.current = true; suggestions.toggle(); }}>
     {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
   </button>;
+  // Enter, Space and screen readers press a button with a click count of 0; a mouse or a finger counts 1 or more.
+  const byKeyboard = useRef(true);
+  const suggestionKeys = (event: KeyboardEvent<HTMLElement>) => { byKeyboard.current = true; guardSuggestionAdd(event); };
   // Capture the row before React removes the card. Other rows are never Add targets.
   const keepSuggestionFocus = useCallback((card: HTMLDivElement | null) => () => {
-    if (!card?.contains(document.activeElement)) return;
+    // After a mouse or finger press, neither the focus nor the page moves.
+    if (!byKeyboard.current || !card?.contains(document.activeElement)) return;
     const row = card.parentElement;
     const section = card.closest('section');
     if (!row || !section) return;
@@ -130,7 +134,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
     const withToggle = type === (hasForYou ? 'FOR_YOU' : 'BUY_AGAIN');
-    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={guardSuggestionAdd} onKeyUp={guardSuggestionAdd}>
+    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={suggestionKeys} onKeyUp={suggestionKeys} onClickCapture={event => { byKeyboard.current = event.detail === 0; }}>
       <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2>{withToggle && toggleLink}</div>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };

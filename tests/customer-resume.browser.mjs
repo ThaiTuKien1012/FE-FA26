@@ -375,6 +375,20 @@ try {
     return (toast.top >= button.bottom || toast.bottom <= button.top) &&
       signIn.contains(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2));
   })()`), true, 'Sign in stays unobstructed during the phone sign-out notice');
+  // Wider screens show the notice below the header, clear of Search, the cart and Sign in.
+  for (const width of [768, 1024, 1440]) {
+    await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await page.evaluate(`(() => {
+      const header = document.querySelector('.customer-header-bar').getBoundingClientRect();
+      const toast = document.querySelector('[data-session-toast]').getBoundingClientRect();
+      const covered = ['.fm-search>button', '.customer-header-action', '.customer-sign-in'].filter(selector => {
+        const node = document.querySelector('.customer-header ' + selector), r = node.getBoundingClientRect();
+        return !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      return { belowHeader: toast.top >= header.bottom, covered };
+    })()`), { belowHeader: true, covered: [] }, `the sign-out notice at ${width}px`);
+  }
+  await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
   checks.push('End-Customer logout returns to Guest Storefront with success notice');
 
