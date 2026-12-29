@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Package, ShoppingBag, Store } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
-import { canCancelOrder } from '../customerCheckout';
+import { canCancelOrder, transferState } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrderId, customerOrdersPath } from '../customerRoutes';
 import type { OrderDetail, OrderSummary, PaymentView } from '../customer.types';
@@ -18,7 +18,7 @@ import '../customer-orders.css';
 
 const pageSize = 20;
 const panel = 'rounded-2xl border border-[#e2ebe5] bg-white p-5 sm:p-6';
-const link = 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d3e9df] px-4 text-sm font-semibold text-[#086c64] hover:bg-[#edf7f1] focus-visible:outline-2 focus-visible:outline-offset-2';
+const link = 'inline-flex min-h-11 items-center gap-2 rounded-xl border border-[#d3e9df] px-4 text-sm font-semibold text-[#06494d] hover:bg-[#edf7f1] focus-visible:outline-2 focus-visible:outline-offset-2';
 const muted = 'text-sm text-[#52695c]';
 
 function statusLabel(status: string) {
@@ -64,11 +64,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
       cartCount={store && customer ? cart.count : null} openCart={navigation.onCart} />
     <main className={`${containerClass} customer-orders-main`}>
       <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>
-      <header className="customer-orders-hero">
-        <div><span className="customer-orders-eyebrow">YOUR ACCOUNT</span><h1>{rawId !== null ? 'Order details' : 'My orders'}</h1>
-          <p>{rawId !== null ? 'Check your order and the items you chose.' : store ? `Orders from ${selectedStore?.name ?? 'this store'}` : 'Find your orders by store.'}</p></div>
-        <span className="customer-orders-hero-icon" aria-hidden="true"><Package size={64} strokeWidth={1.3} /></span>
-      </header>
+      <h1 className="customer-orders-title">{rawId !== null ? 'Order details' : 'My orders'}</h1>
       {store && <div className="customer-orders-context">
         {rawId !== null && <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>}
         {customer && <label>Store<select value={store} onChange={event => window.location.assign(customerOrdersPath(event.target.value))}>
@@ -144,6 +140,14 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
     && (!transferPayment || (transferPayment.paymentStatus === 'UNPAID' && transferPayment.attemptStatus !== 'MANUAL_REVIEW'
       && (!transferPayment.fulfillmentStatus || transferPayment.fulfillmentStatus === 'PENDING_PAYMENT')));
 
+  // Only an unpaid transfer order that is still valid gets the pay-by-QR layout.
+  const waiting = transfer && transferState(transferPayment, visibleOrder) === 'waiting';
+  const discountRows = amounts && amounts.discount > 0 && <>
+    <div><dt className={muted}>Before discount</dt><dd className="font-semibold">{money(amounts.before)}</dd></div>
+    <div><dt className={muted}>Discount</dt><dd className="font-semibold">−{money(amounts.discount)}</dd></div>
+  </>;
+  const totalRow = <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>;
+
   useEffect(() => {
     if (!canCancelOrder(order)) return;
     const timer = window.setTimeout(() => setExpires(true), Math.max(0, Date.parse(order.expiresAt) - Date.now()));
@@ -180,17 +184,13 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
 
   return <div className="customer-orders-details">
     <section className={`${panel} customer-orders-detail-summary`} aria-label="Order summary">
-      <span className="customer-orders-eyebrow">ORDER SUMMARY</span>
       <h2 className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
-      <dl className="customer-orders-detail-stats">
+      {!waiting && <dl className="customer-orders-detail-stats">
         <OrderStatuses order={visibleOrder} />
-        {amounts && amounts.discount > 0 && <>
-          <div><dt className={muted}>Before discount</dt><dd className="font-semibold">{money(amounts.before)}</dd></div>
-          <div><dt className={muted}>Discount</dt><dd className="font-semibold">−{money(amounts.discount)}</dd></div>
-        </>}
-        <div><dt className={muted}>Order total</dt><dd className="text-lg font-semibold">{money(order.totalAmount)}</dd></div>
-      </dl>
+        {discountRows}
+        {totalRow}
+      </dl>}
       {transfer ? <CustomerTransferPayment store={store} order={visibleOrder} onOrderChanged={reload} onPaymentChanged={setTransferPayment} />
       : <div className="mt-4 rounded-xl border border-[#e2ebe5] p-4" aria-label="Payment details">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Payment status</h3>
@@ -212,10 +212,11 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
             </dl>}
         </>}
       </div>}
+      {waiting && <dl className="customer-orders-detail-stats">{discountRows}{totalRow}</dl>}
       {transfer && <p className="mt-3 text-sm">Recorded paid amount <strong>{money(order.paidAmount)}</strong></p>}
       {eligible && !transfer && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">Pay at the store when you collect your order. Collect it before {formatDateTime(order.expiresAt, 'Asia/Ho_Chi_Minh')} ICT.</p>}
       {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>Cancel order</button>}
-      {cancelled && <p role="status" className="mt-3 text-sm text-[#086c64]">Order cancelled. Reserved stock has been released.</p>}
+      {cancelled && <p role="status" className="mt-3 text-sm text-[#06494d]">Order cancelled. Reserved stock has been released.</p>}
       {failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{failure}</p>}
       <dialog ref={dialog} aria-labelledby="cancel-order-heading"
         onCancel={event => { if (working.current) event.preventDefault(); }}
@@ -227,7 +228,7 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
         {!eligible && !unknown && <p role="status" className={`${muted} mt-2`}>This order is no longer eligible for cancellation.</p>}
         <div className="mt-5 flex flex-wrap gap-3">
           <button type="button" className={link} disabled={pending} onClick={() => dialog.current?.close()}>Keep order</button>
-          <button type="button" className="min-h-11 rounded-xl bg-[#086c64] px-4 text-sm font-semibold text-white disabled:opacity-50"
+          <button type="button" className="min-h-11 rounded-xl bg-[#06494d] px-4 text-sm font-semibold text-white disabled:opacity-50"
             disabled={pending || (!eligible && !unknown)} onClick={() => void cancel()}>
             {pending ? 'Cancelling…' : unknown ? 'Retry cancellation' : 'Confirm cancellation'}
           </button>
@@ -235,7 +236,7 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
       </dialog>
     </section>
     <section className={`${panel} customer-orders-detail-items`} aria-label="Order items">
-      <span className="customer-orders-eyebrow">YOUR PICKS</span><h2 className="mb-4 text-lg font-semibold">Items</h2>
+      <h2 className="mb-4 text-lg font-semibold">Items</h2>
       <ul className="divide-y divide-[#e2ebe5]">
         {order.items.map((item, index) => <li key={`${item.productId}:${item.unitPrice}:${index}`} className="grid min-w-0 gap-2 py-4 md:grid-cols-[minmax(11rem,1fr)_2fr]">
           <h3 className="min-w-0 break-words font-semibold">{item.name}</h3>

@@ -1,12 +1,12 @@
 import { useEffect, useRef, useState } from 'react';
-import { Copy } from 'lucide-react';
+import { Copy, Download } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError } from '../customer.api';
 import { canCancelOrder, transferState, type TransferState } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import type { OrderDetail, PaymentView } from '../customer.types';
 
-const refreshClass = 'inline-flex min-h-10 items-center rounded-lg border border-[#d3e9df] px-3 text-sm font-semibold text-[#086c64] disabled:opacity-50';
+const refreshClass = 'inline-flex min-h-11 items-center rounded-lg border border-[#d3e9df] px-3 text-sm font-semibold text-[#06494d] disabled:opacity-50';
 const statusCopy: Record<Exclude<TransferState, 'waiting'>, string> = {
   paid: 'Payment confirmed.',
   review: 'Your transfer needs review. Contact the store before sending any more money.',
@@ -91,19 +91,37 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
     catch { setCopied('Could not copy. Select and copy the displayed value.'); }
   }
 
+  async function downloadQr(url: string) {
+    try {
+      const response = await fetch(url, { referrerPolicy: 'no-referrer' });
+      if (!response.ok) throw new Error('QR picture unavailable');
+      const picture = await response.blob();
+      if (!picture.type.startsWith('image/')) throw new Error('Not a picture');
+      const link = document.createElement('a');
+      link.href = URL.createObjectURL(picture);
+      link.download = `order-${orderId}-qr.png`;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
+      setCopied('QR picture downloaded.');
+    } catch { setCopied('Could not download the QR picture. Take a screenshot instead.'); }
+  }
+
   const show = state === 'waiting' && payment && !error;
   const amount = payment?.amount == null ? '' : String(payment.amount);
   const copyButton = (field: string, value: string) => <button type="button" className="customer-transfer-copy"
-    aria-label={`Copy ${field.toLowerCase()}`} onClick={() => void copy(value, field)}><Copy size={15} aria-hidden="true" /></button>;
+    aria-label={`Copy ${field.toLowerCase()}`} onClick={() => void copy(value, field)}><Copy size={17} aria-hidden="true" /></button>;
+  const qrUrl = payment?.qrUrl?.startsWith('https://') ? payment.qrUrl : null;
 
-  return <section className="customer-transfer" aria-label="Bank transfer">
-    <div className="flex flex-wrap items-center justify-between gap-2">
-      <h3 className="font-semibold">Bank transfer via SePay</h3>
+  return <section className={`customer-transfer${show ? ' is-waiting' : ''}`} aria-label="Bank transfer">
+    <div className="customer-transfer-head">
+      {show ? <p className="customer-transfer-status">Waiting for payment · <strong>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')} remaining</strong>
+        {payment.expiresAt && <> · Until {formatDateTime(payment.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</>}</p>
+        : <h3 className="font-semibold">Bank transfer via SePay</h3>}
       <button className={refreshClass} type="button" disabled={busy} onClick={() => {
         setNow(Date.now()); setVersion(value => value + 1); onOrderChanged();
       }}>Refresh status</button>
     </div>
-    {payment && <p className="text-sm">Payment: {label(payment.paymentStatus)}
+    {payment && !show && <p className="text-sm">Payment: {label(payment.paymentStatus)}
       {payment.attemptStatus && ` · Attempt: ${label(payment.attemptStatus)}`}
       {payment.fulfillmentStatus && ` · Order: ${label(payment.fulfillmentStatus)}`}</p>}
     {error && <p role="alert" className="text-sm">{error}</p>}
@@ -111,18 +129,25 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
     {state !== 'waiting' && state !== 'unavailable' && <p role="status" className="text-sm">{statusCopy[state]}</p>}
     {state === 'unavailable' && !busy && !error && <p role="status" className="text-sm">{statusCopy.unavailable}</p>}
     {show && <>
-      <p className="text-sm">Waiting for payment · {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')} remaining
-        {payment.expiresAt && <> · Until {formatDateTime(payment.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</>}</p>
       <div className="customer-transfer-instructions">
-        {payment.qrUrl?.startsWith('https://') && <img src={payment.qrUrl} referrerPolicy="no-referrer" alt="SePay bank transfer QR code" width={180} height={180} />}
-        <dl>
-          <div><dt>Bank</dt><dd>{payment.bankCode}</dd></div>
-          {payment.accountName && <div><dt>Account holder</dt><dd>{payment.accountName}</dd></div>}
-          <div><dt>Account number</dt><dd>{payment.accountNumber}{copyButton('Account number', payment.accountNumber!)}</dd></div>
+        {qrUrl && <div className="customer-transfer-qr">
+          <img src={qrUrl} referrerPolicy="no-referrer" alt="SePay bank transfer QR code" width={200} height={200} />
+          <button type="button" className={refreshClass} onClick={() => void downloadQr(qrUrl)}><Download size={16} aria-hidden="true" />Download QR</button>
+        </div>}
+        <dl className="customer-transfer-key">
           <div><dt>Exact amount</dt><dd>{money(payment.amount)}{copyButton('Amount', amount)}</dd></div>
-          <div><dt>Transfer description</dt><dd>{payment.transferDescription}{copyButton('Transfer description', payment.transferDescription!)}</dd></div>
-          <div><dt>Transfer reference</dt><dd>{payment.transferReference}</dd></div>
+          <div><dt>Transfer content</dt><dd>{payment.transferDescription}{copyButton('Transfer content', payment.transferDescription!)}</dd></div>
+          {payment.transferReference !== payment.transferDescription
+            && <div><dt>Transfer reference</dt><dd>{payment.transferReference}</dd></div>}
         </dl>
+        <div className="customer-transfer-bank">
+          <h3>Bank transfer via SePay</h3>
+          <dl>
+            <div><dt>Bank</dt><dd>{payment.bankCode}</dd></div>
+            {payment.accountName && <div><dt>Account holder</dt><dd>{payment.accountName}</dd></div>}
+            <div><dt>Account number</dt><dd>{payment.accountNumber}{copyButton('Account number', payment.accountNumber!)}</dd></div>
+          </dl>
+        </div>
       </div>
       {copied && <p role="status" className="text-sm">{copied}</p>}
     </>}

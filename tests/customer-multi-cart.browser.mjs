@@ -81,7 +81,7 @@ async function until(expression, label) {
 async function respond({ requestId, request }) {
   const url = new URL(request.url);
   if (url.href === 'https://qr.sepay.vn/img?fixture') return page.call('Fetch.fulfillRequest', {
-    requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
+    requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
     body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="black"/></svg>').toString('base64'),
   });
   if (!url.pathname.startsWith('/api/')) return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
@@ -234,6 +234,13 @@ try {
   assert.equal(await page.evaluate('document.querySelectorAll(".customer-checkout-methods input:disabled").length'), 2);
   await page.evaluate(`${confirm}.click()`);
   await until('document.querySelector(".customer-transfer-instructions img")?.naturalWidth === 180', 'order displays backend QR');
+  // The reference equals the transfer content here, so it is shown once; the QR can be saved as a file.
+  assert.equal(await page.evaluate('document.querySelector(".customer-transfer").innerText.split("TEST-SEPAY-17").length - 1'), 1);
+  assert.equal(await page.evaluate('document.querySelector(".customer-transfer").innerText.includes("Transfer reference")'), false);
+  await page.evaluate('HTMLAnchorElement.prototype.click = function () { window.savedQr = [this.download, this.href.slice(0, 5)]; }');
+  await page.evaluate('[...document.querySelectorAll(".customer-transfer button")].find(button => button.innerText.trim() === "Download QR").click()');
+  await until('document.querySelector(".customer-transfer")?.innerText.includes("QR picture downloaded.")', 'QR picture is saved');
+  assert.deepEqual(await page.evaluate('window.savedQr'), ['order-17-qr.png', 'blob:']);
   assert.deepEqual(orderWrites[1], orderWrites[2]);
   assert.ok(orderWrites[1].key);
   assert.deepEqual(attemptWrites, [null]);
