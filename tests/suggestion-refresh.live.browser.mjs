@@ -1,0 +1,66 @@
+// Use the disposable Grocery Store after the demo order. The cart write and 429 are simulated.
+import assert from 'node:assert/strict';
+import { createRequire } from 'node:module';
+
+const { chromium } = createRequire(import.meta.url)('playwright');
+const { PASPM_TEST_ORIGIN, PASPM_TEST_EMAIL, SEED_ACCOUNT_PASSWORD } = process.env;
+const { origin, hostname } = new URL(PASPM_TEST_ORIGIN);
+assert.equal(hostname, '127.0.0.1');
+const store = 'team-demo-grocery';
+const browser = await chromium.launch({ channel: 'chrome', headless: true });
+try {
+  const page = await browser.newPage();
+  page.setDefaultTimeout(10000);
+  await page.route('**/*', route => route.request().url().startsWith(origin + '/') ? route.continue() : route.abort());
+  await page.route('**/interactions', route => route.fulfill({ status: 204 }));
+  await page.goto(origin + '/login?returnStore=' + store + '&returnHome=1');
+  await page.locator('#identifier').fill(PASPM_TEST_EMAIL);
+  await page.locator('#passcode').fill(SEED_ACCOUNT_PASSWORD);
+  await page.locator('button.login-primary[type=submit]').click();
+  await page.getByLabel('Account menu').first().waitFor();
+  let cart;
+  await page.route('**/' + store + '/cart', async route => {
+    const response = await route.fetch();
+    cart = await response.json();
+    await route.fulfill({ response });
+  });
+  await page.goto(origin + '/customer-home?store=' + store, { waitUntil: 'networkidle' });
+  assert.equal(cart.items.length, 0);
+  const repeat = page.locator('section[aria-label="Buy again"]');
+  const direct = page.locator('section[aria-label="For you"]');
+  const coffee = repeat.getByRole('button', { name: 'Add to cart Cà phê đen', exact: true });
+  const milk = repeat.getByRole('button', { name: 'View Sữa đặc', exact: true });
+  const ice = direct.getByRole('button', { name: 'View Đá viên', exact: true });
+  await Promise.all([coffee.waitFor(), milk.waitFor(), ice.waitFor()]);
+  const added = Promise.withResolvers();
+  const release = Promise.withResolvers();
+  const refresh = Promise.withResolvers();
+  const respond = Promise.withResolvers();
+  await page.route('**/' + store + '/cart/items', async route => {
+    const { productId } = route.request().postDataJSON();
+    added.resolve();
+    await release.promise;
+    await route.fulfill({ json: { ...cart, version: Number(cart.version) + 1, items: [{ productId, quantity: 1 }] } });
+  });
+  await page.route('**/' + store + '/suggestions', async route => {
+    refresh.resolve();
+    await respond.promise;
+    await route.fulfill({ status: 429, json: { error: 'Too many attempts' } });
+  });
+  await coffee.focus();
+  await coffee.press('Enter');
+  await added.promise;
+  assert.equal(await coffee.count(), 0, 'hide the added product before the cart response');
+  release.resolve();
+  await refresh.promise;
+  assert(await milk.isVisible() && await ice.isVisible(), 'retain both sections during refresh');
+  assert(await milk.evaluate(button => document.activeElement === button), 'move focus to the next product');
+  respond.resolve();
+  await repeat.waitFor({ state: 'detached' });
+  await direct.waitFor({ state: 'detached' });
+  assert(await page.locator('#fm-products').isVisible());
+  assert(await page.getByRole('button', { name: 'Turn off suggestions' }).evaluate(node => node === document.activeElement),
+    'keep focus when the refresh fails');
+} finally {
+  await browser.close();
+}

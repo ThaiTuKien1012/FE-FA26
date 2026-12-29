@@ -116,3 +116,11 @@ test('same-account history and direct guest views merge by time without duplicat
   assert.deepEqual(guest.read('market',22),[11,4,10,9,8,7,6,5,3,2]);
   assert.equal(tab.getItem('paspm.views.v1'), null);
 });
+
+test('read-only campaign preferences show both switches without edit controls', () => {
+  for (const [enabled, repeat] of [[true, true], [true, false], [false, false]]) {
+    const props = { enabled, repeat, readOnly: true, disabled: true, save() {} };
+    const html = renderToStaticMarkup(createElement(CustomerPreferences, props));
+    assert.equal(html, `<p>Customer suggestions: ${enabled ? 'On' : 'Off'}. Buy again: ${repeat ? 'On' : 'Off'}</p>`);
+  }
+});

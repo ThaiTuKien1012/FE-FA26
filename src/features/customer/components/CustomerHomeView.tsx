@@ -1,6 +1,6 @@
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
@@ -56,14 +56,19 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const addProduct = (product: HomeProduct, source?: InteractionSource) => {
     recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
     if (!user) { onLogin(); return; }
+    const finish = personalised ? suggestions.adding(product.productId) : undefined;
     void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }).then(error => {
       if (!error) setAddedProduct(previous => ({ product, sequence: (previous?.sequence ?? 0) + 1 }));
-    });
+    }).finally(finish);
   };
   const activeHeroStore = selectedStore;
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
   const personalised = selectedHome?.home?.personalisation && (!user || user.role === 'End-Customer');
-  const suggestions = useSuggestions(personalised ? selectedStoreSlug ?? undefined : undefined, user, cart.cart?.version);
+  const suggestions = useSuggestions(personalised ? selectedStoreSlug ?? undefined : undefined, user, cart.cart);
+  const toggleSuggestions = useRef<HTMLButtonElement>(null);
+  const keepSuggestionFocus = useCallback((node: HTMLDivElement | null) => () => {
+    if (node?.contains(document.activeElement)) toggleSuggestions.current?.focus({ preventScroll: true });
+  }, []);
   const suggestionSection = (title: string, type: 'FOR_YOU' | 'BUY_AGAIN', rows?: Suggestion[]) => {
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
@@ -74,11 +79,16 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };
           const source = row.interactionKey ? { storeSlug, placementType: type, productId: product.productId,
             interactionKey: row.interactionKey } : undefined;
-          return <div key={product.productId}>
+          return <div key={product.productId} ref={keepSuggestionFocus}>
             <ProductCard product={product} blocked={cart.blocked} iconOnlyAdd english showQuantityBadge={false}
               quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
               onOpen={() => { recordCustomerInteraction(user, 'CLICK', source); onProduct(storeSlug, product.productId, source); }}
-              onAdd={() => addProduct(product, source)} />
+              onAdd={() => {
+                const card = document.activeElement?.closest('article')?.parentElement;
+                const neighbor = card?.nextElementSibling ?? card?.previousElementSibling;
+                (neighbor?.querySelector('button') ?? toggleSuggestions.current)?.focus({ preventScroll: true });
+                addProduct(product, source);
+              }} />
             <p style={{ fontSize: '0.9rem', color: '#24563b', margin: '0.6rem 0' }}>{row.reason}</p>
           </div>;
         })}
@@ -182,7 +192,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         </section>}
         {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
         {personalised && <div className={`${containerClass} freshora-shell`}>
-          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} onClick={suggestions.toggle}>
+          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} ref={toggleSuggestions} onClick={suggestions.toggle}>
             {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
           </button>
         </div>}

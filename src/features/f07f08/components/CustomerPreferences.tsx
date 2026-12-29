@@ -1,11 +1,13 @@
 type Props = {
+  readOnly?: boolean;
   enabled: boolean;
   repeat: boolean;
   disabled: boolean;
   save: (enabled: boolean, repeat?: boolean) => void;
 };
 
-export function CustomerPreferences({ enabled, repeat, disabled, save }: Props) {
+export function CustomerPreferences({ enabled, repeat, disabled, save, readOnly }: Props) {
+  if (readOnly) return <p>{`Customer suggestions: ${enabled ? 'On' : 'Off'}. Buy again: ${repeat ? 'On' : 'Off'}`}</p>;
   return <fieldset className="f07-panel" disabled={disabled}
     style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '1rem', padding: '1rem' }}>
     <legend>Customer suggestions</legend>

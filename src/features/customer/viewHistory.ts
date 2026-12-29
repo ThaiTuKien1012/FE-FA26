@@ -91,7 +91,14 @@ export class ViewHistory {
 
 export const views = (() => {
   try {
-    return new ViewHistory(localStorage, sessionStorage);
+    const history = new ViewHistory(localStorage, sessionStorage);
+    // The opt-out may arrive while this tab is on a detail page, even after a rapid re-enable.
+    window.addEventListener('storage', event => {
+      if (event.storageArea === localStorage && event.key === off && event.newValue === '1') {
+        sessionStorage.removeItem(key);
+      }
+    });
+    return history;
   } catch {
     const disabled = { getItem: () => null, setItem() {}, removeItem() {} };
     return new ViewHistory(disabled, disabled);
