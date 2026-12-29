@@ -1,3 +1,4 @@
+import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
@@ -43,6 +44,10 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   const product = result.data;
   const loadHome = useCallback((signal: AbortSignal) => product && storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [Boolean(product), storeSlug]);
   const home = useCustomerResource(loadHome);
+  useEffect(() => {
+    if (product && storeSlug && home.data?.personalisation && (!user || user.role === 'End-Customer'))
+      views.add(storeSlug, product.productId);
+  }, [product?.productId, storeSlug, home.data?.personalisation, user?.id]);
   const combos = productCombos(home.data, id);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'this store';

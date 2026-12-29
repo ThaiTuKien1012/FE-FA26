@@ -526,3 +526,10 @@ class AuthService extends AuthSession<AuthUser> {
 }
 
 export const authService = new AuthService();
+
+import { views } from '../features/customer/viewHistory';
+authService.subscribe(() => {
+  const { status, user } = authService.getSnapshot();
+  if (status === 'authenticated' || status === 'anonymous')
+    views.account(user?.role === 'End-Customer' ? user.id : null);
+});

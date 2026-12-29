@@ -1,3 +1,5 @@
+import { useSuggestions } from '../hooks/useSuggestions';
+import type { Suggestion } from '../customer.types';
 import { useEffect, useRef, useState } from 'react';
 import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
@@ -60,6 +62,29 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   };
   const activeHeroStore = selectedStore;
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
+  const personalised = selectedHome?.home?.personalisation && (!user || user.role === 'End-Customer');
+  const suggestions = useSuggestions(personalised ? selectedStoreSlug ?? undefined : undefined, user, cart.cart?.version);
+  const suggestionSection = (title: string, type: 'FOR_YOU' | 'BUY_AGAIN', rows?: Suggestion[]) => {
+    if (!selectedStore || !personalised || !rows?.length) return null;
+    const storeSlug = selectedStore.storeSlug;
+    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title}>
+      <div className="freshora-section-heading"><h2>{title}</h2></div>
+      <div className="fm-products-grid customer-product-grid freshora-products-grid">
+        {rows.map(row => {
+          const product = { ...row.product, storeSlug, storeName: selectedStore.name };
+          const source = row.interactionKey ? { storeSlug, placementType: type, productId: product.productId,
+            interactionKey: row.interactionKey } : undefined;
+          return <div key={product.productId}>
+            <ProductCard product={product} blocked={cart.blocked} iconOnlyAdd english showQuantityBadge={false}
+              quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
+              onOpen={() => { recordCustomerInteraction(user, 'CLICK', source); onProduct(storeSlug, product.productId, source); }}
+              onAdd={() => addProduct(product, source)} />
+            <p style={{ fontSize: '0.9rem', color: '#24563b', margin: '0.6rem 0' }}>{row.reason}</p>
+          </div>;
+        })}
+      </div>
+    </section>;
+  };
   const prioritySections = homePrioritySections(selectedHome);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
@@ -110,6 +135,12 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </div>}
         </div>
         <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
+        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
+        {personalised && <div className={`${containerClass} freshora-shell`}>
+          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} onClick={suggestions.toggle}>
+            {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
+          </button>
+        </div>}
         {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
         <div className="freshora-store-menu-wrap">
           <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
@@ -161,7 +192,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <CustomerHomeBundleCards bundles={bundles} user={user} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}
-        <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
+        {suggestionSection('Buy again', 'BUY_AGAIN', suggestions.data?.buyAgain)}
+        <section id="fm-products"  className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
           <div className="catalog-toolbar">
             <span className="catalog-result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
