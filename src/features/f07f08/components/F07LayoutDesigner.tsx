@@ -753,6 +753,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                     .map((row, displayIndex) => {
                     const id = placementIdentity(row);
                     const rowDropId = `placement:${id}`;
+                    const rowOffer = row.zone === 'PROMOTION' ? offerControls(`product:${row.productId}:${row.blockNo}`, row.productName) : null;
                     const canDrag = edit && row.productId !== anchor;
                     const positionInGroup = reorderable.indexOf(row);
                     const dropSide = dropTarget === `${rowDropId}:before` ? 'before' : dropTarget === `${rowDropId}:after` ? 'after' : undefined;
@@ -788,8 +789,9 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                       {row.priorityEvidence ? <small>Original rank #{row.priorityEvidence.rankingPosition} · {row.priorityEvidence.referenceDate}</small>
                         : row.sourceRecommendationId === null && <small>Added individually</small>}
                       {!row.valid && <p className="f07-error-text">{row.validationErrors.join(' ')}</p>}
-                      {row.zone === 'PROMOTION' && offerControls(`product:${row.productId}:${row.blockNo}`, row.productName)}
                     </div>
+                    {(rowOffer || edit) && <div className="f07-placement-actions">
+                    {rowOffer}
                     {edit && <details className="f07-placement-controls" name="placement-actions">
                       <summary className="f07-icon-button" aria-label={`Actions for product ${row.productId}`}>
                         <MoreHorizontal size={18} aria-hidden="true" />
@@ -836,6 +838,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
                         </button>
                       </div>
                     </details>}
+                    </div>}
                   </div></Fragment>; })}</div>
                   </div>
                 </article>; })}

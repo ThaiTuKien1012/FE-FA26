@@ -930,6 +930,15 @@ try {
   await until(`!!${bundleHeader}.querySelector('[aria-label="Add offer for Bundle Block 1"]')`);
 
   await click('Layout');
+  const promotionRow = "document.querySelector('[aria-label=\"Actions for product 19\"]')?.closest('.f07-placement')";
+  const promotionActionsAligned = `(() => {
+    const row = ${promotionRow};
+    const offer = row?.querySelector('.f07-placement-actions .f07-add-layout-offer')?.getBoundingClientRect();
+    const menu = row?.querySelector('.f07-placement-actions summary')?.getBoundingClientRect();
+    return !!offer && !!menu && offer.right <= menu.left + 1
+      && Math.abs((offer.top + offer.bottom) - (menu.top + menu.bottom)) <= 2;
+  })()`;
+  await until(promotionActionsAligned, 'Add offer sits to the left of the product menu');
   await click('Add offer for Product 19');
   await until("document.querySelector('dialog[open] .f07-offer-target')?.innerText.includes('Product 19')");
   assert.equal(await evaluate("document.querySelector('dialog[open] select')?.value"), 'PERCENT');
@@ -945,6 +954,13 @@ try {
   await until("document.body.innerText.includes('Offer saved.') && !document.querySelector('dialog[open]')");
   const productOffer = "document.querySelector('[aria-label=\"Edit offer for Product 19\"]')?.closest('.f07-placement-offer')";
   await until(`${productOffer}?.querySelector('.f07-saved-offer')?.textContent === '10% off'`);
+  await call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  await until(promotionActionsAligned, 'Saved offer and product menu stay together on mobile');
+  await evaluate(`${promotionRow}.querySelector('summary').click()`);
+  assert.equal(await evaluate(`${promotionRow}.querySelector('.f07-placement-action-panel').getBoundingClientRect().top >=
+    ${promotionRow}.querySelector('.f07-placement-details').getBoundingClientRect().bottom`), true, 'Opening the product menu places its controls below the product');
+  await evaluate(`${promotionRow}.querySelector('summary').click()`);
+  await call('Emulation.setDeviceMetricsOverride', { width: 1480, height: 1100, deviceScaleFactor: 1, mobile: false });
   await openOffers();
   await click('Add offer to current layout');
   await until("!!document.querySelector('dialog[open] select[name=offerTarget] option[value=\"product:19:1\"]')");
