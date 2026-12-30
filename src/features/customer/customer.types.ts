@@ -123,7 +123,10 @@ export type CheckoutQuote = {
   savings: number;
   totalAmount: number;
 };
+export type PickupContact = { fullName: string; phone: string; email: string; note?: string | null };
+
 export type OrderDetail = OrderSummary & {
+  contact?: PickupContact | null;
   currency: 'VND';
   subtotal: number;
   savings: number;

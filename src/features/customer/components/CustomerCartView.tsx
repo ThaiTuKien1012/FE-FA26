@@ -109,7 +109,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
               {needsReload ? <button type="button" onClick={pressRefresh} aria-disabled={updating || undefined}>Refresh cart</button>
                 : hasItems && <a href="#cart-items">Review items</a>}
             </p>}
-            <CustomerCheckoutReview key={storeSlug} store={storeSlug} onCartChanged={refreshCart} cartVersion={cart.cart?.version}
+            <CustomerCheckoutReview key={`${shopperId}:${storeSlug}`} account={navigation.user!} store={storeSlug} onCartChanged={refreshCart} cartVersion={cart.cart?.version}
               available={!cart.blocked && !checkoutBlocker} busy={updating} blockerId={checkoutBlocker ? 'customer-cart-checkout-blocker' : undefined} />
           </div>
           <button type="button" className="customer-cart-continue" onClick={() => navigation.onStore(storeSlug)}>Continue shopping</button>

@@ -1,3 +1,4 @@
+import { PickupContactFields, contactErrors, type ContactErrors } from './PickupContactFields';
 import { CustomerAmountRows } from './CustomerAmountRows';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -7,7 +8,7 @@ import { customerApi, CustomerApiError } from '../customer.api';
 import { checkoutPaymentLabels, isQuoteExpired } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrdersPath } from '../customerRoutes';
-import type { CheckoutQuote, PaymentMethod } from '../customer.types';
+import type { CheckoutQuote, PaymentMethod, PickupContact } from '../customer.types';
 import { useHeld } from '../hooks/useHeld';
 
 const pickup = 'PAY_AT_PICKUP';
@@ -15,11 +16,15 @@ const transfer = 'SEPAY_TRANSFER';
 const cartFailure = (cause: unknown): cause is CustomerApiError => cause instanceof CustomerApiError
   && ['ZERO_TOTAL_NOT_PAYABLE', 'INSUFFICIENT_SELLABLE_STOCK'].includes(cause.code ?? '');
 
-export function CustomerCheckoutReview({ store, available, busy = false, cartVersion, blockerId, onCartChanged }: {
-  store: string; available: boolean; busy?: boolean; cartVersion?: string; blockerId?: string; onCartChanged: () => Promise<unknown>;
+export function CustomerCheckoutReview({ account, store, available, busy = false, cartVersion, blockerId, onCartChanged }: {
+  account: { name: string; email: string }; store: string; available: boolean; busy?: boolean; cartVersion?: string; blockerId?: string; onCartChanged: () => Promise<unknown>;
 }) {
   // While the cart is being updated the button keeps its look and ignores clicks.
   const openable = useHeld(available, busy);
+  const [contact, setContact] = useState<PickupContact>(() => ({
+    fullName: account.name, email: account.email, phone: '', note: '',
+  }));
+  const [errors, setErrors] = useState<ContactErrors>({});
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [method, setMethod] = useState<PaymentMethod>(pickup);
@@ -29,7 +34,7 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const working = useRef(false);
-  const submission = useRef<{ quoteId: string; method?: PaymentMethod; key: string } | null>(null);
+  const submission = useRef<{ quoteId: string; contact: PickupContact; method?: PaymentMethod; key: string } | null>(null);
   const heading = useRef<HTMLHeadingElement>(null);
   const dialog = useRef<HTMLDialogElement>(null);
 
@@ -40,6 +45,34 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
     heading.current?.focus();
     return () => window.clearTimeout(timer);
   }, [quote]);
+
+  const focusError = useRef(false);
+  useEffect(() => {
+    if (!pending && focusError.current) {
+      focusError.current = false;
+      dialog.current?.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus();
+    }
+  }, [pending, errors]);
+
+  useEffect(() => {
+    const viewport = window.visualViewport;
+    const element = dialog.current;
+    if (!viewport || !element) return;
+    const resize = () => {
+      element.style.setProperty('--checkout-height', viewport.height + 'px');
+      element.style.setProperty('--checkout-top', viewport.offsetTop + 'px');
+      element.classList.toggle('checkout-short', viewport.height < 560);
+      if (element.open && document.activeElement?.closest('.checkout-contact'))
+        document.activeElement.scrollIntoView({ block: 'nearest' });
+    };
+    resize();
+    viewport.addEventListener('resize', resize);
+    viewport.addEventListener('scroll', resize);
+    return () => {
+      viewport.removeEventListener('resize', resize);
+      viewport.removeEventListener('scroll', resize);
+    };
+  }, []);
 
   async function loadQuote() {
     if (working.current) return;
@@ -78,13 +111,16 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
       setExpired(true);
       return;
     }
+    const invalid = contactErrors(contact);
+    setErrors(invalid);
+    if (Object.keys(invalid).length) { focusError.current = true; return; }
     working.current = true;
     setPending(true);
     setError('');
     try {
-      const request = submission.current ?? { quoteId: quote.quoteId, method: explicitMethod ? method : undefined, key: crypto.randomUUID() };
+      const request = submission.current ?? { contact, quoteId: quote.quoteId, method: explicitMethod ? method : undefined, key: crypto.randomUUID() };
       submission.current = request;
-      const order = await customerApi.confirmOrder(store, request.quoteId, request.key, request.method);
+      const order = await customerApi.confirmOrder(store, request.quoteId, request.key, request.contact, request.method);
       window.location.assign(customerOrdersPath(store, order.orderId));
     } catch (cause) {
       if (cause instanceof CustomerApiError && cause.status === 409 && cause.code === 'CHECKOUT_QUOTE_STALE') {
@@ -114,7 +150,8 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
       } else {
         submission.current = null;
         setUncertain(false);
-        setError(cause.message);
+        if (cause.fieldErrors) { focusError.current = true; setErrors(cause.fieldErrors); }
+        else setError(cause.message);
       }
     } finally {
       working.current = false;
@@ -123,7 +160,7 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
   }
 
   return <div className="customer-checkout">
-    <button type="button" className="customer-checkout-open" disabled={!openable || pending} aria-disabled={busy || undefined}
+    <button type="button" className="customer-checkout-open" disabled={(!openable && !uncertain) || pending} aria-disabled={busy || undefined}
       aria-describedby={blockerId} onClick={() => {
         if (busy) return;
         if (quote && (uncertain || quote.cartVersion === cartVersion)) dialog.current?.showModal();
@@ -150,8 +187,11 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
               <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
                 {item.discountAmount > 0 && <span>Discount −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
-        </div>
-        <div className="customer-checkout-summary">
+          <PickupContactFields value={contact} errors={errors} locked={pending || uncertain}
+            change={(name, text) => {
+              setContact(previous => ({ ...previous, [name]: text }));
+              if (errors[name]) setErrors(previous => ({ ...previous, [name]: undefined }));
+            }} />
           {methods.includes(transfer) && <fieldset className="customer-checkout-methods">
             <legend>Payment method</legend>
             {methods.map(value => <label key={value}>
@@ -160,6 +200,8 @@ export function CustomerCheckoutReview({ store, available, busy = false, cartVer
               {checkoutPaymentLabels[value]}
             </label>)}
           </fieldset>}
+        </div>
+        <div className="customer-checkout-summary">
           <section className="customer-checkout-totals" aria-label="Order total">
             <CustomerAmountRows subtotal={quote.totalAmount} savings={quote.savings} />
             <div className="customer-checkout-grand-total"><span>Order total</span><strong>{money(quote.totalAmount)}</strong></div>

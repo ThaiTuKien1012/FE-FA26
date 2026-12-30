@@ -92,7 +92,7 @@ async function fixture({ requestId, request }) {
     state.reads += 1;
     await state.readGate;
     if (state.nextRead === 'error') { code = 500; data = { error: 'Fixture failure' }; state.nextRead = 'normal'; }
-    else data = detail();
+    else data = { ...detail(), contact: { fullName: 'Pickup Fixture', phone: '0900000000', email: 'pickup@example.test', note: '<b>plain</b>' } };
   } else if (pathname === '/api/store/orders/300') {
     data = { ...detail(), orderId: 300 };
   } else if (pathname === '/api/store/orders/999') { code = 404; data = { error: 'Order not found' }; }
@@ -181,7 +181,7 @@ try {
   assert.equal(await evaluate("!!document.querySelector('nav[aria-label=\"Breadcrumb\"]')"), false);
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dl > div'),
     field => [field.querySelector('dt').textContent, field.querySelector('dd').textContent])`),
-  [['Recipient', '—'], ['Phone number', '—'], ['Email', '—'], ['Delivery address', '—']], 'Missing customer fields use placeholders');
+  [['Recipient', '—'], ['Phone number', '—'], ['Email', '—'], ['Note', '—'], ['Pickup at store', '—']], 'Missing customer fields use placeholders');
   await click('a', 'Store Orders');
   await has('Order #300');
   assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
@@ -242,6 +242,8 @@ try {
   await has('Could not reach Store orders.');
   await click('button', 'Retry loading');
   await has('Fixture oranges');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dd'), field => field.textContent)`),
+    ['Pickup Fixture', '0900000000', 'pickup@example.test', '<b>plain</b>', 'In-store collection']);
   await has('18.000 ₫');
   const paymentSummary = "[...document.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === 'Payment Summary')";
   const paymentRows = await evaluate(`${paymentSummary}.querySelector('dl').innerText.replace(/\\s+/g, ' ').trim()`);
@@ -253,6 +255,8 @@ try {
   await navigate('/store/orders');
   await navigate('/store/orders?order=320');
   await has('Fixture oranges');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dd'), field => field.textContent)`),
+    ['Pickup Fixture', '0900000000', 'pickup@example.test', '<b>plain</b>', 'In-store collection']);
   const before = state.reads;
   await click('button', 'Start preparing');
   await has('This order changed.');

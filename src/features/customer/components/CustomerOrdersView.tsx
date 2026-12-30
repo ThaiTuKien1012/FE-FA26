@@ -1,3 +1,4 @@
+import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Package, ShoppingBag, Store } from 'lucide-react';
@@ -46,13 +47,13 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const store = isStoreSlug(storeSlug) ? storeSlug : null;
   const stores = useCustomerResource(useCallback(signal => customer ? customerApi.stores(signal) : Promise.resolve([]), [customer]));
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
-    ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, store, orderId]));
+    ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
   const history = useCustomerResource(useCallback(async signal => {
     if (!customer || !store || rawId !== null) return undefined;
     const rows = await customerApi.orders(store, page, pageSize, signal);
     const hasNext = rows.length === pageSize && (await customerApi.orders(store, page + 1, pageSize, signal)).length > 0;
     return { rows, hasNext };
-  }, [customer, store, rawId, page]));
+  }, [customer, navigation.user?.id, store, rawId, page]));
   const availableStores = stores.data ?? [];
   const cart = useCustomerCart(store ?? '', navigation.user);
   const hasCurrentStore = availableStores.some(item => item.storeSlug === store);
@@ -231,6 +232,10 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
           </button>
         </div>
       </dialog>
+    </section>
+    <section className={panel} aria-label="Contact information">
+      <h2 className="mb-4 text-lg font-semibold">Contact information</h2>
+      <PickupDetails contact={order.contact} />
     </section>
     <section className={`${panel} customer-orders-detail-items`} aria-label="Order items">
       <h2 className="mb-4 text-lg font-semibold">Items</h2>
