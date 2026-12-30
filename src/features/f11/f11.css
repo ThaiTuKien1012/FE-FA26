@@ -302,3 +302,31 @@
 .f11-daily-plot text { font-size:12px; fill:#53665b; }
 .f11-daily-tip { position:absolute; z-index:1; display:grid; width:min(150px,100%); padding:7px 10px; background:#193f30; color:white; border-radius:8px; font-size:12px; pointer-events:none; overflow-wrap:anywhere; }
 .f11-daily-state { display:grid; align-content:center; justify-items:center; min-height:218px; color:#596861; }
+
+.f11-inventory:only-child { grid-column:1/-1; }
+.f11-overview-grid > .f11-inventory { padding:clamp(15px,2vw,23px); box-shadow:0 2px 6px #1e3a2f09; container-type:inline-size; }
+.f11-inventory header { display:flex; align-items:center; justify-content:space-between; flex-wrap:wrap; gap:4px 12px; }
+.f11-inventory h2 { font-size:var(--text-xl); line-height:1.4; font-weight:600; }
+.f11-inventory header a { display:inline-flex; align-items:center; gap:4px; min-height:32px; color:#356b54; font-size:13px; font-weight:600; }
+.f11-inventory header a:hover { text-decoration:underline; }
+.f11-inventory header a:focus-visible { outline:2px solid #356b54; outline-offset:2px; }
+.f11-inventory > p { margin:4px 0 12px; color:#57665e; font-size:13px; }
+.f11-inventory table { width:100%; table-layout:fixed; border-collapse:collapse; font-size:14px; color:#203c30; }
+.f11-inventory th,.f11-inventory td { text-align:left; padding:11px 8px; }
+.f11-inventory thead th { background:#f4f7f5; color:#57685e; font-size:12px; font-weight:600; }
+.f11-inventory th:first-child { width:40%; }
+.f11-inventory tbody th { font-weight:600; overflow-wrap:anywhere; }
+.f11-inventory tbody tr + tr { border-top:1px solid #e6ece8; }
+.f11-inventory td { white-space:nowrap; font-variant-numeric:tabular-nums; }
+.f11-inventory tr > :last-child { text-align:right; }
+.f11-inventory td span { display:none; }
+.f11-inventory-loading { margin:14px 0; height:66px; background:#f4f7f5; border-radius:6px; }
+@container (max-width:560px) {
+  .f11-inventory table,.f11-inventory tbody { display:block; }
+  .f11-inventory thead { position:absolute; width:1px; height:1px; overflow:hidden; clip-path:inset(50%); }
+  .f11-inventory tbody tr { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,80px),1fr)); gap:5px; padding:10px 0; }
+  .f11-inventory tbody th:first-child { grid-column:1/-1; width:auto; padding:0; }
+  .f11-inventory td { padding:0; font-size:13px; }
+  .f11-inventory td:last-child { grid-column:auto; overflow-wrap:anywhere; white-space:normal; }
+  .f11-inventory td span { display:block; color:#57685e; font-size:12px; }
+}

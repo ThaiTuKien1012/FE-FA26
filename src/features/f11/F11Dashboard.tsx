@@ -1,10 +1,9 @@
 import { displayDateToIso } from '../../utils/dateTime';
-import { authService } from '../../services/authService';
+import { InventoryPriorities } from './InventoryPriorities';
 import { CurrentCampaignSummary } from './CurrentCampaignSummary';
 import { OverviewMetrics } from './OverviewMetrics';
 import { DailyStoreRevenueChart } from './DailyStoreRevenueChart';
 import { OverviewRange, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
-import { getPathForScreen } from '../../utils/navigationRouter';
 import { Info, RefreshCw } from 'lucide-react';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -15,7 +14,7 @@ import { defaultPeriod, formatCount, formatScore, formatUtilityDate, periodError
 import { BundleActivity } from './BundleActivity';
 import type { Period, SnapshotUtility } from './f11.types';
 import { CampaignAnalyticsPanel, type CampaignMode } from './CampaignAnalyticsPanel';
-import { RefreshContext, useResource, Failure, Panel, type Resource, type CampaignResource } from './dashboardResources';
+import { RefreshContext, useResource, Failure, Panel, type CampaignResource } from './dashboardResources';
 import { useActiveCampaignAnalytics } from './useActiveCampaignAnalytics';
 import './f11.css';
 
@@ -184,30 +183,6 @@ const tabs = ['Overview', 'Campaign Analytics', 'Utility Analysis', 'Bundle Acti
 type Tab = typeof tabs[number];
 const tabId = (tab: Tab) => 'f11-' + tabs.indexOf(tab);
 
-function InventoryPriorities({ push }: { push: Resource<Awaited<ReturnType<typeof f11Api.dueBatches>>> }) {
-  const dueItems = push.data?.items;
-  const names = useResource(useCallback((signal: AbortSignal) =>
-    f11Api.productNames(dueItems?.map(row => row.productId) ?? [], signal), [dueItems]), !!dueItems?.length, false);
-  return <Panel title="Inventory Priorities">
-    {push.loading && <p role="status">Loading batches to prioritize…</p>}
-    {!!push.error && <Failure error={push.error} retry={push.retry} />}
-    {push.data && <>
-      <p>{formatCount(push.data.totalElements)} batches to prioritize · {push.data.asOfDate}</p>
-      {push.data.totalElements === 0 && <p>No batches to prioritize.</p>}
-      {!!dueItems?.length && <div className="f11-table-scroll" role="region" aria-label="Priority batches" tabIndex={0}>
-        <table className="f11-table"><thead><tr><th scope="col">Product</th><th scope="col">Push Day</th><th scope="col">Expiry date</th><th scope="col">Remaining</th></tr></thead>
-          <tbody>{dueItems.map(row => <tr key={row.batchId}>
-            <th scope="row">{names.data?.get(row.productId) ?? (names.loading ? 'Loading name…' : 'Product name unavailable')}</th>
-            <td>{row.pushDay}</td><td>{row.expiryDate ?? '—'}</td><td>{formatCount(row.remainingQuantity)}</td>
-          </tr>)}</tbody>
-        </table>
-      </div>}
-      {authService.isScreenAllowed(authService.getCurrentUser(), 'store-batches') &&
-        <a className="f11-button" href={getPathForScreen('store-batches')}>View inventory batches</a>}
-    </>}
-  </Panel>;
-}
-
 function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: number) => void; salesForPeriod?: SalesForPeriod; current: ReturnType<typeof useActiveCampaignAnalytics> }) {
   const [period, setPeriod] = useState(defaultPeriod);
   const sales = salesForPeriod?.(period) ?? { status: 'unavailable' };
@@ -218,9 +193,9 @@ function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: nu
       <DailyStoreRevenueChart current={current} />
       <CurrentCampaignSummary onOpen={onCampaign} current={current} />
     </div>
-    <div className="f11-overview-grid">
-      <TopSellingProducts sales={sales}>{salesForPeriod && <OverviewRange onChange={setPeriod} />}</TopSellingProducts>
+    <div className="f11-overview-grid f11-revenue-row f11-inventory-row">
       <InventoryPriorities push={push} />
+      {salesForPeriod && <TopSellingProducts sales={sales}><OverviewRange onChange={setPeriod} /></TopSellingProducts>}
     </div>
   </div>;
 }

@@ -62,6 +62,12 @@ const largeTotal = 932000000000;
 const baseline = longDays.reduce((sum,p)=>sum+p.revenue,0);
 longDays.forEach(p=>{p.revenue=Math.round(p.revenue/baseline*largeTotal);});
 longDays[63].revenue += largeTotal - longDays.reduce((sum,p)=>sum+p.revenue,0);
+let happyInventory = false;
+const groceries = ['Sữa tươi ít đường nguyên chất thanh trùng hộp gia đình', 'Bánh mì sandwich', 'Sữa chua nha đam', 'Nước ép cam'];
+const priorityItems = [0, 0, 1, 2, 3].map((product, i) => ({
+  batchId: 210+i, productId: 110+product, pushDay: '2026-11-'+(21+i), expiryDate: '2026-12-0'+(i+1),
+  remainingQuantity: [35, 21, 18, 12, 67][i], daysToPush: i-4,
+}));
 let inventoryError = false;
 let zeroInventory = false;
 let layoutStatus = 200;
@@ -131,7 +137,12 @@ async function fixture(page, { requestId, request }) {
     } else if (path === '/api/products') body = url.searchParams.get('pageSize') === '100' ? {content:[{id:13,name:'Fixture due product'}],totalPages:1} : { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
     else if (path === '/api/utility/expiry-push-batches' && inventoryError) { code = 500; body = { error: 'Inventory unavailable' }; }
     else if (path === '/api/utility/expiry-push-batches' && zeroInventory) body = {page:0,pageSize:5,totalElements:0,asOfDate:'2026-02-30',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[]};
+    else if (happyInventory && path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:12,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:priorityItems};
     else if (path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:7,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[{productId:13,batchId:77,pushDay:'2026-11-24',expiryDate:null,daysToPush:-1,remainingQuantity:5},{productId:999,batchId:78,pushDay:'2026-11-23',expiryDate:'2026-12-01',remainingQuantity:19}]};
+    else if (/^\/api\/products\/11[0-3]$/.test(path)) {
+      const id = Number(path.split('/').pop());
+      body = { id, name: groceries[id-110] };
+    }
     else if (path === '/api/products/13') body = { id: 13, name: 'Fixture due product' };
     else if (path === '/api/products/999') { code = 404; body = { error: 'Product unavailable' }; }
     else if (path === '/api/storefront/active-layout' && layoutStatus !== 200) { code = layoutStatus; body = { error: 'Layout unavailable' }; }
@@ -354,7 +365,7 @@ try {
   await navigate(first, '/login'); await emailLogin(first);
   await until(first, "location.pathname === '/store/profile' && !!document.querySelector('main')", 'Store profile after login');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
-  await has(first, 'No active campaign.'); await has(first, '2026-11-24');
+  await has(first, 'No active campaign.'); await has(first, '24-11-2026');
   assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-tabs [role=tab]')].map(tab => tab.textContent)"), ['Overview', 'Campaign Analytics', 'Utility Analysis', 'Bundle Activity']);
   assert.equal(await first.evaluate("document.querySelector('.f11-tabs [aria-selected=true]').textContent"), 'Overview');
   assert.ok(!calls.some(call => call.path.endsWith('/analytics')));
@@ -365,7 +376,7 @@ try {
   };
   await has(first,'Fixture due product');
   await has(first, 'Product name unavailable');
-  await has(first, '7 batches to prioritize');
+  await has(first, '2 of 7 priority batches');
   assert.equal(await first.evaluate("!!document.querySelector('.f11-overview .f11-range')"), false);
   const cards = "document.querySelector('.f11-overview > .f11-kpis')";
   const values = () => first.evaluate("[..." + cards + ".querySelectorAll('strong')].map(e=>e.textContent)");
@@ -430,6 +441,14 @@ try {
   await shot('long-name');
   scenario = 'weekly';
   await refreshOverview([42]);
+  happyInventory = true;
+  const inventoryStart = calls.length;
+  await refreshOverview([42]);
+  await has(first, groceries[0]);
+  assert.deepEqual(calls.slice(inventoryStart).filter(c => /^\/api\/products\/\d+$/.test(c.path)).map(c=>c.path).sort(),
+    groceries.map((_,i)=>'/api/products/'+(110+i)));
+  await has(first, '5 of 12 priority batches');
+  assert.equal(await first.evaluate("document.querySelectorAll('.f11-inventory tbody tr').length"),5);
   const { activeLayout: { campaign, layout }, analytics } = activeScenario();
   assert.deepEqual(campaignList().filter(c => c.status === 'ACTIVE'), [campaign]);
   assert.equal(campaign.campaignId, analytics.campaignId);
@@ -442,10 +461,10 @@ try {
   assert.deepEqual(analytics.intervals, [{ startAt: campaign.activatedAt, endAt: null, layoutId: campaign.layoutBId }]);
   assert.deepEqual(analytics.dailyRevenue.map(row => row.date), Array.from({ length: 7 }, (_, i) => '2026-11-' + (19 + i)));
   assert.equal(analytics.storeRevenue, 39400000);
-  assert.deepEqual(await values(), ['39.400.000', '146', '8', '7']);
+  assert.deepEqual(await values(), ['39.400.000', '146', '8', '12']);
   assert.deepEqual(await summary(), ['Layout B', '19-11-2026 · 00:00', '3']);
   for (const width of [1440, 1024, 768, 390, 320]) {
-    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width < 400 ? 2150 : width <= 1024 ? 1600 : 1100, deviceScaleFactor:1, mobile:false});
+    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width < 400 ? 2400 : width <= 1024 ? 1800 : 1400, deviceScaleFactor:1, mobile:false});
     await until(first, plot + "?.querySelectorAll('circle[fill=transparent]').length===7", 'Seven recorded days');
     await until(first, 'document.documentElement.scrollWidth <= innerWidth', 'No overflow at ' + width);
     await shot('week-'+width);
@@ -455,12 +474,17 @@ try {
       assert.equal(rect.height, chart.height);
       assert.ok(rect.left > chart.right);
       if (artifacts) {
+        const inventory = await first.evaluate("document.querySelector('.f11-inventory').getBoundingClientRect().toJSON()");
+        const crop = { x:inventory.x, y:inventory.y, width:inventory.width, height:inventory.height, scale:1 };
+        const detail = await first.call('Page.captureScreenshot',{ format:'png', clip:crop });
+        writeFileSync(join(artifacts,'inventory-detail.png'),Buffer.from(detail.data,'base64'));
         const clip = { x: rect.x - 6, y: rect.y - 6, width: rect.width + 12, height: rect.height + 12, scale: 2 };
         const image = await first.call('Page.captureScreenshot', { format: 'png', clip });
         writeFileSync(join(artifacts, 'active-summary.png'), Buffer.from(image.data, 'base64'));
       }
     } else if (width <= 768) assert.ok(rect.top > chart.bottom);
   }
+  happyInventory = false;
   unavailableRevenue = true;
   await refreshOverview([42]);
   assert.deepEqual(await summary(), ['Layout B', '19-11-2026 · 00:00', '3']);
@@ -756,10 +780,19 @@ try {
   }
   checks.push('Campaign and report 404, report retry and live analytics');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
-  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Campaign Analytics'); await has(first, 'Applied Layout');
+  happyInventory = true;
+  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View batches');
+  await has(first, groceries[0]);
+  await first.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1400,deviceScaleFactor:1,mobile:false});
+  await shot('admin');
+  await first.evaluate("document.querySelector('.f11-inventory header a').click()");
+  await until(first,"location.pathname === '/store/batches' && document.querySelector('h1')?.textContent === 'Inventory Batches'",'F02 inventory navigation');
+  await capture(first,'inventory-f02');
+  happyInventory = false;
+  await navigate(first,'/store/dashboard'); await has(first,'View batches'); await tab('Campaign Analytics'); await has(first, 'Applied Layout');
   assert.equal(await first.evaluate("document.querySelector('#f11-1-panel select').value"), '43'); await tab('Utility Analysis'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
-  state.snapshotStatus = 403; await reload(first); await has(first, '2026-11-24'); await tab('Utility Analysis'); await has(first, 'do not have permission');
+  state.snapshotStatus = 403; await reload(first); await has(first, '24-11-2026'); await tab('Utility Analysis'); await has(first, 'do not have permission');
   state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
   // The Store has no transactions: the guidance panel replaces the message (English text and the F04 import button for a Store Admin).
   await until(first, "!!document.querySelector('[data-guidance=no-transaction-data]')", 'no-transaction guidance');

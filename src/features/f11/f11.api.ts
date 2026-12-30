@@ -53,7 +53,8 @@ export const f11Api = {
         positiveId(id);
         const product = await request<{ id: number; name: string }>(`/api/products/${id}`, signal);
         if (product.id === id && product.name?.trim()) names.set(id, product.name);
-      } catch {
+      } catch (error) {
+        if (error instanceof DashboardApiError && [401, 403].includes(error.status)) throw error;
         // A missing product cannot hide a valid priority batch.
         signal.throwIfAborted();
       }
