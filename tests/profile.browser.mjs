@@ -218,7 +218,7 @@ try {
   ` });
   await viewport(1440);
   for (const [path, heading, screenshot] of [
-    ['/customer-home', 'Explore', 'guest-storefront'],
+    [`/customer-home?store=${STOREFRONT_SLUG}`, 'Explore', 'guest-storefront'],
     ['/register', 'Create your account'],
     ['/forgot-password', 'Reset your password'],
     ['/login', 'Sign in to your account', 'auth-login'],

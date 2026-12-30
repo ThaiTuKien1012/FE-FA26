@@ -206,7 +206,7 @@ try {
   // Branding uses the actual image when it loads and the same default for null and 404 images.
   const brandingHome = `/storefront?store=${STOREFRONT_SLUG}`;
   const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
-  const iconSelector = '#freshora-store-menu img[alt="Logo for Fixture Store"]';
+  const iconSelector = '.customer-directory-logo img[alt="Logo for Fixture Store"]';
   const bannerSelector = '.freshora-hero-art img.freshora-hero-store-image';
   const loaded = selector => `document.querySelector(${JSON.stringify(selector)})?.naturalWidth > 0`;
   for (const [mode, store] of [['available', STOREFRONT_WITH_IMAGES], ['null', STOREFRONT_STORE], ['broken', STOREFRONT_WITH_BROKEN_IMAGES]]) {
@@ -218,12 +218,15 @@ try {
     await page.call('Page.navigate', { url: origin + brandingHome });
     await until(`location.pathname + location.search === ${JSON.stringify(storeHome)}`, 'the Store page address opens the Store home: ' + mode);
     await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading: ' + mode);
-    await page.evaluate('[...document.querySelectorAll(".customer-navigation button")].find(button => button.textContent.trim() === "Stores").click()');
+    // The banner is on the Store home; the Store icon is on its card in the directory, behind the Stores link.
+    if (mode === 'available') await until(loaded(bannerSelector), 'Decoded Store banner');
+    else await until(`!document.querySelector(${JSON.stringify(bannerSelector)}) && ${loaded('.freshora-hero-art img')}`, 'Default Store banner: ' + mode);
+    await page.evaluate('document.querySelector(".customer-navigation a[href=\\"/customer-home\\"]").click()');
+    await until('location.pathname + location.search === "/customer-home" && !!document.querySelector(".customer-directory-card")', 'the Stores link opens the directory: ' + mode);
     if (mode === 'available') {
-      await until(`${loaded(iconSelector)} && ${loaded(bannerSelector)}`, 'Decoded Store icon and banner');
+      await until(loaded(iconSelector), 'Decoded Store icon');
     } else {
-      await until('document.querySelector("#freshora-store-menu [role=menuitem] > span[aria-hidden=true]")?.textContent === "F"', 'Default Store icon: ' + mode);
-      await until(`!document.querySelector(${JSON.stringify(bannerSelector)}) && ${loaded('.freshora-hero-art img')}`, 'Default Store banner: ' + mode);
+      await until('document.querySelector(".customer-directory-logo > span[aria-hidden=true]")?.textContent === "F"', 'Default Store icon: ' + mode);
       assert.equal(await page.evaluate(`!document.querySelector(${JSON.stringify(iconSelector)})`), true);
     }
     const requests = calls.slice(firstCall);
@@ -362,7 +365,7 @@ try {
   state.bundle = false;
   checks.push('F10 whole-bundle key, visible partial success/skipped component, provenance label and independent line removal');
 
-  const guestStorefront = 'location.pathname==="/customer-home" && !location.search && !!document.querySelector(".customer-home .customer-sign-in") && !document.querySelector("dialog[open]")';
+  const guestStorefront = 'location.pathname==="/customer-home" && !location.search && !!document.querySelector(".customer-directory .customer-sign-in") && !document.querySelector("dialog[open]")';
   await clickText('Account menu');
   await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await clickText('Sign out');

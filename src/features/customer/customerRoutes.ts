@@ -6,6 +6,11 @@ export function customerPath(slug: string | null, productId: string | null = nul
   return slug ? path + '?' + new URLSearchParams({ store: slug }) : path;
 }
 
+/** The customer home without a valid Store is the Store directory; it never opens a Store by itself. */
+export function isStoreDirectory(slug: string | null): boolean {
+  return !isStoreSlug(slug);
+}
+
 export function customerHomePath(slug: string | null): string {
   return '/customer-home' + (isStoreSlug(slug) ? '?' + new URLSearchParams({ store: slug }) : '');
 }

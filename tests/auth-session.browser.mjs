@@ -64,7 +64,9 @@ async function until(page, expression, label) {
   throw new Error('UI timeout: ' + label);
 }
 // The home page of a guest or shopper, with no account dialog over it (sign-in opens as a dialog on this page).
-const guestHome = "location.pathname === '/customer-home' && !document.querySelector('dialog[open]') && [...document.querySelectorAll('#fm-main button')].some(b => b.innerText.trim() === 'View products')";
+// Without a Store it is the Store directory; a Store home always names its Store in the address.
+const guestHome = "location.pathname === '/customer-home' && !document.querySelector('dialog[open]') && !!document.querySelector('#directory-title') && !!document.querySelector('.customer-directory-card')";
+const storeHome = "location.pathname + location.search === '/customer-home?store=fixture-store' && !document.querySelector('dialog[open]') && [...document.querySelectorAll('#fm-main button')].some(b => b.innerText.trim() === 'View products')";
 const closeLogin = page => page.evaluate("document.querySelector('dialog[open] [aria-label=\"Close sign in\"]').click()");
 const has = (page, text) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, text);
 async function noLegacyNotice(page) {
@@ -306,7 +308,7 @@ async function checkLoginModal(page) {
         headingSize:getComputedStyle(heading).fontSize,
         headingWeight:getComputedStyle(heading).fontWeight,
         fits:bounds.left>=0&&bounds.right<=innerWidth&&bounds.top>=0&&bounds.bottom<=innerHeight,
-        backgroundVisible:!!document.querySelector('#fm-main'),
+        backgroundVisible:!!document.querySelector('#directory-main'),
         locked:document.body.style.overflow==='hidden',
         steps:dialog.querySelectorAll('.auth-flow-steps li').length,
         hasBack:!!dialog.querySelector('.login-back')
@@ -438,11 +440,11 @@ async function checkSessionNotices(page) {
   await noWarning(page);
   state.network=false;
   await click(page,'Go to sign in');
-  await until(page,"!!document.querySelector('#fm-main')",'Recovery cancellation returns to Customer Home');
+  await until(page,"!!document.querySelector('#directory-main')",'Recovery cancellation returns to Customer Home');
   await noWarning(page);
   await logoutMessage(page,{type:'signed-out',notice:'Session recovery cancelled. Please sign in.'});
   await reload(page);
-  await until(page,"!!document.querySelector('#fm-main')",'Customer Home reload after cancellation');
+  await until(page,"!!document.querySelector('#directory-main')",'Customer Home reload after cancellation');
   await noWarning(page);
   await openLogin();
   await noWarning(page);
@@ -564,6 +566,8 @@ try {
     assert.equal(await first.evaluate("!!document.querySelector('#identifier')"), false);
     await reload(first);
     await until(first, guestHome, 'guest home survives refresh');
+    await navigate(first, '/customer-home?store=fixture-store');
+    await until(first, storeHome, 'guest opens a Store home');
     await input(first, 'input[type=search]', 'no-fixture-match');
     await has(first, 'No products found');
     await input(first, 'input[type=search]', 'Fixture oat milk');
@@ -578,7 +582,7 @@ try {
     await until(first, "location.pathname==='/login' && new URLSearchParams(location.search).get('returnStore')==='fixture-store'", 'guest purchase requires sign-in and keeps Store');
     assert.equal(calls.slice(guestCalls).some(call => call.path.includes('/cart')), false, 'Guest never sends a cart read or write');
     await closeLogin(first);
-    await until(first, guestHome, 'back home after purchase sign-in');
+    await until(first, storeHome, 'back to the Store home after purchase sign-in');
     for (const width of [320, 390, 768, 1024, 1280, 1440]) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: 950, deviceScaleFactor: 1, mobile: width < 500 });
       await click(first, 'Sign in'); await has(first, 'Sign in to your account');
@@ -588,7 +592,7 @@ try {
       assert.equal(await first.evaluate("(()=>{const r=document.querySelector('.login-modal-close').getBoundingClientRect();return r.left>=0&&r.right<=innerWidth&&r.width>=36&&r.height>=36})()"), true, 'Close button fits at ' + width);
       await capture(first, 'login-close-' + width);
       await closeLogin(first);
-      await until(first, guestHome, 'Login back to guest home');
+      await until(first, storeHome, 'Login back to the Store home');
       assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth"), true, 'Home fits ' + width);
     }
     await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
@@ -913,7 +917,7 @@ try {
   await first.call('Page.bringToFront');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await sleep(100); // Allow the resize event to settle before measuring the Login form.
-  const storefrontBounds = "(()=>{const r=document.querySelector('#fm-main').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()";
+  const storefrontBounds = "(()=>{const r=document.querySelector('#directory-main').getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}})()";
   await emailLogin(first);
   await first.evaluate("document.querySelector('button[aria-label=\"Account menu\"]').click()"); await click(first, 'Sign out');
   await guestAfterLogout(first, 'Signed out successfully.');

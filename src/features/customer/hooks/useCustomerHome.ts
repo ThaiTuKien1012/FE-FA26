@@ -21,7 +21,7 @@ export function useCustomerHome(initialStoreSlug: string | null = null) {
   const [requestedPage, setRequestedPage] = useState(1);
   const model = resource.data;
   const products = useMemo(() => model?.products ?? [], [model]);
-  const selectedStoreSlug = filter.storeSlug ?? model?.stores[0]?.storeSlug ?? null;
+  const selectedStoreSlug = filter.storeSlug;
   const filtered = useMemo(() => filterHomeProducts(products, { ...filter, storeSlug: selectedStoreSlug }),
   [products, filter, selectedStoreSlug]);
   const categories = useMemo(() => homeCategories(products.filter(product => product.storeSlug === selectedStoreSlug)), [products, selectedStoreSlug]);

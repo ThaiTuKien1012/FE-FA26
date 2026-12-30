@@ -261,7 +261,7 @@ try {
   const productPath = id => `/product/${id}?store=${STOREFRONT_SLUG}`;
 
   // Homepage reuses the Store's bundle cards and offers a guest sign-in action.
-  await go('/customer-home');
+  await go(homePath);
   await until('document.querySelector("#fm-bundles h2")?.textContent === "Combos"', 'Homepage bundle section');
   const homepageBundle = blockNo => `document.querySelector(${q(`#fm-bundles [data-combo="${blockNo}"]`)})`;
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].map(card=>card.querySelectorAll('li').length)`), [2, 3, 4, 1], 'Homepage shows all public components including a bundle with a hidden product');
@@ -483,7 +483,7 @@ try {
   assert.equal(interactions.length, 0);
   const banner = await expectInteraction(() => click('[data-module=BANNER] h3 button'), 'CLICK', 'signed-BANNER-1', P.apple);
   await until(`location.pathname === "/product/${P.apple}"`, 'banner click navigates');
-  await go('/customer-home');
+  await go(homePath);
   const writesBeforeGuestClick = writes().length;
   await expectInteraction(() => click('#fm-bundles [data-combo="1"] .customer-reco-primary'),
     'ADD_TO_CART_CLICK', 'signed-BUNDLE-1', undefined, false);

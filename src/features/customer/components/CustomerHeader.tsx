@@ -42,6 +42,8 @@ interface CustomerHeaderProps {
   menuOpen?: boolean;
   onToggleMenu?: () => void;
   english?: boolean;
+  /** The Store directory: the search box filters Store names, with no product suggestions. */
+  storeSearch?: boolean;
   searchSuggestions?: CustomerSearchSuggestion[];
   onSuggestionSelect?: (suggestion: CustomerSearchSuggestion) => void;
 }
@@ -63,7 +65,7 @@ function LoadedStorePicker(props: Omit<Parameters<typeof StorePicker>[0], 'store
   return <StorePicker {...props} stores={stores.data ?? []} />;
 }
 
-export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stores, onStore, cartCount, openCart, onLogin, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, searchSuggestions = [], onSuggestionSelect, onPickStore }: CustomerHeaderProps) {
+export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stores, onStore, cartCount, openCart, onLogin, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, english = true, searchSuggestions = [], onSuggestionSelect, onPickStore, storeSearch = false }: CustomerHeaderProps) {
   const [searchFocused, setSearchFocused] = useState(false);
   const [draft, setDraft] = useState('');
   const value = setQuery ? query : draft;
@@ -75,12 +77,14 @@ export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stor
     if (storeSlug) onStore(storeSlug); else onHome?.();
   };
   // Only the home has the product list that suggestions come from.
-  const suggesting = Boolean(setQuery) && searchFocused && value.trim() !== '';
+  const suggests = Boolean(setQuery) && !storeSearch;
+  const suggesting = suggests && searchFocused && value.trim() !== '';
+  const searchLabel = storeSearch ? (english ? 'Search stores' : 'Tìm cửa hàng') : (english ? 'Search products' : 'Tìm sản phẩm');
   const picker = { storeSlug, onStore: onPickStore ?? onStore, english };
 
   return (<>
-    {searchFocused && setQuery && <button type="button" tabIndex={-1} className="customer-search-backdrop" aria-label={english ? 'Close search suggestions' : 'Đóng gợi ý tìm kiếm'} onClick={() => { setSearchFocused(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} />}
-    <div className={`customer-header-bar ${searchFocused && setQuery ? 'customer-search-header-layer' : ''}`}>
+    {searchFocused && suggests && <button type="button" tabIndex={-1} className="customer-search-backdrop" aria-label={english ? 'Close search suggestions' : 'Đóng gợi ý tìm kiếm'} onClick={() => { setSearchFocused(false); if (document.activeElement instanceof HTMLElement) document.activeElement.blur(); }} />}
+    <div className={`customer-header-bar ${searchFocused && suggests ? 'customer-search-header-layer' : ''}`}>
       <header className={`fm-header customer-header ${containerClass}`}>
         <a href="/customer-home" onClick={event => { if (onHome) { event.preventDefault(); onHome(); } }} className="fm-logo" aria-label={`${APP_BRAND.name} — ${english ? 'Home' : 'Trang chủ'}`}>
           <AppWordmark variant="customer" />
@@ -88,7 +92,7 @@ export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stor
         {stores ? <StorePicker {...picker} stores={stores} /> : <LoadedStorePicker {...picker} />}
         <form className="fm-search" role="search" onFocus={() => setSearchFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setSearchFocused(false); }} onKeyDown={event => { if (event.key === 'Escape') { setSearchFocused(false); (event.currentTarget.querySelector('input') as HTMLInputElement | null)?.blur(); } }} onSubmit={event => { event.preventDefault(); submit(); }}>
           <Search size={18} aria-hidden="true" />
-          <input type="search" autoComplete="off" aria-label={english ? 'Search products' : 'Tìm sản phẩm'} aria-autocomplete={setQuery ? 'list' : undefined} aria-controls={suggesting ? 'customer-search-suggestions' : undefined} placeholder={english ? 'Search products' : 'Tìm sản phẩm...'} value={value} onChange={event => (setQuery ?? setDraft)(event.target.value)} />
+          <input type="search" autoComplete="off" aria-label={searchLabel} aria-autocomplete={suggests ? 'list' : undefined} aria-controls={suggesting ? 'customer-search-suggestions' : undefined} placeholder={storeSearch ? searchLabel : english ? 'Search products' : 'Tìm sản phẩm...'} value={value} onChange={event => (setQuery ?? setDraft)(event.target.value)} />
           <button type="submit"><span>{english ? 'Search' : 'Tìm kiếm'}</span><ArrowRight size={16} aria-hidden="true" /></button>
           {suggesting && searchSuggestions.length > 0 && <div id="customer-search-suggestions" role="listbox" className="customer-search-results">
             {searchSuggestions.map(suggestion => <button key={suggestion.key} type="button" role="option" onClick={() => onSuggestionSelect?.(suggestion)}>

@@ -162,7 +162,7 @@ try {
   await page.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
 
   // 1. A relative uploaded URL is rendered unchanged and loads, on every customer screen that shows a product picture.
-  await open('/customer-home');
+  await open(`/customer-home?store=${STOREFRONT_SLUG}`);
   await until('!!document.querySelector(".fm-product")', 'home product card');
   await page.evaluate('document.querySelector(".fm-product").scrollIntoView({block:"center"})'); // lazy-loaded below the fold since the home redesign
   await until(decoded('.fm-product img'), 'home product image decoded');
