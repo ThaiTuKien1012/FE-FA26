@@ -1,0 +1,34 @@
+import { expect, it, vi } from 'vitest';
+import type { ActiveLayout } from '../../src/features/f07f08/f07f08.api';
+import type { CampaignAnalytics } from '../../src/features/f11/f11.types';
+import { activeCampaign, campaignMetrics, loadActiveAnalytics } from '../../src/features/f11/useActiveCampaignAnalytics';
+import { f11Api } from '../../src/features/f11/f11.api';
+
+it.each([undefined, 0, -1, 1.5, NaN, '42'])('rejects invalid campaign id %s', campaignId => {
+  expect(activeCampaign({ campaign: { campaignId, status: 'ACTIVE' } } as ActiveLayout)).toBeNull();
+});
+
+it('requires ACTIVE and accepts a valid id', () => {
+  for (const status of ['ENDED', 'ACTIVE']) {
+    const layout = { campaign: { status, campaignId: 1 } } as ActiveLayout;
+    expect(activeCampaign(layout)).toBe(status === 'ACTIVE' ? layout.campaign : null);
+  }
+});
+
+it('preserves independent financial and interaction coverage', () => {
+  const data = { revenueCoverage: 'COMPLETE', storeRevenue: 90000000000, completedPaidOrders: 0,
+    interactionCoverage: 'PARTIAL', totalClicks: 4 } as CampaignAnalytics;
+  expect(campaignMetrics(data)).toEqual({ revenue: data.storeRevenue, orders: 0, clicks: 4, interactionCoverage: 'PARTIAL' });
+  expect(campaignMetrics({ ...data, revenueCoverage: 'PARTIAL', interactionCoverage: 'COMPLETE' })).toMatchObject({ revenue: null, orders: null, clicks: 4 });
+  expect(campaignMetrics({ ...data, storeRevenue: 0, interactionCoverage: 'UNAVAILABLE' })).toMatchObject({ revenue: 0, clicks: null });
+});
+
+it('rejects a different campaign or an ended campaign', async () => {
+  const mock = vi.spyOn(f11Api, 'campaignAnalytics');
+  try {
+    for (const response of [{ campaignId: 9, status: 'ACTIVE' }, { campaignId: 1, status: 'ENDED' }]) {
+      mock.mockResolvedValue(response as CampaignAnalytics);
+      await expect(loadActiveAnalytics(1, new AbortController().signal)).rejects.toThrow();
+    }
+  } finally { mock.mockRestore(); }
+});

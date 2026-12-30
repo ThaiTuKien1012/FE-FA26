@@ -9,11 +9,12 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { f07f08Api } from '../f07f08/f07f08.api';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { f11Api } from './f11.api';
-import { defaultPeriod, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
+import { defaultPeriod, formatVnd, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
 import { BundleActivity } from './BundleActivity';
 import type { Period, SnapshotUtility } from './f11.types';
 import { CampaignAnalyticsPanel, type CampaignMode } from './CampaignAnalyticsPanel';
-import { RefreshContext, useResource, Failure, Panel, type Resource, type CampaignResource, type ActiveLayoutResource } from './dashboardResources';
+import { RefreshContext, useResource, Failure, Panel, type Resource, type CampaignResource } from './dashboardResources';
+import { useActiveCampaignAnalytics } from './useActiveCampaignAnalytics';
 import './f11.css';
 
 const utilityHelp = 'Utility calculated from historical transactions and adjusted using business priorities. It is not actual profit.';
@@ -181,23 +182,25 @@ const tabs = ['Overview', 'Campaign Analytics', 'Utility Analysis', 'Bundle Acti
 type Tab = typeof tabs[number];
 const tabId = (tab: Tab) => 'f11-' + tabs.indexOf(tab);
 
-function CurrentCampaign({ onOpen, resource }: { onOpen: (id: number) => void; resource: ActiveLayoutResource }) {
-  const active = resource.data?.campaign;
-  const campaign = active?.status === 'ACTIVE' ? active : null;
+function CurrentCampaign({ onOpen, current }: { onOpen: (id: number) => void; current: ReturnType<typeof useActiveCampaignAnalytics> }) {
+  const { campaign, layout: resource, metrics, analytics } = current;
   const deployed = campaign?.activatedAt ? Date.parse(campaign.activatedAt) : NaN;
-  const layout = campaign && resource.data?.layout;
-  const appliedRole = layout && layout.campaignId === campaign.campaignId ? layout.role : null;
+  const appliedRole = current.appliedLayout?.role;
   return <Panel title="Current Campaign">
-    {resource.loading && <p role="status">Loading current campaign…</p>}
+    {!resource.settled && !resource.error && <p role="status">Loading current campaign…</p>}
     {!!resource.error && <Failure error={resource.error} retry={resource.retry} />}
-    {resource.data && (!campaign ? <p>No active campaign.</p> : <>
+    {resource.settled && (!campaign ? <p>No active campaign.</p> : <>
       <div className="f11-current-title"><h3>{campaign.name}</h3><span>Active</span></div>
       <p className="f11-muted">{Number.isFinite(deployed) ? 'Deployed ' + new Intl.DateTimeFormat('en-GB', {
         timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
       }).format(deployed) + ' · Store local time' : 'Deployment time unavailable'}</p>
       {(appliedRole === 'A' || appliedRole === 'B') && <p>Applied Layout {appliedRole}</p>}
-      <dl className="f11-campaign-metrics"><div><dt>Revenue During Campaign</dt><dd>—</dd></div><div><dt>Paid Orders During Campaign</dt><dd>—</dd></div></dl>
-      <p className="f11-muted">Campaign sales data are not available yet.</p>
+      {analytics.loading && <p role="status">Loading campaign analytics…</p>}
+      {!!analytics.error && <Failure error={analytics.error} retry={analytics.retry} />}
+      {metrics && <dl className="f11-campaign-metrics">
+        <div><dt>Revenue During Campaign</dt><dd>{metrics.revenue === null ? 'Unavailable' : formatVnd(metrics.revenue)}</dd></div>
+        <div><dt>Completed Paid Orders During Campaign</dt><dd>{metrics.orders === null ? 'Unavailable' : formatCount(metrics.orders)}</dd></div>
+      </dl>}
       <button type="button" className="f11-button" onClick={() => onOpen(campaign.campaignId)}>View campaign</button>
     </>)}
   </Panel>;
@@ -227,7 +230,7 @@ function InventoryPriorities({ push }: { push: Resource<Awaited<ReturnType<typeo
   </Panel>;
 }
 
-function Overview({ onCampaign, salesForPeriod, activeLayout }: { onCampaign: (id: number) => void; salesForPeriod?: SalesForPeriod; activeLayout: ActiveLayoutResource }) {
+function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: number) => void; salesForPeriod?: SalesForPeriod; current: ReturnType<typeof useActiveCampaignAnalytics> }) {
   const [period, setPeriod] = useState(defaultPeriod);
   const sales = salesForPeriod?.(period) ?? { status: 'unavailable' };
   const push = useResource(useCallback((signal: AbortSignal) => f11Api.dueBatches(signal), []));
@@ -244,7 +247,7 @@ function Overview({ onCampaign, salesForPeriod, activeLayout }: { onCampaign: (i
     {sales.status === 'unavailable' && <p className="f11-muted f11-analytics-notice">Sales and engagement data are not available yet.</p>}
     <div className="f11-overview-grid">
       <RevenueOverview sales={sales} />
-      <CurrentCampaign onOpen={onCampaign} resource={activeLayout} />
+      <CurrentCampaign onOpen={onCampaign} current={current} />
       <TopSellingProducts sales={sales} />
       <InventoryPriorities push={push} />
     </div>
@@ -261,6 +264,7 @@ function DashboardContent({requestedId,refreshing,onRefresh,salesForPeriod}:{req
   const [selectedCampaign, setSelectedCampaign] = useState<string | undefined>(requestedId ?? undefined);
   const [campaignMode, setCampaignMode] = useState<CampaignMode>('live');
   const activeLayout = useResource(useCallback((signal: AbortSignal) => f07f08Api.activeLayout(signal), []));
+  const current = useActiveCampaignAnalytics(activeLayout, tab === 'Overview');
   const [visited, setVisited] = useState<Tab[]>(['Overview', tab]);
   const campaigns = useResource(useCallback((signal: AbortSignal) => f07f08Api.campaigns(signal), []));
   const activate = (next: Tab) => {
@@ -287,7 +291,7 @@ function DashboardContent({requestedId,refreshing,onRefresh,salesForPeriod}:{req
         }}>{item}</button>)}
     </div>
     <div role="tabpanel" id={tabId('Overview') + '-panel'} aria-labelledby={tabId('Overview')} hidden={tab !== 'Overview'}>
-      <Overview salesForPeriod={salesForPeriod} activeLayout={activeLayout} onCampaign={id => {
+      <Overview salesForPeriod={salesForPeriod} current={current} onCampaign={id => {
         setSelectedCampaign(String(id));
         setCampaignMode('live');
         activate('Campaign Analytics');

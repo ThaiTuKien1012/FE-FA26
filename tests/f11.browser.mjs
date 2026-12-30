@@ -48,6 +48,9 @@ class CDP {
 const calls = [], unexpected = [], errors = [], checks = [], pages = [];
 let port, browser, first, closing = false;
 let activeCampaign = false;
+let overviewFixtureId = 43;
+let unavailableRevenue = false;
+let layoutStatus = 200;
 let missingCampaign, failedReport, holdHistoricalReport = false;
 let holdSevenDays = false, bundleCampaignMissing = false;
 let missingUtilitySnapshot;
@@ -115,8 +118,9 @@ async function fixture(page, { requestId, request }) {
     else if (path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:7,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[{productId:13,batchId:77,pushDay:'2026-11-24',expiryDate:null,daysToPush:-1,remainingQuantity:5},{productId:999,batchId:78,pushDay:'2026-11-23',expiryDate:'2026-12-01',remainingQuantity:19}]};
     else if (path === '/api/products/13') body = { id: 13, name: 'Fixture due product' };
     else if (path === '/api/products/999') { code = 404; body = { error: 'Product unavailable' }; }
+    else if (path === '/api/storefront/active-layout' && layoutStatus !== 200) { code = layoutStatus; body = { error: 'Layout unavailable' }; }
     else if (path === '/api/storefront/active-layout') body = activeCampaign
-      ? { defaultLayout: false, campaign: activeFixture, layout: { campaignId: 43, role: 'B' } }
+      ? { defaultLayout: false, campaign: { ...activeFixture, campaignId: overviewFixtureId }, layout: { campaignId: overviewFixtureId, role: 'B' } }
       : { defaultLayout: true, campaign: null, layout: null };
     else if (path === '/api/storefront/stores') body = [];
     else if (path === '/api/store/profile') body = { storeId: 1, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', version: 1 };
@@ -166,7 +170,7 @@ async function fixture(page, { requestId, request }) {
       while (analyticsState.heldCampaignId === campaignId && !closing) await sleep(20);
       code = campaignId === missingCampaign ? 404 : analyticsState.analyticsStatus;
       body = code === 200 ? {
-        42: analyticsFixture,
+        42: { ...analyticsFixture, status: overviewFixtureId === 42 ? 'ACTIVE' : 'ENDED', ...(unavailableRevenue ? { storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [] } : {}) },
         43: {
           ...analyticsFixture, campaignId, name: activeFixture.name, status: activeFixture.status, selectedLayoutId: null,
           intervals: [], dailyRevenue: [], historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
@@ -320,6 +324,48 @@ try {
   await until(first, `document.querySelector('[aria-label="Overview from"]').getAttribute('aria-invalid') === 'true'`, 'Custom range rejects more than 90 days');
   await select(first, 'Date range', '30');
   assert.equal(calls.length, dateReads, 'Sales date range does not send API requests while pending');
+  const currentPanel = "document.querySelector('[aria-label=\"Current Campaign\"]')";
+  const shot = async name => {
+    await first.evaluate(currentPanel + ".scrollIntoView({block:'center'})");
+    await capture(first, 'active-' + name);
+  };
+  const refreshOverview = async expectedIds => {
+    const start = calls.length;
+    await until(first, "!document.querySelector('[aria-label=\"Refresh dashboard\"]').disabled", 'Ready to refresh');
+    await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()");
+    await until(first, "!document.querySelector('[aria-label=\"Refresh dashboard\"]').disabled", 'Finished refresh');
+    const paths = calls.slice(start).filter(call => call.path.endsWith('/analytics')).map(call => call.path);
+    assert.deepEqual(paths, expectedIds.map(id => '/api/dashboard/campaigns/' + id + '/analytics'));
+  };
+  await shot('none');
+  activeCampaign = true;
+  overviewFixtureId = 42;
+  await refreshOverview([42]);
+  await has(first, '245.000');
+  await shot('revenue');
+  unavailableRevenue = true;
+  await refreshOverview([42]);
+  await until(first, currentPanel + ".querySelector('dd')?.textContent === 'Unavailable'", 'Unavailable revenue');
+  await shot('unavailable');
+  unavailableRevenue = false;
+  analyticsState.analyticsStatus = 500;
+  await refreshOverview([42]);
+  await has(first, 'Retry loading');
+  await shot('error');
+  analyticsState.analyticsStatus = 200;
+  await click(first, 'Retry loading'); await has(first, '245.000');
+  overviewFixtureId = 43;
+  await refreshOverview([43]);
+  await until(first, currentPanel + ".querySelector('dd')?.textContent.includes('0')", 'Verified zero revenue');
+  await shot('zero');
+  activeCampaign = false;
+  await refreshOverview([]);
+  await has(first, 'No active campaign.');
+  layoutStatus = 500;
+  await refreshOverview([]);
+  await has(first, 'Retry loading');
+  layoutStatus = 200;
+  await click(first, 'Retry loading'); await has(first, 'No active campaign.');
   activeCampaign = true;
   await first.evaluate(`document.querySelector('[aria-label="Refresh dashboard"]').click()`);
   await has(first, 'Applied Layout B');
@@ -630,7 +676,22 @@ try {
   await sleep(150);
   assert.deepEqual(await totals(), ['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable']);
   checks.push('Direct link, reload, back/forward, invalid target without fallback and out-of-order campaign analytics');
-  await navigate(first, '/store/dashboard'); await has(first, 'Applied Layout B');
+  overviewFixtureId = 42;
+  analyticsState.heldCampaignId = 42;
+  const beforeOpen = calls.length;
+  await navigate(first, '/store/dashboard'); await has(first, 'Loading campaign analytics');
+  await until(first, "document.querySelector('[role=tab][aria-selected=true]').textContent==='Overview'", 'Opened Overview');
+  for (let i = 0; i < 100 && !calls.slice(beforeOpen).some(call => call.path.endsWith('/analytics')); i++) await sleep(20);
+  assert.deepEqual(calls.slice(beforeOpen).filter(call => call.path.endsWith('/analytics')).map(call => call.path), ['/api/dashboard/campaigns/42/analytics']);
+  await tab('Utility Analysis');
+  overviewFixtureId = 43;
+  await refreshOverview([]);
+  await tab('Overview');
+  await until(first, currentPanel + ".querySelector('dd')?.textContent.includes('0')", 'New campaign resolves first');
+  analyticsState.heldCampaignId = undefined;
+  await sleep(150);
+  assert.equal(await first.evaluate(currentPanel + ".innerText.includes('245.000')"), false);
+  await has(first, 'Applied Layout B');
   state.snapshotStatus = 403; state.inactive = true; await reload(first); await has(first, 'Store Dashboard'); await tab('Utility Analysis'); await has(first, 'inactive');
   assert.equal(await first.evaluate("!!document.querySelector('.f11-dashboard')"), false);
   checks.push('403 STORE_INACTIVE uses centralized session termination and notice');

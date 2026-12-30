@@ -31,7 +31,8 @@ export function useResource<T>(load: (signal: AbortSignal) => Promise<T>, enable
   // Hide previous selections immediately, before the effect starts the next request.
   const current = state.loader === load ? state : { loading: true, data: undefined, error: undefined };
   const retry = useCallback(() => setAttempt(value => value + 1), []);
-  return { ...current, retry };
+  const settled = enabled && completed.current?.load === load && completed.current.revision === revision && completed.current.attempt === attempt;
+  return { ...current, settled, retry };
 }
 export function Failure({ error, retry }: { error: unknown; retry: () => void }) {
   return <div className="f11-error" role="alert"><p>{isMerchandiser() ? merchandiserError(error, dashboardError(error)) : dashboardError(error)}</p><button className="f11-button" onClick={retry}>Retry loading</button></div>;
