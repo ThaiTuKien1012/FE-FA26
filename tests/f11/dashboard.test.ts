@@ -1,4 +1,3 @@
-import { CampaignLivePerformance, type LiveCampaignState } from '../../src/features/f11/CampaignLivePerformance';
 import { SimulationReport } from '../../src/features/f11/SimulationReport';
 import type { CampaignReport } from '../../src/features/f07f08/f07f08.api';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -152,33 +151,7 @@ it('resolves at most five distinct preview products and retains successful looku
   expect(request.mock.calls.map(([path]) => path)).toEqual([801, 802, 803, 804, 805].map(id => '/api/products/' + id));
 });
 
-describe('Campaign Performance', () => {
-  it('renders live placeholders with disabled product sorting when analytics are unavailable', () => {
-    const markup = renderToStaticMarkup(createElement(CampaignLivePerformance, { deployed: false }));
-    expect(markup.match(/<strong>—<\/strong>/g)).toHaveLength(4);
-    expect(markup).toContain('No deployment has been recorded');
-    expect(markup).toContain('disabled="">Clicks');
-    expect(markup).not.toContain('f11-revenue-bar');
-  });
-
-  it.each([{ before: 0, comparable: true }, { before: 50, comparable: false }])(
-    'uses N/A for an ineligible comparison with a baseline of $before',
-    ({ before, comparable }) => {
-      const performance: LiveCampaignState = {
-        status: 'ready',
-        data: {
-          revenue: -10, unitsSold: 0, paidOrders: 0, productClicks: 0, products: [],
-          days: [{ date: '2026-11-30', revenue: -10 }],
-          comparison: { before, during: -10, comparable },
-        },
-      };
-      const markup = renderToStaticMarkup(createElement(CampaignLivePerformance, { deployed: true, performance }));
-      expect(markup).toContain('Change: N/A');
-      expect(markup).toContain('top:0%;height:100%');
-      expect(markup).toContain('<strong>0</strong>');
-    },
-  );
-
+describe('Simulation Results', () => {
   it('keeps saved rates separate from their bounds and hides bars for invalid percentage widths', () => {
     const report = {
       createdAt: '2026-11-29T08:00:00Z', rangeStart: '2026-11-01', rangeEnd: '2026-11-25',

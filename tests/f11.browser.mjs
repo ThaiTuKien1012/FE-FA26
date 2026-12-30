@@ -6,7 +6,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'no
 import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 
-const analyticsState = { holdAnalytics: false, analyticsStatus: 200 };
+const analyticsState = { heldCampaignId: undefined, analyticsStatus: 200 };
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3011';
 const base = resolve(tmpdir());
 const profile = mkdtempSync(join(base, 'paspm-session-browser-'));
@@ -61,7 +61,7 @@ async function until(page, expression, label) {
   while (Date.now() < end) { if (await page.evaluate(expression)) return; await sleep(50); }
   throw new Error('UI timeout: ' + label);
 }
-const has = (page, text) => until(page, `document.body.innerText.includes(${JSON.stringify(text)})`, text);
+const has = (page, text) => until(page, `document.body?.innerText.includes(${JSON.stringify(text)})`, text);
 async function click(page, text) {
   const query = `[...document.querySelectorAll('button')].find(b=>b.getClientRects().length&&!b.disabled&&b.innerText.trim()===${JSON.stringify(text)})`;
   await until(page, `Boolean(${query})`, 'click ' + text); await page.evaluate(query + '.click()');
@@ -118,6 +118,8 @@ async function fixture(page, { requestId, request }) {
     else if (path === '/api/storefront/active-layout') body = activeCampaign
       ? { defaultLayout: false, campaign: activeFixture, layout: { campaignId: 43, role: 'B' } }
       : { defaultLayout: true, campaign: null, layout: null };
+    else if (path === '/api/storefront/stores') body = [];
+    else if (path === '/api/store/profile') body = { storeId: 1, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', version: 1 };
     else if (path === '/api/categories') body = [];
     else if (path === '/api/system/mining/config') body = { version: 0, algorithm: null, minUtilMode: null, minUtilValue: null, changedBy: null, changedAt: null };
     else if (path === '/api/system/utility/lambda-policy') body = { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' };
@@ -156,30 +158,31 @@ async function fixture(page, { requestId, request }) {
         addActionsByOrigin: { MINED: total(day => day.addActionsByOrigin.MINED), MANUAL: total(day => day.addActionsByOrigin.MANUAL) },
       } : { error: 'Fixture filter failure' };
     }
-    else if (/^\/api\/dashboard\/campaigns\/(42|43|44)\/analytics$/.test(path)) {
+    else if (/^\/api\/dashboard\/campaigns\/(42|43|44|45)\/analytics$/.test(path)) {
       assert.equal(method, 'GET');
       assert.equal(url.search, '');
       assert.match(header('Authorization') || '', /^Bearer fixture-access-/);
-      while (analyticsState.holdAnalytics && !closing) await sleep(20);
       const campaignId = Number(path.split('/')[4]);
-      code = analyticsState.analyticsStatus;
+      while (analyticsState.heldCampaignId === campaignId && !closing) await sleep(20);
+      code = campaignId === missingCampaign ? 404 : analyticsState.analyticsStatus;
       body = code === 200 ? {
         42: analyticsFixture,
         43: {
-          ...analyticsFixture, campaignId, name: 'Cold-start fixture campaign', status: 'DRAFT', selectedLayoutId: null,
+          ...analyticsFixture, campaignId, name: activeFixture.name, status: activeFixture.status, selectedLayoutId: null,
           intervals: [], dailyRevenue: [], historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
           storeRevenue: 0, completedPaidOrders: 0, totalClicks: 0, totalAddToCartClicks: 0,
           interactionBreakdown: analyticsFixture.interactionBreakdown.map(row => ({ ...row, clicks: 0 })),
         },
+        45: { ...analyticsFixture, campaignId, name: 'Published fixture campaign', status: 'PUBLISHED' },
         44: {
-          ...analyticsFixture, campaignId, name: 'Historical fixture campaign', intervals: [], dailyRevenue: [],
+          ...analyticsFixture, campaignId, name: 'Draft fixture campaign', status: 'DRAFT', intervals: [], dailyRevenue: [],
           interactionBreakdown: [], historyCoverage: 'UNAVAILABLE', revenueCoverage: 'UNAVAILABLE', interactionCoverage: 'UNAVAILABLE',
           storeRevenue: null, completedPaidOrders: null, totalClicks: null, totalAddToCartClicks: null,
         },
       }[campaignId] : { error: 'Fixture analytics request failed' };
     }
     else if (path === '/api/campaigns') {
-      const items = [...campaignFixtures, { campaignId: 44, name: 'Historical fixture campaign', status: 'ENDED' }, ...(activeCampaign ? [activeFixture] : [])].filter(item => item.campaignId !== missingCampaign);
+      const items = [...campaignFixtures, ...(activeCampaign ? [activeFixture] : [])].filter(item => item.campaignId !== missingCampaign);
       body = { items, page: 0, pageSize: 100, totalElements: items.length };
     }
     else if (/^\/api\/campaigns\/\d+$/.test(path)) {
@@ -232,7 +235,7 @@ async function reload(page) {
   await until(page, `window.fixtureDocumentId&&window.fixtureDocumentId!==${JSON.stringify(previous)}&&performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')`, 'new document loaded');
 }
 async function authenticated(page) {
-  if (process.argv.includes('--production')) { await has(page, 'Weight Settings'); return; }
+  if (process.argv.includes('--production')) { await until(page, "location.pathname === '/store/profile' && !!document.querySelector('main')", 'Store profile after login'); return; }
   await until(page, "performance.getEntriesByType('resource').some(e=>new URL(e.name).pathname==='/src/services/authService.ts')", 'session module loaded');
   await until(page, `(async()=>${session}.getSnapshot().status==='authenticated')()`, 'authenticated');
 }
@@ -286,11 +289,14 @@ try {
   const [portText, browserPath] = readFileSync(join(profile, 'DevToolsActivePort'), 'utf8').trim().split(/\r?\n/); port = Number(portText);
   browser = await connect('ws://127.0.0.1:' + port + browserPath); first = await newPage();
   await navigate(first, '/login'); await emailLogin(first);
-  await has(first, 'Weight Settings');
+  await until(first, "location.pathname === '/store/profile' && !!document.querySelector('main')", 'Store profile after login');
   await first.evaluate("history.pushState({},'', '/store/dashboard');window.dispatchEvent(new Event('popstate'))");
   await has(first, 'No active campaign.'); await has(first, '2026-11-24');
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-tabs [role=tab]')].map(tab => tab.textContent)"), ['Overview', 'Campaign Analytics', 'Utility Analysis', 'Bundle Activity']);
+  assert.equal(await first.evaluate("document.querySelector('.f11-tabs [aria-selected=true]').textContent"), 'Overview');
+  assert.ok(!calls.some(call => call.path.endsWith('/analytics')));
   const tab = async name => {
-    const target = 'document.getElementById(' + JSON.stringify('f11-'+['Overview','Utility Analysis','Bundle Activity','Campaign Performance','Campaign analytics'].indexOf(name)) + ')';
+    const target = 'document.getElementById(' + JSON.stringify('f11-'+['Overview','Campaign Analytics','Utility Analysis','Bundle Activity'].indexOf(name)) + ')';
     await until(first,'!!'+target,'Dashboard tab '+name);
     await first.evaluate(target+'.click()');
   };
@@ -318,23 +324,24 @@ try {
   await first.evaluate(`document.querySelector('[aria-label="Refresh dashboard"]').click()`);
   await has(first, 'Applied Layout B');
   await has(first, 'Weekend essentials');
-  const campaignScope = "document.querySelector('#f11-3-panel')";
+  const campaignScope = "document.querySelector('#f11-1-panel')";
   const campaignPicker = value => select(first, 'Campaign', value, campaignScope);
   const reportPicker = value => select(first, 'Simulation report', value, campaignScope);
   await click(first, 'View campaign');
-  await has(first, 'Campaign performance data are not available yet.');
+  await has(first, 'Daily Store Revenue');
   await has(first, 'Selected Layout');
   await has(first, 'Applied Layout');
-  assert.equal(await first.evaluate("document.querySelector('#f11-3-panel select').value"), '43');
-  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-live-performance .f11-kpi strong')].map(node=>node.textContent)"), ['—', '—', '—', '—']);
+  assert.equal(await first.evaluate("document.querySelector('#f11-1-panel select').value"), '43');
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-analytics-metrics > div > dd:first-of-type')].map(node=>node.textContent.replace(/\\s/g,''))"), ['0₫', '0', '0', '0']);
   assert.equal(calls.filter(call => call.path.endsWith('/reports')).length, 0, 'Reports load only when viewing simulation');
   await click(first, 'Simulation Results'); await has(first, 'No saved simulation reports');
-  await click(first, 'Live Performance');
+  await click(first, 'Live Results');
   await tab('Overview');
   checks.push('Overview pending analytics, date presets and validation, product fallback, active and inactive campaign states and campaign navigation');
   await first.evaluate("document.getElementById('f11-0').focus()");
   await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'ArrowRight',code:'ArrowRight',windowsVirtualKeyCode:39});
   await until(first,"document.getElementById('f11-1').getAttribute('aria-selected')==='true'",'Arrow keys switch dashboard tabs');
+  await tab('Utility Analysis');
   const utilityScore = value => until(first, `document.querySelector('.f11-utility-score strong')?.textContent === ${JSON.stringify(value)}`, 'utility score ' + value);
   await utilityScore('219,430001');
   await has(first, 'Completed');
@@ -351,7 +358,7 @@ try {
   await utilityScore('0');
   checks.push('Latest snapshot, dropdown and history selection, server pagination and a true zero score');
   const bundlePath = '/api/dashboard/bundle-additions';
-  const bundleScope = "document.querySelector('#f11-2-panel')";
+  const bundleScope = "document.querySelector('#f11-3-panel')";
   const bundlePreset = value => select(first, 'Date range', value, bundleScope);
   const bundleRows = count => until(first, `document.querySelectorAll('.f11-bundle-breakdown tbody tr').length === ${count}`, 'Bundle Activity contains ' + count + ' days');
   assert.equal(calls.filter(call => call.path === bundlePath).length, 0, 'Bundle data loads only when visited');
@@ -383,8 +390,8 @@ try {
   await bundleRows(7);
   assert.ok(calls.some(call => call.path === bundlePath && new URLSearchParams(call.search).get('campaignId') === '42'));
   checks.push('Bundle lazy load, 7/30/90 presets, KPI and daily mapping, keyboard chart, collapse, campaign and stale response protection');
-  await tab('Campaign Performance');
-  await campaignPicker('44'); await has(first, 'No deployment has been recorded for this campaign.');
+  await tab('Campaign Analytics');
+  await campaignPicker('44'); await has(first, 'Daily Store revenue is unavailable');
   await campaignPicker('45'); await has(first, 'Published fixture campaign');
   await campaignPicker('42'); await has(first, 'End date');
   await click(first, 'Simulation Results');
@@ -403,7 +410,7 @@ try {
   await reportPicker('71'); await has(first, 'Historical comparison: baseline A was measured in full.');
   await reportPicker('72'); await has(first, 'A: 2 products, B: 3 products');
   const reportReads = calls.filter(call => call.path.startsWith('/api/campaign-reports/')).length;
-  await click(first, 'Live Performance'); await has(first, 'Revenue Over Time');
+  await click(first, 'Live Results'); await has(first, 'Daily Store Revenue');
   await click(first, 'Simulation Results'); await has(first, 'Revision 2');
   assert.equal(calls.filter(call => call.path.startsWith('/api/campaign-reports/')).length, reportReads);
   checks.push('Campaign statuses and metadata, lazy reports, newest and historical reports, stale detail protection and mode persistence');
@@ -414,7 +421,7 @@ try {
   assert.deepEqual(await first.evaluate('[...document.querySelectorAll(".f11-dashboard input,.f11-dashboard select")].map(e=>e.value)'),selections);
   state.holdDashboard=false;await until(first,`!document.querySelector('[aria-label="Refresh dashboard"]').disabled`,'Refresh finished');
   const refreshed=calls.slice(reads);
-  for(const path of ['/api/campaigns','/api/storefront/active-layout','/api/utility/expiry-push-batches','/api/campaigns/42','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
+  for(const path of ['/api/campaigns','/api/storefront/active-layout','/api/utility/expiry-push-batches','/api/campaigns/42/reports','/api/campaign-reports/72'])assert.equal(refreshed.filter(c=>c.path===path).length,1,'Refresh once '+path);
   assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/snapshot-utilities').length,3);
   assert.equal(refreshed.filter(c=>c.path==='/api/dashboard/bundle-additions').length,1);
   assert.equal(new Set(refreshed.map(c=>c.path+c.search)).size,refreshed.length);
@@ -429,17 +436,17 @@ try {
   await click(first, 'View latest snapshot');
   await utilityScore('219,430001');
   missingUtilitySnapshot = undefined;
-  await tab('Campaign Performance');
+  await tab('Campaign Analytics'); await has(first, 'Transactions evaluated');
   const coverage = await first.evaluate("[...document.querySelectorAll('.f11-simulation-table tbody tr:last-child td strong')].map(node=>node.textContent)");
   assert.match(coverage[0], /^0%/); assert.equal(coverage[1], 'N/A');
   checks.push('Merchandiser route/nav, snapshot pagination/precision, ended campaign filter, saved F08 report/revisions/null/zero/nExceedsBaseline');
-  for (const width of [1440,1024,768,390]) {
+  for (const width of [1440,1024,768,390,320]) {
     await first.call('Emulation.setDeviceMetricsOverride', { width, height: 1000, deviceScaleFactor: 1, mobile: false });
     await sleep(150);
     assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'no page overflow '+width);
     assert.equal(await first.evaluate("document.querySelector('.f11-dashboard h1').getBoundingClientRect().top < innerHeight"), true, 'dashboard heading visible '+width);
-    await tab('Campaign Performance');
-    assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Campaign Performance has no overflow '+width);
+    await tab('Campaign Analytics');
+    assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Campaign Analytics has no overflow '+width);
     if (width === 390 || width === 1440) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 1600 : 1180, deviceScaleFactor: 1, mobile: false });
       await first.evaluate('window.scrollTo(0,0)');
@@ -466,7 +473,7 @@ try {
     }
     await first.evaluate('window.scrollTo(0,0)');
   }
-  checks.push('No document overflow at 1440, 1024, 768, 390; screenshots captured');
+  checks.push('No document overflow at 1440, 1024, 768, 390, 320; screenshots captured');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   await tab('Bundle Activity');
   await bundlePreset('custom');
@@ -500,7 +507,7 @@ try {
   state.additionStatus = 200;
   await click(first, 'Retry loading');
   await bundleRows(30);
-  await tab('Campaign Performance'); await has(first, 'Transactions evaluated');
+  await tab('Campaign Analytics'); await has(first, 'Transactions evaluated');
   failedReport = 71;
   await reportPicker('71'); await has(first, 'The service is temporarily unavailable.');
   failedReport = undefined; await click(first, 'Retry loading'); await has(first, 'Historical comparison: baseline A was measured in full.');
@@ -508,37 +515,25 @@ try {
   await reportPicker('72'); await has(first, 'selected report was not found');
   assert.equal(await first.evaluate("document.querySelector('.f11-report-picker select').value"), '');
   state.reportStatus = 200;
-  await click(first, 'Live Performance');
+  await click(first, 'Live Results');
   missingCampaign = 44;
   await campaignPicker('44');
-  await has(first, 'The selected campaign is no longer available.');
+  await has(first, 'Select another Store campaign');
   await click(first, 'Choose another campaign');
   await has(first, 'Select a campaign to view its performance.');
   missingCampaign = undefined;
   await campaignPicker('42');
-  await has(first, 'Campaign performance data are not available yet.');
-  if (!process.argv.includes('--production')) {
-    await first.evaluate("(async()=>{const fixture=await import('/tests/f11/campaign.browser-fixture.ts');window.unmountCampaignFixture=fixture.mountCampaignFixture();})()");
-    const visiblePreview = "[...document.querySelectorAll('.f11-live-performance')].find(node=>!node.hidden)";
-    await has(first, 'Jasmine Rice 5 kg');
-    assert.equal(await first.evaluate(visiblePreview + ".querySelectorAll('.f11-revenue-bar').length"), 5);
-    assert.equal(await first.evaluate(visiblePreview + ".querySelectorAll('.f11-product-performance tbody tr').length"), 5);
-    await click(first, 'Next products'); await has(first, 'Sea Salt Crackers');
-    await click(first, 'Clicks');
-    assert.equal(await first.evaluate(visiblePreview + ".querySelector('.f11-product-performance tbody th').textContent"), 'Oat Milk 1 L');
-    await click(first, 'Revenue');
-    for (const width of [1440,390]) {
-      await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 1950 : 1180, deviceScaleFactor: 1, mobile: false });
-      await first.evaluate('window.scrollTo(0,0)');
-      assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
-      await capture(first, 'campaign-live-'+width);
-    }
-    await first.evaluate('window.unmountCampaignFixture()');
-    await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  await has(first, 'Daily Store Revenue');
+  for (const width of [1440,768,390,320]) {
+    await first.call('Emulation.setDeviceMetricsOverride', { width, height: width <= 390 ? 1600 : 1180, deviceScaleFactor: 1, mobile: false });
+    await first.evaluate('window.scrollTo(0,0)');
+    assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, 'Live Results fits '+width);
+    if (width === 1440 || width === 390) await capture(first, 'campaign-live-'+width);
   }
-  checks.push('Campaign and report 404, report retry, live unavailable and fixture KPI/chart/product sorting and paging');
-  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Campaign Performance'); await has(first, 'Applied Layout');
-  assert.equal(await first.evaluate("document.querySelector('#f11-3-panel select').value"), '43'); await tab('Utility Analysis'); await has(first, '219,430001');
+  checks.push('Campaign and report 404, report retry and live analytics');
+  await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
+  state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View inventory batches'); await tab('Campaign Analytics'); await has(first, 'Applied Layout');
+  assert.equal(await first.evaluate("document.querySelector('#f11-1-panel select').value"), '43'); await tab('Utility Analysis'); await has(first, '219,430001');
   checks.push('Store Admin direct dashboard route after session restore');
   state.snapshotStatus = 403; await reload(first); await has(first, '2026-11-24'); await tab('Utility Analysis'); await has(first, 'do not have permission');
   state.snapshotStatus = 200; state.empty = true; state.noTransactions = true; await click(first, 'Retry loading');
@@ -562,7 +557,7 @@ try {
     await has(first, 'Jasmine Rice 5 kg');
     await has(first, 'Applied Layout B');
     assert.equal(await first.evaluate("document.querySelectorAll('.f11-top-selling li').length"), 5);
-    assert.equal(await first.evaluate("document.querySelectorAll('.f11-revenue-bar').length"), 7);
+    assert.equal(await first.evaluate("document.querySelectorAll('.f11-overview .f11-revenue-bar').length"), 7);
     await until(first, "![...document.querySelectorAll('.f11-dashboard [aria-label=\"Refresh dashboard\"]')].some(button=>button.disabled)", 'Fixture dashboard idle');
     await first.call('Page.bringToFront');
     const focus = await first.evaluate("(()=>{const bar=document.querySelector('.f11-revenue-column');bar.focus();return {focused:document.activeElement===bar,display:getComputedStyle(bar.lastElementChild).display}})()");
@@ -577,35 +572,58 @@ try {
     }
     await first.evaluate('window.unmountOverviewFixture()');
   }
-  await tab('Campaign analytics');
-  const analyticsSection = 'document.querySelector(\'[aria-label="Campaign analytics"]\')';
+  await tab('Campaign Analytics');
+  const analyticsSection = campaignScope;
   await until(first, `!${analyticsSection}.querySelector('select').disabled`, 'analytics campaign list loaded');
-  assert.equal(calls.some(call => call.path.endsWith('/analytics')), false, 'No analytics request before selection');
-  analyticsState.holdAnalytics = true;
-  await select(first, 'Analytics campaign', '42'); await has(first, 'Loading campaign analytics');
-  analyticsState.holdAnalytics = false;
+  await campaignPicker('');
+  assert.equal(await first.evaluate("!!document.querySelector('.f11-analytics-details')"), false);
+  analyticsState.heldCampaignId = 42;
+  await campaignPicker('42'); await has(first, 'Loading campaign analytics');
+  analyticsState.heldCampaignId = undefined;
   await has(first, '245.000');
   const totals = () => first.evaluate(`[...${analyticsSection}.querySelectorAll('.f11-totals > div')].map(metric => metric.querySelector('dd').textContent)`);
   assert.deepEqual((await totals()).map(value => value.replace(/\s/g, '')), ['245.000₫', '2', '8', '0']);
   await has(first, '2026-11-23 00:00:00'); await has(first, '2026-11-25 00:00:00'); await has(first, 'Partial coverage');
   await has(first, 'CROSS_SELL'); await has(first, 'count attempts');
-  await select(first, 'Analytics campaign', '43'); await has(first, 'No ACTIVE periods recorded');
+  await campaignPicker('43'); await has(first, 'No ACTIVE periods recorded');
   assert.deepEqual((await totals()).map(value => value.replace(/\s/g, '')), ['0₫', '0', '0', '0']);
-  await select(first, 'Analytics campaign', '44'); await has(first, 'Daily Store revenue is unavailable');
+  await campaignPicker('44'); await has(first, 'Daily Store revenue is unavailable');
   assert.deepEqual(await totals(), ['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable']);
   await has(first, 'Activation history is unavailable');
   assert.equal(await first.evaluate(`!!${analyticsSection}.querySelector('[role=img]')`), false, 'No chart for unavailable metrics');
   analyticsState.analyticsStatus = 503;
-  await select(first, 'Analytics campaign', '42'); await until(first, `${analyticsSection}.querySelector('[role=alert] button')?.textContent === 'Retry loading'`, 'Analytics error offers retry');
+  await campaignPicker('42'); await until(first, `${analyticsSection}.querySelector('[role=alert] button')?.textContent === 'Retry loading'`, 'Analytics error offers retry');
   analyticsState.analyticsStatus = 200; await click(first, 'Retry loading'); await has(first, '245.000');
   analyticsState.analyticsStatus = 404;
-  await select(first, 'Analytics campaign', '43'); await has(first, 'Select another Store campaign');
+  await campaignPicker('43'); await has(first, 'Select another Store campaign');
   assert.equal(await first.evaluate(`${analyticsSection}.querySelector('select').value`), '');
   analyticsState.analyticsStatus = 200;
   await until(first, `!${analyticsSection}.querySelector('select').disabled`, 'analytics campaign list refreshed');
-  await select(first, 'Analytics campaign', '42'); await has(first, '245.000');
+  await campaignPicker('42'); await has(first, '245.000');
   checks.push('Campaign selection, loading, two ACTIVE intervals, partial interaction coverage, verified cold-start zero, unavailable history, independent request retry and 404 refresh');
   await capture(first, 'merged-campaign-analytics');
+  await navigate(first, '/store/dashboard?campaignId=42');
+  await has(first, '245.000');
+  assert.equal(await first.evaluate("document.querySelector('.f11-tabs [aria-selected=true]').textContent"), 'Campaign Analytics');
+  await reload(first); await has(first, '245.000');
+  assert.equal(await first.evaluate(campaignScope + ".querySelector('select').value"), '42');
+
+  const beforeInvalid = calls.length;
+  await first.evaluate("history.pushState({}, '', '?campaignId=999'); window.dispatchEvent(new Event('popstate'))");
+  await has(first, 'Select another Store campaign');
+  assert.equal(await first.evaluate("!!document.querySelector('.f11-analytics-details')"), false);
+  assert.ok(!calls.slice(beforeInvalid).some(call => call.path.endsWith('/analytics')));
+  await first.evaluate('history.back()'); await has(first, '245.000');
+  await first.evaluate('history.forward()'); await has(first, 'Select another Store campaign');
+
+  analyticsState.heldCampaignId = 42;
+  await campaignPicker('42'); await has(first, 'Loading campaign analytics');
+  await campaignPicker('44'); await has(first, 'Daily Store revenue is unavailable');
+  analyticsState.heldCampaignId = undefined;
+  await sleep(150);
+  assert.deepEqual(await totals(), ['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable']);
+  checks.push('Direct link, reload, back/forward, invalid target without fallback and out-of-order campaign analytics');
+  await navigate(first, '/store/dashboard'); await has(first, 'Applied Layout B');
   state.snapshotStatus = 403; state.inactive = true; await reload(first); await has(first, 'Store Dashboard'); await tab('Utility Analysis'); await has(first, 'inactive');
   assert.equal(await first.evaluate("!!document.querySelector('.f11-dashboard')"), false);
   checks.push('403 STORE_INACTIVE uses centralized session termination and notice');
