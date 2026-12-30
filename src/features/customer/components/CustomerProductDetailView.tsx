@@ -1,6 +1,6 @@
 import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Minus, Plus, ShoppingBag } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
@@ -83,7 +83,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
       onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="product-main" className={`${containerClass} customer-product-main`}>
       <nav aria-label="Breadcrumb" className="customer-product-breadcrumb"><button type="button" onClick={onHome}>Home</button>
-        {isStoreSlug(storeSlug) && <><span>/</span><button type="button" onClick={() => onStore(storeSlug)}>{storeName}</button></>}
+        {isStoreSlug(storeSlug) && <><span>/</span><button type="button" className="customer-product-store-home" onClick={() => onStore(storeSlug)}><Store size={16} aria-hidden="true" />{storeName}</button></>}
         {product && <><span>/</span><span aria-current="page">{product.name}</span></>}</nav>
       {result.loading && <p role="status" className="customer-product-state">Loading product…</p>}
       {result.error && <div role="alert" className="customer-product-state"><strong>{result.error.status === 404 ? 'Product not found' : 'Could not load this product'}</strong><p>{result.error.status === 404 ? 'This product is not available at the selected store.' : 'Please try again in a moment.'}</p>{result.error.status !== 404 && <button type="button" onClick={result.reload}>Try again</button>}</div>}
@@ -103,7 +103,15 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
             <button type="button" className="customer-product-view-cart" onClick={onCart}>View cart <ArrowRight size={16} /></button>
           </section>
         </div>
-        {product.description?.trim() && <section className="customer-product-description" aria-labelledby="product-details-title"><h2 id="product-details-title">Product details</h2><p>{product.description}</p></section>}
+        <section className="customer-product-description" aria-labelledby="product-details-title">
+          <h2 id="product-details-title">Product details</h2>
+          {product.description?.trim() && <p>{product.description}</p>}
+          <dl>
+            {product.category?.name && <div><dt>Category</dt><dd>{product.category.name}</dd></div>}
+            <div><dt>Unit</dt><dd>{unitNames[product.unit] ?? product.unit}</dd></div>
+            <div><dt>Store</dt><dd>{storeName}</dd></div>
+          </dl>
+        </section>
         {home.loading && <p role="status" className="customer-product-state">Loading recommendations…</p>}
         {home.error && <div role="alert" className="customer-product-state">Could not load recommendations. <button type="button" onClick={home.reload}>Try again</button></div>}
         {([{ key: 'FBT', title: 'Frequently Bought Together', products: productFbt(home.data, id) },
