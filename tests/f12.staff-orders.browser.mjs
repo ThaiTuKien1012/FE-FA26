@@ -61,7 +61,7 @@ async function assertProgress(label, completed) {
 }
 
 const state = {
-  role: 'MERCHANDISER', nextWrite: 'conflict', nextRead: 'normal', reads: 0, writes: [],
+  role: 'MERCHANDISER', contactForAll: false, nextWrite: 'conflict', nextRead: 'normal', reads: 0, writes: [],
   order: { orderId: 320, fulfillmentStatus: 'CONFIRMED', paymentStatus: 'PAID', totalAmount: 18000,
     createdAt: '2026-12-04T13:30:00Z', expiresAt: '2026-12-04T13:45:00Z', version: 1 },
 };
@@ -92,9 +92,11 @@ async function fixture({ requestId, request }) {
     state.reads += 1;
     await state.readGate;
     if (state.nextRead === 'error') { code = 500; data = { error: 'Fixture failure' }; state.nextRead = 'normal'; }
-    else data = { ...detail(), contact: { fullName: 'Pickup Fixture', phone: '0900000000', email: 'pickup@example.test', note: '<b>plain</b>' } };
+    // DEC-20261230-02: the backend gives contact to the Store Admin only. contactForAll plays a backend that is not updated yet.
+    else data = { ...detail(), contact: state.role === 'STORE_ADMIN' || state.contactForAll
+      ? { fullName: 'Pickup Fixture', phone: '0900000000', email: 'pickup@example.test', note: '<b>plain</b>' } : null };
   } else if (pathname === '/api/store/orders/300') {
-    data = { ...detail(), orderId: 300 };
+    data = { ...detail(), orderId: 300, contact: null };
   } else if (pathname === '/api/store/orders/999') { code = 404; data = { error: 'Order not found' }; }
   else if (pathname === '/api/store/orders/320/status' && request.method === 'PATCH') {
     const update = JSON.parse(request.postData);
@@ -156,6 +158,15 @@ try {
     state.role = role;
     assert.equal(await evaluate(`(async()=>{const {authService}= ${auth};authService.endLocal();return (await authService.authenticate('/api/auth/login', {email:'staff@example.invalid',password:'fixture'})).role})()`), role === 'MERCHANDISER' ? 'Merchandiser' : 'Store Admin');
   };
+  const contactValues = ['Pickup Fixture', '0900000000', 'pickup@example.test', '<b>plain</b>'];
+  const customerInformation = `document.querySelector('section[aria-label="Customer Information"]')`;
+  const contactOnPage = () => evaluate(`${JSON.stringify(contactValues)}.filter(value => document.documentElement.textContent.includes(value))`);
+  const assertContactHidden = async label => {
+    assert.equal(await evaluate(`${customerInformation}.innerText.replace(/\\s+/g, ' ').trim()`),
+      'Customer Information Contact details are visible to the Store Admin only.', label);
+    assert.equal(await evaluate(`${customerInformation}.querySelectorAll('dl, dt, dd').length`), 0, label);
+    assert.deepEqual(await contactOnPage(), [], label);
+  };
   await waitFor("performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/src/services/authService.ts')", 'auth script loaded');
   await login('MERCHANDISER');
   await navigate('/store/orders');
@@ -179,9 +190,7 @@ try {
   assert.equal(await evaluate("document.querySelector('h1').textContent"), 'Order #300');
   assert.equal(await evaluate("!!document.querySelector('a[aria-label=\"Back to Store Orders\"] svg.lucide-arrow-left')"), true);
   assert.equal(await evaluate("!!document.querySelector('nav[aria-label=\"Breadcrumb\"]')"), false);
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dl > div'),
-    field => [field.querySelector('dt').textContent, field.querySelector('dd').textContent])`),
-  [['Recipient', '—'], ['Phone number', '—'], ['Email', '—'], ['Note', '—'], ['Pickup at store', '—']], 'Missing customer fields use placeholders');
+  await assertContactHidden('Merchandiser, order without contact');
   await click('a', 'Store Orders');
   await has('Order #300');
   assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
@@ -242,8 +251,7 @@ try {
   await has('Could not reach Store orders.');
   await click('button', 'Retry loading');
   await has('Fixture oranges');
-  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dd'), field => field.textContent)`),
-    ['Pickup Fixture', '0900000000', 'pickup@example.test', '<b>plain</b>', 'In-store collection']);
+  await assertContactHidden('Merchandiser, order with contact');
   await has('18.000 ₫');
   const paymentSummary = "[...document.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === 'Payment Summary')";
   const paymentRows = await evaluate(`${paymentSummary}.querySelector('dl').innerText.replace(/\\s+/g, ' ').trim()`);
@@ -257,6 +265,42 @@ try {
   await has('Fixture oranges');
   assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dd'), field => field.textContent)`),
     ['Pickup Fixture', '0900000000', 'pickup@example.test', '<b>plain</b>', 'In-store collection']);
+  // The same tab changes to another role while the Store Admin has the contact on screen.
+  let openGate;
+  state.readGate = new Promise(resolve => { openGate = resolve; });
+  await login('MERCHANDISER');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Loading order…');
+  assert.deepEqual(await contactOnPage(), [], 'no earlier contact while the next account loads the order');
+  state.readGate = undefined;
+  openGate();
+  await has('Fixture oranges');
+  await assertContactHidden('Merchandiser after a Store Admin in the same tab');
+  state.contactForAll = true;
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=320');
+  await has('Fixture oranges');
+  await assertContactHidden('Merchandiser, backend that still sends contact');
+  state.contactForAll = false;
+  // One account whose role changes in place, without a sign-out in between.
+  await login('STORE_ADMIN');
+  await navigate('/store/orders?order=320');
+  await has('Pickup Fixture');
+  state.role = 'MERCHANDISER';
+  await evaluate(`(async()=>{const {authService}= ${auth};await authService.authenticate('/api/auth/login', {email:'staff@example.invalid',password:'fixture'})})()`);
+  await has('Contact details are visible to the Store Admin only.');
+  await has('Fixture oranges');
+  await assertContactHidden('the same account after its role changed');
+  await login('STORE_ADMIN');
+  await navigate('/store/orders');
+  await navigate('/store/orders?order=300');
+  await has('Fixture oranges');
+  assert.deepEqual(await evaluate(`Array.from(document.querySelectorAll('section[aria-label="Customer Information"] dl > div'),
+    field => [field.querySelector('dt').textContent, field.querySelector('dd').textContent])`),
+  [['Recipient', '—'], ['Phone number', '—'], ['Email', '—'], ['Note', '—'], ['Pickup at store', '—']], 'Store Admin sees placeholders for an old order');
+  await navigate('/store/orders?order=320');
+  await has('Pickup Fixture');
   const before = state.reads;
   await click('button', 'Start preparing');
   await has('This order changed.');

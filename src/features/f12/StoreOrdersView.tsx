@@ -377,7 +377,9 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
       <section className={panel} aria-label="Customer Information">
         <h3 className="mb-2.5 text-lg font-semibold tracking-tight">Customer Information</h3>
-        <PickupDetails contact={order.contact} />
+        {/* DEC-20261230-02: "—" means an old order without contact, so a role without access gets its own line. */}
+        {readOnly ? <p className="text-sm text-[#6d7974]">Contact details are visible to the Store Admin only.</p>
+          : <PickupDetails contact={order.contact} />}
       </section>
       <OrderAmounts order={order} />
     </>}
@@ -405,7 +407,7 @@ export function StoreOrdersView({ role }: { role: SystemRole }) {
           className={`flex w-fit items-center gap-2 rounded text-sm font-medium text-[#356b54] hover:underline ${focus}`}>
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0"/>Store Orders
         </a>
-        <StoreOrderDetail key={orderId} orderId={orderId} role={role} /></>
+        <StoreOrderDetail key={`${role}:${orderId}`} orderId={orderId} role={role} /></>
       : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} />}
   </div>;
 }
