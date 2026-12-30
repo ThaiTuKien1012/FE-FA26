@@ -113,14 +113,21 @@ try {
   await until(`location.origin === ${JSON.stringify(origin)} && location.pathname === "/customer-home"`, 'unsafe return is ignored');
   checks.push('An unsafe combo return falls back to the Store home');
 
-  // The checkout total and confirm button are on screen without scrolling; only the item list scrolls.
+  // The checkout total and confirm button are on screen without scrolling; items and contact fields scroll together.
   cartLines = lines;
   await call('Page.navigate', { url: origin + `/cart?store=${STOREFRONT_SLUG}` });
   await until('!!document.querySelector(".customer-checkout-open:not([disabled])")', 'checkout available');
   await evaluate('document.querySelector(".customer-checkout-open").click()');
   await until('!!document.querySelector("dialog[open] .customer-checkout-confirm")', 'checkout dialog');
-  for (const [width, height] of [[390, 844], [390, 667], [768, 1024], [1280, 800]]) {
+  for (const [width, height] of [[390, 844], [390, 667], [390, 390], [768, 1024], [1280, 680], [1280, 800]]) {
     await size(width, height); await sleep(250);
+    if (height === 390) {
+      await evaluate('document.querySelector(".checkout-contact [name=phone]").focus()');
+      await until(`(() => {
+        const input = document.activeElement, rect = input.getBoundingClientRect();
+        return input.name === 'phone' && document.elementFromPoint(rect.x + 10, rect.y + 10) === input;
+      })()`, 'phone visible with reduced keyboard viewport');
+    }
     const state = await evaluate(`(() => {
       const dialog = document.querySelector('dialog[open]'), body = dialog.querySelector('.customer-checkout-body');
       const inside = element => { const r = element.getBoundingClientRect(); const hit = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
@@ -130,7 +137,7 @@ try {
     })()`);
     assert.deepEqual({ ...state, listHeight: state.listHeight >= 100 }, { confirm: true, total: true, listScrolls: true, listHeight: true, dialogScrolls: false }, `checkout at ${width}x${height}: ${JSON.stringify(state)}`);
   }
-  checks.push('Checkout total and Place order stay visible at 390x844, 390x667, 768x1024 and 1280x800 with 12 items');
+  checks.push('Checkout total and Place order stay visible at 390x844, 390x667, 390x390, 1280x680, 768x1024 and 1280x800 with 12 items');
 
   // One header on every customer page: on a phone the Store and the search sit under the logo, cart and account.
   const headerState = () => evaluate(`(() => {

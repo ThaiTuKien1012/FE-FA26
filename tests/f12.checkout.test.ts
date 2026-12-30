@@ -3,6 +3,8 @@ import test from 'node:test';
 import { createCustomerApi } from '../src/features/customer/customer.api';
 import { canCancelOrder, isQuoteExpired, transferState } from '../src/features/customer/customerCheckout';
 
+const contact = { fullName: 'Test Buyer', phone: '0900000000', email: 'buyer@example.test', note: 'Pickup' };
+
 test('shopping checkout uses authenticated routes and numeric int64 quote IDs', async () => {
   const calls: [string, RequestInit | undefined][] = [];
   const api = createCustomerApi(async () => assert.fail('Checkout must not use public transport'), async (path, init) => {
@@ -11,11 +13,11 @@ test('shopping checkout uses authenticated routes and numeric int64 quote IDs', 
   });
   const quote = await api.quote('qa-store');
   assert.equal(quote.cartVersion, '3');
-  assert.equal((await api.confirmOrder('qa-store', quote.quoteId, 'same-confirm-key')).orderId, '7');
+  assert.equal((await api.confirmOrder('qa-store', quote.quoteId, 'same-confirm-key', contact)).orderId, '7');
   await api.cancelOrder('qa-store', '7', 'same-cancel-key');
   assert.deepEqual(calls.map(([path, req]) => [path, req?.method, req?.body, new Headers(req?.headers).get('Idempotency-Key')]), [
     ['/api/storefront/qa-store/checkout/quotes', 'POST', undefined, null],
-    ['/api/storefront/qa-store/checkout/orders', 'POST', '{"quoteId":9223372036854775807}', 'same-confirm-key'],
+    ['/api/storefront/qa-store/checkout/orders', 'POST', `{"quoteId":9223372036854775807,"contact":${JSON.stringify(contact)}}`, 'same-confirm-key'],
     ['/api/storefront/qa-store/checkout/orders/7/cancel', 'POST', undefined, 'same-cancel-key'],
   ]);
 });
@@ -26,8 +28,8 @@ test('checkout exposes stale quote and rejects an invalid quote identifier befor
     calls++;
     return Response.json({ code: 'CHECKOUT_QUOTE_STALE' }, { status: 409 });
   });
-  await assert.rejects(api.confirmOrder('qa-store', '1', 'confirm'), { status: 409, code: 'CHECKOUT_QUOTE_STALE' });
-  await assert.rejects(async () => api.confirmOrder('qa-store', '01', 'confirm'), { status: 400 });
+  await assert.rejects(api.confirmOrder('qa-store', '1', 'confirm', contact), { status: 409, code: 'CHECKOUT_QUOTE_STALE' });
+  await assert.rejects(async () => api.confirmOrder('qa-store', '01', 'confirm', contact), { status: 400 });
   assert.equal(calls, 1);
 });
 
@@ -51,10 +53,10 @@ test('SePay uses the authenticated methods endpoint and bodyless attempt writes'
     return Response.json(path.endsWith('/payment-methods') ? ['PAY_AT_PICKUP', 'SEPAY_TRANSFER', 'UNKNOWN'] : { orderId: 17 });
   });
   assert.deepEqual(await api.paymentMethods('bach-hoa'), ['PAY_AT_PICKUP', 'SEPAY_TRANSFER']);
-  assert.equal((await api.confirmOrder('bach-hoa', '7', 'order-key', 'SEPAY_TRANSFER')).orderId, '17');
+  assert.equal((await api.confirmOrder('bach-hoa', '7', 'order-key', contact, 'SEPAY_TRANSFER')).orderId, '17');
   await api.createPaymentAttempt('bach-hoa', '17', 'attempt-key');
   await api.createPaymentAttempt('bach-hoa', '17', 'attempt-key');
-  assert.equal(calls[1][1]?.body, '{"quoteId":7,"paymentMethod":"SEPAY_TRANSFER"}');
+  assert.equal(calls[1][1]?.body, `{"quoteId":7,"paymentMethod":"SEPAY_TRANSFER","contact":${JSON.stringify(contact)}}`);
   for (const [path, init] of calls.slice(2)) {
     assert.equal(path, '/api/storefront/bach-hoa/checkout/orders/17/payment-attempts');
     assert.equal(init?.method, 'POST');

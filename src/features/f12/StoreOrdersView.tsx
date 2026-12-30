@@ -1,3 +1,4 @@
+import { PickupDetails } from '../customer/components/PickupContactFields';
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, Check, Clock, ClockAlert, RefreshCw } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
@@ -315,7 +316,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
       lastUpdate.current = update;
       const updated = await storeOrdersApi.advance(update);
       lastUpdate.current = null;
-      resource.update(updated);
+      resource.update({ ...updated, contact: order.contact });
       setConfirming(null);
       setFeedback({ success: status === 'CANCELLED' ? 'Order cancelled. Reserved items were released.'
         : collectsPayment ? 'Payment and pickup confirmed. Stock has been updated.'
@@ -376,14 +377,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
       <section className={panel} aria-label="Customer Information">
         <h3 className="mb-2.5 text-lg font-semibold tracking-tight">Customer Information</h3>
-        <dl className="grid grid-cols-3 gap-x-2 gap-y-3 sm:gap-x-5">
-          {/* The staff OrderView response does not yet include these customer fields. */}
-          {['Recipient', 'Phone number', 'Email', 'Delivery address'].map(label => <div key={label}
-            className="min-w-0 last:col-span-3 last:border-t last:border-[#e7e2d8] last:pt-3">
-            <dt className="text-xs font-medium text-[#6d7974]">{label}</dt>
-            <dd className="mt-1 text-sm font-semibold">—</dd>
-          </div>)}
-        </dl>
+        <PickupDetails contact={order.contact} />
       </section>
       <OrderAmounts order={order} />
     </>}

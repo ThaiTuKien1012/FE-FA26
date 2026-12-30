@@ -53,6 +53,9 @@ const products = [
 const unexpected = [];
 const checkoutPath = '/api/storefront/demo-a/checkout';
 let expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
+const contact = { fullName: 'Pickup Fixture', phone: '+84 900-000.000', email: 'pickup@example.test', note: '<b>plain</b>' };
+let cartVersion = 1, quoteReads = 0;
+const failures = [[400, { fieldErrors: { email: 'Check email.' } }], [409, { code: 'CHECKOUT_QUOTE_STALE' }]];
 const orderWrites = [], attemptWrites = [];
 let brokenQr = false;
 let cartUnavailable = false;
@@ -100,17 +103,21 @@ async function respond({ requestId, request }) {
     body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   } else if (url.pathname === '/api/storefront/stores') body = stores;
   else if (url.pathname === checkoutPath + '/payment-methods') body = transferEnabled ? ['PAY_AT_PICKUP', 'SEPAY_TRANSFER'] : ['PAY_AT_PICKUP'];
-  else if (url.pathname === checkoutPath + '/quotes') body = { quoteId: 6, cartVersion: 1, expiresAt,
+  else if (url.pathname === checkoutPath + '/quotes') body = { quoteId: 5 + ++quoteReads, cartVersion, expiresAt: new Date(Date.now() + 300_000).toISOString(),
     currency: 'VND', items: [checkoutLine], subtotal: 84000, savings: 0, totalAmount: 84000 };
   else if (url.pathname === checkoutPath + '/orders' && request.method === 'POST') {
     const header = Object.entries(request.headers).find(([name]) => name.toLowerCase() === 'idempotency-key')?.[1];
+    if (failures.length) {
+      const [responseCode, error] = failures.shift();
+      return page.call('Fetch.fulfillRequest', { requestId, responseCode, body: Buffer.from(JSON.stringify(error)).toString('base64') });
+    }
     orderWrites.push({ key: header, payload: JSON.parse(request.postData) });
     orderMethod = orderWrites.at(-1).payload.paymentMethod;
     if (orderMethod === 'SEPAY_TRANSFER' && orderWrites.filter(write => write.payload.paymentMethod === orderMethod).length === 1) {
       return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' });
     }
     body = orderView();
-  } else if (url.pathname === checkoutPath + '/orders/17') body = orderView();
+  } else if (url.pathname === checkoutPath + '/orders/17') body = { ...orderView(), contact: { ...contact, phone: '0900000000' } };
   else if (url.pathname === checkoutPath + '/orders/17/payment') {
     if (paymentUnavailable) return page.call('Fetch.fulfillRequest', {
       requestId, responseCode: 503, responseHeaders: [{ name: 'Content-Type', value: 'application/json' }],
@@ -130,7 +137,7 @@ async function respond({ requestId, request }) {
       const product = products[index];
       if (match[2] === 'home') body = { store, campaignName: null, fallbackType: 'DEFAULT_CATALOG', zones: [], catalog: [{ categoryId: 1, name: 'Food', products: [product] }], highlights: [] };
       else if (match[2] === 'products') body = { items: [product], page: 0, pageSize: 20, totalElements: 1 };
-      else body = { cartId: index + 1, store, version: 1, currency: 'VND', updatedAt: null,
+      else body = { cartId: index + 1, store, version: cartVersion, currency: 'VND', updatedAt: null,
         items: [{ itemId: index + 1, productId: product.productId, name: product.name, imageUrl: null, unit: product.unit,
           quantity: index ? 1 : 2, unitPrice: product.sellingPrice, lineTotal: product.sellingPrice * (index ? 1 : 2), state: !index && cartUnavailable ? 'OUT_OF_STOCK' : 'AVAILABLE' }],
         subtotal: product.sellingPrice * (index ? 1 : 2) };
@@ -223,8 +230,42 @@ try {
   await page.evaluate(`${checkout}.click()`);
   await until(`document.querySelector("dialog[open] .customer-checkout-body") && !${confirm}.disabled`, 'pickup-only checkout');
   assert.equal(await page.evaluate('!!document.querySelector(".customer-checkout-methods")'), false);
+  const values = 'Object.fromEntries([...document.querySelectorAll(".checkout-contact input,.checkout-contact textarea")].map(e => [e.name,e.value]))';
+  assert.deepEqual(await page.evaluate(values), { fullName: 'Customer Fixture', phone: '', email: 'fixture@example.invalid', note: '' });
+  const fill = () => page.evaluate(`Object.entries(${JSON.stringify(contact)}).forEach(([name,value]) => {
+    const field = document.querySelector('.checkout-contact [name="'+name+'"]');
+    Object.getOwnPropertyDescriptor(Object.getPrototypeOf(field),'value').set.call(field,value);
+    field.dispatchEvent(new Event('input',{bubbles:true}));
+  })`);
+  await page.evaluate(`${confirm}.click()`);
+  await until('document.activeElement.name === "phone" && document.activeElement.matches("[aria-invalid=true]")', 'first invalid input');
+  await fill();
+  await page.evaluate(`document.querySelector("[aria-label='Close order review']").click()`);
+  await page.evaluate(`${checkout}.click()`);
+  assert.deepEqual(await page.evaluate(values), contact);
+  await page.evaluate(`window.realNow = Date.now; Date.now = () => window.realNow() + 301000; ${confirm}.click(); Date.now = window.realNow;`);
+  await until(`${confirm}.innerText.includes('Refresh price')`, 'expired quote needs refresh');
+  await page.evaluate(`${confirm}.click()`);
+  await until(`${confirm}.innerText.includes('Place order') && !${confirm}.disabled`, 'price renewed after five minutes');
+  assert.deepEqual(await page.evaluate(values), contact);
+  await page.evaluate(`document.querySelector("[aria-label='Close order review']").click()`);
+  cartVersion++;
+  const previousReads = quoteReads;
+  await page.evaluate(`${refreshCart}.click()`);
+  await until(`!${refreshCart}.disabled && !${checkout}.disabled`, 'changed cart ready');
+  await page.evaluate(`${checkout}.click()`);
+  await until(`document.querySelector("dialog[open]") && !${confirm}.disabled`, 'changed cart quote ready');
+  assert.equal(quoteReads, previousReads + 1);
+  assert.deepEqual(await page.evaluate(values), contact);
+  await page.evaluate(`${confirm}.click()`);
+  await until('document.activeElement.name === "email" && document.querySelector(".checkout-contact").innerText.includes("Check email.")', 'server field error');
+  await page.evaluate(`${confirm}.click()`);
+  await until('document.querySelector("dialog").innerText.includes("previous quote changed")', 'quote renewed');
+  assert.deepEqual(await page.evaluate(values), contact);
   await page.evaluate(`${confirm}.click()`);
   await until("location.search.includes('order=17') && document.body.innerText.includes('Pay at pickup')", 'pickup order opened');
+  assert.deepEqual(orderWrites[0].payload.contact, contact);
+  await until('document.body.innerText.includes("<b>plain</b>") && document.body.innerText.includes("0900000000")', 'detail renders pickup snapshot as text');
   assert.equal(attemptWrites.length, 0);
   assert.equal(orderWrites[0].payload.paymentMethod, 'PAY_AT_PICKUP');
 
@@ -235,8 +276,11 @@ try {
   await until('document.querySelector(".customer-checkout-methods")?.innerText.includes("Bank transfer via SePay")', 'SePay offered by the selected store');
   assert.equal(await page.evaluate('document.querySelector(".customer-checkout-methods input").checked'), true);
   await page.evaluate('document.querySelectorAll(".customer-checkout-methods input")[1].click()');
+  await fill();
   await page.evaluate(`${confirm}.click(); ${confirm}.click()`);
   await until('document.querySelector("dialog[open]")?.innerText.includes("The order result is unknown")', 'transport failure preserves the transfer confirmation');
+  assert.equal(await page.evaluate('document.querySelectorAll(".checkout-contact :disabled").length'), 4);
+  assert.deepEqual(orderWrites[1].payload.contact, contact);
   assert.equal(orderWrites.length, 2);
   assert.equal(await page.evaluate('document.querySelectorAll(".customer-checkout-methods input:disabled").length'), 2);
   await page.evaluate(`${confirm}.click()`);

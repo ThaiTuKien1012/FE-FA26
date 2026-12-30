@@ -1,11 +1,12 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, ProductQuery, StoreHome, StoreProduct,
+import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, PickupContact, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
 
 export class CustomerApiError extends Error {
-  constructor(readonly status: number | null, readonly code?: string, readonly components?: BundleComponent[]) {
+  constructor(readonly status: number | null, readonly code?: string, readonly components?: BundleComponent[],
+    readonly fieldErrors?: Partial<Record<keyof PickupContact, string>>) {
     super(customerErrorMessage({ status, code }));
   }
 }
@@ -74,9 +75,11 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, p
     if (response.ok) throw new CustomerApiError(502);
   }
   if (!response.ok) {
-    const details = payload as { code?: unknown; components?: unknown } | null;
+    const details = payload as { code?: unknown; components?: unknown; fieldErrors?: Record<string, unknown> } | null;
     throw new CustomerApiError(response.status,
-      typeof details?.code === 'string' ? details.code : undefined, componentsOf(details?.components));
+      typeof details?.code === 'string' ? details.code : undefined, componentsOf(details?.components),
+      response.status === 400 && details?.fieldErrors ? Object.fromEntries(Object.entries(details.fieldErrors)
+        .filter(([name, message]) => ['fullName', 'phone', 'email', 'note'].includes(name) && typeof message === 'string')) : undefined);
   }
   return payload as T;
 }
@@ -166,11 +169,11 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     },
     quote: (slug: string) =>
       read<CheckoutQuote>(cartRequest, `${storePath(slug)}/checkout/quotes`, { method: 'POST' }, true),
-    async confirmOrder(slug: string, quoteId: string, key: string, method?: PaymentMethod) {
+    async confirmOrder(slug: string, quoteId: string, key: string, contact: PickupContact, method?: PaymentMethod) {
       if (!/^[1-9]\d{0,18}$/.test(quoteId) || BigInt(quoteId) > 9223372036854775807n) throw new CustomerApiError(400);
       return read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders`, {
         method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
-        body: `{"quoteId":${quoteId}${method ? `,"paymentMethod":${JSON.stringify(method)}` : ''}}`,
+        body: `{"quoteId":${quoteId}${method ? `,"paymentMethod":${JSON.stringify(method)}` : ''},"contact":${JSON.stringify(contact)}}`,
       }, true);
     },
     cancelOrder: (slug: string, orderId: string, key: string) =>
