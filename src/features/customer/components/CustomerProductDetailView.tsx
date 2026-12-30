@@ -1,6 +1,6 @@
 import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowRight, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
@@ -82,8 +82,10 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
     <CustomerHeader storeSlug={isStoreSlug(storeSlug) ? storeSlug : null} stores={stores.data ?? []} onStore={onStore} cartCount={cart.count} openCart={product ? openCart : onCart}
       onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="product-main" className={`${containerClass} customer-product-main`}>
-      <nav aria-label="Breadcrumb" className="customer-product-breadcrumb"><button type="button" onClick={onHome}>Home</button>
-        {isStoreSlug(storeSlug) && <><span>/</span><button type="button" className="customer-product-store-home" onClick={() => onStore(storeSlug)}><Store size={16} aria-hidden="true" />{storeName}</button></>}
+      <nav aria-label="Breadcrumb" className="customer-product-breadcrumb">
+        {isStoreSlug(storeSlug) && <button type="button" className="customer-product-back" aria-label={`Back to ${storeName}`} title={`Back to ${storeName}`} onClick={() => onStore(storeSlug)}><ArrowLeft size={20} aria-hidden="true" /></button>}
+        <button type="button" onClick={onHome}>Home</button>
+        {isStoreSlug(storeSlug) && <><span>/</span><button type="button" onClick={() => onStore(storeSlug)}>{storeName}</button></>}
         {product && <><span>/</span><span aria-current="page">{product.name}</span></>}</nav>
       {result.loading && <p role="status" className="customer-product-state">Loading product…</p>}
       {result.error && <div role="alert" className="customer-product-state"><strong>{result.error.status === 404 ? 'Product not found' : 'Could not load this product'}</strong><p>{result.error.status === 404 ? 'This product is not available at the selected store.' : 'Please try again in a moment.'}</p>{result.error.status !== 404 && <button type="button" onClick={result.reload}>Try again</button>}</div>}
