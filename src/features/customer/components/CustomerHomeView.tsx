@@ -15,7 +15,6 @@ import { CustomerHeader } from './CustomerHeader';
 import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerProductRow } from './CustomerProductRow';
-import { CustomerStoreLogo } from './CustomerStoreLogo';
 import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerCartDialog } from './CustomerCartDialog';
@@ -51,7 +50,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const home = useCustomerHome(initialStoreSlug);
   const { model, filter, visible, filtered } = home;
   const [menuOpen, setMenuOpen] = useState(false);
-  const [storeMenuOpen, setStoreMenuOpen] = useState(false);
   const [categoryMenuOpen, setCategoryMenuOpen] = useState(false);
   const [addedProduct, setAddedProduct] = useState<{ product: HomeProduct; sequence: number } | null>(null);
   const cartDialog = useRef<HTMLDialogElement>(null);
@@ -72,10 +70,12 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const stores = model?.stores ?? [];
   const selectedStoreSlug = home.selectedStoreSlug;
   const selectStore = (slug: string) => { home.setStore(slug); onSelectStore(slug); };
-  const cart = useCustomerCart(selectedStoreSlug ?? '', user);
   const selectedStore = stores.find(store => store.storeSlug === selectedStoreSlug);
+  // A link to a Store that is not in the public list says so instead of showing an empty or another Store.
+  const unknownStore = stores.length > 0 && selectedStoreSlug !== null && !selectedStore;
+  const cart = useCustomerCart(unknownStore ? '' : selectedStoreSlug ?? '', user);
   const openQuickCart = () => {
-    if (!selectedStoreSlug) { onCart?.(); return; }
+    if (!selectedStoreSlug || unknownStore) { onCart?.(); return; }
     if (user?.role !== 'End-Customer') { onCartForStore(selectedStoreSlug); return; }
     void cart.load();
     if (!cartDialog.current?.open) cartDialog.current?.showModal();
@@ -192,16 +192,16 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     </div>}
     {addedProduct && !cartProblem && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
     <a className="customer-skip" href="#fm-main">Skip to main content</a>
-    <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} storeSlug={selectedStoreSlug} stores={stores} onStore={selectStore} cartCount={selectedStoreSlug ? cart.count : null}
+    <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} storeSlug={selectedStoreSlug} stores={stores} onStore={selectStore} cartCount={selectedStoreSlug && !unknownStore ? cart.count : null}
       openCart={openQuickCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout}
       menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} searchSuggestions={searchMatches}
       onSuggestionSelect={suggestion => { const [slug, id] = suggestion.key.split('/'); onProduct(slug, Number(id)); }} english />
     <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
       <div className={`freshora-nav-links ${menuOpen ? 'is-open' : ''}`}>
         {[['Shop', 'fm-products']].map(([label, id]) =>
-          <a key={id} href={`#${id}`} onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>{label}</a>)}
+          <a key={id} href={`#${id}`} onClick={() => { setMenuOpen(false); setCategoryMenuOpen(false); }}>{label}</a>)}
         <div className="freshora-store-menu-wrap freshora-category-menu-wrap">
-          <button type="button" className={categoryMenuOpen ? 'is-active' : ''} aria-expanded={categoryMenuOpen} aria-controls="freshora-category-menu" onClick={() => { setCategoryMenuOpen(open => !open); setStoreMenuOpen(false); }}>Categories</button>
+          <button type="button" className={categoryMenuOpen ? 'is-active' : ''} aria-expanded={categoryMenuOpen} aria-controls="freshora-category-menu" onClick={() => { setCategoryMenuOpen(open => !open); }}>Categories</button>
           {categoryMenuOpen && <div id="freshora-category-menu" className="freshora-store-menu freshora-category-menu" aria-label="Choose a category">
             <strong>Categories at {selectedStore?.name ?? 'this store'}</strong>
             <div className="freshora-current-categories">
@@ -211,22 +211,16 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             </div>
           </div>}
         </div>
-        {prioritySections.some(section => section.type === 'PROMOTION') && <a className="freshora-hot-sale-link" href="#fm-promotions" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>}
-        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
-        <div className="freshora-store-menu-wrap">
-          <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
-          {storeMenuOpen && <div id="freshora-store-menu" className="freshora-store-menu" role="menu" aria-label="Choose a store">
-            <strong>Choose a store</strong>
-            <div>{stores.map(store => <button key={store.storeSlug} type="button" role="menuitem" onClick={() => { setStoreMenuOpen(false); setMenuOpen(false); selectStore(store.storeSlug); }}>
-              <CustomerStoreLogo store={store} className="size-11 rounded-xl" />
-              <span><b>{store.name}</b><small>{store.productCount === null ? 'Explore store' : `${store.productCount} products`}</small></span>
-            </button>)}</div>
-            {!stores.length && <p>No stores are open right now.</p>}
-          </div>}
-        </div>
+        {prioritySections.some(section => section.type === 'PROMOTION') && <a className="freshora-hot-sale-link" href="#fm-promotions" onClick={() => { setMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>}
+        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
+        <a href="/customer-home" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setMenuOpen(false); onHome(); }}>Stores</a>
       </div>
     </nav></div>
     <main id="fm-main">
+      {unknownStore ? <div className={`${containerClass} freshora-shell customer-empty-state`}>
+        <h1>Store not found</h1><p>This store is not available.</p>
+        <button type="button" className="customer-button" onClick={onHome}>See all stores</button>
+      </div> : <>
       <section className={`${containerClass} freshora-shell freshora-hero freshora-hero-store`} aria-labelledby="home-title">
         <div className="freshora-hero-copy">
           <span className="freshora-hero-eyebrow">YOUR STORE, YOUR PICKS</span>
@@ -311,8 +305,9 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           <div><PackageCheck size={22} /><strong>Shop together</strong><p>Discover combinations picked by stores.</p></div>
         </section>
       </>}
+      </>}
     </main>
-    <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={() => selectedStoreSlug ? onCartForStore(selectedStoreSlug) : onCart?.()}>View cart</button></div></footer>
+    <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={() => selectedStoreSlug && !unknownStore ? onCartForStore(selectedStoreSlug) : onCart?.()}>View cart</button></div></footer>
     <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={selectedStore?.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={() => { if (selectedStoreSlug) onCartForStore(selectedStoreSlug); }} onNavigateCart={onCartForStore} english />
   </div>;
 }

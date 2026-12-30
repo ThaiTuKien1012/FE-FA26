@@ -164,7 +164,9 @@ try {
     input.dispatchEvent(new Event('input',{bubbles:true}));}document.querySelector('#identifier').closest('form').requestSubmit();})()`);
   await until('location.pathname === "/customer-home"', 'customer home after sign-in');
   await until('!!document.querySelector(".customer-header-account button:not(.customer-sign-in)")', 'signed-in header');
-  await until('!!document.querySelector("select[aria-label=\\"Choose store\\"]")', 'store selector');
+  await until('!!document.querySelector(".customer-directory-card[href=\\"/customer-home?store=demo-a\\"]")', 'the Store directory after sign-in');
+  await page.evaluate('document.querySelector(".customer-directory-card[href=\\"/customer-home?store=demo-a\\"]").click()');
+  await until('location.pathname + location.search === "/customer-home?store=demo-a" && !!document.querySelector("select[aria-label=\\"Choose store\\"]")', 'store selector');
   await page.evaluate(`(()=>{const select=document.querySelector('select[aria-label="Choose store"]');select.value='demo-b';select.dispatchEvent(new Event('change',{bubbles:true}));})()`);
   await until('document.querySelector("#home-title")?.textContent === "Demo Store B"', 'Store B selected');
   await page.evaluate('document.querySelector(".fm-cart-trigger").click()');

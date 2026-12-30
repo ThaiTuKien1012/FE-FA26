@@ -26,9 +26,10 @@ import { RegisterView } from './features/auth/components/RegisterView';
 import { ActivateView } from './features/auth/components/ActivateView';
 import { ProfileView } from './features/auth/components/ProfileView';
 import { CustomerHomeView } from './features/customer/components/CustomerHomeView';
+import { CustomerStoreDirectoryView } from './features/customer/components/CustomerStoreDirectoryView';
 import { CustomerProfileView } from './features/customer/components/CustomerProfileView';
 import { CustomerStorefrontView } from './features/customer/components/CustomerStorefrontView';
-import { customerCartPath, customerComboPath, customerHomePath, customerLoginPath, customerLoginTarget, customerOrderId, customerOrdersLoginPath, customerOrdersPath, customerPath } from './features/customer/customerRoutes';
+import { customerCartPath, customerComboPath, customerHomePath, customerLoginPath, customerLoginTarget, customerOrderId, customerOrdersLoginPath, customerOrdersPath, customerPath, isStoreDirectory } from './features/customer/customerRoutes';
 import { MerchandiserRecommendationsView } from './features/merchandiser/components/MerchandiserRecommendationsView';
 import { ReviewApproveGroupView } from './features/merchandiser/components/ReviewApproveGroupView';
 import { PublishedCampaignStatusView } from './features/merchandiser/components/PublishedCampaignStatusView';
@@ -369,7 +370,7 @@ export default function App() {
     };
     const signIn = () => navigateAuth('login');
     return <>
-      {productId ? renderProduct(slug, productId) : <CustomerHomeView {...customerNavigation} initialStoreSlug={slug} onSelectStore={selectCustomerHomeStore}
+      {productId ? renderProduct(slug, productId) : isStoreDirectory(slug) ? <CustomerStoreDirectoryView {...customerNavigation} /> : <CustomerHomeView {...customerNavigation} initialStoreSlug={slug} onSelectStore={selectCustomerHomeStore}
         onProduct={(store, id, source) => openCustomerStore(store, String(id), source)} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />}
       {authScreen === 'login' && <LoginView registeredEmail={registeredEmail} onLoginSuccess={handleLoginSuccess} onNavigateHome={closeAuth}
         onNavigateRegister={() => navigateAuth('register')} onNavigateForgotPassword={() => navigateAuth('forgot-password')}

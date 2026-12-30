@@ -81,10 +81,17 @@ const where = () => page.evaluate('location.pathname + location.search');
 const text = () => page.evaluate('document.body.innerText');
 const has = label => until(`document.body.innerText.includes(${JSON.stringify(label)})`, label);
 const hasNot = label => until(`!document.body.innerText.includes(${JSON.stringify(label)})`, 'absent: ' + label);
-async function openHome(width = 1440) {
+async function openHome(width = 1440, path = `/customer-home?store=${STOREFRONT_SLUG}`) {
   await page.call('Emulation.setDeviceMetricsOverride', { width, height: width < 600 ? 844 : 1080, deviceScaleFactor: 1, mobile: width < 600 });
-  await page.call('Page.navigate', { url: origin + '/customer-home' });
-  await until('location.pathname === "/customer-home"', 'home URL');
+  await page.call('Page.navigate', { url: origin + path });
+  await until(`location.pathname + location.search === ${JSON.stringify(path)}`, 'home URL');
+}
+/** The home without a Store is the Store directory. */
+const openDirectory = () => openHome(1440, '/customer-home');
+const directory = 'location.pathname + location.search === "/customer-home" && !!document.querySelector("#directory-title")';
+async function followStoresLink() {
+  await page.evaluate('document.querySelector(".customer-navigation a[href=\\"/customer-home\\"]").click()');
+  await until(directory, 'the Stores link opens the Store directory');
 }
 const buttonByLabel = label => `[...document.querySelectorAll("button")].find(b=>(b.innerText.trim()===${JSON.stringify(label)}||b.getAttribute("aria-label")===${JSON.stringify(label)})&&!b.disabled)`;
 async function clickText(label) {
@@ -189,7 +196,7 @@ try {
     writeFileSync(join(evidence, name + '.png'), Buffer.from(screenshot.data, 'base64'));
   };
 
-  // 1. The present home, fed by the F09 fixture. It shows one Store: the first one until the shopper picks another.
+  // 1. A Store home, fed by the F09 fixture. It shows the Store named in the address.
   const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
   const card = '#fm-products .fm-product';
   const ready = () => until(`!!document.querySelector('${card}')`, 'product card');
@@ -225,19 +232,20 @@ try {
 
   // 2. The Store's banner and icon, with their fallbacks, for each Store image state.
   const heroImage = 'document.querySelector(".freshora-hero-art img")';
-  const storeMenu = '#freshora-store-menu';
+  const logo = '.customer-directory-logo';
   for (const [mode, store] of [['available', STOREFRONT_WITH_IMAGES], ['null', STOREFRONT_STORE], ['broken', STOREFRONT_WITH_BROKEN_IMAGES]]) {
     state.storefront = store;
     await openHome();
     await ready();
-    await clickText('Stores');
     if (mode === 'available') {
       await until(`${heroImage}?.src.includes(${JSON.stringify(store.bannerUrl)}) && ${heroImage}.naturalWidth > 0`, 'Store banner decoded');
-      await until(`document.querySelector('${storeMenu} img[alt="Logo for Fixture Store"]')?.naturalWidth > 0`, 'Store icon decoded');
+      await followStoresLink();
+      await until(`document.querySelector('${logo} img[alt="Logo for Fixture Store"]')?.naturalWidth > 0`, 'Store icon decoded');
     } else {
       await until(`!!${heroImage} && !${heroImage}.src.includes('/api/public/stores/') && ${heroImage}.naturalWidth > 0`, 'default banner: ' + mode);
-      await until(`document.querySelector('${storeMenu} [role=menuitem] span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
-      assert.equal(await page.evaluate(`!document.querySelector('${storeMenu} img')`), true, 'No Store icon image: ' + mode);
+      await followStoresLink();
+      await until(`document.querySelector('${logo} > span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
+      assert.equal(await page.evaluate(`!document.querySelector('${logo} img')`), true, 'No Store icon image: ' + mode);
     }
     checks.push('Store banner and icon: ' + mode);
   }
@@ -247,8 +255,9 @@ try {
   state.mixedCategories = true;
   await openHome();
   await ready();
-  await clickText('Stores');
-  await page.evaluate(`document.querySelector('${storeMenu} [role=menuitem]').click()`);
+  await followStoresLink();
+  await until('!!document.querySelector(".customer-directory-card")', 'Store card');
+  await page.evaluate('document.querySelector(".customer-directory-card").click()');
   await until(`location.pathname + location.search === "${storeHome}"`, 'picking a Store opens its home');
   await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading');
   await clickText('Categories');
@@ -279,7 +288,7 @@ try {
   state.stores = json([]);
   await openHome();
   await has('No products yet');
-  await clickText('Stores'); await has('No stores are open right now.');
+  await followStoresLink(); await has('No stores are open right now.');
   assert.equal(await page.evaluate('document.querySelectorAll("[data-module]").length'), 0, 'No invented campaign placements');
   state.stores = json({ error: 'down' }, 503);
   await openHome();
@@ -444,12 +453,14 @@ try {
   // 5b. A signed-in End-Customer comes back to the home; an add goes to the cart of the Store shown.
   await openHome();
   await signOutLocally();
-  await openHome();
+  await openDirectory();
   await clickText('Sign in');
   await until('location.pathname === "/login"', 'login page');
   assert.equal(await where(), '/login', 'Login from the home has no Store to return to');
   await signInThroughForm('END_CUSTOMER');
-  await until(`location.pathname === "/customer-home" && !!document.querySelector('${card}')`, 'End-Customer lands on /customer-home');
+  await until(`${directory} && !!document.querySelector('.customer-directory-card')`, 'End-Customer lands on /customer-home');
+  await page.evaluate('document.querySelector(".customer-directory-card").click()');
+  await until(`location.pathname + location.search === "${storeHome}" && !!document.querySelector('${card}')`, 'the Store home after sign-in');
   assert.equal(await page.evaluate('!document.querySelector("#fm-join")'), true, 'Join banner hidden when signed in');
   await hasNot('Tạo tài khoản');
   await hasNot('Create account');

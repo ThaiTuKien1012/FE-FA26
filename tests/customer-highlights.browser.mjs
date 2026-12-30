@@ -184,9 +184,9 @@ try {
   };
   const titles = ['Priority to sell today', 'In season', 'New arrivals'];
 
-  // 1a. The customer home.
+  // 1a. The Store home.
   state.highlights = true;
-  await openAsGuest('/customer-home');
+  await openAsGuest(`/customer-home?store=${STOREFRONT_SLUG}`);
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
@@ -216,7 +216,7 @@ try {
 
   // 1c. Missing field (older backend or an active campaign) means no section.
   state.highlights = false;
-  await openAsGuest('/customer-home'); await until('!!document.querySelector(".freshora-primary-button")', 'home without highlights');
+  await openAsGuest(`/customer-home?store=${STOREFRONT_SLUG}`); await until('!!document.querySelector(".freshora-primary-button")', 'home without highlights');
   assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a home without the highlights field shows no section (missing means [])');
   await openAsGuest(storeHome); await has('Fixture oat milk');
   assert.equal(await page.evaluate(`!document.querySelector("${sections}")`), true, 'a Store home without the highlights field shows no section');
