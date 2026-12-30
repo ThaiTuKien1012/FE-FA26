@@ -338,8 +338,6 @@
 .freshora-home .customer-home-pagination,.freshora-home .customer-home-pagination button{font-size:12px}}
 .freshora-home .customer-home-pagination button{min-height:44px}
 .customer-suggestion-heading{display:flex;min-width:0;flex-wrap:wrap;align-items:baseline;column-gap:16px}
-.freshora-home .customer-suggestion-link{display:inline-flex;align-items:center;min-height:44px;padding:0;border:0;background:transparent;color:#06494d;font-size:14px;text-decoration:underline;text-underline-offset:3px}
-.freshora-home .customer-suggestion-off{padding-top:12px}
 .customer-cart-problem{position:fixed;z-index:60;top:12px;left:50%;display:flex;width:min(560px,calc(100vw - 24px));align-items:center;gap:8px;padding:6px 6px 6px 14px;transform:translateX(-50%);border:1px solid #d9968a;border-radius:12px;background:#fff4f2;box-shadow:0 10px 30px #3d120a26;color:#7a2418;font-size:14px}
 .customer-cart-problem p{min-width:0;flex:1}
 .customer-cart-problem button{display:inline-flex;flex:none;min-width:44px;min-height:44px;align-items:center;justify-content:center;border:0;background:transparent;color:inherit;font-size:14px;font-weight:700;text-decoration:underline}

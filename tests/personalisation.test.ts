@@ -1,17 +1,5 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { createElement } from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { CustomerPreferences } from '../src/features/f07f08/components/CustomerPreferences';
-
-test('a merchant can change Buy again only for enabled suggestions', () => {
-  const render = (enabled: boolean) => renderToStaticMarkup(createElement(CustomerPreferences,
-    { enabled, repeat: false, disabled: false, save() {} }));
-  assert.match(render(false), /Personalisation/);
-  assert.match(render(false), /disabled="".*Buy again/);
-  assert.doesNotMatch(render(true), /disabled=""/);
-});
-
 import { ViewHistory } from '../src/features/customer/viewHistory';
 test('views are Store scoped, newest first and expire only after seven days', () => {
   const h = history();
@@ -29,7 +17,7 @@ function storage() {
     setItem: (k:string,v:string) => data.set(k,v), removeItem: (k:string) => data.delete(k) };
 }
 function history() { return new ViewHistory(storage(), storage()); }
-test('only the direct sign-in inherits guest views and opting out clears them', () => {
+test('only the direct sign-in inherits guest views and account changes clear them', () => {
   const h = history();
   h.add('tea', 1, 100);
   h.account('A', true);
@@ -41,10 +29,6 @@ test('only the direct sign-in inherits guest views and opting out clears them', 
   h.account('C');
   assert.deepEqual(h.read('tea', 104), []);
   h.add('tea', 3, 105);
-  h.toggle(false);
-  h.add('tea', 4, 106);
-  h.toggle(true);
-  assert.deepEqual(h.read('tea', 107), []);
 });
 
 test('closing a guest tab loses the list and another tab cannot transfer it', () => {
@@ -117,10 +101,20 @@ test('same-account history and direct guest views merge by time without duplicat
   assert.equal(tab.getItem('paspm.views.v1'), null);
 });
 
-test('read-only campaign preferences show both switches without edit controls', () => {
-  for (const [enabled, repeat] of [[true, true], [true, false], [false, false]]) {
-    const props = { enabled, repeat, readOnly: true, disabled: true, save() {} };
-    const html = renderToStaticMarkup(createElement(CustomerPreferences, props));
-    assert.equal(html, `<p>Customer suggestions: ${enabled ? 'On' : 'Off'}. Buy again: ${repeat ? 'On' : 'Off'}</p>`);
-  }
+test('a previous opt-out is discarded without blocking views', () => {
+  const local = storage();
+  local.setItem('paspm.suggestions.off', '1');
+  const h = new ViewHistory(local, storage());
+  assert.equal(local.getItem('paspm.suggestions.off'), null);
+  h.add('tea', 3, 1);
+  assert.deepEqual(h.read('tea', 2), [3]);
+});
+
+test('blocked storage supplies an empty view list', () => {
+  const fail = (): never => { throw new Error('blocked'); };
+  const blocked = { getItem: fail, setItem: fail, removeItem: fail };
+  const h = new ViewHistory(blocked, blocked);
+  h.account('A', true);
+  h.add('tea', 3);
+  assert.deepEqual(h.read('tea'), []);
 });

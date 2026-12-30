@@ -7,7 +7,9 @@ const week = 7 * 86400000;
 
 export class ViewHistory {
   private owner = 'guest';
-  constructor(private local: StorageAccess, private tab: StorageAccess) {}
+  constructor(private local: StorageAccess, private tab: StorageAccess) {
+    try { local.removeItem(off); } catch { /* Suggestions also work without storage. */ }
+  }
   private get storage() { return this.owner === 'guest' ? this.tab : this.local; }
   private data(storage = this.storage): HistoryData | null {
     try { return JSON.parse(storage.getItem(key) ?? 'null'); } catch { return null; }
@@ -30,7 +32,7 @@ export class ViewHistory {
     this.save(null, this.tab);
     this.owner = owner;
     if (id === null || this.data(this.local)?.owner !== owner) this.save(null, this.local);
-    if (id === null || guest?.owner !== 'guest' || !guest.stores || !this.enabled()) return;
+    if (id === null || guest?.owner !== 'guest' || !guest.stores) return;
     const stored = this.data(this.local);
     const stores: Record<string, View[]> = Object.create(null);
     for (const history of [guest, stored?.owner === owner ? stored : null]) {
@@ -46,13 +48,6 @@ export class ViewHistory {
     }
     this.save({ owner, stores }, this.local);
   }
-  enabled() {
-    try { return this.local.getItem(off) !== '1'; } catch { return false; }
-  }
-  toggle(enabled: boolean) {
-    if (!enabled) { this.save(null, this.tab); this.save(null, this.local); }
-    try { this.local.setItem(off, enabled ? '0' : '1'); } catch { /* Keep the in-memory choice. */ }
-  }
   private current(now: number) {
     const data = this.data();
     const stores: Record<string,View[]> = Object.create(null);
@@ -67,7 +62,6 @@ export class ViewHistory {
     return { owner: this.owner, stores };
   }
   read(slug: string, now = Date.now()) {
-    if (!this.enabled()) return [];
     const data = this.current(now);
     if (this.data()?.owner === this.owner) this.save(data);
     return (data.stores[slug] ?? []).map(v => v.id);
@@ -82,7 +76,6 @@ export class ViewHistory {
     this.add(slug, id);
   }
   add(slug: string, id: number, now = Date.now()) {
-    if (!this.enabled()) return;
     const data = this.current(now);
     data.stores[slug] = [{ id, time: now }, ...(data.stores[slug] ?? []).filter(v => v.id !== id)].slice(0,10);
     this.save(data);
@@ -91,14 +84,7 @@ export class ViewHistory {
 
 export const views = (() => {
   try {
-    const history = new ViewHistory(localStorage, sessionStorage);
-    // The opt-out may arrive while this tab is on a detail page, even after a rapid re-enable.
-    window.addEventListener('storage', event => {
-      if (event.storageArea === localStorage && event.key === off && event.newValue === '1') {
-        sessionStorage.removeItem(key);
-      }
-    });
-    return history;
+    return new ViewHistory(localStorage, sessionStorage);
   } catch {
     const disabled = { getItem: () => null, setItem() {}, removeItem() {} };
     return new ViewHistory(disabled, disabled);

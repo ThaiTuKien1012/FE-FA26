@@ -518,14 +518,12 @@ try {
   checks.push('offline simulation, matching report decision and publishing use current versions');
   // Keep dates valid: empty date fields used to hide the missing campaign-state guard.
   const fillSimulationDates = async () => evaluate("(()=>{for(const [label,value] of [['Evaluation start','2026-11-11'],['Evaluation end','2026-11-20']]){const input=document.querySelector('[aria-label=\"'+label+'\"]');Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(input,value);input.dispatchEvent(new Event('input',{bubbles:true}));}})()");
-  campaign.personalisation = true;
-  campaign.buyAgain = false;
   for (const status of ['PUBLISHED', 'ACTIVE', 'ENDED']) {
     campaign.status = status;
     await go('/layouts-campaigns');
     await until("document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
-    assert.equal(await evaluate("document.body.innerText.includes('Customer suggestions: On. Buy again: Off')"), true,
-      'Merchandiser sees both saved settings on ' + status);
+    assert.equal(await evaluate("document.body.innerText.includes('Customer suggestions')"), false,
+      'Merchandiser has no settings on ' + status);
     await click('Campaign & launch');
     if (status === 'ACTIVE' || status === 'PUBLISHED') {
       await until("document.body.innerText.includes('" + (status === 'ACTIVE' ? 'Live in your store' : 'Awaiting Store Admin approval') + "')");
@@ -743,13 +741,11 @@ try {
   emptyRecommendations = true; b.placements[0].valid = false; b.placements[0].validationErrors = ['Fixture inventory changed'];
   await go('/layouts-campaigns'); await until("document.body.innerText.includes('Fixture inventory changed') && document.querySelector('[aria-label^=BUNDLE] .f07-block-heading')?.innerText.includes('Recommended')");
   checks.push('saved rows still render without a recommendation picker match and display server validation');
-  campaign.personalisation = true;
-  campaign.buyAgain = true;
   role = 'STORE_ADMIN'; campaign.source = 'ANALYSIS'; campaign.status = 'PUBLISHED'; campaign.selectedLayoutId = b.layoutId;
   await go('/layouts-campaigns');
   await until("document.body.innerText.includes('Awaiting Store Admin approval') && !!document.querySelector('.f07-layout-summary')", 'Store Admin analysis review');
-  assert.equal(await evaluate("document.body.innerText.includes('Customer suggestions: On. Buy again: On')"), true,
-    'Store Admin sees both settings before activation');
+  assert.equal(await evaluate("document.body.innerText.includes('Customer suggestions')"), false,
+    'Store Admin has no settings before activation');
   assert.equal(await evaluate("document.querySelector('#f07-tab-layout').getAttribute('aria-selected')"), 'true', 'Store Admin starts on the review and layout view');
   await evaluate("document.querySelector('#f07-tab-offers').click()");
   await until("!!document.querySelector('#f07-panel-offers:not([hidden]) .f07-campaign-card')");

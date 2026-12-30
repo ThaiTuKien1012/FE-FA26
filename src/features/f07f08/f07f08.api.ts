@@ -131,8 +131,6 @@ export interface AnalysisOption {
 export type AnalysisSummary = Omit<AnalysisOption, 'approvedRecommendationCount'>;
 
 export interface CampaignView {
-  personalisation?: boolean;
-  buyAgain?: boolean;
   campaignId: number;
   source?: CampaignSource | null;
   snapshotId: number;
@@ -312,8 +310,6 @@ export const f07f08Api = {
   prioritySuggestions: (layoutId: number, signal?: AbortSignal, mode?: PriorityMode) =>
     request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions${mode ? `?mode=${mode}` : ''}`, { signal }),
   createCampaign: (name: string, miningRunId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, recommendationIds })),
-  personalisation: (id: number, expectedVersion: number, personalisation: boolean, buyAgain?: boolean) =>
-    request<CampaignView>(`/api/campaigns/${id}/personalisation`, json('PUT', { expectedVersion, personalisation, buyAgain })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),
   reports: (id: number, signal?: AbortSignal) => allPages<CampaignReport>(`/api/campaigns/${id}/reports`, signal),

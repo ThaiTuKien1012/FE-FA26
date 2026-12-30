@@ -75,16 +75,16 @@ try {
     await other.route('**/*', route => route.request().url().startsWith(site.origin + '/') ? route.continue() : route.abort());
     await other.goto(site.origin + '/product/' + id + '?store=' + store);
     await other.waitForFunction(() => !!sessionStorage.getItem('paspm.views.v1'));
-    await page.getByRole('button', { name: 'Turn off suggestions' }).click();
+    await page.evaluate(() => localStorage.setItem('paspm.suggestions.off', '1'));
     const before = calls;
     await page.goto(home, { waitUntil: 'networkidle' });
-    assert.equal(calls, before);
-    assert.equal(await section.count(), 0);
-    await page.getByRole('button', { name: 'Turn on suggestions' }).click();
-    assert.equal(await other.evaluate(() => sessionStorage.getItem('paspm.views.v1')), null);
+    assert(calls > before);
+    await checkOrder(featured);
+    assert.equal(await page.evaluate(() => localStorage.getItem('paspm.suggestions.off')), null);
+    assert.equal(await page.getByRole('button', { name: /Turn (off|on) suggestions|Clear recently viewed/ }).count(), 0);
     const request = other.waitForRequest(req => req.url().endsWith('/suggestions'));
     await other.goto(home);
-    assert.deepEqual((await request).postDataJSON(), { viewedProductIds: [] });
+    assert.deepEqual((await request).postDataJSON(), { viewedProductIds: [id] });
     await other.close();
     await context.close();
   }
