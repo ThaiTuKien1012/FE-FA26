@@ -1,8 +1,9 @@
 import { displayDateToIso } from '../../utils/dateTime';
 import { authService } from '../../services/authService';
-import { OverviewKpi, OverviewRange, RevenueOverview, SalesKpis, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
+import { DashboardMetricCard } from './DashboardMetricCard';
+import { OverviewRange, RevenueOverview, SalesKpis, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
 import { getPathForScreen } from '../../utils/navigationRouter';
-import { Info, RefreshCw } from 'lucide-react';
+import { Info, PackageOpen, RefreshCw } from 'lucide-react';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { f07f08Api } from '../f07f08/f07f08.api';
@@ -234,7 +235,10 @@ function Overview({ onCampaign, salesForPeriod, activeLayout }: { onCampaign: (i
     <OverviewRange onChange={setPeriod} />
     <div className="f11-kpis">
       <SalesKpis sales={sales} />
-      <OverviewKpi title="Batches to Prioritize" value={push.data && formatCount(push.data.totalElements)}
+      <DashboardMetricCard title="Batches to Prioritize" icon={PackageOpen} variant="inventory"
+        status={push.loading ? 'loading' : push.error ? 'error' : 'ready'}
+        value={push.data?.totalElements == null ? undefined : formatCount(push.data.totalElements)}
+        scope={push.data?.asOfDate && 'As of ' + push.data.asOfDate.split('-').reverse().join('-')}
         help="Sellable batches that have reached their Push Day. Push Day is separate from the expiry date." />
     </div>
     {sales.status === 'unavailable' && <p className="f11-muted f11-analytics-notice">Sales and engagement data are not available yet.</p>}

@@ -564,13 +564,20 @@ try {
     assert.deepEqual(focus, { focused: true, display: 'block' });
     await until(first, "document.querySelector('.f11-revenue-tooltip').getClientRects().length > 0", 'revenue tooltip on keyboard focus');
     await first.evaluate("document.activeElement.blur()");
-    for (const width of [1440,390]) {
+    for (const width of [1440,1024,768,390,320]) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 2050 : 1120, deviceScaleFactor: 1, mobile: false });
       await first.evaluate('window.scrollTo(0,0)');
       assert.equal(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'), true);
+      assert.equal(await first.evaluate("[...document.querySelector('.f11-dashboard:not([hidden]) .f11-kpis').children].every(card=>card.scrollWidth<=card.clientWidth)"), true, 'Metric values fit '+width);
       await capture(first, 'overview-v2-fixture-'+width);
     }
-    await first.evaluate('window.unmountOverviewFixture()');
+    await first.evaluate("(async()=>{const fixture=await import('/tests/f11/overview.browser-fixture.ts');window.removePartial=fixture.mountPartialMetricFixture();})()");
+    await has(first, 'Observed periods');
+    for (const width of [320,390,768,1024,1440]) {
+      await first.call('Emulation.setDeviceMetricsOverride', { width, height: 1120, deviceScaleFactor: 1, mobile: false });
+      assert.ok(await first.evaluate("(()=>{const card=document.querySelector('.f11-dashboard:not([hidden]) .f11-kpis > div:last-child article');return card.innerText.includes('Partial') && card.querySelector('strong').textContent==='0' && card.scrollWidth<=card.clientWidth})()"));
+    }
+    await first.evaluate('window.removePartial();window.unmountOverviewFixture()');
   }
   await tab('Campaign Analytics');
   const analyticsSection = campaignScope;

@@ -1,11 +1,13 @@
 ﻿import { createElement } from 'react';
+import { MousePointerClick } from 'lucide-react';
+import { DashboardMetricCard } from '../../src/features/f11/DashboardMetricCard';
 import { createRoot } from 'react-dom/client';
 import { F11Dashboard } from '../../src/features/f11/F11Dashboard';
 import { shiftDate } from '../../src/features/f11/f11.model';
 import type { SalesForPeriod } from '../../src/features/f11/OverviewAnalytics';
 
 const salesForPeriod: SalesForPeriod = ({ from, to }) => {
-  const days = [3200000, 5150000, 4780000, 6950000, 6100000, 8300000, 7250000]
+  const days = [932000000000, 5150000, 4780000, 6950000, 6100000, 8300000, 7250000]
     .map((revenue, index) => ({ date: shiftDate(to, index - 6), revenue }))
     .filter(day => day.date >= from);
   return {
@@ -33,4 +35,16 @@ export function mountOverviewFixture() {
     preview.remove();
     dashboard.hidden = false;
   };
+}
+
+export function mountPartialMetricFixture() {
+  const grid = document.querySelector('.f11-dashboard:not([hidden]) .f11-overview > .f11-kpis')!;
+  const host = document.createElement('div');
+  grid.append(host);
+  const root = createRoot(host);
+  root.render(createElement(DashboardMetricCard, {
+    title: 'Recommendation Clicks', value: 0, status: 'partial',
+    icon: MousePointerClick, variant: 'clicks', scope: 'Observed periods',
+  }));
+  return () => { root.unmount(); host.remove(); };
 }
