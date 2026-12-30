@@ -50,7 +50,19 @@ let port, browser, first, closing = false;
 let activeCampaign = false;
 let overviewFixtureId = 43;
 let unavailableRevenue = false;
+let weeklyRevenue = false;
+const week = [3400000, 4750000, 4100000, 6850000, 5300000, 7900000, 7100000]
+  .map((revenue, i) => ({ date: '2026-11-' + (19+i), revenue }));
+let singleRevenue = false;
 let largeRevenue = false;
+const longDays = Array.from({length:64}, (_,i)=>({
+  date:new Date(Date.UTC(2025,11,1+i)).toISOString().slice(0,10),
+  revenue: (8 + (i*7 % 13) + Math.floor(i/8)) * 500000000,
+}));
+const largeTotal = 932000000000;
+const baseline = longDays.reduce((sum,p)=>sum+p.revenue,0);
+longDays.forEach(p=>{p.revenue=Math.round(p.revenue/baseline*largeTotal);});
+longDays[63].revenue += largeTotal - longDays.reduce((sum,p)=>sum+p.revenue,0);
 let inventoryError = false;
 let zeroInventory = false;
 let layoutStatus = 200;
@@ -175,7 +187,12 @@ async function fixture(page, { requestId, request }) {
       while (analyticsState.heldCampaignId === campaignId && !closing) await sleep(20);
       code = campaignId === missingCampaign ? 404 : analyticsState.analyticsStatus;
       body = code === 200 ? {
-        42: { ...analyticsFixture, ...(largeRevenue ? { storeRevenue: 932000000000, interactionCoverage: 'COMPLETE' } : {}), status: overviewFixtureId === 42 ? 'ACTIVE' : 'ENDED', ...(unavailableRevenue ? { storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [] } : {}) },
+        42: { ...analyticsFixture,
+          ...(weeklyRevenue ? {
+            dailyRevenue: week, storeRevenue: week.reduce((sum,row) => sum + row.revenue, 0),
+            intervals: [{startAt:'2026-11-18T17:00:00Z', endAt:null, layoutId:91}],
+            interactionCoverage: 'COMPLETE', completedPaidOrders: 146,
+          } : {}), ...(singleRevenue ? {dailyRevenue:[{date:'2026-11-23',revenue:245000}]} : {}), ...(largeRevenue ? { storeRevenue: largeTotal, dailyRevenue:longDays, intervals:[{startAt:'2025-11-30T17:00:00Z',endAt:null,layoutId:91}], interactionCoverage: 'COMPLETE' } : {}), status: overviewFixtureId === 42 ? 'ACTIVE' : 'ENDED', ...(unavailableRevenue ? { storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [] } : {}) },
         43: {
           ...analyticsFixture, campaignId, name: activeFixture.name, status: activeFixture.status, selectedLayoutId: null,
           intervals: [], dailyRevenue: [], historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
@@ -317,7 +334,7 @@ try {
   const values = () => first.evaluate("[..." + cards + ".querySelectorAll('strong')].map(e=>e.textContent)");
   assert.deepEqual(await first.evaluate("[..." + cards + ".querySelectorAll('h2')].map(e=>e.textContent.trim())"), ['Store Revenue','Completed Paid Orders','Recommendation Clicks','Batches to Prioritize']);
   assert.equal(await first.evaluate(cards + ".querySelector('footer').textContent"), 'No active campaign');
-  assert.equal(await first.evaluate("document.querySelectorAll('.f11-revenue-bar').length"), 0);
+  assert.equal(await first.evaluate("document.querySelector('.f11-daily').innerText.includes('No active campaign.')"), true);
   assert.equal(await first.evaluate("document.querySelector('.f11-top-selling')"), null);
   assert.equal(await first.evaluate(`!!document.querySelector('a[href="/store/batches"]')`), false);
   assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-kpi strong')].map(node=>node.textContent)"), ['—', '—', '—', '7']);
@@ -350,13 +367,53 @@ try {
   await has(first, '245.000');
   assert.deepEqual(await values(), ['245.000', '2', '8', '7']);
   await shot('revenue');
+  const plot = "document.querySelector('.f11-daily svg')";
+  const tip = "document.querySelector('.f11-daily-tip')";
+  assert.equal(await first.evaluate(plot + ".querySelectorAll('path[fill=none]').length"), 2, 'Rollback leaves disjoint segments');
+  singleRevenue = true; await refreshOverview([42]);
+  assert.equal(await first.evaluate(plot + ".querySelectorAll('circle[fill=transparent]').length"), 1);
+  await shot('single');
+  singleRevenue = false;
+  weeklyRevenue = true;
+  await refreshOverview([42]);
+  for (const width of [1440, 768, 390, 320]) {
+    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width<400 ? 1450 : 1100, deviceScaleFactor:1, mobile:false});
+    await until(first, plot + "?.querySelectorAll('circle[fill=transparent]').length===7", 'Seven recorded days');
+    await shot('week-'+width);
+  }
+  weeklyRevenue = false;
   largeRevenue = true;
   await refreshOverview([42]);
   for (const width of [1440,1024,768,390,320]) {
     await first.call('Emulation.setDeviceMetricsOverride', { width, height: width < 400 ? 1400 : 1000, deviceScaleFactor: 1, mobile: false });
     assert.deepEqual(await values(), ['932.000.000.000','2','8','7']);
     assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.f11-overview .f11-metric')].every(e=>e.scrollWidth <= e.clientWidth)"), true);
+    assert.equal(await first.evaluate(plot + ".querySelectorAll('circle[fill=transparent]').length"), longDays.length);
     await shot('full-'+width);
+    const hit = await first.evaluate("(()=>{const r="+plot+".querySelector('circle[fill=transparent]').getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2}})()");
+    if (width===1440) {
+      await first.call('Input.dispatchMouseEvent',{type:'mouseMoved',...hit});
+      await until(first,tip+"?.textContent.includes('01-12-2025')",'Hover first day');
+      await first.call('Input.dispatchMouseEvent', {type:'mouseMoved',x:10,y:10});
+      await first.evaluate(plot+'.focus()');
+      await until(first, tip + "?.textContent.includes('01-12-2025')", 'Keyboard focus shows first point');
+      assert.equal(await first.evaluate(tip + ".querySelector('strong').textContent"), longDays[0].revenue.toLocaleString('vi-VN')+' VND');
+      await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'End'});
+      await until(first,tip+"?.textContent.includes('02-02-2026')",'Focus last day');
+      await capture(first,'active-tooltip');
+      await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'Escape'});
+      assert.equal(await first.evaluate(tip),null);
+    }
+    if (width===390) {
+      await first.call('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+      await first.call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[hit]});
+      await first.call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await until(first,tip+"?.textContent.includes('01-12-2025')",'Tap first revenue point');
+      await first.call('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:8,y:8}]});
+      await first.call('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+      await until(first, tip+"===null", 'Tap outside closes tooltip');
+      await first.call('Emulation.setTouchEmulationEnabled',{enabled:false});
+    }
   }
   await first.call('Emulation.setDeviceMetricsOverride', { width:1440, height:1000, deviceScaleFactor:1, mobile:false });
   inventoryError = true;
@@ -634,7 +691,8 @@ try {
     await has(first, 'Jasmine Rice 5 kg');
     await has(first, 'Applied Layout B');
     assert.equal(await first.evaluate("document.querySelectorAll('.f11-top-selling li').length"), 5);
-    assert.equal(await first.evaluate("document.querySelectorAll('.f11-overview .f11-revenue-bar').length"), 7);
+    await has(first, 'No revenue recorded yet.');
+    assert.equal(await first.evaluate("document.querySelectorAll('.f11-daily svg').length"), 0, 'Legacy sales fixture cannot supply campaign revenue');
     await until(first, "![...document.querySelectorAll('.f11-dashboard [aria-label=\"Refresh dashboard\"]')].some(button=>button.disabled)", 'Fixture dashboard idle');
     const preview = "document.querySelector('.f11-dashboard:not([hidden])')";
     const dateReads = calls.length;
@@ -647,10 +705,6 @@ try {
     await select(first, 'Date range', '30', preview);
     assert.equal(calls.length, dateReads, 'Sales date range does not send API requests while pending');
     await first.call('Page.bringToFront');
-    const focus = await first.evaluate("(()=>{const bar=document.querySelector('.f11-revenue-column');bar.focus();return {focused:document.activeElement===bar,display:getComputedStyle(bar.lastElementChild).display}})()");
-    assert.deepEqual(focus, { focused: true, display: 'block' });
-    await until(first, "document.querySelector('.f11-revenue-tooltip').getClientRects().length > 0", 'revenue tooltip on keyboard focus');
-    await first.evaluate("document.activeElement.blur()");
     for (const width of [1440,1024,768,390,320]) {
       await first.call('Emulation.setDeviceMetricsOverride', { width, height: width === 390 ? 2050 : 1120, deviceScaleFactor: 1, mobile: false });
       await first.evaluate('window.scrollTo(0,0)');

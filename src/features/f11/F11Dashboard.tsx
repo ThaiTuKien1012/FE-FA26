@@ -1,7 +1,8 @@
 import { displayDateToIso } from '../../utils/dateTime';
 import { authService } from '../../services/authService';
 import { OverviewMetrics } from './OverviewMetrics';
-import { OverviewRange, RevenueOverview, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
+import { DailyStoreRevenueChart } from './DailyStoreRevenueChart';
+import { OverviewRange, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
 import { getPathForScreen } from '../../utils/navigationRouter';
 import { Info, RefreshCw } from 'lucide-react';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
@@ -236,11 +237,12 @@ function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: nu
   const push = useResource(useCallback((signal: AbortSignal) => f11Api.dueBatches(signal), []));
   return <div className="f11-overview">
     <OverviewMetrics current={current} push={push} />
-    {salesForPeriod && <OverviewRange onChange={setPeriod} />}
-    <div className="f11-overview-grid">
-      <RevenueOverview sales={sales} />
+    <div className="f11-overview-grid f11-revenue-row">
+      <DailyStoreRevenueChart current={current} />
       <CurrentCampaign onOpen={onCampaign} current={current} />
-      <TopSellingProducts sales={sales} />
+    </div>
+    <div className="f11-overview-grid">
+      <TopSellingProducts sales={sales}>{salesForPeriod && <OverviewRange onChange={setPeriod} />}</TopSellingProducts>
       <InventoryPriorities push={push} />
     </div>
   </div>;

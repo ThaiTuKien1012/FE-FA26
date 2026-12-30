@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, type ReactNode } from 'react';
 import { Info } from 'lucide-react';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { defaultPeriod, formatCount, formatVnd, periodError, shiftDate } from './f11.model';
@@ -90,10 +90,11 @@ export function RevenueOverview({ sales, title = 'Revenue Overview', storeLocal 
   </section>;
 }
 
-export function TopSellingProducts({ sales }: { sales: SalesOverviewState }) {
+export function TopSellingProducts({ sales, children }: { sales: SalesOverviewState; children?: ReactNode }) {
   const products = sales.status === 'ready' ? [...sales.data.products].sort((a, b) => b.quantity - a.quantity).slice(0, 5) : [];
   return <section className="f11-panel" aria-label="Top-selling Products">
     <h2>Top-selling Products</h2>
+    {children}
     {products.length ? <ol className="f11-top-selling">{products.map((product, index) =>
       <li key={product.id}><span>{index + 1}. {product.name}</span><strong>{formatCount(product.quantity)} sold</strong></li>)}</ol>
       : <AnalyticsStatus status={sales.status} empty="No products sold during the selected dates." />}

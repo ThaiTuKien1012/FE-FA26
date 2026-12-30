@@ -272,3 +272,22 @@
   .f11-metric header .f11-info { position:absolute; right:0; top:0; }
   .f11-card-value { font-size:21px; }
 }
+
+.f11-revenue-row { margin:16px 0; }
+@container (min-width:800px) {
+  .f11-revenue-row { grid-template-columns:minmax(0,2fr) minmax(0,1fr); }
+}
+@container (max-width:799px) {
+  .f11-revenue-row { grid-template-columns:minmax(0,1fr); }
+}
+.f11-overview-grid > .f11-daily { padding:clamp(15px,2vw,23px); box-shadow:0 2px 6px #1e3a2f09; min-height:308px; }
+.f11-daily header { display:flex; align-items:baseline; justify-content:space-between; gap:12px; }
+.f11-daily header h2 { font-size:var(--text-xl); line-height:1.4; font-weight:600; }
+.f11-daily header span,.f11-daily > p { font-size:12px; color:#57665e; }
+.f11-daily header span { white-space:nowrap; }
+.f11-daily > p { margin:4px 0 12px; }
+.f11-daily-plot { position:relative; min-width:0; }
+.f11-daily-plot svg { display:block; }
+.f11-daily-plot text { font-size:12px; fill:#53665b; }
+.f11-daily-tip { position:absolute; z-index:1; display:grid; width:min(150px,100%); padding:7px 10px; background:#193f30; color:white; border-radius:8px; font-size:12px; pointer-events:none; overflow-wrap:anywhere; }
+.f11-daily-state { display:grid; align-content:center; justify-items:center; min-height:218px; color:#596861; }
