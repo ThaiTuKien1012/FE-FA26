@@ -353,15 +353,17 @@ try {
     assert(await evaluate('document.documentElement.scrollWidth <= innerWidth'), `No page overflow at ${width}px`);
     assert(await evaluate(`(() => {
       const customer = document.querySelector('section[aria-label="Customer Information"]');
-      const [recipient, phone, email, address] = [...customer.querySelector('dl').children].map(field => field.getBoundingClientRect());
+      const [recipient, phone, email, note, pickup] = [...customer.querySelector('dl').children].map(field => field.getBoundingClientRect());
       const progress = document.querySelector('ol[aria-label="Order progress"]').getBoundingClientRect();
       const items = document.querySelector('ul[aria-label="Recorded order items"]').getBoundingClientRect();
       return recipient.top === phone.top && phone.top === email.top
         && Math.abs(recipient.width - phone.width) < 1 && Math.abs(phone.width - email.width) < 1
-        && address.top > email.bottom && address.left === recipient.left && address.right === email.right
+        && note.top > email.bottom && note.left === recipient.left && note.right === email.right
+        && pickup.top > note.bottom && pickup.left === recipient.left && pickup.right === email.right
         && progress.bottom < customer.getBoundingClientRect().top && customer.getBoundingClientRect().bottom < items.top
-        && Array.from(customer.querySelectorAll('dd')).every(value => value.textContent === '—');
-    })()`), `Customer Information layout and placeholders at ${width}px`);
+        && JSON.stringify(Array.from(customer.querySelectorAll('dd'), value => value.textContent))
+          === JSON.stringify(['Pickup Fixture', '0900000000', 'pickup@example.test', '<b>plain</b>', 'In-store collection']);
+    })()`), `Customer Information layout and contact at ${width}px`);
     assert(await evaluate(`(() => {
       const items = document.querySelector('ul[aria-label="Recorded order items"]').closest('section');
       const [left, right] = [items, items.nextElementSibling].map(section => section.getBoundingClientRect());
