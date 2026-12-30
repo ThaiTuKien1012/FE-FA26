@@ -50,6 +50,9 @@ let port, browser, first, closing = false;
 let activeCampaign = false;
 let overviewFixtureId = 43;
 let unavailableRevenue = false;
+let largeRevenue = false;
+let inventoryError = false;
+let zeroInventory = false;
 let layoutStatus = 200;
 let missingCampaign, failedReport, holdHistoricalReport = false;
 let holdSevenDays = false, bundleCampaignMissing = false;
@@ -115,6 +118,8 @@ async function fixture(page, { requestId, request }) {
     } else if (path === '/api/utility/config') {
       body = { config: { alpha: 0.6, beta: 0.4, lambda: 0.1, salesWindowDays: 30, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaPolicy: { lambdaMax: 0.5, version: 1, scoringVersion: 'W2_EXPIRY_SEASON_V1' }, lambdaValid: true };
     } else if (path === '/api/products') body = url.searchParams.get('pageSize') === '100' ? {content:[{id:13,name:'Fixture due product'}],totalPages:1} : { content: [], page: 0, pageSize: Number(url.searchParams.get('pageSize') || 20), totalElements: 0, totalPages: 0 };
+    else if (path === '/api/utility/expiry-push-batches' && inventoryError) { code = 500; body = { error: 'Inventory unavailable' }; }
+    else if (path === '/api/utility/expiry-push-batches' && zeroInventory) body = {page:0,pageSize:5,totalElements:0,asOfDate:'2026-02-30',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[]};
     else if (path === '/api/utility/expiry-push-batches') body = {page:0,pageSize:5,totalElements:7,asOfDate:'2026-11-25',timeZone:'Asia/Ho_Chi_Minh',warnings:[],items:[{productId:13,batchId:77,pushDay:'2026-11-24',expiryDate:null,daysToPush:-1,remainingQuantity:5},{productId:999,batchId:78,pushDay:'2026-11-23',expiryDate:'2026-12-01',remainingQuantity:19}]};
     else if (path === '/api/products/13') body = { id: 13, name: 'Fixture due product' };
     else if (path === '/api/products/999') { code = 404; body = { error: 'Product unavailable' }; }
@@ -170,7 +175,7 @@ async function fixture(page, { requestId, request }) {
       while (analyticsState.heldCampaignId === campaignId && !closing) await sleep(20);
       code = campaignId === missingCampaign ? 404 : analyticsState.analyticsStatus;
       body = code === 200 ? {
-        42: { ...analyticsFixture, status: overviewFixtureId === 42 ? 'ACTIVE' : 'ENDED', ...(unavailableRevenue ? { storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [] } : {}) },
+        42: { ...analyticsFixture, ...(largeRevenue ? { storeRevenue: 932000000000, interactionCoverage: 'COMPLETE' } : {}), status: overviewFixtureId === 42 ? 'ACTIVE' : 'ENDED', ...(unavailableRevenue ? { storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [] } : {}) },
         43: {
           ...analyticsFixture, campaignId, name: activeFixture.name, status: activeFixture.status, selectedLayoutId: null,
           intervals: [], dailyRevenue: [], historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
@@ -307,7 +312,11 @@ try {
   await has(first,'Fixture due product');
   await has(first, 'Product name unavailable');
   await has(first, '7 batches to prioritize');
-  await has(first, 'Sales and engagement data are not available yet.');
+  assert.equal(await first.evaluate("!!document.querySelector('.f11-overview .f11-range')"), false);
+  const cards = "document.querySelector('.f11-overview > .f11-kpis')";
+  const values = () => first.evaluate("[..." + cards + ".querySelectorAll('strong')].map(e=>e.textContent)");
+  assert.deepEqual(await first.evaluate("[..." + cards + ".querySelectorAll('h2')].map(e=>e.textContent.trim())"), ['Store Revenue','Completed Paid Orders','Recommendation Clicks','Batches to Prioritize']);
+  assert.equal(await first.evaluate(cards + ".querySelector('footer').textContent"), 'No active campaign');
   assert.equal(await first.evaluate("document.querySelectorAll('.f11-revenue-bar').length"), 0);
   assert.equal(await first.evaluate("document.querySelector('.f11-top-selling')"), null);
   assert.equal(await first.evaluate(`!!document.querySelector('a[href="/store/batches"]')`), false);
@@ -315,18 +324,9 @@ try {
   assert.ok(calls.some(call => call.path === '/api/products/13'));
   assert.ok(calls.some(call => call.path === '/api/products/999'));
   assert.ok(!calls.some(call => call.path === '/api/products' && new URLSearchParams(call.search).get('pageSize') === '100'));
-  const dateReads = calls.length;
-  await select(first, 'Date range', '7');
-  await select(first, 'Date range', 'custom');
-  await until(first, `!!document.querySelector('[aria-label="Overview from"]')`, 'Custom range fields');
-  await input(first, '[aria-label="Overview from"]', '01/01/2026');
-  await first.evaluate(`document.querySelector('[aria-label="Overview from"]').dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
-  await until(first, `document.querySelector('[aria-label="Overview from"]').getAttribute('aria-invalid') === 'true'`, 'Custom range rejects more than 90 days');
-  await select(first, 'Date range', '30');
-  assert.equal(calls.length, dateReads, 'Sales date range does not send API requests while pending');
   const currentPanel = "document.querySelector('[aria-label=\"Current Campaign\"]')";
   const shot = async name => {
-    await first.evaluate(currentPanel + ".scrollIntoView({block:'center'})");
+    await first.evaluate('window.scrollTo(0,0)');
     await capture(first, 'active-' + name);
   };
   const refreshOverview = async expectedIds => {
@@ -334,30 +334,61 @@ try {
     await until(first, "!document.querySelector('[aria-label=\"Refresh dashboard\"]').disabled", 'Ready to refresh');
     await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()");
     await until(first, "!document.querySelector('[aria-label=\"Refresh dashboard\"]').disabled", 'Finished refresh');
-    const paths = calls.slice(start).filter(call => call.path.endsWith('/analytics')).map(call => call.path);
+    const refreshed = calls.slice(start);
+    for (const path of ['/api/storefront/active-layout', '/api/utility/expiry-push-batches']) {
+      assert.equal(refreshed.filter(call => call.path === path && call.method === 'GET').length, 1, path);
+    }
+    assert.ok(refreshed.every(call => call.method === 'GET'));
+    const paths = refreshed.filter(call => call.path.endsWith('/analytics')).map(call => call.path);
     assert.deepEqual(paths, expectedIds.map(id => '/api/dashboard/campaigns/' + id + '/analytics'));
   };
+  assert.equal(await first.evaluate(cards + ".querySelector('[data-variant=inventory] footer').textContent"), 'Store · 25-11-2026');
   await shot('none');
   activeCampaign = true;
   overviewFixtureId = 42;
   await refreshOverview([42]);
   await has(first, '245.000');
+  assert.deepEqual(await values(), ['245.000', '2', '8', '7']);
   await shot('revenue');
+  largeRevenue = true;
+  await refreshOverview([42]);
+  for (const width of [1440,1024,768,390,320]) {
+    await first.call('Emulation.setDeviceMetricsOverride', { width, height: width < 400 ? 1400 : 1000, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await values(), ['932.000.000.000','2','8','7']);
+    assert.equal(await first.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.f11-overview .f11-metric')].every(e=>e.scrollWidth <= e.clientWidth)"), true);
+    await shot('full-'+width);
+  }
+  await first.call('Emulation.setDeviceMetricsOverride', { width:1440, height:1000, deviceScaleFactor:1, mobile:false });
+  inventoryError = true;
+  await refreshOverview([42]);
+  assert.deepEqual(await values(), ['932.000.000.000','2','8','Unable to load']);
+  await shot('inventory-error');
+  inventoryError = false;
+  largeRevenue = false;
   unavailableRevenue = true;
   await refreshOverview([42]);
   await until(first, currentPanel + ".querySelector('dd')?.textContent === 'Unavailable'", 'Unavailable revenue');
+  assert.deepEqual(await values(), ['—','—','8','7']);
+  assert.match(await first.evaluate(cards + ".querySelector('[data-variant=clicks] footer').textContent"), /Partial/);
   await shot('unavailable');
   unavailableRevenue = false;
   analyticsState.analyticsStatus = 500;
   await refreshOverview([42]);
   await has(first, 'Retry loading');
+  assert.deepEqual(await values(), ['Unable to load','Unable to load','Unable to load','7']);
   await shot('error');
   analyticsState.analyticsStatus = 200;
   await click(first, 'Retry loading'); await has(first, '245.000');
   overviewFixtureId = 43;
   await refreshOverview([43]);
   await until(first, currentPanel + ".querySelector('dd')?.textContent.includes('0')", 'Verified zero revenue');
+  zeroInventory = true;
+  await refreshOverview([43]);
+  assert.deepEqual(await values(), ['0','0','0','0']);
+  assert.equal(await first.evaluate(cards + ".querySelector('[data-variant=inventory] footer').textContent"), 'Store');
+  assert.equal(await first.evaluate(cards + ".querySelector('small').textContent"), 'VND');
   await shot('zero');
+  zeroInventory = false;
   activeCampaign = false;
   await refreshOverview([]);
   await has(first, 'No active campaign.');
@@ -605,6 +636,16 @@ try {
     assert.equal(await first.evaluate("document.querySelectorAll('.f11-top-selling li').length"), 5);
     assert.equal(await first.evaluate("document.querySelectorAll('.f11-overview .f11-revenue-bar').length"), 7);
     await until(first, "![...document.querySelectorAll('.f11-dashboard [aria-label=\"Refresh dashboard\"]')].some(button=>button.disabled)", 'Fixture dashboard idle');
+    const preview = "document.querySelector('.f11-dashboard:not([hidden])')";
+    const dateReads = calls.length;
+    await select(first, 'Date range', '7', preview);
+    await select(first, 'Date range', 'custom', preview);
+    await until(first, `!!document.querySelector('[aria-label="Overview from"]')`, 'Custom range fields');
+    await input(first, '[aria-label="Overview from"]', '01/01/2026');
+    await first.evaluate(`document.querySelector('[aria-label="Overview from"]').dispatchEvent(new FocusEvent('focusout', { bubbles: true }))`);
+    await until(first, `document.querySelector('[aria-label="Overview from"]').getAttribute('aria-invalid') === 'true'`, 'Custom range rejects more than 90 days');
+    await select(first, 'Date range', '30', preview);
+    assert.equal(calls.length, dateReads, 'Sales date range does not send API requests while pending');
     await first.call('Page.bringToFront');
     const focus = await first.evaluate("(()=>{const bar=document.querySelector('.f11-revenue-column');bar.focus();return {focused:document.activeElement===bar,display:getComputedStyle(bar.lastElementChild).display}})()");
     assert.deepEqual(focus, { focused: true, display: 'block' });
@@ -680,6 +721,7 @@ try {
   analyticsState.heldCampaignId = 42;
   const beforeOpen = calls.length;
   await navigate(first, '/store/dashboard'); await has(first, 'Loading campaign analytics');
+  assert.equal(await first.evaluate(cards + ".querySelectorAll('[aria-busy=true]:not([data-variant=inventory])').length"), 3);
   await until(first, "document.querySelector('[role=tab][aria-selected=true]').textContent==='Overview'", 'Opened Overview');
   for (let i = 0; i < 100 && !calls.slice(beforeOpen).some(call => call.path.endsWith('/analytics')); i++) await sleep(20);
   assert.deepEqual(calls.slice(beforeOpen).filter(call => call.path.endsWith('/analytics')).map(call => call.path), ['/api/dashboard/campaigns/42/analytics']);

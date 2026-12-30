@@ -60,7 +60,6 @@
 .f11-range { display:flex; flex-wrap:wrap; align-items:end; gap:12px; margin-bottom:16px; }
 .f11-range .f11-field { min-width:150px; }
 .f11-overview .f11-kpis { margin-bottom:8px; }
-.f11-analytics-notice { margin-bottom:16px; }
 .f11-overview-grid { display:grid; grid-template-columns:minmax(0,1fr) minmax(0,1fr); gap:14px; }
 .f11-overview-grid > .f11-panel { margin:0; padding:16px; }
 .f11-current-title { display:flex; align-items:center; flex-wrap:wrap; gap:8px; }
@@ -269,7 +268,7 @@
   .f11-overview > .f11-kpis { grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
   .f11-metric { padding:14px; }
   .f11-metric header { flex-wrap:wrap; }
-  .f11-metric h2 { width:100%; }
+  .f11-metric h2 { width:100%; min-height:2lh; overflow-wrap:anywhere; }
   .f11-metric header .f11-info { position:absolute; right:0; top:0; }
   .f11-card-value { font-size:21px; }
 }

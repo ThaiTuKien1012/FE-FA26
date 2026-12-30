@@ -1,9 +1,9 @@
 import { displayDateToIso } from '../../utils/dateTime';
 import { authService } from '../../services/authService';
-import { DashboardMetricCard } from './DashboardMetricCard';
-import { OverviewRange, RevenueOverview, SalesKpis, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
+import { OverviewMetrics } from './OverviewMetrics';
+import { OverviewRange, RevenueOverview, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
 import { getPathForScreen } from '../../utils/navigationRouter';
-import { Info, PackageOpen, RefreshCw } from 'lucide-react';
+import { Info, RefreshCw } from 'lucide-react';
 import { NoTransactionDataOr } from '../guidance/NoTransactionDataPanel';
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { f07f08Api } from '../f07f08/f07f08.api';
@@ -235,16 +235,8 @@ function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: nu
   const sales = salesForPeriod?.(period) ?? { status: 'unavailable' };
   const push = useResource(useCallback((signal: AbortSignal) => f11Api.dueBatches(signal), []));
   return <div className="f11-overview">
-    <OverviewRange onChange={setPeriod} />
-    <div className="f11-kpis">
-      <SalesKpis sales={sales} />
-      <DashboardMetricCard title="Batches to Prioritize" icon={PackageOpen} variant="inventory"
-        status={push.loading ? 'loading' : push.error ? 'error' : 'ready'}
-        value={push.data?.totalElements == null ? undefined : formatCount(push.data.totalElements)}
-        scope={push.data?.asOfDate && 'As of ' + push.data.asOfDate.split('-').reverse().join('-')}
-        help="Sellable batches that have reached their Push Day. Push Day is separate from the expiry date." />
-    </div>
-    {sales.status === 'unavailable' && <p className="f11-muted f11-analytics-notice">Sales and engagement data are not available yet.</p>}
+    <OverviewMetrics current={current} push={push} />
+    {salesForPeriod && <OverviewRange onChange={setPeriod} />}
     <div className="f11-overview-grid">
       <RevenueOverview sales={sales} />
       <CurrentCampaign onOpen={onCampaign} current={current} />

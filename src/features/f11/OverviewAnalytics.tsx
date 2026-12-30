@@ -1,6 +1,5 @@
 import { useState } from 'react';
-import { DashboardMetricCard } from './DashboardMetricCard';
-import { Info, Wallet, ReceiptText, MousePointerClick } from 'lucide-react';
+import { Info } from 'lucide-react';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { defaultPeriod, formatCount, formatVnd, periodError, shiftDate } from './f11.model';
 import type { Period } from './f11.types';
@@ -54,18 +53,6 @@ export function OverviewKpi({ title, value, help }: { title: string; value?: str
     <h2>{title} <span className="f11-info"><button type="button" aria-label={help}><Info size={15} aria-hidden="true" /></button><span role="tooltip">{help}</span></span></h2>
     <strong>{value ?? '—'}</strong>
   </article>;
-}
-
-export function SalesKpis({ sales }: { sales: SalesOverviewState }) {
-  const data = sales.status === 'ready' ? sales.data : undefined;
-  return <>
-    <DashboardMetricCard title="Total Revenue" icon={Wallet} variant="revenue" status={sales.status}
-      value={data?.revenue == null ? undefined : formatVnd(data.revenue)} scope="Paid orders · selected dates" />
-    <DashboardMetricCard title="Paid Orders" icon={ReceiptText} variant="orders" status={sales.status}
-      value={data?.paidOrders == null ? undefined : formatCount(data.paidOrders)} scope="Selected dates" />
-    <DashboardMetricCard title="Product Clicks" icon={MousePointerClick} variant="clicks" status={sales.status}
-      value={data?.productClicks == null ? undefined : formatCount(data.productClicks)} scope="Selected dates" />
-  </>;
 }
 
 export function AnalyticsStatus({ status, empty }: { status: SalesOverviewState['status']; empty: string }) {

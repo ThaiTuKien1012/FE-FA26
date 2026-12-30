@@ -22,3 +22,13 @@ it.each([
     expect(fetchSpy).not.toHaveBeenCalled();
   } finally { fetchSpy.mockRestore(); }
 });
+
+it('keeps the no-campaign scope distinct from unavailable metrics', () => {
+  const html = renderToStaticMarkup(createElement(DashboardMetricCard, {
+    title: 'Store Revenue', icon: Wallet, variant: 'revenue', status: 'empty',
+    emptyLabel: '—', scope: 'No active campaign', unit: 'VND',
+  }));
+  expect(html).toContain('<strong>—</strong>');
+  expect(html).toContain('No active campaign');
+  expect(html).not.toMatch(/Unavailable|VND/);
+});

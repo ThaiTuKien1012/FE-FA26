@@ -6,7 +6,7 @@ import { createElement } from 'react';
 import { authService } from '../../src/services/authService';
 import { f11Api } from '../../src/features/f11/f11.api';
 import { defaultPeriod, periodError, shiftDate, formatVnd, dashboardError } from '../../src/features/f11/f11.model';
-import { RevenueOverview, SalesKpis, TopSellingProducts, type SalesOverviewState } from '../../src/features/f11/OverviewAnalytics';
+import { RevenueOverview, TopSellingProducts, type SalesOverviewState } from '../../src/features/f11/OverviewAnalytics';
 import { BundleActivity } from '../../src/features/f11/BundleActivity';
 import { getScreenFromPathname } from '../../src/utils/navigationRouter';
 
@@ -108,7 +108,7 @@ it('does not display an aborted response', async () => {
 describe('Overview analytics display', () => {
   it('renders unavailable metrics as placeholders and omits revenue bars', () => {
     const sales = { status: 'unavailable' } as const;
-    expect(renderToStaticMarkup(createElement(SalesKpis, { sales }))).toContain('<strong>—</strong>');
+    expect(renderToStaticMarkup(createElement(TopSellingProducts, { sales }))).toContain('Analytics are not available yet.');
     const chart = renderToStaticMarkup(createElement(RevenueOverview, { sales }));
     expect(chart).toContain('Analytics are not available yet.');
     expect(chart).not.toContain('f11-revenue-bar');
