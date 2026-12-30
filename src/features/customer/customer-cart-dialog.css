@@ -39,7 +39,7 @@
 .customer-shopping .fm-cart-dialog .fm-cart-content-compact>ul.customer-cart-lines>li.customer-cart-line>.customer-cart-line-actions{justify-content:flex-start}
 .fm-cart-dialog .customer-cart-quantity{display:flex;flex:none;align-items:center;border:1px solid #dce8dc;border-radius:10px}
 .fm-cart-dialog .customer-cart-quantity button{display:grid;flex:none;place-items:center;width:44px;height:44px;color:#166b63}
-.fm-cart-dialog .customer-cart-quantity button:disabled{color:#a9b9ae}
+.fm-cart-dialog .customer-cart-quantity button:is(:disabled,[data-limit]){color:#a9b9ae}
 .fm-cart-dialog .customer-cart-quantity span{min-width:27px;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
 .fm-cart-dialog .customer-cart-remove{display:grid;place-items:center;width:44px;height:44px;border-radius:9px;color:#80938a}
 .fm-cart-dialog .customer-cart-remove:hover,.fm-cart-dialog .customer-cart-remove:focus-visible{background:#fff2ed;color:#b64d3e}

@@ -8,15 +8,18 @@ import { checkoutPaymentLabels, isQuoteExpired } from '../customerCheckout';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { customerOrdersPath } from '../customerRoutes';
 import type { CheckoutQuote, PaymentMethod } from '../customer.types';
+import { useHeld } from '../hooks/useHeld';
 
 const pickup = 'PAY_AT_PICKUP';
 const transfer = 'SEPAY_TRANSFER';
 const cartFailure = (cause: unknown): cause is CustomerApiError => cause instanceof CustomerApiError
   && ['ZERO_TOTAL_NOT_PAYABLE', 'INSUFFICIENT_SELLABLE_STOCK'].includes(cause.code ?? '');
 
-export function CustomerCheckoutReview({ store, available, cartVersion, blockerId, onCartChanged }: {
-  store: string; available: boolean; cartVersion?: string; blockerId?: string; onCartChanged: () => Promise<unknown>;
+export function CustomerCheckoutReview({ store, available, busy = false, cartVersion, blockerId, onCartChanged }: {
+  store: string; available: boolean; busy?: boolean; cartVersion?: string; blockerId?: string; onCartChanged: () => Promise<unknown>;
 }) {
+  // While the cart is being updated the button keeps its look and ignores clicks.
+  const openable = useHeld(available, busy);
   const [quote, setQuote] = useState<CheckoutQuote | null>(null);
   const [methods, setMethods] = useState<PaymentMethod[]>([]);
   const [method, setMethod] = useState<PaymentMethod>(pickup);
@@ -120,9 +123,12 @@ export function CustomerCheckoutReview({ store, available, cartVersion, blockerI
   }
 
   return <div className="customer-checkout">
-    <button type="button" className="customer-checkout-open" disabled={!available || pending}
-      aria-describedby={blockerId} onClick={() => quote && (uncertain || quote.cartVersion === cartVersion)
-        ? dialog.current?.showModal() : void loadQuote()}>{pending && !quote ? 'Preparing order…' : 'Checkout'} <ArrowRight size={18} aria-hidden="true" /></button>
+    <button type="button" className="customer-checkout-open" disabled={!openable || pending} aria-disabled={busy || undefined}
+      aria-describedby={blockerId} onClick={() => {
+        if (busy) return;
+        if (quote && (uncertain || quote.cartVersion === cartVersion)) dialog.current?.showModal();
+        else void loadQuote();
+      }}>{pending && !quote ? 'Preparing order…' : 'Checkout'} <ArrowRight size={18} aria-hidden="true" /></button>
     {error && !quote && createPortal(
       <div className="fixed right-4 top-4 z-[1100] flex w-[min(480px,calc(100%-2rem))] items-start gap-2.5 rounded-xl border border-[#E8D0D0] bg-[#F8EEEE] p-3.5 text-sm leading-5 text-[#A63D40] shadow-lg">
         <AlertCircle size={20} aria-hidden="true" className="shrink-0" />
