@@ -50,11 +50,10 @@ let port, browser, first, closing = false;
 let activeCampaign = false;
 let overviewFixtureId = 43;
 let unavailableRevenue = false;
-let weeklyRevenue = false;
+let scenario = 'rollback';
 const week = [3400000, 4750000, 4100000, 6850000, 5300000, 7900000, 7100000]
   .map((revenue, i) => ({ date: '2026-11-' + (19+i), revenue }));
-let singleRevenue = false;
-let largeRevenue = false;
+
 const longDays = Array.from({length:64}, (_,i)=>({
   date:new Date(Date.UTC(2025,11,1+i)).toISOString().slice(0,10),
   revenue: (8 + (i*7 % 13) + Math.floor(i/8)) * 500000000,
@@ -137,7 +136,7 @@ async function fixture(page, { requestId, request }) {
     else if (path === '/api/products/999') { code = 404; body = { error: 'Product unavailable' }; }
     else if (path === '/api/storefront/active-layout' && layoutStatus !== 200) { code = layoutStatus; body = { error: 'Layout unavailable' }; }
     else if (path === '/api/storefront/active-layout') body = activeCampaign
-      ? { defaultLayout: false, campaign: { ...activeFixture, campaignId: overviewFixtureId }, layout: { campaignId: overviewFixtureId, role: 'B' } }
+      ? activeScenario().activeLayout
       : { defaultLayout: true, campaign: null, layout: null };
     else if (path === '/api/storefront/stores') body = [];
     else if (path === '/api/store/profile') body = { storeId: 1, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE', version: 1 };
@@ -186,34 +185,24 @@ async function fixture(page, { requestId, request }) {
       const campaignId = Number(path.split('/')[4]);
       while (analyticsState.heldCampaignId === campaignId && !closing) await sleep(20);
       code = campaignId === missingCampaign ? 404 : analyticsState.analyticsStatus;
-      body = code === 200 ? {
-        42: { ...analyticsFixture,
-          ...(weeklyRevenue ? {
-            dailyRevenue: week, storeRevenue: week.reduce((sum,row) => sum + row.revenue, 0),
-            intervals: [{startAt:'2026-11-18T17:00:00Z', endAt:null, layoutId:91}],
-            interactionCoverage: 'COMPLETE', completedPaidOrders: 146,
-          } : {}), ...(singleRevenue ? {dailyRevenue:[{date:'2026-11-23',revenue:245000}]} : {}), ...(largeRevenue ? { storeRevenue: largeTotal, dailyRevenue:longDays, intervals:[{startAt:'2025-11-30T17:00:00Z',endAt:null,layoutId:91}], interactionCoverage: 'COMPLETE' } : {}), status: overviewFixtureId === 42 ? 'ACTIVE' : 'ENDED', ...(unavailableRevenue ? { storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [] } : {}) },
-        43: {
-          ...analyticsFixture, campaignId, name: activeFixture.name, status: activeFixture.status, selectedLayoutId: null,
-          intervals: [], dailyRevenue: [], historyCoverage: 'COMPLETE', revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
-          storeRevenue: 0, completedPaidOrders: 0, totalClicks: 0, totalAddToCartClicks: 0,
-          interactionBreakdown: analyticsFixture.interactionBreakdown.map(row => ({ ...row, clicks: 0 })),
-        },
-        45: { ...analyticsFixture, campaignId, name: 'Published fixture campaign', status: 'PUBLISHED' },
+      const current = activeCampaign && campaignId === overviewFixtureId;
+      body = code !== 200 ? { error: 'Fixture analytics request failed' } : current ? activeScenario().analytics : {
+        42: analyticsFixture,
+        45: { ...emptyAnalytics, campaignId, name: 'Published fixture campaign', status: 'PUBLISHED' },
         44: {
-          ...analyticsFixture, campaignId, name: 'Draft fixture campaign', status: 'DRAFT', intervals: [], dailyRevenue: [],
+          ...emptyAnalytics, campaignId, name: 'Draft fixture campaign', status: 'DRAFT', intervals: [], dailyRevenue: [],
           interactionBreakdown: [], historyCoverage: 'UNAVAILABLE', revenueCoverage: 'UNAVAILABLE', interactionCoverage: 'UNAVAILABLE',
           storeRevenue: null, completedPaidOrders: null, totalClicks: null, totalAddToCartClicks: null,
         },
-      }[campaignId] : { error: 'Fixture analytics request failed' };
+      }[campaignId];
     }
     else if (path === '/api/campaigns') {
-      const items = [...campaignFixtures, ...(activeCampaign ? [activeFixture] : [])].filter(item => item.campaignId !== missingCampaign);
+      const items = campaignList().filter(item => item.campaignId !== missingCampaign);
       body = { items, page: 0, pageSize: 100, totalElements: items.length };
     }
     else if (/^\/api\/campaigns\/\d+$/.test(path)) {
       const id = Number(path.split('/').at(-1));
-      const item = [...campaignFixtures, activeFixture].find(entry => entry.campaignId === id);
+      const item = campaignList().find(entry => entry.campaignId === id);
       code = !item || id === missingCampaign ? 404 : 200;
       body = code === 200 ? item : { error: 'Campaign not found' };
     }
@@ -292,9 +281,57 @@ const utilityFixtures = [
   { snapshotId: 16, rangeStart: '2026-09-01', rangeEnd: '2026-09-20', analysisDate: '2026-09-21', createdAt: '2026-11-24T05:00:00Z', totalWeightedUtility: 48.125 },
   { snapshotId: 17, rangeStart: '2026-08-01', rangeEnd: '2026-08-09', analysisDate: '2026-08-10', createdAt: '2026-11-22T18:15:00Z', totalWeightedUtility: 0 },
 ];
-const activeFixture = { campaignId: 43, name: 'Weekend essentials', status: 'ACTIVE', activatedAt: '2026-11-25T03:30:00Z', selectedLayoutId: 91, layoutAId: 91, layoutBId: 92 };
+const emptyAnalytics = {
+  ...analyticsFixture, selectedLayoutId: null, intervals: [], dailyRevenue: [], interactionCoverage: 'COMPLETE',
+  storeRevenue: 0, completedPaidOrders: 0, totalClicks: 0, totalAddToCartClicks: 0,
+  interactionBreakdown: analyticsFixture.interactionBreakdown.map(row => ({ ...row, clicks: 0 })),
+};
+
+function activeScenario() {
+  const campaignId = overviewFixtureId;
+  const kind = campaignId === 43 ? 'zero' : scenario;
+  const activatedAt = {
+    weekly: '2026-11-18T17:00:00Z', single: '2026-11-22T17:00:00Z', large: '2025-11-30T17:00:00Z',
+    zero: '2026-11-25T03:30:00Z', rollback: analyticsFixture.intervals[1].startAt,
+  }[kind];
+  const role = kind === 'single' ? 'A' : 'B';
+  const layoutAId = 91, layoutBId = 92;
+  const selectedLayoutId = role === 'A' ? layoutAId : layoutBId;
+  const name = kind === 'single' ? 'Weekend essentials and seasonal favourites for the whole family' : 'Weekend essentials';
+  const identity = { campaignId, name, status: 'ACTIVE', selectedLayoutId };
+  const campaign = { ...identity, activatedAt, layoutAId, layoutBId };
+  const layout = { campaignId, role, layoutId: selectedLayoutId };
+  const intervals = kind === 'rollback' ? [analyticsFixture.intervals[0]] : [];
+  intervals.push({ startAt: activatedAt, endAt: null, layoutId: selectedLayoutId });
+  const analytics = { ...(kind === 'zero' ? emptyAnalytics : analyticsFixture), ...identity, intervals };
+  if (kind === 'single') analytics.dailyRevenue = [{ date: '2026-11-23', revenue: 245000 }];
+  if (kind === 'large' || kind === 'weekly') {
+    analytics.dailyRevenue = kind === 'large' ? longDays : week;
+    analytics.storeRevenue = analytics.dailyRevenue.reduce((sum, row) => sum + row.revenue, 0);
+    analytics.interactionCoverage = 'COMPLETE';
+    if (kind === 'weekly') analytics.completedPaidOrders = 146;
+  }
+  if (kind === 'large' || kind === 'weekly' || analyticsState.interactions === 'PARTIAL') {
+    analytics.totalAddToCartClicks = 3;
+    analytics.interactionBreakdown = analytics.interactionBreakdown.map(row =>
+      row.blockType === 'BUNDLE' ? { ...row, addToCartClicks: 3 } : row);
+  }
+  if (analyticsState.interactions === 'UNAVAILABLE') Object.assign(analytics, {
+    interactionCoverage: 'UNAVAILABLE', totalAddToCartClicks: null, totalClicks: null, interactionBreakdown: [],
+  });
+  if (unavailableRevenue) Object.assign(analytics, {
+    storeRevenue: null, completedPaidOrders: null, revenueCoverage: 'UNAVAILABLE', dailyRevenue: [],
+  });
+  return { activeLayout: { defaultLayout: false, campaign, layout }, analytics };
+}
+
+function campaignList() {
+  if (!activeCampaign) return campaignFixtures;
+  const { campaign } = activeScenario().activeLayout;
+  return [...campaignFixtures.filter(item => item.campaignId !== campaign.campaignId), campaign];
+}
 const campaignFixtures = [
-  { campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED', activatedAt: '2026-11-25T03:30:00Z', endedAt: '2026-11-29T09:00:00Z', selectedLayoutId: 92, layoutAId: 91, layoutBId: 92 },
+  { campaignId: 42, name: 'Ended fixture campaign', status: 'ENDED', activatedAt: analyticsFixture.intervals[1].startAt, endedAt: analyticsFixture.intervals[1].endAt, selectedLayoutId: 92, layoutAId: 91, layoutBId: 92 },
   { campaignId: 44, name: 'Draft fixture campaign', status: 'DRAFT' },
   { campaignId: 45, name: 'Published fixture campaign', status: 'PUBLISHED' },
 ];
@@ -342,8 +379,10 @@ try {
   assert.ok(calls.some(call => call.path === '/api/products/999'));
   assert.ok(!calls.some(call => call.path === '/api/products' && new URLSearchParams(call.search).get('pageSize') === '100'));
   const currentPanel = "document.querySelector('[aria-label=\"Current Campaign\"]')";
+  const summary = () => first.evaluate("[..." + currentPanel + ".querySelectorAll('dd')].map(node => node.textContent)");
   const shot = async name => {
     await first.evaluate('window.scrollTo(0,0)');
+    await first.evaluate("Promise.allSettled(document.getAnimations().filter(a => a.effect.getTiming().iterations !== Infinity).map(a => a.finished))");
     await capture(first, 'active-' + name);
   };
   const refreshOverview = async expectedIds => {
@@ -360,29 +399,74 @@ try {
     assert.deepEqual(paths, expectedIds.map(id => '/api/dashboard/campaigns/' + id + '/analytics'));
   };
   assert.equal(await first.evaluate(cards + ".querySelector('[data-variant=inventory] footer').textContent"), 'Store · 25-11-2026');
+  assert.equal(await first.evaluate(currentPanel + ".querySelector('button, header span, dl')"), null);
   await shot('none');
   activeCampaign = true;
   overviewFixtureId = 42;
   await refreshOverview([42]);
   await has(first, '245.000');
   assert.deepEqual(await values(), ['245.000', '2', '8', '7']);
+  assert.deepEqual(await summary(), ['Layout B', '25-11-2026 · 00:00', '0Partial']);
   await shot('revenue');
+  analyticsState.interactions = 'PARTIAL';
+  await refreshOverview([42]);
+  assert.deepEqual(await summary(), ['Layout B', '25-11-2026 · 00:00', '3Partial']);
+  await shot('partial');
+  analyticsState.interactions = 'UNAVAILABLE';
+  await refreshOverview([42]);
+  assert.deepEqual(await summary(), ['Layout B', '25-11-2026 · 00:00', 'Unavailable']);
+  await shot('interaction-unavailable');
+  analyticsState.interactions = undefined;
+  await refreshOverview([42]);
   const plot = "document.querySelector('.f11-daily svg')";
   const tip = "document.querySelector('.f11-daily-tip')";
   assert.equal(await first.evaluate(plot + ".querySelectorAll('path[fill=none]').length"), 2, 'Rollback leaves disjoint segments');
-  singleRevenue = true; await refreshOverview([42]);
+  scenario = 'single'; await refreshOverview([42]);
   assert.equal(await first.evaluate(plot + ".querySelectorAll('circle[fill=transparent]').length"), 1);
+  assert.deepEqual(await summary(), ['Layout A', '23-11-2026 · 00:00', '0Partial']);
   await shot('single');
-  singleRevenue = false;
-  weeklyRevenue = true;
+  await first.call('Emulation.setDeviceMetricsOverride', { width: 320, height: 2150, deviceScaleFactor: 1, mobile: false });
+  assert.ok(await first.evaluate('document.documentElement.scrollWidth <= innerWidth'));
+  await shot('long-name');
+  scenario = 'weekly';
   await refreshOverview([42]);
-  for (const width of [1440, 768, 390, 320]) {
-    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width<400 ? 1450 : 1100, deviceScaleFactor:1, mobile:false});
+  const { activeLayout: { campaign, layout }, analytics } = activeScenario();
+  assert.deepEqual(campaignList().filter(c => c.status === 'ACTIVE'), [campaign]);
+  assert.equal(campaign.campaignId, analytics.campaignId);
+  assert.equal(layout.campaignId, campaign.campaignId);
+  assert.equal(layout.role, 'B');
+  assert.equal(layout.layoutId, campaign.layoutBId);
+  assert.equal(campaign.selectedLayoutId, campaign.layoutBId);
+  assert.equal(analytics.selectedLayoutId, campaign.layoutBId);
+  assert.equal(campaign.activatedAt, '2026-11-18T17:00:00Z');
+  assert.deepEqual(analytics.intervals, [{ startAt: campaign.activatedAt, endAt: null, layoutId: campaign.layoutBId }]);
+  assert.deepEqual(analytics.dailyRevenue.map(row => row.date), Array.from({ length: 7 }, (_, i) => '2026-11-' + (19 + i)));
+  assert.equal(analytics.storeRevenue, 39400000);
+  assert.deepEqual(await values(), ['39.400.000', '146', '8', '7']);
+  assert.deepEqual(await summary(), ['Layout B', '19-11-2026 · 00:00', '3']);
+  for (const width of [1440, 1024, 768, 390, 320]) {
+    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width < 400 ? 2150 : width <= 1024 ? 1600 : 1100, deviceScaleFactor:1, mobile:false});
     await until(first, plot + "?.querySelectorAll('circle[fill=transparent]').length===7", 'Seven recorded days');
+    await until(first, 'document.documentElement.scrollWidth <= innerWidth', 'No overflow at ' + width);
     await shot('week-'+width);
+    const [rect, chart] = await first.evaluate("[" + currentPanel + ", document.querySelector('.f11-daily')].map(el => el.getBoundingClientRect().toJSON())");
+    if (width === 1440) {
+      assert.equal(rect.top, chart.top);
+      assert.equal(rect.height, chart.height);
+      assert.ok(rect.left > chart.right);
+      if (artifacts) {
+        const clip = { x: rect.x - 6, y: rect.y - 6, width: rect.width + 12, height: rect.height + 12, scale: 2 };
+        const image = await first.call('Page.captureScreenshot', { format: 'png', clip });
+        writeFileSync(join(artifacts, 'active-summary.png'), Buffer.from(image.data, 'base64'));
+      }
+    } else if (width <= 768) assert.ok(rect.top > chart.bottom);
   }
-  weeklyRevenue = false;
-  largeRevenue = true;
+  unavailableRevenue = true;
+  await refreshOverview([42]);
+  assert.deepEqual(await summary(), ['Layout B', '19-11-2026 · 00:00', '3']);
+  assert.deepEqual(await values(), ['—','—','8','7']);
+  unavailableRevenue = false;
+  scenario = 'large';
   await refreshOverview([42]);
   for (const width of [1440,1024,768,390,320]) {
     await first.call('Emulation.setDeviceMetricsOverride', { width, height: width < 400 ? 1400 : 1000, deviceScaleFactor: 1, mobile: false });
@@ -421,10 +505,10 @@ try {
   assert.deepEqual(await values(), ['932.000.000.000','2','8','Unable to load']);
   await shot('inventory-error');
   inventoryError = false;
-  largeRevenue = false;
+  scenario = 'rollback';
   unavailableRevenue = true;
   await refreshOverview([42]);
-  await until(first, currentPanel + ".querySelector('dd')?.textContent === 'Unavailable'", 'Unavailable revenue');
+  assert.deepEqual(await summary(), ['Layout B', '25-11-2026 · 00:00', '0Partial']);
   assert.deepEqual(await values(), ['—','—','8','7']);
   assert.match(await first.evaluate(cards + ".querySelector('[data-variant=clicks] footer').textContent"), /Partial/);
   await shot('unavailable');
@@ -433,12 +517,14 @@ try {
   await refreshOverview([42]);
   await has(first, 'Retry loading');
   assert.deepEqual(await values(), ['Unable to load','Unable to load','Unable to load','7']);
+  assert.deepEqual(await summary(), ['Layout B', '25-11-2026 · 00:00', 'Unavailable']);
+  assert.equal(await first.evaluate(currentPanel + ".querySelectorAll('[role=alert] button').length"), 1);
   await shot('error');
   analyticsState.analyticsStatus = 200;
   await click(first, 'Retry loading'); await has(first, '245.000');
   overviewFixtureId = 43;
   await refreshOverview([43]);
-  await until(first, currentPanel + ".querySelector('dd')?.textContent.includes('0')", 'Verified zero revenue');
+  await until(first, currentPanel + ".querySelector('dl div:last-child dd')?.textContent === '0'", 'Verified zero revenue');
   zeroInventory = true;
   await refreshOverview([43]);
   assert.deepEqual(await values(), ['0','0','0','0']);
@@ -452,15 +538,17 @@ try {
   layoutStatus = 500;
   await refreshOverview([]);
   await has(first, 'Retry loading');
+  assert.doesNotMatch(await first.evaluate(currentPanel + '.innerText'), /No active campaign|Weekend essentials|View campaign/);
   layoutStatus = 200;
   await click(first, 'Retry loading'); await has(first, 'No active campaign.');
   activeCampaign = true;
   await first.evaluate(`document.querySelector('[aria-label="Refresh dashboard"]').click()`);
-  await has(first, 'Applied Layout B');
+  await has(first, 'Layout B');
   await has(first, 'Weekend essentials');
   const campaignScope = "document.querySelector('#f11-1-panel')";
   const campaignPicker = value => select(first, 'Campaign', value, campaignScope);
   const reportPicker = value => select(first, 'Simulation report', value, campaignScope);
+  const beforeView = calls.length;
   await click(first, 'View campaign');
   await has(first, 'Daily Store Revenue');
   await has(first, 'Selected Layout');
@@ -468,6 +556,8 @@ try {
   assert.equal(await first.evaluate("document.querySelector('#f11-1-panel select').value"), '43');
   assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-analytics-metrics > div > dd:first-of-type')].map(node=>node.textContent.replace(/\\s/g,''))"), ['0₫', '0', '0', '0']);
   assert.equal(calls.filter(call => call.path.endsWith('/reports')).length, 0, 'Reports load only when viewing simulation');
+  assert.ok(calls.slice(beforeView).every(call => call.method === 'GET'));
+  await shot('view-campaign');
   await click(first, 'Simulation Results'); await has(first, 'No saved simulation reports');
   await click(first, 'Live Results');
   await tab('Overview');
@@ -689,7 +779,7 @@ try {
     await tab('Overview');
     await first.evaluate("(async()=>{const fixture = await import('/tests/f11/overview.browser-fixture.ts'); window.unmountOverviewFixture = fixture.mountOverviewFixture();})()");
     await has(first, 'Jasmine Rice 5 kg');
-    await has(first, 'Applied Layout B');
+    await has(first, 'Layout B');
     assert.equal(await first.evaluate("document.querySelectorAll('.f11-top-selling li').length"), 5);
     await has(first, 'No revenue recorded yet.');
     assert.equal(await first.evaluate("document.querySelectorAll('.f11-daily svg').length"), 0, 'Legacy sales fixture cannot supply campaign revenue');
@@ -733,7 +823,8 @@ try {
   assert.deepEqual((await totals()).map(value => value.replace(/\s/g, '')), ['245.000₫', '2', '8', '0']);
   await has(first, '2026-11-23 00:00:00'); await has(first, '2026-11-25 00:00:00'); await has(first, 'Partial coverage');
   await has(first, 'CROSS_SELL'); await has(first, 'count attempts');
-  await campaignPicker('43'); await has(first, 'No ACTIVE periods recorded');
+  await campaignPicker('45'); await has(first, 'No ACTIVE periods recorded');
+  await campaignPicker('43'); await has(first, 'Ongoing');
   assert.deepEqual((await totals()).map(value => value.replace(/\s/g, '')), ['0₫', '0', '0', '0']);
   await campaignPicker('44'); await has(first, 'Daily Store revenue is unavailable');
   assert.deepEqual(await totals(), ['Unavailable', 'Unavailable', 'Unavailable', 'Unavailable']);
@@ -775,6 +866,7 @@ try {
   analyticsState.heldCampaignId = 42;
   const beforeOpen = calls.length;
   await navigate(first, '/store/dashboard'); await has(first, 'Loading campaign analytics');
+  assert.deepEqual((await summary()).slice(0, 2), ['Layout B', '25-11-2026 · 00:00']);
   assert.equal(await first.evaluate(cards + ".querySelectorAll('[aria-busy=true]:not([data-variant=inventory])').length"), 3);
   await until(first, "document.querySelector('[role=tab][aria-selected=true]').textContent==='Overview'", 'Opened Overview');
   for (let i = 0; i < 100 && !calls.slice(beforeOpen).some(call => call.path.endsWith('/analytics')); i++) await sleep(20);
@@ -783,11 +875,12 @@ try {
   overviewFixtureId = 43;
   await refreshOverview([]);
   await tab('Overview');
-  await until(first, currentPanel + ".querySelector('dd')?.textContent.includes('0')", 'New campaign resolves first');
+  await until(first, currentPanel + ".querySelector('dl div:last-child dd')?.textContent === '0'", 'New campaign resolves first');
   analyticsState.heldCampaignId = undefined;
   await sleep(150);
-  assert.equal(await first.evaluate(currentPanel + ".innerText.includes('245.000')"), false);
-  await has(first, 'Applied Layout B');
+  assert.deepEqual(await summary(), ['Layout B', '25-11-2026 · 10:30', '0']);
+  assert.deepEqual((await values()).slice(0, 3), ['0', '0', '0']);
+  await has(first, 'Layout B');
   state.snapshotStatus = 403; state.inactive = true; await reload(first); await has(first, 'Store Dashboard'); await tab('Utility Analysis'); await has(first, 'inactive');
   assert.equal(await first.evaluate("!!document.querySelector('.f11-dashboard')"), false);
   checks.push('403 STORE_INACTIVE uses centralized session termination and notice');

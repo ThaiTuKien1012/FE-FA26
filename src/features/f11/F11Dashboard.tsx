@@ -1,5 +1,6 @@
 import { displayDateToIso } from '../../utils/dateTime';
 import { authService } from '../../services/authService';
+import { CurrentCampaignSummary } from './CurrentCampaignSummary';
 import { OverviewMetrics } from './OverviewMetrics';
 import { DailyStoreRevenueChart } from './DailyStoreRevenueChart';
 import { OverviewRange, TopSellingProducts, type SalesForPeriod } from './OverviewAnalytics';
@@ -10,7 +11,7 @@ import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from '
 import { f07f08Api } from '../f07f08/f07f08.api';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { f11Api } from './f11.api';
-import { defaultPeriod, formatVnd, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
+import { defaultPeriod, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
 import { BundleActivity } from './BundleActivity';
 import type { Period, SnapshotUtility } from './f11.types';
 import { CampaignAnalyticsPanel, type CampaignMode } from './CampaignAnalyticsPanel';
@@ -183,30 +184,6 @@ const tabs = ['Overview', 'Campaign Analytics', 'Utility Analysis', 'Bundle Acti
 type Tab = typeof tabs[number];
 const tabId = (tab: Tab) => 'f11-' + tabs.indexOf(tab);
 
-function CurrentCampaign({ onOpen, current }: { onOpen: (id: number) => void; current: ReturnType<typeof useActiveCampaignAnalytics> }) {
-  const { campaign, layout: resource, metrics, analytics } = current;
-  const deployed = campaign?.activatedAt ? Date.parse(campaign.activatedAt) : NaN;
-  const appliedRole = current.appliedLayout?.role;
-  return <Panel title="Current Campaign">
-    {!resource.settled && !resource.error && <p role="status">Loading current campaign…</p>}
-    {!!resource.error && <Failure error={resource.error} retry={resource.retry} />}
-    {resource.settled && (!campaign ? <p>No active campaign.</p> : <>
-      <div className="f11-current-title"><h3>{campaign.name}</h3><span>Active</span></div>
-      <p className="f11-muted">{Number.isFinite(deployed) ? 'Deployed ' + new Intl.DateTimeFormat('en-GB', {
-        timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'medium', timeStyle: 'short',
-      }).format(deployed) + ' · Store local time' : 'Deployment time unavailable'}</p>
-      {(appliedRole === 'A' || appliedRole === 'B') && <p>Applied Layout {appliedRole}</p>}
-      {analytics.loading && <p role="status">Loading campaign analytics…</p>}
-      {!!analytics.error && <Failure error={analytics.error} retry={analytics.retry} />}
-      {metrics && <dl className="f11-campaign-metrics">
-        <div><dt>Revenue During Campaign</dt><dd>{metrics.revenue === null ? 'Unavailable' : formatVnd(metrics.revenue)}</dd></div>
-        <div><dt>Completed Paid Orders During Campaign</dt><dd>{metrics.orders === null ? 'Unavailable' : formatCount(metrics.orders)}</dd></div>
-      </dl>}
-      <button type="button" className="f11-button" onClick={() => onOpen(campaign.campaignId)}>View campaign</button>
-    </>)}
-  </Panel>;
-}
-
 function InventoryPriorities({ push }: { push: Resource<Awaited<ReturnType<typeof f11Api.dueBatches>>> }) {
   const dueItems = push.data?.items;
   const names = useResource(useCallback((signal: AbortSignal) =>
@@ -239,7 +216,7 @@ function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: nu
     <OverviewMetrics current={current} push={push} />
     <div className="f11-overview-grid f11-revenue-row">
       <DailyStoreRevenueChart current={current} />
-      <CurrentCampaign onOpen={onCampaign} current={current} />
+      <CurrentCampaignSummary onOpen={onCampaign} current={current} />
     </div>
     <div className="f11-overview-grid">
       <TopSellingProducts sales={sales}>{salesForPeriod && <OverviewRange onChange={setPeriod} />}</TopSellingProducts>

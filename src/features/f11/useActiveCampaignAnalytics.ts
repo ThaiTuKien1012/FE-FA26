@@ -12,7 +12,9 @@ export function activeCampaign(layout?: ActiveLayout) {
 export function campaignMetrics(data: CampaignAnalytics) {
   const financial = data.revenueCoverage === 'COMPLETE';
   const clicksAvailable = data.interactionCoverage === 'COMPLETE' || data.interactionCoverage === 'PARTIAL';
+  const adds = data.totalAddToCartClicks;
   return {
+    addToCartClicks: clicksAvailable && adds !== null && Number.isSafeInteger(adds) && adds >= 0 ? adds : null,
     revenue: financial && Number.isFinite(data.storeRevenue) ? data.storeRevenue : null,
     orders: financial && Number.isSafeInteger(data.completedPaidOrders) ? data.completedPaidOrders : null,
     clicks: clicksAvailable && Number.isSafeInteger(data.totalClicks) ? data.totalClicks : null,

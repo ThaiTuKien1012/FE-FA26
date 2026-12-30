@@ -18,7 +18,7 @@ it('requires ACTIVE and accepts a valid id', () => {
 it('preserves independent financial and interaction coverage', () => {
   const data = { revenueCoverage: 'COMPLETE', storeRevenue: 90000000000, completedPaidOrders: 0,
     interactionCoverage: 'PARTIAL', totalClicks: 4 } as CampaignAnalytics;
-  expect(campaignMetrics(data)).toEqual({ revenue: data.storeRevenue, orders: 0, clicks: 4, interactionCoverage: 'PARTIAL' });
+  expect(campaignMetrics(data)).toEqual({ revenue: data.storeRevenue, orders: 0, clicks: 4, addToCartClicks: null, interactionCoverage: 'PARTIAL' });
   expect(campaignMetrics({ ...data, revenueCoverage: 'PARTIAL', interactionCoverage: 'COMPLETE' })).toMatchObject({ revenue: null, orders: null, clicks: 4 });
   expect(campaignMetrics({ ...data, storeRevenue: 0, interactionCoverage: 'UNAVAILABLE' })).toMatchObject({ revenue: 0, clicks: null });
 });
@@ -31,4 +31,15 @@ it('rejects a different campaign or an ended campaign', async () => {
       await expect(loadActiveAnalytics(1, new AbortController().signal)).rejects.toThrow();
     }
   } finally { mock.mockRestore(); }
+});
+
+it.each(['COMPLETE', 'PARTIAL'] as const)('validates add-to-cart clicks independently for %s interactions', interactionCoverage => {
+  const data = { interactionCoverage, revenueCoverage: 'UNAVAILABLE', totalClicks: 8 } as CampaignAnalytics;
+  for (const count of [0, 3]) {
+    expect(campaignMetrics({ ...data, totalAddToCartClicks: count }).addToCartClicks).toBe(count);
+  }
+  for (const count of [null, NaN, -1, 1.5, Infinity, Number.MAX_SAFE_INTEGER + 1]) {
+    expect(campaignMetrics({ ...data, totalAddToCartClicks: count }).addToCartClicks).toBeNull();
+  }
+  expect(campaignMetrics({ ...data, interactionCoverage: 'UNAVAILABLE', totalAddToCartClicks: 3 }).addToCartClicks).toBeNull();
 });
