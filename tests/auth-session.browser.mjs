@@ -920,7 +920,7 @@ try {
   await logoutMessage(first, { type: 'signed-out', notice: 'Signed out.' });
   assert.equal(await first.evaluate(`(async()=>${session}.getSnapshot().notice)()`), 'Signed out successfully.');
   assert.equal(await first.evaluate("document.querySelectorAll('[data-session-toast]').length"), 1);
-  assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(document.documentElement.clientWidth-r.right-16)<1&&r.top===16})()"), true);
+  assert.equal(await first.evaluate("(()=>{const r=document.querySelector('[data-session-toast]').getBoundingClientRect();return r.width<400&&r.left>innerWidth/2&&Math.abs(document.documentElement.clientWidth-r.right-16)<1&&r.top===84})()"), true);
   await capture(first, 'logout-storefront-toast');
   const storefrontLayout = await first.evaluate(storefrontBounds);
   await sleep(3000);

@@ -99,7 +99,7 @@ describe('F09/F10 API adapter', () => {
     await expect(api.addBundle('qa-store-b', '0', 'key')).rejects.toMatchObject({
       status: 409, code: 'BUNDLE_ADD_REJECTED', components,
     });
-    expect(customerErrorMessage({ status: 409, code: 'BUNDLE_ADD_REJECTED' })).toMatch(/No bundle products could be added/);
+    expect(customerErrorMessage({ status: 409, code: 'BUNDLE_ADD_REJECTED' })).toMatch(/No combo products could be added/);
     expect(customerErrorMessage({ status: 404 })).toMatch(/could not be found/);
     expect(customerErrorMessage({ status: 503 })).toMatch(/temporarily unavailable/);
   });
@@ -178,7 +178,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'bundle', bundleKey: 'key' });
     expect(state.getSnapshot().cart).toEqual(cart);
     expect(state.getSnapshot().components).toEqual([components[1]]);
-    expect(state.getSnapshot().message).toMatch(/No bundle products could be added/);
+    expect(state.getSnapshot().message).toMatch(/No combo products could be added/);
   });
 
   it('blocks double clicks and ignores responses after the Store/session scope ends', async () => {

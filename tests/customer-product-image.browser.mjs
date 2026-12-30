@@ -129,7 +129,7 @@ async function fixture({ requestId, request }) {
 }
 const decoded = selector => `(()=>{const images=[...document.querySelectorAll(${JSON.stringify(selector)})];return images.length>0&&images.every(i=>i.complete&&i.naturalWidth>0)})()`;
 const srcs = selector => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector)})].map(i=>i.getAttribute('src'))`);
-const fallback = '[role="img"][aria-label^="No image available"]';
+const fallback = `#fm-products [role="img"][aria-label="No image for ${STOREFRONT_PRODUCT.name}"]`;
 const shot = async name => {
   if (!process.env.PASPM_IMAGE_EVIDENCE) return;
   const data = await page.call('Page.captureScreenshot', { format: 'png' });
@@ -138,6 +138,14 @@ const shot = async name => {
 async function open(path) {
   await page.call('Page.navigate', { url: origin + path });
   await until(`location.pathname + location.search === ${JSON.stringify(path)}`, 'page ' + path);
+}
+// The Store page address now opens that Store's home; its product list is below the fold and loads lazily.
+async function openStore() {
+  const home = `/customer-home?store=${STOREFRONT_SLUG}`;
+  await page.call('Page.navigate', { url: origin + `/storefront?store=${STOREFRONT_SLUG}` });
+  await until(`location.pathname + location.search === ${JSON.stringify(home)}`, 'the Store page address opens the Store home');
+  await has(STOREFRONT_PRODUCT.name);
+  await page.evaluate('document.querySelector("#fm-products .fm-product").scrollIntoView({block:"center"})');
 }
 try {
   const pageUrl = await waitForDevToolsPage(profile);
@@ -163,8 +171,7 @@ try {
   await shot('storefront-home-product-image');
   checks.push('Customer home product card renders the relative upload URL');
 
-  await open(`/storefront?store=${STOREFRONT_SLUG}`);
-  await has(STOREFRONT_PRODUCT.name);
+  await openStore();
   await until(decoded('main img[alt="' + STOREFRONT_PRODUCT.name + '"]'), 'Store list image decoded');
   assert.ok((await srcs('main img[alt="' + STOREFRONT_PRODUCT.name + '"]')).every(src => src === managed(STOREFRONT_PRODUCT_ID)));
   await shot('storefront-list-product-image');
@@ -184,32 +191,31 @@ try {
   await signInThroughForm('END_CUSTOMER');
   await until(`location.pathname + location.search === ${JSON.stringify(`/cart?store=${STOREFRONT_SLUG}`)}`, 'back on the cart');
   await has('Mật ong nguyên chất');
-  await until(decoded('img[alt="Mật ong nguyên chất"]'), 'cart line image decoded');
-  assert.deepEqual(await srcs('img[alt="Mật ong nguyên chất"]'), [managed(RELATED_PRODUCT_ID)], 'Cart line uses the relative URL unchanged');
+  // The closed quick cart holds the same picture and never loads it, so only the cart page's lines are read.
+  const cartLineImage = '[aria-label="Items in your cart"] img[alt="Mật ong nguyên chất"]';
+  await until(decoded(cartLineImage), 'cart line image decoded');
+  assert.deepEqual(await srcs(cartLineImage), [managed(RELATED_PRODUCT_ID)], 'Cart line uses the relative URL unchanged');
   await shot('storefront-cart-line-image');
   checks.push('Full cart page renders the relative upload URL on the cart line');
   state.cart = false;
 
   // 2. A deleted/missing image falls back; an external absolute URL still works.
   state.imageMode = 'missing';
-  await open(`/storefront?store=${STOREFRONT_SLUG}`);
-  await has(STOREFRONT_PRODUCT.name);
+  await openStore();
   await until(`!!document.querySelector(${JSON.stringify(fallback)})`, 'fallback after a 404 image');
   assert.equal(await page.evaluate('document.querySelector("main img[alt=\\"' + STOREFRONT_PRODUCT.name + '\\"]")'), null, 'The broken picture is replaced, not left behind');
   await shot('storefront-list-image-404-fallback');
-  checks.push('A 404 image shows the "No image available" fallback');
+  checks.push('A 404 image shows the "No image for <product>" fallback');
 
   state.imageMode = 'external';
-  await open(`/storefront?store=${STOREFRONT_SLUG}`);
-  await has(STOREFRONT_PRODUCT.name);
+  await openStore();
   await until(decoded('main img[alt="' + STOREFRONT_PRODUCT.name + '"]'), 'external image decoded');
   assert.ok((await srcs('main img[alt="' + STOREFRONT_PRODUCT.name + '"]')).every(src => src.startsWith(origin + '/images/')));
   checks.push('An absolute external image URL still renders');
 
   // 3. No image at all.
   state.imageMode = 'none';
-  await open(`/storefront?store=${STOREFRONT_SLUG}`);
-  await has(STOREFRONT_PRODUCT.name);
+  await openStore();
   await until(`!!document.querySelector(${JSON.stringify(fallback)})`, 'fallback without an image');
   checks.push('A product without an image shows the fallback');
 

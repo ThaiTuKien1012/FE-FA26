@@ -45,7 +45,7 @@ class CDP {
   }
 }
 
-const stores = ['demo-a', 'demo-b'].map((storeSlug, index) => ({ storeSlug, name: `Demo Store ${index ? 'B' : 'A'}`, iconUrl: null, bannerUrl: null }));
+const stores = ['demo-a', 'demo-b'].map((storeSlug, index) => ({ storeSlug, name: `Demo Store ${index ? 'B' : 'A'}`, iconUrl: index ? null : '/fixture/logo.svg', bannerUrl: index ? null : '/fixture/banner.svg' }));
 const products = [
   { productId: 11, name: 'Bread from A', description: null, imageUrl: null, unit: 'loaf', sellingPrice: 42000, category: { categoryId: 1, name: 'Food' }, availability: 'AVAILABLE' },
   { productId: 22, name: 'Milk from B', description: null, imageUrl: null, unit: 'item', sellingPrice: 21000, category: { categoryId: 1, name: 'Food' }, availability: 'AVAILABLE' },
@@ -54,6 +54,7 @@ const unexpected = [];
 const checkoutPath = '/api/storefront/demo-a/checkout';
 let expiresAt = new Date(Date.now() + 15 * 60_000).toISOString();
 const orderWrites = [], attemptWrites = [];
+let brokenQr = false;
 let cartUnavailable = false;
 let failQuote = true, transferEnabled = true, orderMethod = 'PAY_AT_PICKUP', attempt = false;
 let paymentStatus = 'UNPAID', paymentUnavailable = false;
@@ -80,8 +81,10 @@ async function until(expression, label) {
 }
 async function respond({ requestId, request }) {
   const url = new URL(request.url);
-  if (url.href === 'https://qr.sepay.vn/img?fixture') return page.call('Fetch.fulfillRequest', {
-    requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }],
+  const qr = url.href === 'https://qr.sepay.vn/img?fixture';
+  if (qr && brokenQr) return page.call('Fetch.fulfillRequest', { requestId, responseCode: 404 });
+  if (qr || ['/fixture/logo.svg', '/fixture/banner.svg'].includes(url.pathname)) return page.call('Fetch.fulfillRequest', {
+    requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }, { name: 'Access-Control-Allow-Origin', value: '*' }],
     body: Buffer.from('<svg xmlns="http://www.w3.org/2000/svg" width="180" height="180"><rect width="180" height="180" fill="black"/></svg>').toString('base64'),
   });
   if (!url.pathname.startsWith('/api/')) return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
@@ -182,6 +185,10 @@ try {
   await page.evaluate('history.pushState({}, "", "/cart"); window.dispatchEvent(new PopStateEvent("popstate"))');
   await until('location.pathname === "/cart" && document.querySelector(".customer-carts-overview")?.innerText.includes("Bread from A")', 'all carts page');
   assert.equal(await page.evaluate('document.querySelector(".customer-carts-overview").innerText.includes("Milk from B")'), true);
+  await until(`document.querySelector('.customer-carts-overview:not(.is-compact) img[src="/fixture/logo.svg"]')?.naturalWidth === 180`, 'signed-in carts display the Store logo');
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('.customer-carts-overview:not(.is-compact) .customer-carts-store')].map(store =>
+    [...store.querySelectorAll('img[src^="/fixture/"]')].map(img => img.alt).sort())`),
+    [['Logo for Demo Store A'], []], 'only the logo, on the correct Store');
   await page.evaluate('document.querySelector(".customer-carts-store button").click()');
   await until('location.pathname + location.search === "/cart?store=demo-a" && document.querySelector(".customer-cart-items")?.innerText.includes("Bread from A")', 'Store A cart editor');
   assert.equal(await page.evaluate('document.querySelector(".customer-cart-items").innerText.includes("Milk from B")'), false);
@@ -234,13 +241,28 @@ try {
   assert.equal(await page.evaluate('document.querySelectorAll(".customer-checkout-methods input:disabled").length'), 2);
   await page.evaluate(`${confirm}.click()`);
   await until('document.querySelector(".customer-transfer-instructions img")?.naturalWidth === 180', 'order displays backend QR');
+  // The reference equals the transfer content here, so it is shown once; the QR can be saved as a file.
+  assert.equal(await page.evaluate('document.querySelector(".customer-transfer").innerText.split("TEST-SEPAY-17").length - 1'), 1);
+  assert.equal(await page.evaluate('document.querySelector(".customer-transfer").innerText.includes("Transfer reference")'), false);
+  await page.evaluate('HTMLAnchorElement.prototype.click = function () { window.savedQr = [this.download, this.href.slice(0, 5)]; }');
+  await page.evaluate('[...document.querySelectorAll(".customer-transfer button")].find(button => button.innerText.trim() === "Download QR").click()');
+  await until('document.querySelector(".customer-transfer")?.innerText.includes("QR picture downloaded.")', 'QR picture is saved');
+  assert.deepEqual(await page.evaluate('window.savedQr'), ['order-17-qr.png', 'blob:']);
   assert.deepEqual(orderWrites[1], orderWrites[2]);
   assert.ok(orderWrites[1].key);
   assert.deepEqual(attemptWrites, [null]);
+  brokenQr = true;
   await page.evaluate('window.beforeSePayReload = true');
   await page.call('Page.reload');
   await until('!window.beforeSePayReload && document.querySelector(".customer-transfer-instructions")?.innerText.includes("TEST-SEPAY-17")', 'reload restores transfer instructions');
   assert.equal(attemptWrites.length, 1);
+  await until(`document.querySelector('.customer-transfer-instructions')?.innerText.includes('Transfer manually using the details below.')`, 'broken QR has manual instructions');
+  const manual = await page.evaluate('document.querySelector(".customer-transfer-instructions").innerText');
+  for (const detail of ['84.000', 'TEST-SEPAY-17', 'TEST', '000123', 'Fixture Store']) assert.ok(manual.includes(detail), detail);
+  assert.equal(await page.evaluate('document.querySelector(".customer-transfer-bank dd").textContent'), 'TEST');
+  assert.equal(manual.includes('Download QR'), false);
+  assert.equal(await page.evaluate('document.querySelectorAll(".customer-transfer-instructions img").length'), 0);
+  brokenQr = false;
   paymentUnavailable = true;
   await until("(() => { const button = document.querySelector('.customer-transfer button'); if (!button || button.disabled) return false; button.click(); return true; })()", 'refresh transfer status');
   await until('document.querySelector(".customer-transfer [role=alert]")?.innerText.includes("unavailable")', 'SePay disabled hides payment instructions');

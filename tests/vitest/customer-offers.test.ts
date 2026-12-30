@@ -3,8 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Placement, PromotionOffer, StoreProduct } from '../../src/features/customer/customer.types';
 import { homePrioritySections } from '../../src/features/customer/customerHomeModel';
-import { customerBundleOffer, customerBundlePrice } from '../../src/features/customer/customerMoney';
-import { CustomerHomeBundleCards } from '../../src/features/customer/components/CustomerHomeBundleCards';
+import { customerBundleOffer, customerBundlePrice, customerOfferLabel } from '../../src/features/customer/customerMoney';
 import { ProductCard } from '../../src/features/customer/components/CustomerCommerce';
 import { CustomerOfferDetails } from '../../src/features/customer/components/CustomerOfferDetails';
 import { CustomerComboCard, CustomerFeaturedBanners, CustomerSuggestionItem } from '../../src/features/customer/components/CustomerPlacementModules';
@@ -18,22 +17,53 @@ const bundle = (products: StoreProduct[], promotion?: PromotionOffer): Placement
 const text = (html: string) => html.replace(/<[^>]+>/g, ' ').replace(/\u00a0/g, ' ').replace(/\s+/g, ' ');
 const nothing = () => undefined;
 
+// Cards (PO decision 29/12/2026): new price, old price struck through, a short label and the warm card.
+// The discount amount and the offer period stay on the product and combo pages.
 function expectOffer(html: string) {
   const visible = text(html);
   expect(visible).toContain('24.800 ₫');
-  expect(visible).toMatch(/Standard price 31\.000 ₫/);
-  expect(visible).toMatch(/Discount −6\.200 ₫/);
-  // Vietnam time, whatever the browser time zone is.
-  expect(visible).toContain('25/12/2026 00:00 – 31/12/2026 23:59 (Vietnam time)');
+  expect(html.replace(/\u00a0/g, ' ')).toContain('<s>31.000 ₫</s>');
+  expect(visible).toContain('-20%');
+  expect(visible).not.toMatch(/Offer period|Vietnam time/);
 }
 function expectStandardOnly(html: string) {
   const visible = text(html);
   expect(visible).toContain('31.000 ₫');
-  expect(visible).not.toMatch(/Standard price|Discount|Vietnam time/);
+  expect(html).not.toMatch(/<s>|customer-card-tag|is-offer|data-offer/);
+  expect(visible).not.toMatch(/-\d+%|Offer period|Vietnam time/);
 }
 
 describe('customer offers (FR-09.6)', () => {
-  it('shows the standard price, discount, promotional price and period of a product offer', () => {
+  it('shows the standard price, discount, promotional price and period on the product page', () => {
+    const visible = text(renderToStaticMarkup(createElement(CustomerOfferDetails, { offer })));
+    expect(visible).toMatch(/Standard price 31\.000 ₫/);
+    expect(visible).toMatch(/Discount −6\.200 ₫/);
+    // Vietnam time, whatever the browser time zone is.
+    expect(visible).toContain('25/12/2026 00:00 – 31/12/2026 23:59 (Vietnam time)');
+  });
+
+  it('labels an offer with a whole percentage, or with the amount when that rounds to 0%', () => {
+    expect(customerOfferLabel(offer)).toBe('-20%');
+    expect(customerOfferLabel({ ...offer, referencePrice: 300000, promotionalPrice: 255000, discountAmount: 45000 })).toBe('-15%');
+    expect(customerOfferLabel({ ...offer, referencePrice: 1000000, promotionalPrice: 996000, discountAmount: 4000 }).replace(/\u00a0/g, ' ')).toBe('-4.000 ₫');
+  });
+
+  for (const kind of ['product', 'combo']) {
+    it(`reserves -100% for a free ${kind}`, () => {
+      const render = (promotionalPrice: number) => {
+        const promotion = { ...offer, promotionalPrice, discountAmount: 31000 - promotionalPrice };
+        return text(renderToStaticMarkup(kind === 'product'
+          ? createElement(ProductCard, { product: product(1, { promotion }), quantity: 0, onOpen: nothing })
+          : createElement(CustomerComboCard, { storeSlug: 's', blocked: false, onAdd: nothing, onOpen: nothing,
+            onProduct: nothing, placement: bundle([product(1, { sellingPrice: 15000 }), product(2, { sellingPrice: 16000 })], promotion) })));
+      };
+      expect(render(0)).toContain('-100%');
+      expect(render(150)).toContain('-30.850 ₫');
+      expect(render(150)).not.toContain('-100%');
+    });
+  }
+
+  it('shows the new price, the old price and the label on product cards with an offer', () => {
     const card = (item: StoreProduct) => renderToStaticMarkup(createElement(ProductCard, { product: item, quantity: 0, onOpen: nothing }));
     const banner = (item: StoreProduct) => renderToStaticMarkup(createElement(CustomerFeaturedBanners, { storeSlug: 's', onProduct: nothing,
       products: [{ product: item, placement: { ...bundle([item]), type: 'BANNER' } }] }));
@@ -41,19 +71,27 @@ describe('customer offers (FR-09.6)', () => {
       placement: { ...bundle([item]), type: 'CROSS_SELL' }, blocked: false, onAdd: nothing, onProduct: nothing }));
     for (const render of [card, banner, suggestion]) {
       expectOffer(render(product(1, { promotion: offer })));
+      expect(render(product(1, { promotion: offer }))).toContain('is-offer');
       expectStandardOnly(render(product(1)));
     }
   });
 
-  it('shows the same values for a bundle offer, on Home and on the bundle card', () => {
+  it('shows a bundle offer on the combo card, which stays white', () => {
     const items = [product(1, { sellingPrice: 15000 }), product(2, { sellingPrice: 16000 })];
-    const home = (placement: Placement) => renderToStaticMarkup(createElement(CustomerHomeBundleCards, { user: null, onBundle: nothing, onProduct: nothing,
-      bundles: [{ store: STOREFRONT_STORE, home: { store: STOREFRONT_STORE, campaignName: null, fallbackType: null, catalog: [], zones: [{ name: 'BUNDLE', placements: [placement] }] } }] }));
     const card = (placement: Placement) => renderToStaticMarkup(createElement(CustomerComboCard, { storeSlug: 's', placement, blocked: false, onAdd: nothing, onOpen: nothing, onProduct: nothing }));
-    for (const render of [home, card]) {
-      expectOffer(render(bundle(items, offer)));
-      expectStandardOnly(render(bundle(items)));
-    }
+    expectOffer(card(bundle(items, offer)));
+    expect(card(bundle(items, offer))).not.toContain('is-offer');
+    expectStandardOnly(card(bundle(items)));
+  });
+
+  it('names every product of a combo and writes 1 × only for products the add puts in the cart', () => {
+    const visible = text(renderToStaticMarkup(createElement(CustomerComboCard, { storeSlug: 's', blocked: false, onAdd: nothing, onOpen: nothing, onProduct: nothing,
+      placement: bundle([product(1), product(2), product(3, { availability: 'OUT_OF_STOCK' })]) })));
+    expect(visible).toContain('Product 1 + Product 2 + Product 3');
+    expect(visible).not.toContain('more');
+    expect(visible).toContain('1 × Product 1');
+    expect(visible).toContain('1 × Product 2');
+    expect(visible).not.toContain('1 × Product 3');
   });
 
   it('does not promise a bundle offer that cannot apply because an item is out of stock', () => {

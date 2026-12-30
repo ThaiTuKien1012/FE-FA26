@@ -1,7 +1,7 @@
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, Store as StoreIcon, Tag } from 'lucide-react';
+import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, SearchX, Store as StoreIcon, Tag } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
@@ -10,12 +10,13 @@ import { homeCategories, homePrioritySections, matchingProductNames, type HomePr
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
+import { peekSearch } from '../customerSearchHandoff';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
+import { CustomerProductRow } from './CustomerProductRow';
 import { CustomerStoreLogo } from './CustomerStoreLogo';
-import { homeBundlePlacements } from './CustomerHomeBundles';
-import { CustomerHomeBundleCards } from './CustomerHomeBundleCards';
+import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { ProductImage, StoreImage } from './CustomerMedia';
@@ -26,6 +27,25 @@ import '../customer-freshora.css';
 
 type Props = CustomerNavigation & { initialStoreSlug?: string | null; onSelectStore: (storeSlug: string) => void; onProduct: (storeSlug: string, productId: number, source?: InteractionSource) => void; onBundle: (storeSlug: string, blockNo: number, source?: InteractionSource) => void; onCartForStore: (storeSlug: string | null) => void };
 const scrollTo = (id: string) => document.getElementById(id)?.scrollIntoView({ behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth', block: 'start' });
+
+const revealSuggestionFocus = (node: HTMLElement) =>
+  node.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+
+// A refresh or a scroll can move the focused Add button out of view between keystrokes.
+// Enter activates a button on key down, Space on key up, so both events are guarded.
+function guardSuggestionAdd(event: KeyboardEvent<HTMLElement>) {
+  const button = event.target;
+  if ((event.key !== 'Enter' && event.key !== ' ') || !(button instanceof HTMLButtonElement) || !button.matches('.fm-add-cart')) return;
+  const rect = button.getBoundingClientRect();
+  const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  if (!button.contains(hit)) {
+    event.preventDefault();
+    button.dataset.unseen = '';
+    revealSuggestionFocus(button);
+  } else if (event.repeat || (event.type === 'keyup' && 'unseen' in button.dataset)) event.preventDefault();
+  // The press that only revealed the button must not add on release.
+  if (event.type === 'keyup') delete button.dataset.unseen;
+}
 
 export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, onProduct, onBundle, onCart, onCartForStore, initialStoreSlug, onSelectStore }: Props) {
   const home = useCustomerHome(initialStoreSlug);
@@ -41,6 +61,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     const timeout = window.setTimeout(() => setAddedProduct(null), 8000);
     return () => window.clearTimeout(timeout);
   }, [addedProduct]);
+  // A search typed on another page opens here; show its results once the products are in.
+  const searchedElsewhere = useRef(peekSearch() !== '');
+  useEffect(() => {
+    if (!model || !searchedElsewhere.current) return;
+    searchedElsewhere.current = false;
+    scrollTo('fm-products');
+  }, [model]);
 
   const stores = model?.stores ?? [];
   const selectedStoreSlug = home.selectedStoreSlug;
@@ -65,37 +92,71 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
   const personalised = selectedHome?.home?.personalisation && (!user || user.role === 'End-Customer');
   const suggestions = useSuggestions(personalised ? selectedStoreSlug ?? undefined : undefined, user, cart.cart);
-  const toggleSuggestions = useRef<HTMLButtonElement>(null);
-  const keepSuggestionFocus = useCallback((node: HTMLDivElement | null) => () => {
-    if (node?.contains(document.activeElement)) toggleSuggestions.current?.focus({ preventScroll: true });
+  // The on/off link moves between places; after a click it takes the focus back where it appears.
+  const focusToggle = useRef(false);
+  const toggleRef = useCallback((node: HTMLButtonElement | null) => {
+    if (!node || !focusToggle.current || document.activeElement !== document.body) return;
+    focusToggle.current = false;
+    node.focus({ preventScroll: true });
   }, []);
+  useEffect(() => { if (suggestions.data) focusToggle.current = false; }, [suggestions.data]);
+  const toggleLink = <button type="button" className="customer-suggestion-link" ref={toggleRef} onClick={() => { focusToggle.current = true; suggestions.toggle(); }}>
+    {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
+  </button>;
+  // Enter, Space and screen readers press a button with a click count of 0; a mouse or a finger counts 1 or more.
+  const byKeyboard = useRef(true);
+  const suggestionKeys = (event: KeyboardEvent<HTMLElement>) => { byKeyboard.current = true; guardSuggestionAdd(event); };
+  // Capture the row before React removes the card. Other rows are never Add targets.
+  const keepSuggestionFocus = useCallback((card: HTMLDivElement | null) => () => {
+    // After a mouse or finger press, neither the focus nor the page moves.
+    if (!byKeyboard.current || !card?.contains(document.activeElement)) return;
+    const row = card.parentElement;
+    const section = card.closest('section');
+    if (!row || !section) return;
+    const index = Array.from(row.children).indexOf(card);
+    const headings: HTMLElement[] = [];
+    for (let next = section.nextElementSibling; next; next = next.nextElementSibling) {
+      const heading = next.querySelector('h2');
+      if (heading) headings.push(heading);
+    }
+    queueMicrotask(() => {
+      if (document.activeElement !== document.body) return;
+      const buttons = row.isConnected ? row.querySelectorAll<HTMLButtonElement>('.fm-add-cart:not(:disabled)') : [];
+      const target = buttons[Math.min(index, buttons.length - 1)] ?? headings.find(node => node.getClientRects().length);
+      if (!target) return;
+      if (target.tagName === 'H2') target.tabIndex = -1;
+      target.focus({ preventScroll: true });
+      revealSuggestionFocus(target);
+    });
+  }, []);
+  const hasForYou = Boolean(suggestions.data?.forYou.length);
   const suggestionSection = (title: string, type: 'FOR_YOU' | 'BUY_AGAIN', rows?: Suggestion[]) => {
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
-    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title}>
-      <div className="freshora-section-heading"><h2>{title}</h2></div>
-      <div className="fm-products-grid customer-product-grid freshora-products-grid">
+    const withToggle = type === (hasForYou ? 'FOR_YOU' : 'BUY_AGAIN');
+    return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={suggestionKeys} onKeyUp={suggestionKeys} onClickCapture={event => { byKeyboard.current = event.detail === 0; }}>
+      <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2>{withToggle && toggleLink}</div>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };
           const source = row.interactionKey ? { storeSlug, placementType: type, productId: product.productId,
             interactionKey: row.interactionKey } : undefined;
-          return <div key={product.productId} ref={keepSuggestionFocus}>
-            <ProductCard product={product} blocked={cart.blocked} iconOnlyAdd english showQuantityBadge={false}
+          return <div className="freshora-catalog-product" data-suggestion={product.productId} key={product.productId} ref={keepSuggestionFocus}>
+            <ProductCard product={product} note={row.reason} blocked={cart.blocked} keepFocusable iconOnlyAdd english showQuantityBadge={false}
               quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
               onOpen={() => { recordCustomerInteraction(user, 'CLICK', source); onProduct(storeSlug, product.productId, source); }}
-              onAdd={() => {
-                const card = document.activeElement?.closest('article')?.parentElement;
-                const neighbor = card?.nextElementSibling ?? card?.previousElementSibling;
-                (neighbor?.querySelector('button') ?? toggleSuggestions.current)?.focus({ preventScroll: true });
-                addProduct(product, source);
-              }} />
-            <p style={{ fontSize: '0.9rem', color: '#24563b', margin: '0.6rem 0' }}>{row.reason}</p>
+              onAdd={() => addProduct(product, source)} />
           </div>;
         })}
-      </div>
+      </CustomerProductRow>
     </section>;
   };
   const prioritySections = homePrioritySections(selectedHome);
+  // A Store whose products or home layout did not load is an error, not an empty Store.
+  const productsFailed = Boolean(selectedHome && !selectedHome.page);
+  const sectionsFailed = Boolean(selectedHome && !selectedHome.home);
+  const cartProblem = cart.message === 'Cart updated.' ? '' : cart.message;
+  const [problemDismissed, setProblemDismissed] = useState(false);
+  useEffect(() => { if (!cartProblem) setProblemDismissed(false); }, [cartProblem]);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
   const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
   const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>
@@ -123,10 +184,16 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   }));
 
   return <div className="customer-shopping customer-home freshora-home" lang="en">
-    {addedProduct && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
+    {cartProblem && !problemDismissed && <div className="customer-cart-problem" role="alert">
+      <p>{cartProblem}</p>
+      {cart.signInRequired ? <button type="button" onClick={onLogin}>Sign in</button>
+        : cart.needsReload && !cart.pending && <button type="button" onClick={() => void cart.load()}>Reload cart</button>}
+      <button type="button" aria-label="Dismiss message" onClick={() => setProblemDismissed(true)}><X size={18} aria-hidden="true" /></button>
+    </div>}
+    {addedProduct && !cartProblem && <CustomerAddNotice name={addedProduct.product.name} imageUrl={addedProduct.product.imageUrl} storeName={addedProduct.product.storeName} quantity={1} onDismiss={() => setAddedProduct(null)} onCart={() => onCartForStore(addedProduct.product.storeSlug)} />}
     <a className="customer-skip" href="#fm-main">Skip to main content</a>
-    <CustomerHeader brandVariant="homepage" query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} cartCount={selectedStoreSlug ? cart.count : null}
-      openCart={openQuickCart} onLogin={onLogin} onHome={onHome} showSignInLabel user={user} onProfile={onProfile} onLogout={onLogout}
+    <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} storeSlug={selectedStoreSlug} stores={stores} onStore={selectStore} cartCount={selectedStoreSlug ? cart.count : null}
+      openCart={openQuickCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout}
       menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} searchSuggestions={searchMatches}
       onSuggestionSelect={suggestion => { const [slug, id] = suggestion.key.split('/'); onProduct(slug, Number(id)); }} english />
     <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label="Main navigation">
@@ -144,7 +211,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             </div>
           </div>}
         </div>
-        <a className="freshora-hot-sale-link" href="#fm-products" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>
+        {prioritySections.some(section => section.type === 'PROMOTION') && <a className="freshora-hot-sale-link" href="#fm-promotions" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Hot Deals</a>}
         {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setStoreMenuOpen(false); setCategoryMenuOpen(false); }}>Combos</a>}
         <div className="freshora-store-menu-wrap">
           <button type="button" className={storeMenuOpen ? 'is-active' : ''} aria-expanded={storeMenuOpen} aria-controls="freshora-store-menu" onClick={() => { setStoreMenuOpen(open => !open); setCategoryMenuOpen(false); }}>Stores</button>
@@ -180,31 +247,25 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
-        {prioritySections.map(section => <section key={section.type} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
-          <div className="freshora-section-heading"><h2>{section.title}</h2></div>
-          <div className="fm-products-grid customer-product-grid freshora-products-grid">{section.products.map(homeCard)}</div>
+        {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">We could not load this store’s offers and picks. <button type="button" disabled={home.loading} onClick={home.reload}>Try again</button></div>}
+        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
+        {personalised && !suggestions.enabled && <div className={`${containerClass} freshora-shell customer-suggestion-off`}>{toggleLink}</div>}
+        {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
+          <CustomerProductRow key={selectedStoreSlug} title={section.title} heading={<h2>{section.title}</h2>} count={section.products.length}>{section.products.map(homeCard)}</CustomerProductRow>
         </section>)}
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
-          <div className="freshora-section-heading"><div><h2 id="fm-banner-title">Featured products</h2></div>
-          </div>
-          {cart.message && cart.message !== 'Cart updated.' && <p className="freshora-cart-message" role="alert">{cart.message}</p>}
-          <div className="fm-products-grid customer-product-grid freshora-products-grid freshora-hot-grid">{banners.map(hotCard)}</div>
+          <CustomerProductRow key={selectedStoreSlug} title="Featured products" heading={<h2 id="fm-banner-title">Featured products</h2>} count={banners.length}>{banners.map(hotCard)}</CustomerProductRow>
         </section>}
-        {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
-        {personalised && <div className={`${containerClass} freshora-shell`}>
-          <button type="button" style={{ textDecoration: 'underline', paddingBlock: '0.6rem' }} ref={toggleSuggestions} onClick={suggestions.toggle}>
-            {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
-          </button>
-        </div>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
           <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
           <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src={defaultStoreImage(selectedStore?.industry)} alt="" loading="lazy" /></div>
-            <CustomerHomeBundleCards bundles={bundles} user={user} onBundle={onBundle} onProduct={onProduct} />
+            <CustomerHomeBundles bundles={bundles} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}
         {suggestionSection('Buy again', 'BUY_AGAIN', suggestions.data?.buyAgain)}
-        <section id="fm-products"  className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
-          <div className="freshora-section-heading"><div><h2 id="fm-products-title">Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div><button onClick={() => { home.reset(); scrollTo('fm-products'); }}>View all <ArrowRight size={17} /></button></div>
+        <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
+          <div className="freshora-section-heading"><div><h2 id="fm-products-title" tabIndex={-1}>Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
+          {productsFailed ? <div className="customer-empty-state" role="alert"><h3>Could not load the products</h3><button type="button" className="customer-button" disabled={home.loading} onClick={home.reload}>Try again</button></div> : <>
           <div className="catalog-toolbar">
             <span className="catalog-result-count" aria-live="polite">{filtered.length} {filtered.length === 1 ? 'product' : 'products'}</span>
             <div className="catalog-toolbar-controls">
@@ -235,12 +296,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <button type="button" onClick={home.reset}>Clear filters <X size={13} aria-hidden="true" /></button>
           </div>}
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
-          {!filtered.length && <div className="customer-empty-state"><h3>{home.products.length === 0 ? 'No products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
+          {!filtered.length && <div className="customer-empty-state"><span className="customer-empty-icon"><SearchX size={24} aria-hidden="true" /></span><h3>{home.products.length === 0 ? 'No products yet' : 'No products found'}</h3><button className="customer-button" onClick={home.reset}>Browse all products</button></div>}
           {home.totalPages > 1 && <nav className="customer-home-pagination" aria-label="Product pages">
             <button disabled={home.page === 1} onClick={() => home.setPage(home.page - 1)} aria-label="Previous page"><ArrowLeft size={17} /> Previous</button>
             <span aria-live="polite">Page {home.page} of {home.totalPages}</span>
             <button disabled={home.page === home.totalPages} onClick={() => home.setPage(home.page + 1)} aria-label="Next page">Next <ArrowRight size={17} /></button>
           </nav>}
+          </>}
         </section>
         <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
         <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">

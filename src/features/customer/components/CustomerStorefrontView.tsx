@@ -48,7 +48,7 @@ export function CustomerStorefrontView(props: Props) {
   return <div className="customer-shopping customer-storefront" lang="en">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
-      <CustomerHeader query="" cartCount={null} openCart={props.onCart} showSignInLabel english {...props} />
+      <CustomerHeader {...props} storeSlug={null} stores={stores.data ?? []} cartCount={null} openCart={props.onCart} />
       <main id="shop-main" className={`${containerClass} py-9`}>
         <SectionHeading id="shop-stores-title" title="Explore stores" />
         {stores.loading && <p role="status">Đang tải cửa hàng…</p>}
@@ -147,7 +147,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
     <CustomerHeader {...navigation} query={query} setQuery={store ? setQuery : undefined}
       onSearch={() => { setSearch(query.trim()); setPage(0); document.getElementById('shop-products')?.scrollIntoView(); }}
       searchSuggestions={searchMatches} onSuggestionSelect={suggestion => onProduct(Number(suggestion.key))}
-      cartCount={cart.count} openCart={store ? openCart : undefined} english showSignInLabel />
+      storeSlug={storeSlug} stores={stores} onStore={onStore} cartCount={cart.count} openCart={store ? openCart : undefined} />
     {store && <nav className="customer-store-primary-nav" aria-label="Store navigation"><div className={containerClass}>
       <button type="button" onClick={navigation.onHome}>Home</button>
       <details className="customer-store-category-menu"><summary>Categories <ChevronDown size={15} aria-hidden="true" /></summary>
@@ -231,12 +231,15 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
                 className="customer-store-filter-select">
                 <option value="name">Name A–Z</option><option value="price-asc">Price: low to high</option><option value="price-desc">Price: high to low</option>
               </select>
-              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Clear search</button>}
+              {search && !(products.data && !visible.length) && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="customer-store-clear">Clear search</button>}
             </div>
             {search && <p className="customer-store-search-note">Results for “{search}”</p>}
             {products.loading && <p role="status">Loading products…</p>}
             {products.error && <StoreMessage text={products.error.message} retry={products.reload} />}
-            {products.data && !visible.length && <p role="status" className="flex items-center gap-2 rounded-xl bg-white p-6"><Package size={20} />No products found.</p>}
+            {products.data && !visible.length && <div className="flex flex-col items-center gap-3 rounded-xl bg-white p-8 text-center text-[#06494d]">
+              <Package size={24} aria-hidden="true" /><p role="status">No products found.</p>
+              {search && <button onClick={() => { setQuery(''); setSearch(''); setPage(0); }} className="min-h-11 rounded-[10px] bg-[#bdf078] px-4 text-sm font-bold">Clear search</button>}
+            </div>}
             <div className="storefront-product-grid customer-product-grid">{visible.map(card)}</div>
             {products.data && (page > 0 || products.data.totalElements > products.data.pageSize) &&
               <nav aria-label="Product pages" className="customer-store-pagination">
@@ -257,6 +260,6 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
 export function StoreMessage({ text, retry }: { text: string; retry?: () => void }) {
   return <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e2ebe5] bg-white p-5">
     <p className="text-[#436858]">{text}</p>
-    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Thử lại</button>}
+    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Try again</button>}
   </div>;
 }

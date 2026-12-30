@@ -24,9 +24,9 @@
 .fm-cart-dialog-body{min-height:0;max-height:min(52dvh,480px);overflow-y:auto;padding:0 24px 9px;overscroll-behavior:contain}
 .fm-cart-dialog-footer{flex:none;padding:17px 24px 22px;border-top:1px solid #e8eee8;background:#fff}
 .fm-cart-dialog-subtotal{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin-bottom:16px;font-size:14px}
-.fm-cart-dialog-subtotal strong{color:#087f74;font-size:21px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
-.fm-cart-dialog-full-cart{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;border-radius:12px;background:#087f74;color:#fff;font-size:14px;font-weight:700;transition:background .2s ease}
-.fm-cart-dialog-full-cart:hover,.fm-cart-dialog-full-cart:focus-visible{background:#05695f}
+.fm-cart-dialog-subtotal strong{color:#06494d;font-size:21px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
+.fm-cart-dialog-full-cart{display:flex;align-items:center;justify-content:center;gap:12px;width:100%;min-height:48px;border-radius:12px;background:#06494d;color:#fff;font-size:14px;font-weight:700;transition:background .2s ease}
+.fm-cart-dialog-full-cart:hover,.fm-cart-dialog-full-cart:focus-visible{background:#04373a}
 .customer-shopping .fm-cart-dialog .fm-cart-content-compact>ul.customer-cart-lines>li.customer-cart-line{display:grid;gap:11px;padding:14px 0;border-bottom:1px solid #edf1ec}
 .customer-shopping .fm-cart-dialog .fm-cart-content-compact>ul.customer-cart-lines>li.customer-cart-line:first-child{padding-top:4px}
 .fm-cart-dialog .customer-cart-line-product{display:flex;align-items:center;gap:15px;min-width:0}
@@ -37,11 +37,11 @@
 .fm-cart-dialog .customer-cart-line-info p:not(:first-child){margin-top:4px;color:#74877e;font-size:12px}
 .customer-shopping .fm-cart-dialog .customer-cart-line-actions{display:flex;align-items:center;gap:9px;width:auto;margin-left:99px;padding-left:0}
 .customer-shopping .fm-cart-dialog .fm-cart-content-compact>ul.customer-cart-lines>li.customer-cart-line>.customer-cart-line-actions{justify-content:flex-start}
-.fm-cart-dialog .customer-cart-quantity{display:flex;align-items:center;border:1px solid #dce8dc;border-radius:10px}
-.fm-cart-dialog .customer-cart-quantity button{display:grid;place-items:center;width:40px;height:40px;color:#166b63}
+.fm-cart-dialog .customer-cart-quantity{display:flex;flex:none;align-items:center;border:1px solid #dce8dc;border-radius:10px}
+.fm-cart-dialog .customer-cart-quantity button{display:grid;flex:none;place-items:center;width:44px;height:44px;color:#166b63}
 .fm-cart-dialog .customer-cart-quantity button:disabled{color:#a9b9ae}
 .fm-cart-dialog .customer-cart-quantity span{min-width:27px;text-align:center;font-size:13px;font-weight:700;font-variant-numeric:tabular-nums}
-.fm-cart-dialog .customer-cart-remove{display:grid;place-items:center;width:40px;height:40px;border-radius:9px;color:#80938a}
+.fm-cart-dialog .customer-cart-remove{display:grid;place-items:center;width:44px;height:44px;border-radius:9px;color:#80938a}
 .fm-cart-dialog .customer-cart-remove:hover,.fm-cart-dialog .customer-cart-remove:focus-visible{background:#fff2ed;color:#b64d3e}
 .fm-cart-dialog .customer-cart-line-total{margin-left:auto;color:#145653;font-size:14px;font-weight:750;font-variant-numeric:tabular-nums;white-space:nowrap}
 .fm-cart-dialog .customer-cart-clear-row{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;margin-top:7px;padding-top:0;border-top:0}
@@ -49,7 +49,7 @@
 .fm-cart-dialog .customer-cart-clear-button{display:inline-flex;align-items:center;gap:7px;min-height:38px;margin-left:auto;padding:5px 9px;border-radius:8px;color:#72867c;font-size:12px}
 .fm-cart-dialog .customer-cart-clear-button:hover,.fm-cart-dialog .customer-cart-clear-button:focus-visible{color:#a44c3a;background:#fff3ef}
 .fm-cart-dialog .customer-cart-empty{padding:28px 12px 36px}
-.fm-cart-dialog .customer-cart-empty>span{width:68px;height:68px}
+.fm-cart-dialog .customer-cart-empty>span{width:48px;height:48px}
 .fm-cart-dialog .customer-cart-empty h3{font-size:18px}
 @media(max-width:580px){
   .fm-cart-dialog{width:calc(100% - 20px);max-height:calc(100dvh - 20px);border-radius:18px}

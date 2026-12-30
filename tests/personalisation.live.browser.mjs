@@ -21,17 +21,56 @@ try {
     await page.goto(site.origin + '/product/' + id + '?store=' + store);
     await page.waitForFunction(({ store, id }) =>
       JSON.parse(sessionStorage.getItem('paspm.views.v1'))?.stores[store]?.[0]?.id === id, { store, id });
-    await page.goto(home);
+    // Exercise the live layout and its opposite, changing only the Featured zone.
     const section = page.locator('section[aria-label="For you"]');
-    await section.waitFor();
-    assert.match(await section.innerText(), /Bought together with Cà phê đen/);
-    assert(await section.evaluate(node => {
-      const banner = document.querySelector('#fm-banner') ?? document.querySelector('.freshora-hero');
-      return node.parentElement === document.querySelector('main') &&
-        !!(banner.compareDocumentPosition(node) & Node.DOCUMENT_POSITION_FOLLOWING) &&
-        !!(node.compareDocumentPosition(document.querySelector('#fm-products')) & Node.DOCUMENT_POSITION_FOLLOWING);
-    }), 'For you belongs in main after the banner and before the catalogue');
-    assert(await section.evaluate(node => node.getBoundingClientRect().right <= window.innerWidth));
+    const checkOrder = async featured => {
+      await section.waitFor();
+      assert.match(await section.innerText(), /Bought together with Cà phê đen/);
+      assert.equal(await page.locator('#fm-banner').count(), featured ? 1 : 0);
+      assert(await section.evaluate(node => {
+        const main = document.querySelector('main');
+        const hero = main.querySelector('.freshora-hero');
+        const banner = main.querySelector('#fm-banner');
+        const catalogue = main.querySelector('#fm-products');
+        return node.parentElement === main && hero.nextElementSibling === node &&
+          (!banner || !!(node.compareDocumentPosition(banner) & Node.DOCUMENT_POSITION_FOLLOWING)) &&
+          !!(node.compareDocumentPosition(catalogue) & Node.DOCUMENT_POSITION_FOLLOWING);
+      }), 'For you follows the hero directly and precedes Featured products and the catalogue');
+      assert(await section.evaluate(node => node.getBoundingClientRect().right <= window.innerWidth));
+    };
+    const homeApi = '/api/storefront/' + store + '/home';
+    const response = page.waitForResponse(r => new URL(r.url()).pathname === homeApi);
+    await page.goto(home);
+    const layout = await (await response).json();
+    const featured = layout.zones.some(zone => zone.name === 'BANNER' && zone.placements.some(block => block.products.length));
+    await checkOrder(featured);
+    const zones = layout.zones.filter(zone => zone.name !== 'BANNER');
+    if (!featured) {
+      const product = await (await page.request.get(site.origin + '/api/storefront/' + store + '/products/' + id)).json();
+      zones.push({ name: 'BANNER', placements: [{ type: 'BANNER', blockNo: 1, startPosition: 1, products: [product] }] });
+    }
+    await page.route('**' + homeApi, route => route.fulfill({ json: { ...layout, zones, fallbackType: null } }));
+    await page.goto(home);
+    await checkOrder(!featured);
+    // A guest has no order history. Exercise Buy again placement separately with a simulated repeat purchase.
+    const suggestionsApi = '**/' + store + '/suggestions';
+    await page.route(suggestionsApi, async route => {
+      const live = await (await route.fetch()).json();
+      const [purchase, ...forYou] = live.forYou;
+      await route.fulfill({ json: { forYou, buyAgain: [{ ...purchase, reason: 'Bought 1 time' }] } });
+    });
+    for (const withFeatured of [!featured, featured]) {
+      if (withFeatured === featured) await page.unroute('**' + homeApi);
+      await page.goto(home);
+      const repeat = page.locator('section[aria-label="Buy again"]');
+      await repeat.waitFor();
+      assert.equal(await page.locator('#fm-banner').count(), withFeatured ? 1 : 0);
+      assert(await repeat.evaluate(node => node.parentElement === document.querySelector('main') &&
+        node.nextElementSibling === document.querySelector('#fm-products')), 'Buy again immediately precedes the catalogue');
+    }
+    await page.unroute(suggestionsApi);
+    await page.goto(home);
+    await checkOrder(featured);
     const other = await page.context().newPage();
     await other.route('**/*', route => route.request().url().startsWith(site.origin + '/') ? route.continue() : route.abort());
     await other.goto(site.origin + '/product/' + id + '?store=' + store);

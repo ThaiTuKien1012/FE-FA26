@@ -14,7 +14,7 @@ import { tmpdir } from 'node:os';
 import { basename, dirname, join, resolve } from 'node:path';
 import { storefrontFixture, STOREFRONT_PRODUCT, STOREFRONT_PRODUCT_ID, STOREFRONT_SLUG, STOREFRONT_STORE,
   RELATED_PRODUCT_ID, UNAVAILABLE_RELATED_PRODUCT_ID, CROSS_SELL_PRODUCT_ID, storefrontCartFixture, STOREFRONT_WITH_IMAGES, STOREFRONT_WITH_BROKEN_IMAGES } from './storefront.fixtures.ts';
-import { policy } from './f06.fixtures.ts';
+import { policy, runSummary } from './f06.fixtures.ts';
 import { conversionRequestFixture, conversionRunFixture } from './f05.fixtures.ts';
 
 const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
@@ -167,6 +167,7 @@ async function fixture({ requestId, request }) {
     if (state.bundle && url.pathname.endsWith('/home')) body = { ...body, fallbackType: null, campaignName: 'Fixture campaign', zones: [{ name: 'BUNDLE', placements: [{ type: 'BUNDLE', blockNo: 1, startPosition: 0, bundleKey: 'fixture-opaque-bundle', products: [STOREFRONT_PRODUCT, { ...STOREFRONT_PRODUCT, productId: 502, name: 'Fixture bread', availability: 'OUT_OF_STOCK' }] }] }] };
   }
   else if (url.pathname === '/api/recommendations/config') body = policy;
+  else if (url.pathname === '/api/recommendations/summary') body = { ...runSummary(), miningRunId: Number(url.searchParams.get('miningRunId')) };
   // The F06 run screen reads the analysis list and detail, the selected run, its recommendations and the expiry alerts (all empty pages).
   else if (url.pathname === '/api/mining/requests') body = { items: [{ ...conversionRequestFixture('WHOLE_UNIT_HALF_UP', 'FAILED', state.storeId), comparisonStatus: 'FAILED', requestId: 17 }], page: 0, pageSize: 20, totalElements: 1 };
   else if (url.pathname === '/api/mining/requests/17') body = { ...conversionRequestFixture('WHOLE_UNIT_HALF_UP', 'FAILED', state.storeId), comparisonStatus: 'FAILED', requestId: 17 };
@@ -204,24 +205,25 @@ try {
   } else {
   // Branding uses the actual image when it loads and the same default for null and 404 images.
   const brandingHome = `/storefront?store=${STOREFRONT_SLUG}`;
-  const iconSelector = 'img[alt="Biểu tượng Fixture Store"]';
-  const bannerSelector = 'img[alt="Ảnh bìa Fixture Store"]';
+  const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
+  const iconSelector = '#freshora-store-menu img[alt="Logo for Fixture Store"]';
+  const bannerSelector = '.freshora-hero-art img.freshora-hero-store-image';
   const loaded = selector => `document.querySelector(${JSON.stringify(selector)})?.naturalWidth > 0`;
   for (const [mode, store] of [['available', STOREFRONT_WITH_IMAGES], ['null', STOREFRONT_STORE], ['broken', STOREFRONT_WITH_BROKEN_IMAGES]]) {
     state.storefront = store;
     const firstCall = calls.length;
     await openAsGuest('/cart');
-    await until(mode === 'available' ? `${loaded('.customer-cart-store-card .customer-cart-store-logo')} && ${loaded('.customer-cart-store-card .customer-cart-store-banner')}` : '!!document.querySelector(".customer-cart-store-card svg.lucide-store")', 'Store picker icon: ' + mode);
-    if (mode !== 'available') {
-      await until(`!document.querySelector(${JSON.stringify('.customer-cart-store-card .customer-cart-store-banner')})`, 'Default picker banner: ' + mode);
-    }
-    await openAsGuest(brandingHome);
-    await until('document.querySelector("#shop-main h1")?.textContent === "Fixture Store"', 'Store heading: ' + mode);
+    await has('Sign in to view your carts');
+    // The Store page address now opens that Store's home.
+    await page.call('Page.navigate', { url: origin + brandingHome });
+    await until(`location.pathname + location.search === ${JSON.stringify(storeHome)}`, 'the Store page address opens the Store home: ' + mode);
+    await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading: ' + mode);
+    await page.evaluate('[...document.querySelectorAll(".customer-navigation button")].find(button => button.textContent.trim() === "Stores").click()');
     if (mode === 'available') {
       await until(`${loaded(iconSelector)} && ${loaded(bannerSelector)}`, 'Decoded Store icon and banner');
     } else {
-      await until('!!document.querySelector("#shop-main section svg.lucide-store")', 'Default Store icon: ' + mode);
-      await until(`!document.querySelector(${JSON.stringify(bannerSelector)})`, 'Default Store banner: ' + mode);
+      await until('document.querySelector("#freshora-store-menu [role=menuitem] > span[aria-hidden=true]")?.textContent === "F"', 'Default Store icon: ' + mode);
+      await until(`!document.querySelector(${JSON.stringify(bannerSelector)}) && ${loaded('.freshora-hero-art img')}`, 'Default Store banner: ' + mode);
       assert.equal(await page.evaluate(`!document.querySelector(${JSON.stringify(iconSelector)})`), true);
     }
     const requests = calls.slice(firstCall);
@@ -238,7 +240,7 @@ try {
   const productPath = `/product/${STOREFRONT_PRODUCT_ID}?store=${STOREFRONT_SLUG}`;
   await openAsGuest(productPath);
   await has(STOREFRONT_PRODUCT.name);
-  await until("!document.body.innerText.includes('Loading product suggestions…')", 'empty recommendations finished loading');
+  await until("!document.body.innerText.includes('Loading recommendations…')", 'empty recommendations finished loading');
   assert.ok(calls.some(call => call.path === `/api/storefront/${STOREFRONT_SLUG}/home`));
   assert.equal(await page.evaluate("!document.querySelector('#product-fbt-title,#product-cross-sell-title')"), true, 'Hide both sections without placements');
   state.placements = true;
@@ -290,18 +292,18 @@ try {
   // 2. Guest on the Store storefront -> sign in as End-Customer -> same Store.
   await signOutLocally();
   const storePath = `/storefront?store=${STOREFRONT_SLUG}`;
-  await openAsGuest(storePath);
+  await openAsGuest(storeHome);
   await has('Fixture Store');
   await clickText('Sign in');
   await until('location.pathname==="/login"', 'login page');
-  assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}`, 'Login URL remembers the Store');
+  assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}&returnHome=1`, 'Login URL remembers the Store');
   await signInThroughForm('END_CUSTOMER');
-  await until(`location.pathname + location.search === ${JSON.stringify(storePath)}`, 'back on the Store storefront');
+  await until(`location.pathname + location.search === ${JSON.stringify(storeHome)}`, 'back on the Store storefront');
   checks.push('Guest Store storefront URL -> login -> End-Customer returns to the same Store');
 
 
   // Full F10 page uses the same server cart, supports clear, and restores its URL after sign-in.
-  await clickText('Add to cart'); // the Store page is English since the F10-F11 integration
+  await clickText(`Add to cart ${STOREFRONT_PRODUCT.name}`); // the card button on the Store home
   await until('!!document.querySelector(".fm-cart-trigger") && document.querySelector(".fm-cart-trigger").getAttribute("aria-label").includes("(1)")', 'cart badge after server add');
   await clickText('Open cart (1)');
   await clickText('View full cart');
@@ -342,7 +344,7 @@ try {
 
   state.bundle = true;
   await page.evaluate(`history.pushState({}, '', ${JSON.stringify(storePath)}); window.dispatchEvent(new Event('popstate'))`);
-  await has('Shop together'); // Store page combo cards (owner-selected placements): add or open the combo detail page
+  await until('document.querySelector("#fm-bundles-title")?.textContent === "Combos"', 'combo section'); // Store home combo cards: add or open the combo detail page
   await until(`!!document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]')`, 'combo detail link');
   await page.evaluate(`document.querySelector('[data-combo="1"] a[href="${storePath}&bundle=1"]').click()`);
   await until(`location.pathname + location.search === ${JSON.stringify(storePath + '&bundle=1')}`, 'combo page');
@@ -362,9 +364,31 @@ try {
 
   const guestStorefront = 'location.pathname==="/customer-home" && !location.search && !!document.querySelector(".customer-home .customer-sign-in") && !document.querySelector("dialog[open]")';
   await clickText('Account menu');
+  await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   await clickText('Sign out');
   await until(guestStorefront, 'Guest Storefront after customer logout');
   await has('Signed out successfully.');
+  assert.equal(await page.evaluate(`(() => {
+    const signIn = document.querySelector('.customer-sign-in');
+    const button = signIn.getBoundingClientRect();
+    const toast = document.querySelector('[data-session-toast]').getBoundingClientRect();
+    return (toast.top >= button.bottom || toast.bottom <= button.top) &&
+      signIn.contains(document.elementFromPoint(button.x + button.width / 2, button.y + button.height / 2));
+  })()`), true, 'Sign in stays unobstructed during the phone sign-out notice');
+  // Wider screens show the notice below the header, clear of Search, the cart and Sign in.
+  for (const width of [768, 1024, 1440]) {
+    await page.call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: false });
+    assert.deepEqual(await page.evaluate(`(() => {
+      const header = document.querySelector('.customer-header-bar').getBoundingClientRect();
+      const toast = document.querySelector('[data-session-toast]').getBoundingClientRect();
+      const covered = ['.fm-search>button', '.customer-header-action', '.customer-sign-in'].filter(selector => {
+        const node = document.querySelector('.customer-header ' + selector), r = node.getBoundingClientRect();
+        return !node.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+      });
+      return { belowHeader: toast.top >= header.bottom, covered };
+    })()`), { belowHeader: true, covered: [] }, `the sign-out notice at ${width}px`);
+  }
+  await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
   assert.ok(calls.some(call => call.path === '/api/auth/logout' && call.method === 'POST'));
   checks.push('End-Customer logout returns to Guest Storefront with success notice');
 

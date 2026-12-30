@@ -21,8 +21,8 @@ export function customerErrorMessage({ status, code }: { status: number | null; 
       case 'CART_VERSION_CONFLICT': return 'The cart changed. Review it before trying again.';
       case 'CART_QUANTITY_LIMIT': return 'The limit is 99 units per product. Your cart is unchanged.';
       case 'INSUFFICIENT_SELLABLE_STOCK': return 'The requested quantity is unavailable. Your cart is unchanged.';
-      case 'BUNDLE_ADD_REJECTED': return 'No bundle products could be added. Your cart is unchanged.';
-      case 'BUNDLE_UNAVAILABLE': return 'The bundle changed. Check the current selection before trying again.';
+      case 'BUNDLE_ADD_REJECTED': return 'No combo products could be added. Your cart is unchanged.';
+      case 'BUNDLE_UNAVAILABLE': return 'The combo changed. Check the current selection before trying again.';
     }
   }
   switch (status) {

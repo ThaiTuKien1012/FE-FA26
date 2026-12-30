@@ -1,6 +1,6 @@
 import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag, Store } from 'lucide-react';
+import { ArrowRight, Minus, Plus, ShoppingBag } from 'lucide-react';
 import { CustomerApiError, customerApi, isStoreSlug } from '../customer.api';
 import type { StoreProduct } from '../customer.types';
 import { productCombos, productCrossSell, productFbt } from '../customerRecommendationPlacements';
@@ -14,7 +14,6 @@ import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerRelatedCombos } from './CustomerRelatedCombos';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerRefreshButton } from './CustomerRefreshButton';
 import { ProductImage } from './CustomerMedia';
 import { containerClass, ProductCard } from './CustomerCommerce';
 import type { CustomerNavigation } from './CustomerStorefrontView';
@@ -33,7 +32,7 @@ interface Props extends CustomerNavigation {
 
 const unitNames: Record<string, string> = { head: 'item', kg: 'kg', pack: 'pack', loaf: 'loaf', bottle: 'bottle', box: 'box', jar: 'jar', tub: 'tub', cup: 'cup', bar: 'bar', punnet: 'punnet', bag: 'bag', each: 'item', carton: 'carton', can: 'can' };
 
-export function CustomerProductDetailView({ storeSlug, productId, user, onBack, onHome, onStore,
+export function CustomerProductDetailView({ storeSlug, productId, user, onHome, onStore,
   onLogin, onProfile, onLogout, onCart, onCartForStore, onProduct, onBundle, interactionSource }: Props) {
   const id = /^\d+$/.test(productId ?? '') ? Number(productId) : 0;
   const valid = isStoreSlug(storeSlug) && id > 0 && id <= 2147483647;
@@ -80,23 +79,22 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
   return <div className="customer-shopping customer-product-page" lang="en">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
-    <CustomerHeader query="" cartCount={cart.count} openCart={product ? openCart : onCart}
-      onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} showSignInLabel english />
+    <CustomerHeader storeSlug={isStoreSlug(storeSlug) ? storeSlug : null} stores={stores.data ?? []} onStore={onStore} cartCount={cart.count} openCart={product ? openCart : onCart}
+      onHome={onHome} onLogin={onLogin} user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="product-main" className={`${containerClass} customer-product-main`}>
-      <div className="customer-product-topline"><button type="button" onClick={onBack}><ArrowLeft size={17} /> Back to {storeName}</button><CustomerRefreshButton loading={result.loading || home.loading || stores.loading} onRefresh={() => { result.reload(); home.reload(); stores.reload(); }} /></div>
+      <nav aria-label="Breadcrumb" className="customer-product-breadcrumb"><button type="button" onClick={onHome}>Home</button>
+        {isStoreSlug(storeSlug) && <><span>/</span><button type="button" onClick={() => onStore(storeSlug)}>{storeName}</button></>}
+        {product && <><span>/</span><span aria-current="page">{product.name}</span></>}</nav>
       {result.loading && <p role="status" className="customer-product-state">Loading product…</p>}
       {result.error && <div role="alert" className="customer-product-state"><strong>{result.error.status === 404 ? 'Product not found' : 'Could not load this product'}</strong><p>{result.error.status === 404 ? 'This product is not available at the selected store.' : 'Please try again in a moment.'}</p>{result.error.status !== 404 && <button type="button" onClick={result.reload}>Try again</button>}</div>}
       {product && <>
-        <nav aria-label="Breadcrumb" className="customer-product-breadcrumb"><button type="button" onClick={onHome}>Home</button><span>/</span><button type="button" onClick={() => onStore(storeSlug)}>{storeName}</button><span>/</span><span aria-current="page">{product.name}</span></nav>
         <div className="customer-product-layout">
-          <section className="customer-product-gallery" aria-label="Product image">
-            <span className="customer-product-gallery-label">FROM {storeName}</span>
+          <section className={`customer-product-gallery${product.promotion ? ' is-offer' : ''}`} aria-label="Product image">
             <ProductImage src={product.imageUrl} name={product.name} className="customer-product-photo" english />
           </section>
           <section className="customer-product-purchase" aria-label="Product information">
-            <span className="customer-product-category">{product.category?.name ?? 'STORE PICK'}</span>
+            {product.category?.name && <span className="customer-product-category">{product.category.name}</span>}
             <h1>{product.name}</h1>
-            <button type="button" className="customer-product-store-link" onClick={() => onStore(storeSlug)}><Store size={16} /> {storeName} <ArrowRight size={15} /></button>
             <div className="customer-product-price"><strong>{money(customerProductPrice(product))}</strong><span>/ {unitNames[product.unit] ?? product.unit}</span></div>
             <CustomerOfferDetails offer={product.promotion} />
             <div className={`customer-product-stock ${product.availability === 'AVAILABLE' ? 'is-available' : 'is-unavailable'}`}><span />{product.availability === 'AVAILABLE' ? 'In stock' : 'Out of stock'}</div>
@@ -105,13 +103,13 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             <button type="button" className="customer-product-view-cart" onClick={onCart}>View cart <ArrowRight size={16} /></button>
           </section>
         </div>
-        {product.description && <section className="customer-product-description" aria-labelledby="product-details-title"><span className="customer-product-category">GOOD TO KNOW</span><h2 id="product-details-title">Product details</h2><p>{product.description}</p></section>}
+        {product.description?.trim() && <section className="customer-product-description" aria-labelledby="product-details-title"><h2 id="product-details-title">Product details</h2><p>{product.description}</p></section>}
         {home.loading && <p role="status" className="customer-product-state">Loading recommendations…</p>}
         {home.error && <div role="alert" className="customer-product-state">Could not load recommendations. <button type="button" onClick={home.reload}>Try again</button></div>}
         {([{ key: 'FBT', title: 'Frequently Bought Together', products: productFbt(home.data, id) },
           { key: 'CROSS_SELL', title: 'You May Also Like', products: productCrossSell(home.data, id) }] as const).map(section => {
           if (!section.products.length) return null;
-          return <section key={section.key} className="customer-product-related" aria-labelledby={`product-${section.key.toLowerCase().replace('_', '-')}-title`} data-module={section.key}><div className="customer-product-related-heading"><span className="customer-product-category">DISCOVER MORE</span><h2 id={`product-${section.key.toLowerCase().replace('_', '-')}-title`}>{section.title}</h2></div>
+          return <section key={section.key} className="customer-product-related" aria-labelledby={`product-${section.key.toLowerCase().replace('_', '-')}-title`} data-module={section.key}><div className="customer-product-related-heading"><h2 id={`product-${section.key.toLowerCase().replace('_', '-')}-title`}>{section.title}</h2></div>
             {feedbackSection === section.key && cart.message && <p role="status">{cart.message}</p>}
             <div className="customer-product-related-grid">{section.products.map(({ product: item, placement }) => {
               const source = placementInteractionSource(storeSlug, placement, item.productId);
@@ -122,7 +120,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onBack, 
             })}</div>
           </section>;
         })}
-        <CustomerRelatedCombos combos={combos} storeSlug={storeSlug!} user={user} onBundle={onBundle} onProduct={onProduct} />
+        {home.data && <CustomerRelatedCombos combos={combos} store={home.data.store} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
         <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
       </>}
     </main>

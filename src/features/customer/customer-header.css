@@ -1,0 +1,68 @@
+/* The one header of every customer page. */
+.customer-header-bar{width:100%;background:#fff;border-bottom:1px solid #e2e9e5;color:#06494d}
+.customer-header-bar :focus-visible{outline:2px solid #06494d;outline-offset:2px}
+.fm-header.customer-header{display:grid;grid-template-columns:auto auto minmax(0,1fr) auto;grid-template-areas:"logo store search actions";align-items:center;gap:16px;min-height:72px;padding-block:12px}
+.customer-header .fm-logo{grid-area:logo;display:inline-flex;align-items:center;min-height:44px;color:#06494d}
+
+.customer-header-store{grid-area:store;display:flex;align-items:center;gap:8px;min-width:0;max-width:260px;height:48px;padding:0 12px;border:1px solid #d5dfda;border-radius:12px;background:#fff}
+.customer-header-store svg{flex:none}
+.customer-header-store select{flex:1;min-width:0;height:44px;border:0;background:transparent;appearance:none;color:#06494d;font-size:15px;font-weight:600;text-overflow:ellipsis;cursor:pointer}
+.customer-header-store:focus-within{outline:2px solid #06494d;outline-offset:2px}
+.customer-header-store select:focus-visible{outline:none}
+
+.customer-header .fm-search{grid-area:search;position:relative;display:flex;align-items:center;gap:8px;min-width:0;height:48px;padding:1px 1px 1px 14px;border:1px solid #d5dfda;border-radius:12px;background:#f5f7f6}
+.customer-header .fm-search>svg{flex:none;color:#51655e}
+.customer-header .fm-search input{flex:1;width:100%;min-width:0;height:44px;border:0;background:transparent;outline:none;color:#14332c;font-size:16px}
+.customer-header .fm-search input::placeholder{color:#5d716a}
+.customer-header .fm-search:focus-within{outline:2px solid #06494d;outline-offset:2px}
+.customer-header .fm-search>button{display:inline-flex;flex:none;align-items:center;justify-content:center;gap:8px;min-width:44px;height:44px;padding:0 16px;border:0;border-radius:10px;background:#06494d;color:#fff;font-size:14px;font-weight:700;cursor:pointer}
+
+.customer-search-results{position:absolute;top:calc(100% + 8px);left:0;right:0;z-index:50;overflow:hidden;padding-block:8px;border:1px solid #dfe8e3;border-radius:14px;background:#fff;box-shadow:0 16px 40px rgb(31 67 54 / .16)}
+.customer-search-results button[role="option"]{display:flex;width:100%;align-items:center;gap:12px;min-height:56px;padding:8px 16px;border:0;background:#fff;color:#14332c;text-align:left;cursor:pointer}
+.customer-search-results button[role="option"]:hover,.customer-search-results button[role="option"]:focus-visible{background:#eaf5ef;outline:none}
+.customer-search-picture{width:40px;height:40px;flex:none;overflow:hidden;border:1px solid #e5ebe7;border-radius:8px;background:#f7f9f7}
+.customer-search-results strong{display:block;font-size:14px}
+.customer-search-results small{display:block;color:#51655e;font-size:12px}
+.customer-search-none{display:flex;min-height:160px;flex-direction:column;align-items:center;justify-content:center;gap:6px;padding:24px;text-align:center;color:#06494d}
+
+.customer-header .fm-header-actions{grid-area:actions;display:flex;align-items:center;justify-self:end;gap:12px}
+.customer-header .customer-header-action{position:relative;display:grid;flex:none;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:12px;background:#bdf078;color:#06494d;cursor:pointer}
+.customer-header .customer-header-action:hover{background:#b0e766}
+.customer-header-count{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border:2px solid #fff;border-radius:999px;background:#06494d;color:#fff;font-size:12px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.customer-header-account{display:flex;flex:none;align-items:center}
+.customer-header .customer-header-account button[aria-label="Account menu"]{width:48px;height:48px;background:#06494d;color:#fff;font-size:14px}
+.customer-header .customer-sign-in{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#06494d;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
+.customer-header .customer-header-account [role="group"]{font-size:14px}
+.customer-header .customer-header-account [role="group"] p+p,.customer-header .customer-header-account [role="group"] p+p+div{font-size:12px}
+.customer-header .customer-header-account [role="group"] a,.customer-header .customer-header-account [role="group"] button{min-height:44px;font-size:14px}
+.customer-header-menu{display:none;place-items:center;width:44px;height:44px;border:0;border-radius:12px;background:#f2f5f3;color:#06494d;cursor:pointer}
+
+.customer-search-backdrop{position:fixed;z-index:45;inset:0;width:100%;height:100%;padding:0;border:0;background:rgb(16 28 24 / .58);backdrop-filter:blur(3px);-webkit-backdrop-filter:blur(3px);cursor:default}
+.customer-search-header-layer{position:relative;z-index:50}
+
+/* Room gets short: first the search takes its own row, then the Store too. */
+@media(max-width:900px){
+  .fm-header.customer-header{grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"logo store actions" "search search search";row-gap:8px;min-height:0;padding-block:10px}
+}
+@media(max-width:760px){
+  .fm-header.customer-header{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"logo actions" "store store" "search search";gap:8px}
+  .customer-header-store{max-width:none}
+}
+@media(max-width:580px){
+  .customer-header-menu{display:grid}
+  .customer-header .fm-header-actions{gap:8px}
+  .customer-header .fm-search>button{width:44px;padding:0}
+  .customer-header .fm-search>button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+}
+@media(max-width:359px){.customer-header .fm-logo [data-brand-variant]>span:last-child{display:none}}
+
+@media(max-width:760px){
+  body:has(.customer-header .customer-sign-in) [data-session-toast]{top:auto;bottom:max(16px,env(safe-area-inset-bottom))}
+}
+/* Wider screens: just below the header (125px high up to 900px, then 73px), clear of Search, the cart and Sign in. */
+@media(min-width:761px){
+  body:has(.customer-header .customer-sign-in) [data-session-toast]{top:136px}
+}
+@media(min-width:901px){
+  body:has(.customer-header .customer-sign-in) [data-session-toast]{top:84px}
+}

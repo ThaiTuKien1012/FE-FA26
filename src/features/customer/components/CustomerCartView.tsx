@@ -1,6 +1,6 @@
 import { CustomerAmountRows } from './CustomerAmountRows';
 import { useCallback, useRef } from 'react';
-import { ArrowLeft, ArrowRight, ShoppingBag, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ShoppingBag } from 'lucide-react';
 import { customerApi, isStoreSlug } from '../customer.api';
 import { cartCheckoutBlocker, checkoutPaymentLabels } from '../customerCheckout';
 import { customerCartPath } from '../customerRoutes';
@@ -14,7 +14,7 @@ import { CustomerCartContents } from './CustomerCartContents';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerCartsSummary } from './CustomerCartsSummary';
 import { containerClass } from './CustomerCommerce';
-import { StoreImage, type CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from './CustomerStorefrontView';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { cartCrossSell, cartFbtSuggestion } from '../customerRecommendationPlacements';
 import type { OpenCustomerProduct } from '../customerInteractions';
@@ -31,6 +31,8 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const customer = navigation.user?.role === 'End-Customer';
   const shopperId = customer ? navigation.user?.id : null;
   const hasItems = Boolean(cart.cart?.items.length);
+  // A loaded cart with nothing in it shows one empty state instead of an empty list and a zero summary.
+  const emptyCart = cart.cart?.items.length === 0 && !cart.needsReload;
   const availability = useCustomerResource(useCallback(signal => valid && shopperId != null && hasItems
     ? customerApi.paymentMethods(storeSlug, signal) : Promise.resolve(undefined), [valid, shopperId, hasItems, storeSlug]));
   const checkoutBlocker = cart.pending ? undefined : cartCheckoutBlocker(cart.cart, cart.needsReload);
@@ -60,34 +62,28 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
 
   return <div className="customer-shopping customer-cart" lang="en">
     <a className="customer-skip" href="#cart-main">Skip to cart</a>
-    <CustomerHeader {...navigation} query="" cartCount={valid ? cart.count : null} openCart={openQuickCart} showSignInLabel english />
+    <CustomerHeader {...navigation} storeSlug={valid ? storeSlug : null} stores={stores.data ?? []} cartCount={valid ? cart.count : null} openCart={openQuickCart} />
     <main id="cart-main" className={`${containerClass} customer-cart-main${valid && customer && hasItems ? ' customer-cart-has-checkout' : ''}`}>
-      <button type="button" onClick={() => valid ? navigation.onStore(storeSlug) : navigation.onHome()} className="customer-cart-back"><ArrowLeft size={17} />Continue shopping</button>
+      {(!valid || !customer || cart.signInRequired) && <button type="button" onClick={() => valid ? navigation.onStore(storeSlug) : navigation.onHome()} className="customer-cart-back"><ArrowLeft size={17} />Continue shopping</button>}
 
       {!valid ? <>
-        <header className="customer-cart-hero customer-cart-hero-picker">
-          <div><span className="customer-cart-eyebrow">YOUR CARTS</span><h1>Everything in your carts</h1><p>See all your picks here, grouped by store. Review and checkout each store separately.</p></div>
-          <div className="customer-cart-hero-art" aria-hidden="true"><ShoppingBag size={100} strokeWidth={1.1} /></div>
-        </header>
+        <h1 className="customer-cart-title" id="cart-stores-title">Everything in your carts</h1>
         <section className="customer-cart-store-section" aria-labelledby="cart-stores-title">
-          <div className="customer-cart-section-heading"><div><span className="customer-cart-eyebrow">YOUR PICKS</span><h2 id="cart-stores-title">{activeCarts.length ? `Items from ${activeCarts.length} ${activeCarts.length === 1 ? 'store' : 'stores'}` : 'Your carts'}</h2></div>{activeCarts.length > 0 && <span>{customerCartsItemCount(activeCarts)} items</span>}</div>
+          {activeCarts.length > 0 && <p className="customer-cart-count">{customerCartsItemCount(activeCarts)} {customerCartsItemCount(activeCarts) === 1 ? 'item' : 'items'} from {activeCarts.length} {activeCarts.length === 1 ? 'store' : 'stores'}</p>}
           {!customer ? <div className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your carts</h2><p>Your picks are saved to your account at each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></div>
             : overview.loading ? <p role="status" className="customer-cart-state">Loading your carts…</p>
             : overview.error ? <div role="alert" className="customer-cart-state">We couldn't load your carts. <button type="button" onClick={overview.reload}>Try again</button></div>
             : activeCarts.length ? <CustomerCartsSummary carts={activeCarts} onOpenCart={openStoreCart} />
-            : <div className="customer-cart-state"><p>Your carts are empty. Find something you like at a store.</p><button type="button" onClick={navigation.onHome}>Continue shopping</button></div>}
+            : <div className="customer-cart-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span><h3>Your carts are empty.</h3><button type="button" onClick={navigation.onHome}>Continue shopping</button></div>}
           {!!overview.data?.failedStores.length && <div role="alert" className="customer-cart-state">Some store carts could not be loaded. <button type="button" onClick={overview.reload}>Try again</button></div>}
         </section>
       </> : <>
-        <header className="customer-cart-hero customer-cart-hero-selected">
-          <div><span className="customer-cart-eyebrow">YOUR CART</span><h1>Shopping cart</h1><p>{selected ? `Your picks from ${selected.name}.` : 'Review the products you picked.'}</p></div>
-          {selected && <div className="customer-cart-hero-store"><span><StoreImage src={selected.iconUrl} alt="" className="customer-cart-store-logo" fallback={<Store size={26} aria-hidden="true" />} /></span><strong>{selected.name}</strong></div>}
-        </header>
-        {!customer ? <section className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your cart</h2><p>Your cart is saved to your account for each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></section>
+        <h1 className="customer-cart-title">Shopping cart</h1>
+        {!customer || cart.signInRequired ? <section className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your cart</h2><p>Your cart is saved to your account for each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></section>
         : <div className="customer-cart-layout"><section id="cart-items" className="customer-cart-items" aria-label="Items in your cart" tabIndex={-1}>
-          <div className="customer-cart-items-heading"><div><span className="customer-cart-eyebrow">YOUR PICKS</span><h2>Items in your cart <span>{cart.cart ? cart.count : '—'}</span></h2></div><button type="button" onClick={() => void refreshCart()} disabled={cart.pending}>Refresh</button></div>
+          <div className="customer-cart-items-heading" hidden={emptyCart}><div><h2>Items in your cart <span>{cart.cart ? cart.count : '—'}</span></h2></div><button type="button" onClick={() => void refreshCart()} disabled={cart.pending}>Refresh</button></div>
           <CustomerCartContents state={cart} onLogin={navigation.onLogin} showSubtotal={false} showSuggestions={false} onContinueShopping={() => navigation.onStore(storeSlug)} english />
-        </section><aside className="customer-cart-summary" aria-label="Cart summary"><span className="customer-cart-eyebrow">SUMMARY</span><h2>Cart summary</h2>
+        </section><aside className="customer-cart-summary" aria-label="Cart summary" hidden={emptyCart}><h2>Cart summary</h2>
           <p>{selected?.name ?? 'Your store'}</p><div><span>Items</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
           <CustomerAmountRows subtotal={cart.cart?.subtotal} savings={cart.cart?.savings} />
           <div><span>Estimated total</span><strong className="customer-cart-subtotal">{cartTotal}</strong></div>
@@ -110,7 +106,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
             <CustomerCheckoutReview key={storeSlug} store={storeSlug} onCartChanged={refreshCart} cartVersion={cart.cart?.version}
               available={!cart.blocked && !checkoutBlocker} blockerId={checkoutBlocker ? 'customer-cart-checkout-blocker' : undefined} />
           </div>
-          <button type="button" className="customer-cart-continue" onClick={() => navigation.onStore(storeSlug)}>Continue shopping <ArrowRight size={18} /></button>
+          <button type="button" className="customer-cart-continue" onClick={() => navigation.onStore(storeSlug)}>Continue shopping</button>
         </aside>{(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">
           <CustomerSuggestionRail id="cart-cross-sell-title" title="You May Also Need" storeSlug={storeSlug} products={crossSell} user={navigation.user}
             blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />

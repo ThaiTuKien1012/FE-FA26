@@ -46,10 +46,10 @@ export function CustomerCartContents({ state, user, onLogin, showSubtotal = true
         {state.message && state.message !== 'Cart updated.' && <p role="alert" className="customer-cart-message">{english ? cartMessageEnglish[state.message] ?? state.message : state.message}</p>}
         {state.pending && <p role="status" className="mb-3 text-xs text-[#65796d]">{english ? 'Loading your cart…' : 'Đang tải giỏ hàng…'}</p>}
         {state.signInRequired
-          ? <button onClick={onLogin} className="text-xs font-semibold text-[#088178] underline">{english ? 'Sign in' : 'Đăng nhập'}</button>
+          ? <button onClick={onLogin} className="text-xs font-semibold text-[#06494d] underline">{english ? 'Sign in' : 'Đăng nhập'}</button>
           : state.needsReload && !state.pending && <button onClick={() => void state.load()}
-            className="text-xs font-semibold text-[#088178] underline">{english ? 'Reload cart' : 'Tải lại giỏ hàng'}</button>}
-        {state.cart?.items.length === 0 && <div className="customer-cart-empty"><span><ShoppingCart size={38} strokeWidth={1.5} /></span><h3>{english ? 'Your cart is empty.' : 'Giỏ hàng đang trống.'}</h3><p>{english ? 'Explore the store and add products you like.' : 'Khám phá cửa hàng và thêm những sản phẩm bạn thích.'}</p>{onContinueShopping && <button type="button" onClick={onContinueShopping}>{english ? 'Explore products' : 'Khám phá sản phẩm'}</button>}</div>}
+            className="text-xs font-semibold text-[#06494d] underline">{english ? 'Reload cart' : 'Tải lại giỏ hàng'}</button>}
+        {!state.signInRequired && state.cart?.items.length === 0 && <div className="customer-cart-empty"><span><ShoppingCart size={24} strokeWidth={1.6} aria-hidden="true" /></span><h3>{english ? 'Your cart is empty.' : 'Giỏ hàng đang trống.'}</h3>{onContinueShopping && <button type="button" onClick={onContinueShopping}>{english ? 'Explore products' : 'Khám phá sản phẩm'}</button>}</div>}
         {!!state.cart?.items.length && <ul className="customer-cart-lines">
           {state.cart.items.map(line => {
             const name = line.name ?? (english ? 'Product no longer available' : 'Sản phẩm không còn bán');
@@ -60,7 +60,7 @@ export function CustomerCartContents({ state, user, onLogin, showSubtotal = true
                   <p className="break-words text-sm font-semibold">{name}</p>
                   <p className="text-xs text-[#65796d]">{money(line.unitPrice)}{line.unit ? ` / ${english ? englishUnitLabel(line.unit) : unitLabel(line.unit)}` : ''}</p>
                   {!!line.discountAmount && line.discountAmount > 0 && <p className="text-xs text-[#ad392e]">{english ? 'Discount' : 'Giảm giá'} −{money(line.discountAmount)}</p>}
-                  {line.addedFromBundle && <p className="mt-1 text-xs text-[#088178]">{english ? 'Added from a combo' : 'Thêm từ gói sản phẩm'}</p>}
+                  {line.addedFromBundle && <p className="mt-1 text-xs text-[#06494d]">{english ? 'Added from a combo' : 'Thêm từ gói sản phẩm'}</p>}
                   {line.state !== 'AVAILABLE' && <p className="text-xs text-[#65796d]">{line.state === 'OUT_OF_STOCK' ? (english ? 'Out of stock' : 'Hết hàng') : (english ? 'No longer available' : 'Không còn bán')}</p>}
                 </div>
               </div>
@@ -89,10 +89,10 @@ export function CustomerCartContents({ state, user, onLogin, showSubtotal = true
               <button className="rounded-lg border border-[#dce6df] px-3 py-2 text-sm" onClick={() => setConfirmClear(false)}>{english ? 'Cancel' : 'Hủy'}</button>
             </div>}
         </div>}
-        {crossSell.length > 0 && <section className="mt-5 border-t border-[#e7eeea] pt-4" aria-label={english ? 'You might also like' : 'Gợi ý mua kèm'}><h3 className="mb-3 text-sm font-semibold">{english ? 'You might also like' : 'Gợi ý mua kèm'}</h3><div className="grid gap-2 sm:grid-cols-2">{crossSell.map(({ product, placement }) => <div key={product.productId} className="flex items-center gap-3 rounded-xl border border-[#e2ebe5] p-2"><ProductImage src={product.imageUrl} name={product.name} className="size-12 shrink-0 rounded-lg object-contain" english={english}/><div className="min-w-0 flex-1"><strong className="block truncate text-xs">{product.name}</strong><span className="text-xs text-[#65796d]">{money(customerProductPrice(product))}</span></div><button type="button" className="rounded-lg bg-[#088178] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40" disabled={state.blocked} onClick={() => { recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', placementInteractionSource(storeSlug ?? null, placement, product.productId)); void state.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); }}>{english ? 'Add' : 'Thêm'}</button></div>)}</div></section>}
+        {crossSell.length > 0 && <section className="mt-5 border-t border-[#e7eeea] pt-4" aria-label={english ? 'You might also like' : 'Gợi ý mua kèm'}><h3 className="mb-3 text-sm font-semibold">{english ? 'You might also like' : 'Gợi ý mua kèm'}</h3><div className="grid gap-2 sm:grid-cols-2">{crossSell.map(({ product, placement }) => <div key={product.productId} className="flex items-center gap-3 rounded-xl border border-[#e2ebe5] p-2"><ProductImage src={product.imageUrl} name={product.name} className="size-12 shrink-0 rounded-lg object-contain" english={english}/><div className="min-w-0 flex-1"><strong className="block truncate text-xs">{product.name}</strong><span className="text-xs text-[#65796d]">{money(customerProductPrice(product))}</span></div><button type="button" className="rounded-lg bg-[#06494d] px-3 py-2 text-xs font-semibold text-white disabled:opacity-40" disabled={state.blocked} onClick={() => { recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', placementInteractionSource(storeSlug ?? null, placement, product.productId)); void state.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); }}>{english ? 'Add' : 'Thêm'}</button></div>)}</div></section>}
         {showSubtotal && state.cart && <div className="mt-3 grid gap-2 border-t border-[#e7eeea] pt-4">
           <CustomerAmountRows subtotal={state.cart.subtotal} savings={state.cart.savings} className="flex items-center justify-between text-sm" english={english} />
-          <div className="flex items-center justify-between"><span className="text-sm">{english ? 'Amount to pay' : 'Cần thanh toán'}</span><strong className="text-lg text-[#088178]">{money(state.cart.subtotal)}</strong></div>
+          <div className="flex items-center justify-between"><span className="text-sm">{english ? 'Amount to pay' : 'Cần thanh toán'}</span><strong className="text-lg text-[#06494d]">{money(state.cart.subtotal)}</strong></div>
         </div>}
         {state.cart?.subtotal === null && <p className="mt-3 text-sm text-[#a04d35]">{english ? 'Some items have no current price or are no longer available. Please review your cart.' : 'Có sản phẩm chưa có giá hoặc không còn bán. Hãy kiểm tra lại các dòng trong giỏ.'}</p>}
       </div>

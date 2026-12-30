@@ -53,7 +53,7 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
     placement={placement} user={user} blocked={cart.blocked || loading} onAdd={addBundle}
     onOpen={(blockNo, source) => onBundle(slug, blockNo, source)} onProduct={(productId, source) => onProduct(slug, productId, source)}
     feedback={placement.blockNo === feedbackBlock && (cart.message || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">
-      {cart.pending && !cart.message ? <p>Adding bundle…</p> : <>
+      {cart.pending && !cart.message ? <p>Adding combo…</p> : <>
         <p>{cart.message}</p>
         {cart.components && selected && <CustomerBundleResult components={cart.components} products={selected.products} />}
         {cart.signInRequired && <button type="button" onClick={onLogin}>Sign in</button>}

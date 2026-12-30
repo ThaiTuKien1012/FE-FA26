@@ -36,7 +36,8 @@ export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin,
   const carts = nonEmptyCustomerCarts(overview.data);
   const currentStoreSlug = state.cart?.store.storeSlug;
   const showOverview = carts.length > 1 || (carts.length === 1 && carts[0].store.storeSlug !== currentStoreSlug);
-  const checking = opened && shopperId !== null && overview.loading;
+  // Lines that are already on screen stay there while the other Stores' carts are being read.
+  const checking = opened && shopperId !== null && overview.loading && !state.cart?.items.length;
   const close = () => dialogRef.current?.close();
   const navigateCart = (storeSlug: string | null) => {
     close();
@@ -51,7 +52,7 @@ export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin,
     className={`fm-dialog fm-cart-dialog${showOverview ? ' is-multi-store' : ''}`}
     onClick={event => { if (event.target === event.currentTarget) close(); }}>
     <div className="fm-cart-dialog-header">
-      <div><h2 id="customer-cart-title">{showOverview ? 'Your cart' : english ? 'Your cart' : 'Giỏ hàng'} {!showOverview && <span>{state.count}</span>}</h2><p>{showOverview ? `${customerCartsItemCount(carts)} items · ${carts.length} stores` : storeName}</p></div>
+      <div><h2 id="customer-cart-title">{showOverview ? 'Your cart' : english ? 'Your cart' : 'Giỏ hàng'} {!showOverview && !state.signInRequired && <span>{state.count}</span>}</h2><p>{showOverview ? `${customerCartsItemCount(carts)} items · ${carts.length} stores` : storeName}</p></div>
       <button type="button" autoFocus onClick={close} aria-label={english ? 'Close cart' : 'Đóng giỏ hàng'} className="fm-cart-dialog-close"><X size={21} /></button>
     </div>
     <div className="fm-cart-dialog-body">
@@ -67,7 +68,7 @@ export function CustomerCartDialog({ dialogRef, storeName, state, user, onLogin,
         <div className="customer-carts-overview-total"><span>Amount to pay</span><strong>{combinedSubtotal === null ? 'Unavailable' : formatCustomerMoney(combinedSubtotal)}</strong></div>
         <p className="customer-carts-checkout-note">Checkout separately at each store.</p>
       </div>
-        : state.cart && <><CustomerAmountRows subtotal={state.cart.subtotal} savings={state.cart.savings} className="fm-cart-dialog-amount" english={english} />
+        : !state.signInRequired && state.cart && <><CustomerAmountRows subtotal={state.cart.subtotal} savings={state.cart.savings} className="fm-cart-dialog-amount" english={english} />
           <div className="fm-cart-dialog-subtotal"><span>{english ? 'Amount to pay' : 'Cần thanh toán'}</span><strong>{state.cart.subtotal === null ? (english ? 'Unavailable' : 'Chưa có giá') : formatCustomerMoney(state.cart.subtotal)}</strong></div></>}
       {!showOverview && onFullCart && <button type="button" onClick={() => { close(); onFullCart(); }} className="fm-cart-dialog-full-cart">{english ? 'View full cart' : 'Mở trang giỏ hàng'}<ArrowRight size={18} /></button>}
     </div>

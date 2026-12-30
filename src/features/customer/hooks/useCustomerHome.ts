@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { customerApi } from '../customer.api';
 import { isStoreSlug } from '../customer.api';
+import { clearSearch, peekSearch } from '../customerSearchHandoff';
 import { filterHomeProducts, homeCategories, loadCustomerHome, type HomeFilter } from '../customerHomeModel';
 import { useCustomerResource } from './useCustomerResource';
 
@@ -11,7 +12,8 @@ const NO_FILTER: HomeFilter = { query: '', category: null, storeSlug: null };
 export function useCustomerHome(initialStoreSlug: string | null = null) {
   const load = useCallback((signal: AbortSignal) => loadCustomerHome(customerApi, signal), []);
   const resource = useCustomerResource(load);
-  const [filter, setFilter] = useState<HomeFilter>(() => ({ ...NO_FILTER, storeSlug: isStoreSlug(initialStoreSlug) ? initialStoreSlug : null }));
+  const [filter, setFilter] = useState<HomeFilter>(() => ({ ...NO_FILTER, query: peekSearch(), storeSlug: isStoreSlug(initialStoreSlug) ? initialStoreSlug : null }));
+  useEffect(clearSearch, []);
   useEffect(() => {
     const storeSlug = isStoreSlug(initialStoreSlug) ? initialStoreSlug : null;
     setFilter(current => current.storeSlug === storeSlug ? current : { ...current, storeSlug, category: null });

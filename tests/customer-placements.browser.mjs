@@ -1,7 +1,8 @@
 // Run with Vite serving locally: node --import tsx tests/customer-placements.browser.mjs
 // Owner-selected recommendation placements on the customer pages, at 390 px and 1440 px, with and without
 // anchorProductId (BE DEC-20261130-05; an older backend omits the field):
-//   Store page: "Featured Products" (BANNER, max 3) and "Recommended Bundles" (BUNDLE cards, whole-bundle add, link to combo detail);
+//   The Store's home (/storefront?store= now redirects to it): "Featured products" (BANNER) and "Combos"
+//   (BUNDLE cards, whole-bundle add, link to combo detail);
 //   Product page: "Frequently Bought Together" (FBT, one add per item, no add-all), "You May Also Like" (anchor first,
 //   containment fallback), "Related Bundles";
 //   Cart: "You May Also Need" (cross-sell of cart products) and one compact FBT suggestion, after the summary on mobile.
@@ -96,6 +97,7 @@ async function signIn(path) {
   await page.evaluate('localStorage.clear();sessionStorage.clear()');
   await page.call('Network.clearBrowserCookies');
   const query = new URLSearchParams({ returnStore: STOREFRONT_SLUG });
+  if (path.startsWith('/customer-home')) query.set('returnHome', '1');
   const product = /^\/product\/(\d+)/.exec(path)?.[1];
   if (product) query.set('returnProduct', product);
   if (path.startsWith('/cart')) query.set('returnCart', '1');
@@ -130,16 +132,20 @@ async function moduleChecks(selector, label) {
   assert.equal(await page.evaluate('document.documentElement.scrollWidth <= innerWidth'), true, label + ': no horizontal page overflow');
   const small = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].flatMap(root=>[...root.querySelectorAll('button,a.customer-reco-primary,a.customer-reco-secondary,a.customer-reco-link,.customer-combo-card-items a')]).filter(e=>e.getClientRects().length).map(e=>{const r=e.getBoundingClientRect();return [e.textContent.trim(),Math.round(r.width),Math.round(r.height)]}).filter(([,w,h])=>w<44||h<44)`);
   assert.deepEqual(small, [], label + ': actions are at least 44 × 44 px');
-  const text = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].map(e=>e.innerText).join('\\n')`);
-  assert.ok(text.length > 0, label + ' is shown');
+  const shown = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].map(e=>e.innerText).join('\\n')`);
+  assert.ok(shown.length > 0, label + ' is shown');
+  // The one approved claim is the offer label worked out from the two prices of the API (PO decision 29/12/2026).
+  const tags = await page.evaluate(`[...document.querySelectorAll(${q(selector)})].flatMap(root=>[...root.querySelectorAll('.customer-card-tag')].map(e=>e.textContent))`);
+  for (const tag of tags) assert.match(tag, /^-(\d+%|\d{1,3}(\.\d{3})*\s₫)$/, label + ' offer label: ' + tag);
+  const text = tags.reduce((rest, tag) => rest.replace(tag, ''), shown);
   for (const banned of [/%/, /\b(savings|best seller|original price)\b/i, /giảm/i, /tiết kiệm/i, /khuyến mãi/i, /bán chạy/i, /phổ biến/i, /dành riêng cho bạn/i, /giá gốc/i])
     assert.doesNotMatch(text, banned, label + ' makes no invented price or popularity claim');
   for (const price of text.match(/[\d.]+ ₫/g) ?? []) assert.match(price, /^\d{1,3}(\.\d{3})* ₫$/, label + ' shows whole đồng: ' + price);
 }
 
-async function compactStoreChecks(width, label) {
+async function comboCardChecks(width, label) {
   await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', label);
-  const geometry = await page.evaluate(`[...document.querySelectorAll('.customer-store-combos [data-combo]')].map(card => {
+  const geometry = await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].map(card => {
     const box = element => element.getBoundingClientRect();
     const body = card.querySelector('.customer-combo-card-body');
     const style = getComputedStyle(body);
@@ -152,8 +158,9 @@ async function compactStoreChecks(width, label) {
       height: box(card).height,
       padding: parseFloat(style.paddingTop),
       gap: parseFloat(getComputedStyle(card.parentElement).columnGap),
-      clamped: getComputedStyle(title).webkitLineClamp === '2',
-      sameActionRow: primary.top === secondary.top && primary.right <= secondary.left && secondary.right < box(card).right,
+      titleFits: title.scrollWidth <= title.clientWidth && title.scrollHeight <= title.clientHeight + 1,
+      stackedActions: primary.bottom <= secondary.top && secondary.bottom <= box(card).bottom
+        && primary.right <= box(card).right && secondary.right <= box(card).right,
       footerTop: primary.top,
       rows: [...body.querySelectorAll('.customer-combo-card-items li')].map(row => {
         const thumbnail = box(row.querySelector('.customer-combo-card-photo'));
@@ -163,14 +170,14 @@ async function compactStoreChecks(width, label) {
       }),
     };
   })`);
-  assert.equal(new Set(geometry.map(card => card.left)).size, width === 390 ? 1 : width === 768 ? 2 : 4, label + ': responsive columns');
+  assert.equal(new Set(geometry.map(card => card.left)).size, width < 1000 ? 1 : 2, label + ': responsive columns');
   for (const card of geometry) {
-    assert.ok(card.padding >= 12 && card.padding <= 16, label + ': compact padding');
-    assert.ok(card.gap >= 12 && card.gap <= 16, label + ': consistent card gaps');
-    assert.ok(card.clamped && card.sameActionRow, label + ': two-line title and actions share a row');
+    assert.equal(card.padding, 18, label + ': card padding');
+    assert.equal(card.gap, 18, label + ': consistent card gaps');
+    assert.ok(card.titleFits && card.stackedActions, label + ': whole title shown and actions stacked inside the card');
     for (const row of card.rows) {
-      assert.ok(row.height >= 40 && row.height <= 48, label + ': compact product row');
-      assert.ok(row.thumbnail >= 32 && row.thumbnail <= 40 && row.square && row.priceFits, label + ': square thumbnail and unclipped price');
+      assert.ok(row.height >= 44 && row.height <= 56, label + ': product row');
+      assert.ok(row.thumbnail === 44 && row.square && row.priceFits, label + ': square thumbnail and unclipped price');
     }
     assert.ok(geometry.filter(other => other.top === card.top).every(other => other.height === card.height && other.footerTop === card.footerTop), label + ': cards and actions align');
   }
@@ -250,11 +257,12 @@ try {
   await viewport(390);
 
   const storePath = `/storefront?store=${STOREFRONT_SLUG}`;
+  const homePath = `/customer-home?store=${STOREFRONT_SLUG}`;
   const productPath = id => `/product/${id}?store=${STOREFRONT_SLUG}`;
 
   // Homepage reuses the Store's bundle cards and offers a guest sign-in action.
   await go('/customer-home');
-  await until('document.querySelector("#fm-bundles h2")?.textContent === "Recommended Bundles"', 'Homepage bundle section');
+  await until('document.querySelector("#fm-bundles h2")?.textContent === "Combos"', 'Homepage bundle section');
   const homepageBundle = blockNo => `document.querySelector(${q(`#fm-bundles [data-combo="${blockNo}"]`)})`;
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].map(card=>card.querySelectorAll('li').length)`), [2, 3, 4, 1], 'Homepage shows all public components including a bundle with a hidden product');
   assert.equal(await page.evaluate(`${homepageBundle(1)}.querySelector('.customer-combo-card-items a').getAttribute('href')`), productPath(P.milk), 'Homepage product links retain their Store');
@@ -272,48 +280,50 @@ try {
     assert.ok(geometry.every(card => geometry.filter(other => other.top === card.top).every(other => Math.abs(other.height - card.height) < 1)), 'cards in each row share a height');
     await moduleShot(`homepage-bundles-${width}`, '#fm-bundles');
   }
-  await clickButton('Sign in to add bundle', homepageBundle(1));
+  await clickButton('Sign in to add combo', homepageBundle(1));
   await until('location.pathname === "/login"', 'Homepage bundle prompts sign in');
   state.homepageBundles = false;
   state.storeBundles = true;
 
-  // 1. Store page as a guest: featured BANNER products and combo cards; the combo add asks to sign in.
-  await go(storePath);
+  // 1. Store home as a guest (the old Store page address lands there): featured BANNER products and combo cards.
+  await page.call('Page.navigate', { url: origin + storePath });
+  await until(`location.pathname + location.search === ${JSON.stringify(homePath)}`, 'the Store page address opens the Store home');
   await until('!!document.querySelector("[data-module=BANNER] [data-product-id]")', 'featured products');
-  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BANNER] [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.apple, P.iceCream, P.oil], 'BANNER: response order, deduplicated, max 3');
+  assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BANNER] [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.apple, P.iceCream, P.oil, P.kiwi], 'BANNER: response order, deduplicated');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2, 3, 4], 'BUNDLE: all four eligible blocks');
   const combo2 = await page.evaluate('document.querySelector("[data-combo=\\"2\\"]").innerText');
-  for (const expected of ['2 of 3 in stock', 'Bundle total', '128.000 ₫', 'Out of Stock', 'Sign in to add bundle', 'View bundle details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
+  for (const expected of ['2 of 3 in stock', 'Combo total', '128.000 ₫', 'Out of Stock', 'Sign in to add combo', 'View combo details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
   assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
-  for (const shown of ['Standard price', '47.001 ₫', 'Discount', '−2.350 ₫', '01/11/2026 07:00', '(Vietnam time)']) assert.ok(combo1.includes(shown), 'bundle offer shows the values of the API (FR-09.6): ' + shown);
-  assert.ok(!combo2.includes('Discount'), 'a bundle without an offer shows only the standard total');
+  for (const shown of ['47.001 ₫', '-5%']) assert.ok(combo1.includes(shown), 'bundle offer shows the old price and its label (FR-09.6): ' + shown);
+  assert.equal(await page.evaluate('document.querySelector("[data-combo=\\"1\\"] s").textContent'), '47.001 ₫', 'the old price is struck through');
+  assert.ok(!/-\d+%/.test(combo2), 'a bundle without an offer shows only the standard total');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
-    await moduleShot(`store-guest-bundles-${width}`, '.customer-store-combos');
-    await compactStoreChecks(width, `Guest Store page ${width}`);
+    await moduleShot(`store-guest-bundles-${width}`, '#fm-bundles');
+    await comboCardChecks(width, `Guest Store home ${width}`);
     if (width === 390 || width === 1440) {
       await shot(`store-${width}`);
       await moduleShot(`store-modules-${width}`, '[data-module=BANNER],[data-module=BUNDLE]');
     }
   }
   await viewport(390);
-  await clickButton('Sign in to add bundle', 'document.querySelector("[data-combo=\\"1\\"]")');
+  await clickButton('Sign in to add combo', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('location.pathname === "/login"', 'guest combo add asks to sign in');
   assert.equal(writes().length, 0, 'a guest never writes the cart');
-  checks.push('Store page: BANNER featured (order, dedupe, max 3), BUNDLE combo cards (2+ products, stock, configured offer and standard totals, detail link), guest add -> sign in; 390/768/1280/1440');
+  checks.push('Store home: BANNER featured (order, dedupe), BUNDLE combo cards (2+ products, stock, configured offer and standard totals, detail link), guest add -> sign in; 390/768/1280/1440');
 
-  // 2. Store page as a customer: "Add bundle to cart" posts the bundleKey with If-Match and lists the server result.
-  await signIn(storePath);
+  // 2. Store home as a customer: "Add combo to cart" posts the bundleKey with If-Match and lists the server result.
+  await signIn(homePath);
   await until('!!document.querySelector("[data-combo=\\"1\\"]")', 'combos after sign-in');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
-    await compactStoreChecks(width, `Signed-in Store page ${width}`);
-    await moduleShot(`store-customer-bundles-${width}`, '.customer-store-combos');
+    await comboCardChecks(width, `Signed-in Store home ${width}`);
+    await moduleShot(`store-customer-bundles-${width}`, '#fm-bundles');
   }
   await viewport(390);
-  await clickButton('Add bundle to cart', 'document.querySelector("[data-combo=\\"1\\"]")');
+  await clickButton('Add combo to cart', 'document.querySelector("[data-combo=\\"1\\"]")');
   await until('!!document.querySelector("[data-module=BUNDLE] .customer-bundle-result")', 'bundle result');
   assert.deepEqual(await texts('[data-module=BUNDLE] .customer-bundle-result li'), [`Added: ${name(P.milk)} 1/1`, `Skipped: ${name(P.bread)} 0/1`]);
   assert.deepEqual(writes().map(call => [call.path.split('/').at(-1), call.ifMatch, call.sent]), [['bundles', '"0"', { bundleKey: 'reco-combo-1' }]]);
@@ -321,13 +331,15 @@ try {
   await moduleShot('store-combo-added-390', '[data-module=BUNDLE]');
   checks.push('Store page: whole-bundle add sends only bundleKey with If-Match; per-component result names added and skipped items');
 
-  await clickButton('Add bundle to cart', `document.querySelector('[data-combo="3"]')`);
-  await until(`document.querySelector('.customer-store-combos .customer-bundle-result')?.children.length === 4`, 'Store overlapping bundle results');
+  await clickButton('Add combo to cart', `document.querySelector('[data-combo="3"]')`);
+  await until(`document.querySelector('#fm-bundles [data-combo="3"] .customer-bundle-result')?.children.length === 4`, 'Store overlapping bundle results');
   assert.deepEqual(writes().map(call => [call.ifMatch, call.sent]), [['"0"', { bundleKey: 'reco-combo-1' }], ['"1"', { bundleKey: 'reco-combo-3' }]]);
   assert.equal(cart.items.find(item => item.productId === P.milk)?.quantity, 2, 'Store overlapping bundles increment the shared product');
   assert.equal(cart.items.find(item => item.productId === P.bread), undefined, 'Store leaves out-of-stock product out of the cart');
   await clickButton('Open cart (5)');
   await until("document.querySelector('dialog[open]')?.innerText.includes('167.001 ₫')", 'Store cart shows the subtotal from actual prices and quantities');
+  // The quick cart swaps its lines for "Checking your carts…" for a moment after it opens.
+  await until(`!!document.querySelector(${q(`dialog[open] button[aria-label="Increase quantity of ${name(P.milk)}"]`)})`, 'Store cart lines');
   assert.equal(await page.evaluate(`document.querySelector(${q(`dialog[open] button[aria-label="Increase quantity of ${name(P.milk)}"]`)}).previousElementSibling.textContent`), '2', 'Store cart shows the shared product quantity');
   await clickButton('Close cart');
   state.storeBundles = false;
@@ -337,12 +349,13 @@ try {
   cart = { version: 0, items: [] };
   state.homepageBundles = true;
   const beforeHomeAdds = writes().length;
-  await page.evaluate('document.querySelector(".fm-logo").click()');
+  // The fixture cart was emptied, so the page is opened again to read it.
+  await signIn(homePath);
   await until(`!!(${homepageBundle(3)})`, 'Homepage reopens with active bundle data');
-  await clickButton('Add bundle to cart', homepageBundle(1));
+  await clickButton('Add combo to cart', homepageBundle(1));
   await until(`!!${homepageBundle(1)}.querySelector('.customer-bundle-result')`, 'Homepage partial add results');
   assert.deepEqual(await texts('#fm-bundles [data-combo="1"] .customer-bundle-result li'), [`Added: ${name(P.milk)} 1/1`, `Skipped: ${name(P.bread)} 0/1`]);
-  await clickButton('Add bundle to cart', homepageBundle(3));
+  await clickButton('Add combo to cart', homepageBundle(3));
   await until(`!!${homepageBundle(3)}.querySelector('.customer-bundle-result')`, 'Homepage second bundle results');
   assert.deepEqual(writes().slice(beforeHomeAdds).map(call => [call.ifMatch, call.sent]), [['"0"', { bundleKey: 'reco-combo-1' }], ['"1"', { bundleKey: 'reco-combo-3' }]]);
   assert.equal(cart.items.find(item => item.productId === P.milk)?.quantity, 2, 'overlapping bundles add the shared product twice');
@@ -371,7 +384,7 @@ try {
   await clickButton(`Add ${name(P.kiwi)} to cart`);
   await until(`${q(fbt)} && document.querySelector(${q(fbt)}).innerText.includes('Cart updated.')`, 'FBT item added');
   assert.deepEqual(writes().at(-1).sent, { productId: P.kiwi, quantity: 1 });
-  await clickButton('Add bundle to cart', 'document.querySelector("section[aria-labelledby=product-combos-title]")');
+  await clickButton('Add combo to cart', 'document.querySelector("section[aria-labelledby=product-combos-title]")');
   await until('!!document.querySelector("section[aria-labelledby=product-combos-title] .customer-bundle-result")', 'product page bundle result');
   assert.deepEqual(writes().at(-1).sent, { bundleKey: 'reco-combo-1' });
   checks.push('Product page (anchors): FBT one add per item and no add-all, CROSS_SELL anchored on the product only, related combo add with result; 390/1440');
@@ -464,11 +477,11 @@ try {
     }
     return interactionId;
   };
-  await signIn(storePath);
-  await until('!!document.querySelector("[data-module=BANNER] h3 a")', 'store loaded without recording events');
+  await signIn(homePath);
+  await until('!!document.querySelector("[data-module=BANNER] h3 button")', 'store loaded without recording events');
   await sleep(175);
   assert.equal(interactions.length, 0);
-  const banner = await expectInteraction(() => click('[data-module=BANNER] h3 a'), 'CLICK', 'signed-BANNER-1', P.apple);
+  const banner = await expectInteraction(() => click('[data-module=BANNER] h3 button'), 'CLICK', 'signed-BANNER-1', P.apple);
   await until(`location.pathname === "/product/${P.apple}"`, 'banner click navigates');
   await go('/customer-home');
   const writesBeforeGuestClick = writes().length;
@@ -477,8 +490,8 @@ try {
   await until('location.pathname === "/login"', 'guest tracked add still asks to sign in');
   assert.equal(writes().length, writesBeforeGuestClick);
 
-  await signIn(storePath);
-  await expectInteraction(() => click('.customer-store-combos [data-combo="1"] .customer-reco-secondary'), 'CLICK', 'signed-BUNDLE-1');
+  await signIn(homePath);
+  await expectInteraction(() => click('#fm-bundles [data-combo="1"] .customer-reco-secondary'), 'CLICK', 'signed-BUNDLE-1');
   await until('!!document.querySelector(".customer-combo-add")', 'bundle details accessible');
   state.trackingFailure = true;
   const writesBeforeGroup = writes().length;
@@ -506,13 +519,13 @@ try {
   await until(`!!(${buttonByLabel(`Add ${name(P.honey)} to cart`)})`, 'cart usable after rejected mutation');
 
   const beforeUntracked = interactions.length;
-  for (const section of ['Expiry Priority', 'Seasonal Priority', 'Product Promotions']) {
-    await go(storePath);
+  for (const section of ['Enjoy soon', 'In season', 'Product Promotions']) {
+    await go(homePath);
     await click(`section[aria-label="${section}"] .fm-view-product, section[aria-label="${section}"] .fm-picture-button`);
     await until(`location.pathname === "/product/${P.apple}"`, section);
   }
-  await go(storePath);
-  await click('#shop-products .fm-picture-button');
+  await go(homePath);
+  await click('#fm-products .fm-picture-button');
   await until('location.pathname.startsWith("/product/")', 'catalog Product navigation');
   await sleep(175);
   assert.equal(interactions.length, beforeUntracked, 'reloads, operational sections and Catalog create no events');
