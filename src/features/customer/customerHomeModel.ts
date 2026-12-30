@@ -22,11 +22,10 @@ export type HomeModel = {
   /** True when a sampled Store has more products than the home page shows. */
   truncated: boolean;
 };
-/** Home sections for the products a Store placed in its Expiry, Seasonal, Stock and Promotion zones. Empty ones are left out. */
+/** Home sections for the products a Store placed in its Expiry, Seasonal and Promotion zones. Empty ones are left out. */
 const PRIORITY_SECTIONS = [
   { type: 'EXPIRY', title: 'Enjoy soon' },
   { type: 'SEASONAL', title: 'In season' },
-  { type: 'STOCK', title: 'Store picks' },
   { type: 'PROMOTION', title: 'Product Promotions' },
 ] as const;
 export function homePrioritySections(selected: StoreData | undefined) {

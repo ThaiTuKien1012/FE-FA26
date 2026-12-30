@@ -2,34 +2,30 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { StockPriorityList } from '../src/features/f07f08/components/StockPriorityList';
+import { RetiredStock } from '../src/features/f07f08/components/RetiredStock';
+import type { DraftPlacement } from '../src/features/f07f08/f07.designer';
 
-const rows = [
-  { productId: 7, productName: 'Desk Lamp', position: 1, stockPriority: 0.9, sellableQuantity: 40 },
-  { productId: 3, productName: 'USB Hub', position: 2, stockPriority: 0.4, sellableQuantity: 1 },
-];
-const render = (shown?: typeof rows, total?: number) => renderToStaticMarkup(createElement(StockPriorityList, {
-  rows: shown ?? rows, total: total ?? 2, loaded: true,
-  card: (row, summary) => createElement('article', { key: row.productId }, row.productName, createElement('small', null, summary),
-    createElement('button', null, `Add ${row.productName}`)),
+const rows = [{ productName: 'Lamp', productId: 7, placementId: 1, zone: 'STOCK' },
+  { productName: 'Sale', productId: 4, placementId: 2, zone: 'PROMOTION' }] as DraftPlacement[];
+const render = (status: string, edit: boolean, placements = rows) => renderToStaticMarkup(createElement(RetiredStock, {
+  status, edit, placements, onChange() {},
 }));
 
-test('the stock list shows rank, priority and sellable units in the order of the server', () => {
-  const html = render();
-  assert.match(html, /aria-label="Stock Priority"/);
-  assert.ok(html.indexOf('Desk Lamp') < html.indexOf('USB Hub'));
-  for (const text of ['2 products', 'Rank #1 · Stock priority 0.9 · 40 sellable units', 'Rank #2 · Stock priority 0.4 · 1 sellable unit<'])
-    assert.ok(html.includes(text), text);
+test('legacy stock has no actions outside draft editing', () => {
+  for (const status of ['DRAFT', 'PUBLISHED', 'ACTIVE', 'ENDED']) {
+    const html = render(status, status !== 'DRAFT');
+    assert.match(html, /Stock Priority \(no longer used\)/);
+    assert.match(html, /Lamp/);
+    assert.doesNotMatch(html, /Sale|button|draggable/);
+  }
 });
 
-test('every stock product can be added and no text calls the list a reference', () => {
-  const html = render();
-  for (const name of ['Desk Lamp', 'USB Hub']) assert.ok(html.includes(`Add ${name}`), name);
-  assert.doesNotMatch(html, /reference only|no section/i);
+test('only removal is available to the draft editor', () => {
+  const html = render('DRAFT', true);
+  assert.equal(html.match(/<button/g)?.length, 1);
+  assert.match(html, /Remove Lamp/);
 });
 
-test('the stock list says when nothing matches, as the other two sections do', () => {
-  const none = render([], 0);
-  assert.ok(none.includes('0 products')); assert.ok(none.includes('No matching eligible products.'));
-  assert.ok(render([]).includes('No matching eligible products.'));
+test('a cleaned layout has no retired section', () => {
+  assert.equal(render('DRAFT', true, rows.slice(1)), '');
 });

@@ -1,8 +1,8 @@
+import { RetiredStock } from './RetiredStock';
 import { Fragment, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { ArrowRight, CheckCircle2, ChevronDown, Eye, LockKeyhole, MoreHorizontal, Plus, RotateCcw, Save, Search, Sparkles, Trash2 } from 'lucide-react';
 import { authService } from '../../../services/authService';
 import { readRecommendationProductNames } from '../../f06/f06.browse';
-import { StockPriorityList } from './StockPriorityList';
 import { F06ProductImage } from '../../f06/components/F06ProductImage';
 import { storeApi, type F02Product } from '../../store/store.api';
 import { f07f08Api, type PriorityMode, type PrioritySuggestions, type LayoutPolicy, type LayoutView, type Page, type RecommendationOption, type RecommendationType, type SnapshotProductOption } from '../f07f08.api';
@@ -198,7 +198,6 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   }
   const expiry = suggestions?.expiry.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
   const seasonal = suggestions?.seasonal.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
-  const stock = suggestions?.stock?.filter(row => matchesRank(row.productName, row.productId)).slice(0, visibleRanks) ?? [];
   function matchesRank(name: string, id: number) {
     return `${name} ${rankDetails[id]?.sku ?? ''} ${id}`.toLowerCase().includes(priorityQuery.toLowerCase().trim());
   }
@@ -216,7 +215,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
     return () => abort.abort();
   }, [Boolean(priority), role, editableLayout, current.layoutId, current.version]);
 
-  const rankIds = [...new Set([...expiry, ...seasonal, ...stock].map(row => row.productId))].sort((a, b) => a - b).join(',');
+  const rankIds = [...new Set([...expiry, ...seasonal].map(row => row.productId))].sort((a, b) => a - b).join(',');
   useEffect(() => {
     if (!rankIds) return;
     let active = true;
@@ -539,11 +538,8 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
               `Rank #${row.position} · Seasonal weight ${formatUtility(row.maxWeight)}`, rankDetails[row.productId]))}</div>
             {suggestions && seasonal.length === 0 && <p className="f07-muted">No matching eligible products.</p>}
           </section>}
-          {shownPriorityZones.includes('STOCK') && <StockPriorityList total={suggestions?.stock?.length ?? 0} rows={stock} loaded={Boolean(suggestions)}
-            card={(row, summary) => operationalCard('STOCK', row.productId, row.productName, summary, rankDetails[row.productId])} />}
           {(suggestions?.expiry.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))
-            || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))
-            || suggestions?.stock?.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
+            || suggestions?.seasonal.some(row => row.position > visibleRanks && matchesRank(row.productName, row.productId))) &&
             <button className="f07-button" onClick={() => setVisibleRanks(count => count + 20)}>Show more priority products</button>}
         </div>}
         {supportsPromotions && <section className="f07-source-section" aria-label="Promotion products" hidden={Boolean(priority) && productSource !== 'promotions'}>
@@ -625,6 +621,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         {edit && placements.length > 1 && <p className="f07-board-help">Drag a product row to reorder it, or choose a position from its ⋯ menu.</p>}
+        <RetiredStock placements={placements} edit={edit} status={campaignStatus} onChange={onChange} />
         <div className="f07-canvas">
           {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : priority && !editableLayout
             ? editableZones.filter(zone => current.placements.some(row => row.zone === zone.zone)) : editableZones).map(zone => {

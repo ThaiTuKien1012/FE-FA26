@@ -14,9 +14,7 @@ export type PrioritySuggestions = {
   expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
   seasonal: { productId: number; productName: string; position: number; maxWeight: number }[];
   /** Absent on a server older than PRIORITY_SECTIONS_V2. */
-  stock?: StockSuggestion[];
 };
-export type StockSuggestion = { productId: number; productName: string; position: number; stockPriority: number; sellableQuantity: number };
 export type CampaignSource = 'OPERATIONAL' | 'ANALYSIS';
 export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'ACTIVE' | 'ENDED';
 export type RecommendationType = 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER';
@@ -68,7 +66,7 @@ export interface LayoutSummary {
 export interface PlacementRequest {
   placementId?: number;
   productId: number;
-  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'STOCK' | 'PROMOTION';
+  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
   blockNo: number;
   position: number;
   sourceRecommendationId: number | null;

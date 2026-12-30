@@ -96,7 +96,7 @@ export function F08CampaignPanel({ campaign, a, b, reports, snapshot, merchant, 
         <div className="f07-layout-choices" role="group" aria-label="Choose storefront layout">
           <button type="button" className={`f07-layout-choice ${campaign.decision === 'KEEP_A' ? 'is-selected' : ''}`} aria-label="Select Layout A" aria-pressed={campaign.decision === 'KEEP_A'} disabled={!canChoose || disabled || !a.valid || a.status !== 'READY'} onClick={() => onDecide('KEEP_A', report)}>
             <span className="f07-layout-choice-top"><span className="f07-layout-letter">A</span><LayoutStatus value={a.status} /></span>
-            <strong>Layout A</strong><small>{a.source != null ? 'Products chosen for expiry, season and stock.' : 'Products ranked by past purchases.'}</small>
+            <strong>Layout A</strong><small>{a.source != null ? 'Products chosen for expiry and season.' : 'Products ranked by past purchases.'}</small>
             <span className="f07-layout-choice-selection"><CheckCircle2 size={17} />{campaign.decision === 'KEEP_A' ? 'Selected' : 'Choose this layout'}</span>
           </button>
           <button type="button" className={`f07-layout-choice ${campaign.decision === 'CHOOSE_B' ? 'is-selected' : ''}`} aria-label="Select Layout B" aria-pressed={campaign.decision === 'CHOOSE_B'} disabled={!canChoose || disabled || !b.valid || b.status !== 'READY'} onClick={() => onDecide('CHOOSE_B', report)}>

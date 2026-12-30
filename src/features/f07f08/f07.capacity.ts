@@ -3,7 +3,6 @@ import { authService } from '../../services/authService';
 export const CAPACITY_SECTIONS = [
   ['EXPIRY', 'Expiry Priority'],
   ['SEASONAL', 'Seasonal Priority'],
-  ['STOCK', 'Stock Priority'],
   ['BANNER', 'Banner'],
   ['BUNDLE', 'Bundle'],
   ['CROSS_SELL', 'Cross-sell'],

@@ -1,7 +1,7 @@
 import type { CampaignReport, LayoutPolicy, LayoutView, Placement, PlacementRequest, PriorityMode, RecommendationOption, RecommendationType, SnapshotProductOption } from './f07f08.api';
 
 export const ZONES: RecommendationType[] = ['BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT'];
-export const OPERATIONAL_ZONES = ['EXPIRY', 'SEASONAL', 'STOCK', 'PROMOTION'] as const;
+export const OPERATIONAL_ZONES = ['EXPIRY', 'SEASONAL', 'PROMOTION'] as const;
 export type OperationalZone = typeof OPERATIONAL_ZONES[number];
 export type PlacementZone = RecommendationType | OperationalZone;
 
@@ -11,7 +11,7 @@ export function isOperationalZone(zone: string): zone is OperationalZone {
 
 type PriorityZone = Exclude<OperationalZone, 'PROMOTION'>;
 const PRIORITY_ZONES: Record<PriorityMode, PriorityZone[]> = {
-  COMBINED: ['EXPIRY', 'SEASONAL', 'STOCK'], EXPIRY_ONLY: ['EXPIRY'], SEASONAL_ONLY: ['SEASONAL'], STOCK_ONLY: ['STOCK'],
+  COMBINED: ['EXPIRY', 'SEASONAL'], EXPIRY_ONLY: ['EXPIRY'], SEASONAL_ONLY: ['SEASONAL'], STOCK_ONLY: [],
 };
 
 /** The campaign mode limits Layout A only; Layout B always offers every section. */
@@ -38,7 +38,7 @@ export function draftValidationPolicy(policy: LayoutPolicy, priority: boolean): 
     zones: policy.zones.map(zone => ({ ...zone, maxBlocks: null, maxProducts: null })) } : policy;
 }
 
-export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', STOCK: 'Stock Priority', PROMOTION: 'Product Promotions', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
+export const ZONE_LABELS: Record<string, string> = { EXPIRY: 'Expiry Priority', SEASONAL: 'Seasonal Priority', STOCK: 'Stock Priority (no longer used)', PROMOTION: 'Product Promotions', BASELINE: 'Baseline products', BANNER: 'Featured products', BUNDLE: 'Product bundles', CROSS_SELL: 'Cross-sell', FBT: 'Frequently bought together' };
 export type DraftPlacement = Omit<Placement, 'snapshotWeightedUtility'> & { snapshotWeightedUtility: number | null; draftPlacementId?: number };
 
 export function canvasBlocks(layout: Pick<LayoutView, 'sections'>, rows: DraftPlacement[], zone: string, dirty: boolean) {

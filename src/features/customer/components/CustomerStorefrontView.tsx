@@ -202,7 +202,7 @@ function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...nav
           <div className="customer-store-section-heading"><div><span>MADE TO GO TOGETHER</span><h2>Shop together</h2><p>Good things come in pairs. Find your next favorite combo.</p></div></div>
           <CustomerHomeBundles storeCart={cart} user={navigation.user} loading={home.loading} onLogin={navigation.onLogin} onReload={home.reload} bundles={[{ store, home: home.data }]} onBundle={(_, blockNo, source) => onBundle(blockNo, source)} onProduct={(_, id, source) => onProduct(id, source)} />
         </div></section>}
-        {([['EXPIRY', 'Expiry Priority'], ['SEASONAL', 'Seasonal Priority'], ['STOCK', 'Store picks'], ['PROMOTION', 'Product Promotions']] as const).map(([key, label]) => {
+        {([['EXPIRY', 'Expiry Priority'], ['SEASONAL', 'Seasonal Priority'], ['PROMOTION', 'Product Promotions']] as const).map(([key, label]) => {
           const products = new Map(home.data?.zones.find(zone => zone.name === key)?.placements
             .flatMap(placement => placement.products).map(product => [product.productId, product]));
           return products.size > 0 && <section className="storefront-catalog" key={key} aria-label={label}>

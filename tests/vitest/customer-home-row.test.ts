@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { CustomerProductRow } from '../../src/features/customer/components/CustomerProductRow';
 
 const render = (ids: number[]) => renderToStaticMarkup(createElement(CustomerProductRow, {
-  title: 'Store picks', heading: createElement('h2', null, 'Store picks'), count: ids.length,
+  title: 'In season', heading: createElement('h2', null, 'In season'), count: ids.length,
   children: ids.map(id => createElement('article', { key: id }, `Product ${id}`)),
 }));
 const shown = (markup: string) => [...markup.matchAll(/Product (\d+)/g)].map(match => Number(match[1]));
