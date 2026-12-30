@@ -608,33 +608,3 @@ test('a 503 from Google sign-in tells the user to use email and password; a 503 
       && error.message === 'Google sign-in is currently unavailable. Please use your email and password.');
   await assert.rejects(f.login(), (error: unknown) => error instanceof SessionError && error.message === 'Something went wrong. Please try again later.');
 });
-
-test('blocked Web Storage still permits signed-in shopping and respects logout on restore', async t => {
-  const f = setup(t);
-  const deny = () => { throw new DOMException('Blocked', 'SecurityError'); };
-  t.mock.method(localStorage, 'getItem', deny);
-  t.mock.method(localStorage, 'setItem', deny);
-  let shared = '';
-  global(t, 'document', {
-    get cookie() { return 'PASPM-CSRF=csrf-one; ' + shared; },
-    set cookie(value: string) { shared = value.split(';')[0]; },
-  });
-  await f.login();
-  assert.equal(f.session.getSnapshot().status, 'authenticated');
-  assert.doesNotMatch(shared, /token|email|userId|viewed|productId/i);
-  await f.session.logout();
-  const before = f.calls.length;
-  await f.session.restore();
-  assert.equal(f.calls.length, before);
-  assert.equal(f.session.getSnapshot().status, 'anonymous');
-});
-
-test('an unavailable shared logout fence still fails closed', async t => {
-  const f = setup(t);
-  const deny = () => { throw new DOMException('Blocked', 'SecurityError'); };
-  t.mock.method(localStorage, 'getItem', deny);
-  t.mock.method(localStorage, 'setItem', deny);
-  global(t, 'document', { get cookie() { return ''; }, set cookie(_value: string) {} });
-  await assert.rejects(f.login());
-  assert.equal(f.session.getCurrentUser(), null);
-});

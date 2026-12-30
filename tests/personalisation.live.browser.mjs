@@ -1,4 +1,4 @@
-// Run against a disposable Team Demo Grocery with an enabled campaign and approved coffee group.
+// Run against a disposable Team Demo Grocery with an active campaign and ready layout and approved coffee group.
 // Use PASPM_TEST_ORIGIN, PASPM_COFFEE_ID and Playwright installed on the Node search path.
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
@@ -86,6 +86,31 @@ try {
     await other.goto(home);
     assert.deepEqual((await request).postDataJSON(), { viewedProductIds: [id] });
     await other.close();
+
+    // A guest can browse without Web Storage. A product visit must not enter the request.
+    await page.addInitScript(() => {
+      for (const method of ['getItem', 'setItem', 'removeItem']) {
+        Storage.prototype[method] = () => { throw new DOMException('Blocked', 'SecurityError'); };
+      }
+    });
+    // Unchanged session recovery offers a local exit when it cannot verify storage.
+    await page.goto(home);
+    const leaveRecovery = page.getByRole('button', { name: 'Go to sign in' });
+    await leaveRecovery.waitFor();
+    const empty = page.waitForResponse(r => r.url().endsWith('/suggestions'));
+    await leaveRecovery.click();
+    const result = await empty;
+    assert.deepEqual(result.request().postDataJSON(), { viewedProductIds: [] });
+    assert.equal(result.status(), 200);
+    await page.locator('#fm-products').waitFor();
+    await page.locator('#fm-products .fm-picture-button').first().click();
+    await page.waitForURL(url => url.pathname.startsWith('/product/'));
+    await page.locator('#product-main').waitFor();
+    const afterVisit = page.waitForResponse(r => r.url().endsWith('/suggestions'));
+    await page.goBack();
+    const after = await afterVisit;
+    assert.equal(after.status(), 200);
+    assert.deepEqual(after.request().postDataJSON(), { viewedProductIds: [] });
     await context.close();
   }
 } finally {

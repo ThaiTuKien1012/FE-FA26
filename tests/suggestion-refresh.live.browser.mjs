@@ -171,19 +171,6 @@ try {
     }
   }
   assert.deepEqual(moved, [], 'a pointer press leaves the page and the focus where they are');
-
-  // Reload with no Web Storage. First-party session cookies are still allowed.
-  await page.unroute('**/' + store + '/cart/items');
-  await page.unroute('**/' + store + '/suggestions');
-  await page.addInitScript(() => {
-    for (const method of ['getItem', 'setItem', 'removeItem']) {
-      Storage.prototype[method] = () => { throw new DOMException('Blocked', 'SecurityError'); };
-    }
-  });
-  const recovered = page.waitForRequest(request => request.url().endsWith('/suggestions'));
-  await page.goto(origin + '/customer-home?store=' + store);
-  assert.deepEqual((await recovered).postDataJSON(), { viewedProductIds: [] });
-  await Promise.all([coffee.waitFor(), milk.waitFor(), ice.waitFor()]);
 } finally {
   await browser.close();
 }

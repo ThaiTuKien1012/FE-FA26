@@ -1,5 +1,5 @@
 /** Same-origin HTTPS (or localhost), modern browsers with Web Locks + BroadcastChannel.
- * Credentials live only in memory. Shared coordination metadata never contains tokens or account data.
+ * Credentials live only in memory. localStorage contains coordination metadata, never tokens.
  * Web Locks serialize cookie rotation; the channel transfers credentials to waiting/new tabs.
  */
 import { authCopy, authRequestMessage, authResponseMessage } from '../features/auth/authMessages';
@@ -79,35 +79,13 @@ export class AuthSession<U> {
     // the current snapshot so newly registered listeners cannot extend this cycle.
     [...this.listeners].forEach(listener => listener());
   }
-  // When Web Storage is blocked but first-party cookies still work, all tabs must
-  // use the same logout fence. Keep it session-only and separate from the refresh cookie.
-  private coordinationCookie() {
-    const name = 'paspm_coord_' + (globalThis.location?.port || 'default') + '=';
-    const raw = typeof document === 'undefined' ? undefined :
-      document.cookie.split(';').map(part => part.trim()).find(part => part.startsWith(name));
-    return { name, value: raw?.slice(name.length) };
-  }
   private meta(): Coordination {
-    try {
-      const fallback = this.coordinationCookie().value;
-      if (fallback) return JSON.parse(decodeURIComponent(fallback));
-      return JSON.parse(localStorage.getItem(META_KEY) || 'null') || { epoch: '', signedOut: false };
-    } catch { return { epoch: this.epoch, signedOut: false }; }
+    try { return JSON.parse(localStorage.getItem(META_KEY) || 'null') || { epoch: '', signedOut: false }; }
+    catch { return { epoch: this.epoch, signedOut: false }; }
   }
   private writeMeta(value: Coordination) {
-    const fallback = this.coordinationCookie();
-    const raw = JSON.stringify({ epoch: value.epoch, signedOut: value.signedOut, retryAt: value.retryAt });
-    if (!fallback.value) {
-      try {
-        localStorage.setItem(META_KEY, raw);
-        if (localStorage.getItem(META_KEY) === raw) return;
-      } catch { /* Require a verifiable shared fence below. */ }
-    }
-    const encoded = encodeURIComponent(raw);
-    const secure = globalThis.location?.protocol === 'https:' ? '; Secure' : '';
-    document.cookie = `${fallback.name}${encoded}; Path=/; SameSite=Strict${secure}`;
-    if (this.coordinationCookie().value !== encoded)
-      throw new SessionError(null, 'Session coordination is unavailable.');
+    // Without shared metadata/logout fencing, fail closed instead of racing cookie rotation.
+    localStorage.setItem(META_KEY, JSON.stringify(value));
   }
   private start() {
     if (this.channel || typeof window === 'undefined') return;
