@@ -119,20 +119,20 @@ export function CustomerBundleResult({ components, products }: { components: Bun
 }
 
 /** Compact, keyboard-scrollable rail of suggestions; each item has its own add button. */
-export function CustomerSuggestionRail({ id, title, storeSlug, products, user, blocked, onAdd, onProduct }: {
-  id: string; title: string; storeSlug: string; products: PlacedProduct[]; user?: AuthUser | null; blocked: boolean;
+export function CustomerSuggestionRail({ id, title, storeSlug, products, user, blocked, busy, onAdd, onProduct }: {
+  id: string; title: string; storeSlug: string; products: PlacedProduct[]; user?: AuthUser | null; blocked: boolean; busy?: boolean;
   onAdd: (product: StoreProduct) => void; onProduct: OpenCustomerProduct;
 }) {
   if (!products.length) return null;
   return <section className="customer-suggestions" aria-labelledby={id} lang="en">
     <h2 id={id}>{title}</h2>
     <ul className="customer-suggestion-rail" tabIndex={0} aria-label={title}>{products.map(({ product, placement }) =>
-      <li key={product.productId}><CustomerSuggestionItem storeSlug={storeSlug} product={product} placement={placement} user={user} blocked={blocked} onAdd={onAdd} onProduct={onProduct} /></li>)}</ul>
+      <li key={product.productId}><CustomerSuggestionItem storeSlug={storeSlug} product={product} placement={placement} user={user} blocked={blocked} busy={busy} onAdd={onAdd} onProduct={onProduct} /></li>)}</ul>
   </section>;
 }
 
-export function CustomerSuggestionItem({ storeSlug, product, placement, user, blocked, onAdd, onProduct, compact = false }: {
-  storeSlug: string; product: StoreProduct; placement: Placement; user?: AuthUser | null; blocked: boolean; compact?: boolean;
+export function CustomerSuggestionItem({ storeSlug, product, placement, user, blocked, busy, onAdd, onProduct, compact = false }: {
+  storeSlug: string; product: StoreProduct; placement: Placement; user?: AuthUser | null; blocked: boolean; busy?: boolean; compact?: boolean;
   onAdd: (product: StoreProduct) => void; onProduct: OpenCustomerProduct;
 }) {
   const href = customerPath(storeSlug, String(product.productId));
@@ -147,8 +147,9 @@ export function CustomerSuggestionItem({ storeSlug, product, placement, user, bl
       <CustomerCardPrice product={product} unit={unitLabel(product.unit)} />
       <p className="customer-reco-stock">{availabilityText(product)}</p>
     </div>
-    <button type="button" className="customer-suggestion-add" disabled={blocked || product.availability !== 'AVAILABLE'}
+    <button type="button" className="customer-suggestion-add" disabled={blocked || product.availability !== 'AVAILABLE'} aria-disabled={busy || undefined}
       onClick={() => {
+        if (busy) return;
         recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
         onAdd(product);
       }} aria-label={`Add ${product.name} to cart`}>Add</button>

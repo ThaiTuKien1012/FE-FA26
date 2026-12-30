@@ -7,6 +7,7 @@ import { customerCartPath } from '../customerRoutes';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerCartsOverview } from '../hooks/useCustomerCartsOverview';
 import { useCustomerResource } from '../hooks/useCustomerResource';
+import { useHeld } from '../hooks/useHeld';
 import { customerCartsItemCount, nonEmptyCustomerCarts } from '../customerCartOverview';
 import { CustomerCheckoutReview } from './CustomerCheckoutReview';
 import { CustomerHeader } from './CustomerHeader';
@@ -31,16 +32,21 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const customer = navigation.user?.role === 'End-Customer';
   const shopperId = customer ? navigation.user?.id : null;
   const hasItems = Boolean(cart.cart?.items.length);
+  // While a cart that is already on screen is being updated, the summary stays as it is until the answer.
+  const updating = cart.pending && cart.cart !== null;
+  const needsReload = useHeld(cart.needsReload, updating);
   // A loaded cart with nothing in it shows one empty state instead of an empty list and a zero summary.
-  const emptyCart = cart.cart?.items.length === 0 && !cart.needsReload;
+  const emptyCart = cart.cart?.items.length === 0 && !needsReload;
   const availability = useCustomerResource(useCallback(signal => valid && shopperId != null && hasItems
     ? customerApi.paymentMethods(storeSlug, signal) : Promise.resolve(undefined), [valid, shopperId, hasItems, storeSlug]));
-  const checkoutBlocker = cart.pending ? undefined : cartCheckoutBlocker(cart.cart, cart.needsReload);
+  const checkoutBlocker = useHeld(cart.pending ? undefined : cartCheckoutBlocker(cart.cart, cart.needsReload), updating);
+  const blocked = updating ? needsReload : cart.blocked;
   const cartTotal = cart.cart ? money(cart.cart.subtotal) : cart.pending ? 'Loading…' : 'Unavailable';
   const refreshCart = () => {
     if (hasItems) availability.reload();
     return cart.load();
   };
+  const pressRefresh = () => { if (!cart.pending) void refreshCart(); };
   const overview = useCustomerCartsOverview(!valid && customer, customer ? navigation.user!.id : null);
   const activeCarts = nonEmptyCustomerCarts(overview.data);
   const openStoreCart = (slug: string) => {
@@ -81,7 +87,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         <h1 className="customer-cart-title">Shopping cart</h1>
         {!customer || cart.signInRequired ? <section className="customer-cart-signin"><span className="customer-cart-signin-icon"><ShoppingBag size={42} strokeWidth={1.5} /></span><h2>Sign in to view your cart</h2><p>Your cart is saved to your account for each store.</p><button type="button" onClick={navigation.onLogin}>Sign in <ArrowRight size={18} /></button></section>
         : <div className="customer-cart-layout"><section id="cart-items" className="customer-cart-items" aria-label="Items in your cart" tabIndex={-1}>
-          <div className="customer-cart-items-heading" hidden={emptyCart}><div><h2>Items in your cart <span>{cart.cart ? cart.count : '—'}</span></h2></div><button type="button" onClick={() => void refreshCart()} disabled={cart.pending}>Refresh</button></div>
+          <div className="customer-cart-items-heading" hidden={emptyCart}><div><h2>Items in your cart <span>{cart.cart ? cart.count : '—'}</span></h2></div><button type="button" onClick={pressRefresh} disabled={cart.pending && !updating} aria-disabled={updating || undefined}>Refresh</button></div>
           <CustomerCartContents state={cart} onLogin={navigation.onLogin} showSubtotal={false} showSuggestions={false} onContinueShopping={() => navigation.onStore(storeSlug)} english />
         </section><aside className="customer-cart-summary" aria-label="Cart summary" hidden={emptyCart}><h2>Cart summary</h2>
           <p>{selected?.name ?? 'Your store'}</p><div><span>Items</span><strong>{cart.cart ? cart.count : '—'}</strong></div>
@@ -90,7 +96,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
           <p className="customer-cart-summary-note">You’ll review the final price before placing your order.</p>
           {hasItems && <section className="customer-cart-payment-preview" aria-label="Available payment methods">
             <h3>Payment methods</h3>
-            {availability.loading ? <p role="status">Checking payment methods…</p>
+            {availability.loading && !availability.data ? <p role="status">Checking payment methods…</p>
               : availability.data?.length ? <ul>{availability.data.map(method => <li key={method}>{checkoutPaymentLabels[method]}</li>)}</ul>
               : <p>Payment options will be confirmed at checkout.</p>}
           </section>}
@@ -100,19 +106,19 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
             </div>}
             {checkoutBlocker && <p id="customer-cart-checkout-blocker" className="customer-cart-checkout-blocker">
               {checkoutBlocker}{' '}
-              {cart.needsReload ? <button type="button" onClick={() => void refreshCart()}>Refresh cart</button>
+              {needsReload ? <button type="button" onClick={pressRefresh} aria-disabled={updating || undefined}>Refresh cart</button>
                 : hasItems && <a href="#cart-items">Review items</a>}
             </p>}
             <CustomerCheckoutReview key={storeSlug} store={storeSlug} onCartChanged={refreshCart} cartVersion={cart.cart?.version}
-              available={!cart.blocked && !checkoutBlocker} blockerId={checkoutBlocker ? 'customer-cart-checkout-blocker' : undefined} />
+              available={!cart.blocked && !checkoutBlocker} busy={updating} blockerId={checkoutBlocker ? 'customer-cart-checkout-blocker' : undefined} />
           </div>
           <button type="button" className="customer-cart-continue" onClick={() => navigation.onStore(storeSlug)}>Continue shopping</button>
         </aside>{(crossSell.length > 0 || fbt) && <div className="customer-cart-suggestions" data-module="CART_SUGGESTIONS">
           <CustomerSuggestionRail id="cart-cross-sell-title" title="You May Also Need" storeSlug={storeSlug} products={crossSell} user={navigation.user}
-            blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
+            blocked={blocked} busy={updating} onAdd={addSuggestion} onProduct={onProduct} />
           {fbt && <section className="customer-cart-fbt" aria-labelledby="cart-fbt-title">
             <h2 id="cart-fbt-title">Frequently Bought Together with {fbt.trigger.name}</h2>
-            <CustomerSuggestionItem compact storeSlug={storeSlug} product={fbt.product} placement={fbt.placement} user={navigation.user} blocked={cart.blocked} onAdd={addSuggestion} onProduct={onProduct} />
+            <CustomerSuggestionItem compact storeSlug={storeSlug} product={fbt.product} placement={fbt.placement} user={navigation.user} blocked={blocked} busy={updating} onAdd={addSuggestion} onProduct={onProduct} />
           </section>}
         </div>}</div>}
       </>}
