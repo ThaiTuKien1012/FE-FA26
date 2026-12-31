@@ -43,6 +43,10 @@ function Row({ title, action, products, className = '', cards }: {
     if (!await cards.onAdd(product)) return;
     requestAnimationFrame(() => {
       if (document.activeElement !== button && document.activeElement !== document.body) return;
+      if (button instanceof HTMLButtonElement && button.isConnected) {
+        button.focus({ preventScroll: true });
+        return;
+      }
       const target = heading.current ?? group?.querySelector('h2');
       target?.focus({ preventScroll: true });
     });
