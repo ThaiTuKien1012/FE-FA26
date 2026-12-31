@@ -1,3 +1,4 @@
+import { HomeShelves, useHomeShelves } from './CustomerShelves';
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
@@ -69,6 +70,22 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
 
   const stores = model?.stores ?? [];
   const selectedStoreSlug = home.selectedStoreSlug;
+  const shelfRows = useHomeShelves(selectedStoreSlug);
+  const requestedCategory = useRef(Number(new URLSearchParams(window.location.search).get('categoryId')));
+  const showCategory = (category: string) => {
+    home.setFilters({ category, query: '', priceRange: 'all', sort: 'default', inStockOnly: false });
+    requestAnimationFrame(() => {
+      document.getElementById('fm-products-title')?.focus({ preventScroll: true });
+      scrollTo('fm-products');
+    });
+  };
+  useEffect(() => {
+    if (!requestedCategory.current || !model || selectedStoreSlug !== initialStoreSlug) return;
+    const product = model.products.find(p => p.storeSlug === selectedStoreSlug && p.category?.categoryId === requestedCategory.current);
+    if (!product?.category) return;
+    requestedCategory.current = 0;
+    showCategory(product.category.name);
+  }, [model, selectedStoreSlug, initialStoreSlug]);
   const selectStore = (slug: string) => { home.setStore(slug); onSelectStore(slug); };
   const selectedStore = stores.find(store => store.storeSlug === selectedStoreSlug);
   // A link to a Store that is not in the public list says so instead of showing an empty or another Store.
@@ -243,6 +260,9 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </div>
         </div></section>}
         {suggestionSection('Buy again', 'BUY_AGAIN', suggestions.data?.buyAgain)}
+        {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelfRows}
+          className={`${containerClass} freshora-shell freshora-products`} onView={showCategory}
+          card={p => homeCard({ ...p, storeSlug: selectedStore.storeSlug, storeName: selectedStore.name })} />}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title" tabIndex={-1}>Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
           {productsFailed ? <div className="customer-empty-state" role="alert"><h3>Could not load the products</h3><button type="button" className="customer-button" disabled={home.loading} onClick={home.reload}>Try again</button></div> : <>

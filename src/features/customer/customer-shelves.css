@@ -1,0 +1,14 @@
+.customer-other-shelves { min-width: 0; max-width: 100%; }
+.customer-other-shelves:empty { display: none; }
+.customer-other-shelves .customer-shelf { margin-block: 32px; }
+.customer-shelf .freshora-section-heading { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.customer-shelf h2 { overflow-wrap: anywhere; }
+.customer-shelf .shelf-all {
+  display: inline-flex; align-items: center; min-height: 44px; min-width: 44px;
+  font-weight: 600; text-decoration: underline; text-underline-offset: 3px; color: var(--fresh-ink);
+}
+.customer-shelf :focus-visible { outline: 3px solid #06494d; outline-offset: 1px; }
+@media (max-width: 600px) {
+  .freshora-home .customer-shelf .customer-row.freshora-products-grid:not(.is-single) { grid-auto-columns: 76%; }
+  .customer-shelf .freshora-section-heading { gap: 6px; }
+}

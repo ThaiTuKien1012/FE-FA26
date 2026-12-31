@@ -1,3 +1,4 @@
+import { OtherShelves } from './CustomerShelves';
 import { CustomerAmountRows } from './CustomerAmountRows';
 import { useCallback, useRef } from 'react';
 import { ArrowLeft, ArrowRight, ShoppingBag } from 'lucide-react';
@@ -122,6 +123,11 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
           </section>}
         </div>}</div>}
       </>}
+      {valid && customer && hasItems && !cart.signInRequired && <OtherShelves key={`${shopperId}:${storeSlug}`}
+        slug={storeSlug} page="cart" signedIn version={cart.cart?.version} blocked={cart.blocked}
+        loading={home.loading} loaded={!!home.data} active={!!home.data?.campaignName} items={cart.cart?.items ?? []}
+        placed={[...crossSell.map(p => p.product.productId), ...(fbt ? [fbt.product.productId] : [])]}
+        onProduct={onProduct} onAdd={addSuggestion} />}
     </main>
     {valid && <CustomerCartDialog user={navigation.user} dialogRef={cartDialog} storeName={selected?.name ?? 'Your store'} state={cart} onLogin={navigation.onLogin} onNavigateCart={navigation.onCartForStore} english />}
   </div>;

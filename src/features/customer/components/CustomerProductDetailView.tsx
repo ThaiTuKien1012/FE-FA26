@@ -1,3 +1,4 @@
+import { OtherShelves } from './CustomerShelves';
 import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, Minus, Plus, ShoppingBag } from 'lucide-react';
@@ -47,6 +48,9 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
     if (product && storeSlug && home.data?.personalisation && (!user || user.role === 'End-Customer'))
       views.open(storeSlug, product.productId);
   }, [product?.productId, storeSlug, home.data?.personalisation, user?.id]);
+  const fbt = productFbt(home.data, id);
+  const cross = productCrossSell(home.data, id);
+  const hasPlaced = fbt.length + cross.length > 0;
   const combos = productCombos(home.data, id);
   const cart = useCustomerCart(product && storeSlug ? storeSlug : '', user);
   const storeName = stores.data?.find(store => store.storeSlug === storeSlug)?.name ?? cart.cart?.store.name ?? 'this store';
@@ -76,6 +80,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
     onProduct(productId, source);
   };
 
+  const relatedCombos = home.data && <CustomerRelatedCombos combos={combos} store={home.data.store} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />;
   return <div className="customer-shopping customer-product-page" lang="en">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
@@ -116,8 +121,8 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
         </section>
         {home.loading && <p role="status" className="customer-product-state">Loading recommendations…</p>}
         {home.error && <div role="alert" className="customer-product-state">Could not load recommendations. <button type="button" onClick={home.reload}>Try again</button></div>}
-        {([{ key: 'FBT', title: 'Frequently Bought Together', products: productFbt(home.data, id) },
-          { key: 'CROSS_SELL', title: 'You May Also Like', products: productCrossSell(home.data, id) }] as const).map(section => {
+        {([{ key: 'FBT', title: 'Frequently Bought Together', products: fbt },
+          { key: 'CROSS_SELL', title: 'You May Also Like', products: cross }] as const).map(section => {
           if (!section.products.length) return null;
           return <section key={section.key} className="customer-product-related" aria-labelledby={`product-${section.key.toLowerCase().replace('_', '-')}-title`} data-module={section.key}><div className="customer-product-related-heading"><h2 id={`product-${section.key.toLowerCase().replace('_', '-')}-title`}>{section.title}</h2></div>
             {feedbackSection === section.key && cart.message && <p role="status">{cart.message}</p>}
@@ -130,7 +135,12 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
             })}</div>
           </section>;
         })}
-        {home.data && <CustomerRelatedCombos combos={combos} store={home.data.store} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
+        {hasPlaced && relatedCombos}
+        <OtherShelves key={`${storeSlug}/${id}/${user?.id}`} slug={storeSlug!} page={id} signedIn={user?.role === 'End-Customer'}
+          version={cart.cart?.version} blocked={cart.blocked} loading={home.loading} loaded={!!home.data} active={!!home.data?.campaignName}
+          placed={[...fbt, ...cross].map(p => p.product.productId)} items={cart.cart?.items ?? []}
+          onProduct={onProduct} onAdd={item => addToCart(item, 1)} />
+        {!hasPlaced && relatedCombos}
         <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
       </>}
     </main>

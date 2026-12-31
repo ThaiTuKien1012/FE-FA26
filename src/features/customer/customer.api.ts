@@ -1,5 +1,5 @@
 import { authService } from '../../services/authService';
-import type { BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, PickupContact, ProductQuery, StoreHome, StoreProduct,
+import type { CategoryShelf, BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, PickupContact, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
@@ -131,6 +131,19 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
       const home = await read<Omit<StoreHome, 'store'> & { store: PublicStore }>(
         publicRequest, `${storePath(slug)}/home`, { signal });
       return { ...home, store: normalizeStore(home.store) };
+    },
+    categoryShelves: (slug: string, signal: AbortSignal) =>
+      read<CategoryShelf[]>(publicRequest, `${storePath(slug)}/category-shelves`, { signal }),
+    categoryShelf(slug: string, page: number | 'cart', exclude: number[], standalone: boolean, signal: AbortSignal) {
+      const scope = page === 'cart' ? page : 'products/' + page;
+      const query = standalone ? '?standalone=true' : exclude.length ? '?exclude=' + exclude.join(',') : '';
+      return read<CategoryShelf[]>(page === 'cart' ? cartRequest : publicRequest,
+        `${storePath(slug)}/${scope}/category-shelf${query}`, { signal });
+    },
+    relatedProducts(slug: string, page: number | 'cart', signedIn: boolean, signal: AbortSignal) {
+      const scope = page === 'cart' ? page : 'products/' + page;
+      return read<StoreProduct[]>(page === 'cart' || signedIn ? cartRequest : publicRequest,
+        `${storePath(slug)}/${scope}/related-products`, { signal });
     },
     async suggestions(slug: string, viewedProductIds: number[], signedIn: boolean, signal: AbortSignal) {
       return read<import('./customer.types').Suggestions>(signedIn ? cartRequest : publicRequest,
