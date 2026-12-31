@@ -21,7 +21,7 @@ export type StoreProduct = {
   availability: Availability;
 };
 export type Placement = {
-  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER' | 'EXPIRY' | 'SEASONAL' | 'STOCK' | 'PROMOTION';
+  type: 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER' | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
   blockNo: number;
   startPosition: number;
   products: StoreProduct[];

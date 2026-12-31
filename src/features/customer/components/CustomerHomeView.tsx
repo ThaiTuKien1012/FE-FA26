@@ -92,17 +92,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const selectedHome = model?.storefronts.find(item => item.store.storeSlug === selectedStoreSlug);
   const personalised = selectedHome?.home?.personalisation && (!user || user.role === 'End-Customer');
   const suggestions = useSuggestions(personalised ? selectedStoreSlug ?? undefined : undefined, user, cart.cart);
-  // The on/off link moves between places; after a click it takes the focus back where it appears.
-  const focusToggle = useRef(false);
-  const toggleRef = useCallback((node: HTMLButtonElement | null) => {
-    if (!node || !focusToggle.current || document.activeElement !== document.body) return;
-    focusToggle.current = false;
-    node.focus({ preventScroll: true });
-  }, []);
-  useEffect(() => { if (suggestions.data) focusToggle.current = false; }, [suggestions.data]);
-  const toggleLink = <button type="button" className="customer-suggestion-link" ref={toggleRef} onClick={() => { focusToggle.current = true; suggestions.toggle(); }}>
-    {suggestions.enabled ? 'Turn off suggestions' : 'Turn on suggestions'}
-  </button>;
   // Enter, Space and screen readers press a button with a click count of 0; a mouse or a finger counts 1 or more.
   const byKeyboard = useRef(true);
   const suggestionKeys = (event: KeyboardEvent<HTMLElement>) => { byKeyboard.current = true; guardSuggestionAdd(event); };
@@ -129,13 +118,11 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       revealSuggestionFocus(target);
     });
   }, []);
-  const hasForYou = Boolean(suggestions.data?.forYou.length);
   const suggestionSection = (title: string, type: 'FOR_YOU' | 'BUY_AGAIN', rows?: Suggestion[]) => {
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
-    const withToggle = type === (hasForYou ? 'FOR_YOU' : 'BUY_AGAIN');
     return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={suggestionKeys} onKeyUp={suggestionKeys} onClickCapture={event => { byKeyboard.current = event.detail === 0; }}>
-      <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2>{withToggle && toggleLink}</div>}>
+      <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<h2>{title}</h2>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };
           const source = row.interactionKey ? { storeSlug, placementType: type, productId: product.productId,
@@ -243,7 +230,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       {model && <>
         {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">We could not load this store’s offers and picks. <button type="button" disabled={home.loading} onClick={home.reload}>Try again</button></div>}
         {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
-        {personalised && !suggestions.enabled && <div className={`${containerClass} freshora-shell customer-suggestion-off`}>{toggleLink}</div>}
         {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
           <CustomerProductRow key={selectedStoreSlug} title={section.title} heading={<h2>{section.title}</h2>} count={section.products.length}>{section.products.map(homeCard)}</CustomerProductRow>
         </section>)}

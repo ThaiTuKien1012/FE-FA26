@@ -144,6 +144,6 @@ export function CampaignAnalyticsDetails({ data }: { data: CampaignAnalytics }) 
           <td>{row.clicks}</td><td>{row.addToCartClicks}</td>
         </tr>)}</tbody>
       </table>
-    </section> : null}
+    </section> : <section><h3>Customer suggestions</h3><p>Not available</p></section>}
   </div>;
 }

@@ -1,4 +1,3 @@
-import { CustomerPreferences } from './CustomerPreferences';
 import { isMerchandiser, merchandiserError } from '../../../utils/merchandiserCopy';
 import { isNoTransactionDataMessage } from '../../guidance/noTransactionData';
 import { NoTransactionDataOr, NoTransactionDataPanel } from '../../guidance/NoTransactionDataPanel';
@@ -456,16 +455,6 @@ export function F07F08WorkspaceView() {
       return true;
     });
   };
-  const savePreferences = (enabled: boolean, repeat?: boolean) => {
-    if (!bundle || dirty || working || !merchant || bundle.campaign.status !== 'DRAFT') return;
-    void run(async () => {
-      const campaign = await f07f08Api.personalisation(bundle.campaign.campaignId, bundle.campaign.version, enabled, repeat);
-      if (!alive.current) return;
-      setBundle(current => current && current.campaign.campaignId === campaign.campaignId ? { ...current, campaign } : current);
-      setCampaigns(current => current.map(item => item.campaignId === campaign.campaignId ? campaign : item));
-      setNotice('Customer suggestions saved.');
-    });
-  };
   const decide = (decision: 'KEEP_A' | 'CHOOSE_B', report: CampaignReport | null) => {
     if (!bundle || dirty || bundle.campaign.decision === decision) return;
     void run(async () => {
@@ -788,9 +777,6 @@ export function F07F08WorkspaceView() {
         </button>)}
       </div></div>}
       {detailLoading ? <p role="status" className="f07-loading"><Loader2 size={20} className="animate-spin" />Loading this campaign…</p> : bundle && policy ? (<>
-        {(merchant || (storeAdmin && bundle.campaign.status !== 'DRAFT')) && <div style={{ marginBottom: 16 }}><CustomerPreferences
-          readOnly={bundle.campaign.status !== 'DRAFT'} enabled={!!bundle.campaign.personalisation}
-          repeat={!!bundle.campaign.buyAgain} disabled={working || dirty} save={savePreferences} /></div>}
         <div id="f07-panel-layout" role="tabpanel" aria-labelledby="f07-tab-layout" hidden={selectedTab !== 'layout'}>
           {merchant && bundle.campaign.status === 'DRAFT' && (legacyCampaign
             ? <section className="f07-flow" aria-label="Approved product groups">
@@ -824,7 +810,7 @@ export function F07F08WorkspaceView() {
           }} />}
         </div>}
       </>
-      ) : !policy ? <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Campaigns could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div> : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry, seasonal or stock products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
+      ) : !policy ? <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Campaigns could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div> : !campaigns.length ? <div className="f07-panel f07-empty"><LayoutGrid size={38} /><strong>Your first layout starts here</strong><p>{merchant ? 'Start Layout A with eligible expiry and seasonal products.' : 'A Merchandiser can create Layout A from eligible store products.'}</p>{merchant && <button className="f07-button f07-primary" onClick={() => setCreateOpen(true)}><Plus size={15} />Create first campaign</button>}</div> : <div className="f07-panel f07-empty"><AlertCircle size={30} /><strong>Layout could not be loaded</strong><button className="f07-button" onClick={refresh}>Retry loading</button></div>}
     </>}
     {activationApproval && <SessionDialog title="Approve below-cost pricing"
       onCancel={() => { if (!busy) setActivationApproval(null); }}>
@@ -844,7 +830,7 @@ export function F07F08WorkspaceView() {
             <option value="ANALYSIS">Analysis-based campaign</option><option value="OPERATIONAL">Operational campaign</option>
           </select></label>
           <label className="f07-field">Priority suggestions<select value={priorityMode} onChange={e => setPriorityMode(e.target.value as PriorityMode)}>
-            <option value="COMBINED">Expiry, Seasonal and Stock</option><option value="EXPIRY_ONLY">Expiry only</option><option value="SEASONAL_ONLY">Seasonal only</option><option value="STOCK_ONLY">Stock only</option>
+            <option value="COMBINED">Expiry and Seasonal</option><option value="EXPIRY_ONLY">Expiry only</option><option value="SEASONAL_ONLY">Seasonal only</option>
           </select></label>
         </>}
         {(!policy?.phase3Capacity || campaignSource !== 'OPERATIONAL') && <>
@@ -902,7 +888,7 @@ export function F07F08WorkspaceView() {
                 <span className="f07-layout-choice-top"><span className="f07-layout-letter">{layout.role}</span>{publishChoice === layout.role && <CheckCircle2 size={20} />}</span>
                 <strong>Layout {layout.role}</strong>
                 <small>{new Set(layout.placements.map(item => item.productId)).size} products</small>
-                <small>{layout.role === 'A' ? 'Expiry, seasonal and stock products' : 'Suggested product combinations'}</small>
+                <small>{layout.role === 'A' ? 'Expiry and seasonal products' : 'Suggested product combinations'}</small>
                 <span className="f07-layout-choice-selection">{!ready ? 'Save this layout before sending' : publishChoice === layout.role ? 'Selected' : 'Choose this layout'}</span>
               </button>;
             })}

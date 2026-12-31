@@ -337,7 +337,7 @@ try {
     [1, 2, 3, 5, 6].map(no => ({ no, disabled: no === 2 || no === 3 })), 'Combos in server order; out-of-stock and empty blocks stay visible with disabled actions; no four-bundle cutoff');
   assert.equal(await page.evaluate(`[...document.querySelectorAll('.customer-combo-card [data-product-id], #fm-bundles li')].some(node => /Fixture product (901|902|905|906)/.test(node.textContent))`), false, 'FBT/CROSS_SELL never use the whole-bundle card');
   const assertLayout = async () => {
-    const expected = allZoneFixtures().filter(zone => !['FBT', 'CROSS_SELL'].includes(zone.name)).map(zone => ({
+    const expected = allZoneFixtures().filter(zone => !['FBT', 'CROSS_SELL', 'STOCK'].includes(zone.name)).map(zone => ({
       name: zone.name,
       blocks: zone.name === 'BUNDLE' ? zone.placements.filter(block => block.bundleKey || block.products.length >= 2)
         .map(block => ({ no: block.blockNo, ids: block.products.map(product => product.productId) })) : [],
@@ -419,6 +419,7 @@ try {
   state.highlights = true;
   await openHome();
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
+  assert.equal(await page.evaluate("document.body.innerText.includes('Store picks')"), false);
   const titles = ['Priority to sell today', 'In season', 'New arrivals'];
   const section = key => `[...document.querySelectorAll('#fm-highlights [data-highlight="${key}"] h3 button')].map(a => a.textContent)`;
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);

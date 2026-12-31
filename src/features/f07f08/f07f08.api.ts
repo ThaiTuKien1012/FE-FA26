@@ -13,10 +13,7 @@ export type PrioritySuggestions = {
   policyVersion: string; referenceDate: string;
   expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
   seasonal: { productId: number; productName: string; position: number; maxWeight: number }[];
-  /** Absent on a server older than PRIORITY_SECTIONS_V2. */
-  stock?: StockSuggestion[];
 };
-export type StockSuggestion = { productId: number; productName: string; position: number; stockPriority: number; sellableQuantity: number };
 export type CampaignSource = 'OPERATIONAL' | 'ANALYSIS';
 export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'ACTIVE' | 'ENDED';
 export type RecommendationType = 'BUNDLE' | 'CROSS_SELL' | 'FBT' | 'BANNER';
@@ -68,7 +65,7 @@ export interface LayoutSummary {
 export interface PlacementRequest {
   placementId?: number;
   productId: number;
-  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'STOCK' | 'PROMOTION';
+  zone: RecommendationType | 'EXPIRY' | 'SEASONAL' | 'PROMOTION';
   blockNo: number;
   position: number;
   sourceRecommendationId: number | null;
@@ -131,8 +128,6 @@ export interface AnalysisOption {
 export type AnalysisSummary = Omit<AnalysisOption, 'approvedRecommendationCount'>;
 
 export interface CampaignView {
-  personalisation?: boolean;
-  buyAgain?: boolean;
   campaignId: number;
   source?: CampaignSource | null;
   snapshotId: number;
@@ -312,8 +307,6 @@ export const f07f08Api = {
   prioritySuggestions: (layoutId: number, signal?: AbortSignal, mode?: PriorityMode) =>
     request<PrioritySuggestions>(`/api/layouts/${layoutId}/priority-suggestions${mode ? `?mode=${mode}` : ''}`, { signal }),
   createCampaign: (name: string, miningRunId: number, recommendationIds: number[]) => request<CampaignView>('/api/campaigns', json('POST', { name, miningRunId, recommendationIds })),
-  personalisation: (id: number, expectedVersion: number, personalisation: boolean, buyAgain?: boolean) =>
-    request<CampaignView>(`/api/campaigns/${id}/personalisation`, json('PUT', { expectedVersion, personalisation, buyAgain })),
   decision: (id: number, expectedVersion: number, decision: 'KEEP_A' | 'CHOOSE_B', reportId?: number) => request<CampaignView>(`/api/campaigns/${id}/decision`, json('PUT', { expectedVersion, decision, ...(reportId ? { reportId } : {}) })),
   simulate: (id: number, body: { expectedCampaignVersion: number; expectedLayoutAVersion: number; expectedLayoutBVersion: number; rangeStart: string; rangeEnd: string }) => request<CampaignReport>(`/api/campaigns/${id}/simulations`, json('POST', body)),
   reports: (id: number, signal?: AbortSignal) => allPages<CampaignReport>(`/api/campaigns/${id}/reports`, signal),

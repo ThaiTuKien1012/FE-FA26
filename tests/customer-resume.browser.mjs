@@ -368,8 +368,13 @@ try {
   const guestStorefront = 'location.pathname==="/customer-home" && !location.search && !!document.querySelector(".customer-directory .customer-sign-in") && !document.querySelector("dialog[open]")';
   await clickText('Account menu');
   await page.call('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: true });
+  const historyKey = "localStorage.getItem('paspm.views.v1')";
+  const savedViews = JSON.stringify({ owner: 'user:12', stores: { [STOREFRONT_SLUG]: [{ id: STOREFRONT_PRODUCT_ID, time: Date.now() }] } });
+  await page.evaluate(`localStorage.setItem('paspm.views.v1', ${JSON.stringify(savedViews)})`);
+  assert.equal(await page.evaluate(historyKey), savedViews, 'account viewing history exists before sign-out');
   await clickText('Sign out');
   await until(guestStorefront, 'Guest Storefront after customer logout');
+  assert.equal(await page.evaluate(historyKey), null, 'sign-out removes the account history from localStorage');
   await has('Signed out successfully.');
   assert.equal(await page.evaluate(`(() => {
     const signIn = document.querySelector('.customer-sign-in');

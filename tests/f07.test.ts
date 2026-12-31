@@ -307,10 +307,10 @@ test('F08 history preserves immutable rejection records for Store staff only', a
 test('Phase 3 shares capacity across zones of one layout and retains separate A and B source sets', () => {
   const limit = { maxBlocks: 2, maxPlacements: 3 };
   const phase3: LayoutPolicy = { ...policy, phase3Capacity: { version: 1, totalPlacements: 2, updatedAt: "2026-12-04T00:00:00Z", updatedBy: null,
-    sections: { EXPIRY: limit, SEASONAL: limit, STOCK: { maxBlocks: 1, maxPlacements: 8 }, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
-  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'STOCK', 'PROMOTION']);
+    sections: { EXPIRY: limit, SEASONAL: limit, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
+  assert.deepEqual(layoutEditorPolicy(phase3, true, 'A').zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'PROMOTION']);
   const layoutB = layoutEditorPolicy(phase3, true, 'B');
-  assert.deepEqual(layoutB.zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'STOCK', 'BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT', 'PROMOTION']);
+  assert.deepEqual(layoutB.zones.map(row => row.zone), ['EXPIRY', 'SEASONAL', 'BANNER', 'BUNDLE', 'CROSS_SELL', 'FBT', 'PROMOTION']);
   assert.equal(layoutB.zones.find(row => row.zone === 'EXPIRY')?.maxProducts, 3);
   assert.equal(layoutB.zones.find(row => row.zone === 'SEASONAL')?.maxBlocks, 2);
   const priorityRows = addPlacements(addPlacements([], 'EXPIRY', [1], new Map([[1, { productId: 1, eligible: true } as SnapshotProductOption]]), null),
@@ -340,24 +340,22 @@ test('Phase 3 priority placements share one block with independent reuse and sta
 
 test('the campaign mode decides which priority sections Layout A offers', () => {
   const zones = (mode: PriorityMode) => layoutEditorPolicy(policy, true, 'A', mode).zones.map(row => row.zone);
-  assert.deepEqual(zones('COMBINED'), ['EXPIRY', 'SEASONAL', 'STOCK', 'PROMOTION']);
+  assert.deepEqual(zones('COMBINED'), ['EXPIRY', 'SEASONAL', 'PROMOTION']);
   assert.deepEqual(zones('EXPIRY_ONLY'), ['EXPIRY', 'PROMOTION']);
   assert.deepEqual(zones('SEASONAL_ONLY'), ['SEASONAL', 'PROMOTION']);
-  assert.deepEqual(zones('STOCK_ONLY'), ['STOCK', 'PROMOTION']);
-  assert.equal(layoutEditorPolicy(policy, true, 'B', 'STOCK_ONLY').zones.length, 8);
+  assert.deepEqual(zones('STOCK_ONLY'), ['PROMOTION']);
+  assert.equal(layoutEditorPolicy(policy, true, 'B', 'STOCK_ONLY').zones.length, 7);
 });
 
-test('Stock Priority products share one group, are saved without a recommendation and stop at the limit', () => {
-  const limit = { maxBlocks: 9, maxPlacements: 99 };
-  const limits: LayoutPolicy = { ...policy, phase3Capacity: { version: 1, totalPlacements: 77, updatedAt: '2026-12-28T00:00:00Z', updatedBy: null,
-    sections: { EXPIRY: limit, SEASONAL: limit, STOCK: { maxBlocks: 1, maxPlacements: 8 }, PROMOTION: limit, BUNDLE: limit, BANNER: limit, FBT: limit, CROSS_SELL: limit } } };
-  const ids = [1, 2, 3, 4, 5, 6, 7, 8, 9];
-  const known = new Map(ids.map(id => [id, { productId: id, eligible: true } as SnapshotProductOption]));
-  const editor = layoutEditorPolicy(limits, true, 'A', 'STOCK_ONLY');
-  let rows = ids.slice(0, 8).reduce((all, id) => addPlacements(all, 'STOCK', [id], known, null), [] as ReturnType<typeof addPlacements>);
-  assert.deepEqual(rows.map(placementRequest).map(row => [row.zone, row.blockNo, row.position, row.sourceRecommendationId]),
-    ids.slice(0, 8).map((_, index) => ['STOCK', 1, index + 1, null]));
-  assert.deepEqual(draftErrors(rows, editor, false), []);
-  rows = addPlacements(rows, 'STOCK', [9], known, null);
-  assert.deepEqual(draftErrors(rows, editor, false), ['Stock Priority: maximum 8 products.']);
+test('a retired stock placement cannot be submitted', () => {
+  assert.throws(() => placementRequest({ zone: 'STOCK', productId: 1 } as Parameters<typeof placementRequest>[0]), /editable/);
+});
+
+test('retired rows have one removal message and do not hide errors on other rows', () => {
+  const stock = { ...manual, zone: 'STOCK', valid: false, validationErrors: ['obsolete'] };
+  const other = { ...manual, valid: false, validationErrors: ['Still invalid'] };
+  assert.deepEqual(draftErrors([stock, stock, other], policy), [
+    'Remove the Stock Priority products from the draft. Use Promotion for discounted products.',
+    `Product #${other.productId}: Still invalid`,
+  ]);
 });

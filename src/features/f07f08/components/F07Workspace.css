@@ -702,3 +702,7 @@
 }
 .f07-offers-toolbar { display: flex; margin-bottom: 12px; }
 @media(max-width: 520px) { .f07-journey .f07-tabs { gap: 10px; justify-content: flex-start; } }
+
+.f07-retired-row { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; }
+.f07-retired-row span { overflow-wrap: anywhere; }
+.f07-retired-row .f07-button { min-width: 44px; min-height: 44px; }
