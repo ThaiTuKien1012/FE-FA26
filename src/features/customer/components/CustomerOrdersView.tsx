@@ -1,9 +1,10 @@
-import { progressStates, progressStep } from '../customerDesign';
+import { IndustryIcon } from './CustomerMedia';
+import { customerStyle, progressStates, progressStep } from '../customerDesign';
 import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, Package, ShoppingBag, Store } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Package, ShoppingBag } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder, transferState } from '../customerCheckout';
@@ -90,8 +91,8 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         {!stores.loading && stores.data?.length === 0 && <p role="status">No stores are open right now.</p>}
         <div className="customer-orders-store-grid">
           {availableStores.map(item => <a key={item.storeSlug} className="customer-orders-store" href={customerOrdersPath(item.storeSlug)}>
-            <span className="customer-orders-store-icon"><StoreImage src={item.iconUrl} alt="" className="customer-orders-store-image"
-              fallback={<Store size={23} strokeWidth={1.6} aria-hidden="true" />} /></span>
+            <span className="customer-orders-store-icon" style={customerStyle(item.industry)}><StoreImage src={item.iconUrl} alt="" className="customer-orders-store-image"
+              fallback={<IndustryIcon industry={item.industry} size={23} />} /></span>
             <span className="customer-orders-store-copy"><strong>{item.name}</strong><small>View orders</small></span>
             <ArrowRight size={19} aria-hidden="true" />
           </a>)}

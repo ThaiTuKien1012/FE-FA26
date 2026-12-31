@@ -1,6 +1,6 @@
 import { CustomerSurface } from './CustomerSurface';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ArrowLeft, ArrowRight, CircleAlert, Package, PackageOpen, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, CircleAlert, PackageOpen, ShoppingBag } from 'lucide-react';
 import { CustomerOfferDetails } from './CustomerOfferDetails';
 import type { CustomerNavigation } from './CustomerStorefrontView';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
@@ -13,7 +13,7 @@ import { CustomerHeader } from './CustomerHeader';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerComboNotice } from './CustomerComboNotice';
 import { CustomerHomeBundles } from './CustomerHomeBundles';
-import { StoreImage } from './CustomerMedia';
+import { StoreImage, IndustryIcon } from './CustomerMedia';
 import { comboTitle } from './CustomerPlacementModules';
 import { containerClass } from './CustomerCommerce';
 import '../customer-shopping.css';
@@ -79,7 +79,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
         <div className="customer-combo-heading"><span>SHOP TOGETHER · {home.data?.store.name}</span><h1>{title}</h1><p>{products.length} items picked to go well together.</p></div>
         <div className="customer-combo-layout">
           <div className="customer-combo-gallery">{products.map(product => <button key={product.productId} className="customer-combo-gallery-item" onClick={() => openProduct(product.productId)} aria-label={`View ${product.name}`}>
-            <span className="customer-combo-gallery-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<Package size={28} aria-hidden="true" />} /></span>
+            <span className="customer-combo-gallery-photo"><StoreImage src={product.imageUrl} alt="" className="size-full object-contain" fallback={<IndustryIcon size={48} />} /></span>
             <strong>{product.name}</strong>
           </button>)}</div>
           <div className="customer-combo-info">

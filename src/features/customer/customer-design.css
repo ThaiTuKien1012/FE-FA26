@@ -31,3 +31,8 @@
 .customer-profile main{padding-block:28px;color:#14332c}
 .customer-profile main :is(h1,h2){color:#06494d;letter-spacing:normal;line-height:1.25}
 .customer-profile main h1{font-size:clamp(24px,3vw,32px)}
+.customer-shopping[data-industry] :is(.customer-combo-gallery-photo,.customer-combo-card-photo,.customer-orders-store-icon):has(>svg){
+  background:var(--shop-tint);color:var(--shop-deep);
+}
+.customer-shopping[data-industry] :is(.customer-combo-heading>span,.customer-combo-store,.customer-orders-eyebrow){color:var(--shop-deep)}
+.customer-shopping[data-industry] :is(.freshora-section-heading p,.customer-orders-section-title p,.customer-product-breadcrumb){color:#51655e}

@@ -1,4 +1,5 @@
 import { useContext, useState, type ReactNode } from 'react';
+import type { Industry } from '../../storeManagement/storeManagement.api';
 import { themeFor } from '../customerDesign';
 import { StoreIndustry } from './CustomerSurface';
 
@@ -20,4 +21,10 @@ export function ProductImage({ src, name, className = '', english = true }: { sr
       <Icon size={28} aria-hidden="true" className="hidden [.customer-shopping_&]:block" />
       <span className="[.customer-shopping_&]:hidden">{english ? 'No image' : 'Chưa có ảnh'}</span>
     </span>;
+}
+
+export function IndustryIcon({ industry, size }: { industry?: Industry; size: number }) {
+  const current = useContext(StoreIndustry);
+  const Icon = themeFor(industry ?? current).icon;
+  return <Icon size={size} aria-hidden="true" strokeWidth={1.5} />;
 }
