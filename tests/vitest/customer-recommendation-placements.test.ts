@@ -130,3 +130,13 @@ describe('cart', () => {
     expect(cartFbtSuggestion(undefined, [1])).toBeNull();
   });
 });
+
+import shelfLayouts from '../fixtures/shelf-layouts.json';
+
+it.each(shelfLayouts)('matches ShelfService.placed for $name', ({ starts, cart, home: raw, expected }) => {
+  const layout = raw as unknown as StoreHome;
+  const cross = ids(cart ? cartCrossSell(layout, starts) : productCrossSell(layout, starts[0]));
+  const compact = cartFbtSuggestion(layout, starts, cross);
+  const fbt = cart ? (compact ? [compact.product.productId] : []) : ids(productFbt(layout, starts[0]));
+  expect([...new Set([...cross, ...fbt])]).toEqual(expected);
+});

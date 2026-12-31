@@ -82,6 +82,8 @@ async function respond({ requestId, request }) {
   } else if (url.pathname === '/api/storefront/stores') {
     await sleep(storesDelay);
     status = storesStatus; body = status === 200 ? stores : { error: 'down' };
+  } else if (request.method === 'GET' && /^\/api\/storefront\/[a-z-]+\/(category-shelves|(products\/\d+|cart)\/(category-shelf|related-products))$/.test(url.pathname)) {
+    body = [];
   } else if (match) {
     const [, slug, what, productId] = match;
     const found = allStores.find(item => item.storeSlug === slug);

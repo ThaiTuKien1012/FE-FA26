@@ -61,7 +61,7 @@ try {
   await direct.waitFor({ state: 'detached' });
   assert(await page.locator('#fm-products').isVisible());
   const shelves = page.locator('main > [data-category-shelf]');
-  assert.equal(await shelves.count(), 6);
+  assert.equal(await shelves.count(), 3);
   assert(await shelves.first().locator('h2').evaluate(node => node === document.activeElement),
     'keep focus on the next visible heading when the refresh fails');
   assert.equal(await page.getByRole('button', { name: 'Turn off suggestions' }).count(), 0, 'no section, no link');
@@ -98,13 +98,13 @@ try {
     assert.equal(await buttons.count(), count);
     assert(await repeat.evaluate(node => {
       const rows = document.querySelectorAll('main > [data-category-shelf]');
-      if (rows.length !== 6) return false;
+      if (rows.length !== 3) return false;
       for (const row of rows) {
         if (node.nextElementSibling !== row) return false;
         node = row;
       }
       return node.nextElementSibling.id === 'fm-products';
-    }), 'all six Grocery shelves directly follow Buy again before the full list');
+    }), 'all three Grocery shelves directly follow Buy again before the full list');
     const title = await section.evaluate(node => node.nextElementSibling.querySelector('h2').textContent);
     const target = count === 1 ? page.getByRole('heading', { name: title, exact: true }) : buttons.last();
     await buttons.last().scrollIntoViewIfNeeded();

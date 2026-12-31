@@ -23,9 +23,10 @@ try {
     const first = rows.first();
     const catalogue = page.locator('#fm-products');
     const expected = await (await page.request.get(api + '/category-shelves')).json();
-    assert.equal(expected.length, 6);
+    assert.equal(expected.length, 3);
+    assert(expected.every(row => row.type === 'CATEGORY' && !('title' in row)));
     await page.goto(home, { waitUntil: 'networkidle' });
-    assert.deepEqual(await rows.locator('h2').allTextContents(), expected.map(row => row.title));
+    assert.deepEqual(await rows.locator('h2').allTextContents(), expected.map(row => row.name));
     assert(await rows.last().evaluate(el => el.nextElementSibling.id === 'fm-products'));
     const cards = first.locator('.fm-picture-button');
     assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),

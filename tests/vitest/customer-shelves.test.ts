@@ -36,3 +36,14 @@ for (const page of ['detail', 'cart']) {
     expect(shelfMode(true, false, 0)).toBe('standalone');
   });
 }
+
+import { shelfTitle } from '../../src/features/customer/customerShelves';
+
+it.each([
+  ['CATEGORY', 'Bánh', 'Bánh'],
+  ['MORE_IN', 'Coffee', 'More in Coffee'],
+  ['MORE_FROM_STORE', 'Milk', 'More from this store'],
+  ['CART', null, "More like what's in your cart"],
+] as const)('translates shelf type %s in the browser', (type, name, expected) => {
+  expect(shelfTitle({ type, name })).toBe(expected);
+});
