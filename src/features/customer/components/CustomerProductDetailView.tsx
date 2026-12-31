@@ -64,14 +64,14 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
   }, [notice]);
   const dialog = useRef<HTMLDialogElement>(null);
   const openCart = () => { if (!user) (onCart ?? onLogin)(); else { void cart.load(); dialog.current?.showModal(); } };
-  const addToCart = (item: StoreProduct, count: number, source?: InteractionSource, section?: string) => {
+  const addToCart = async (item: StoreProduct, count: number, source?: InteractionSource, section?: string) => {
     recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
     setFeedbackSection(section);
-    if (!user) { onLogin(); return; }
+    if (!user) { onLogin(); return false; }
     setNotice(null);
-    void cart.mutate({ kind: 'add', productId: item.productId, quantity: count }).then(error => {
-      setNotice(previous => ({ item, quantity: count, error: Boolean(error), sequence: (previous?.sequence ?? 0) + 1 }));
-    });
+    const error = await cart.mutate({ kind: 'add', productId: item.productId, quantity: count });
+    setNotice(previous => ({ item, quantity: count, error: Boolean(error), sequence: (previous?.sequence ?? 0) + 1 }));
+    return !error;
   };
   const currentSource = interactionSource?.storeSlug === storeSlug && interactionSource.productId === id
     && (['BANNER', 'CROSS_SELL', 'FBT'].includes(interactionSource.placementType)) ? interactionSource : undefined;
@@ -138,6 +138,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
         {hasPlaced && relatedCombos}
         <OtherShelves key={`${storeSlug}/${id}/${user?.id}`} slug={storeSlug!} page={id} signedIn={user?.role === 'End-Customer'}
           version={cart.cart?.version} blocked={cart.blocked} loading={home.loading} loaded={!!home.data} active={!!home.data?.campaignName}
+          comboMembers={combos.flatMap(combo => combo.products.map(p => p.productId))}
           placed={[...fbt, ...cross].map(p => p.product.productId)} items={cart.cart?.items ?? []}
           onProduct={onProduct} onAdd={item => addToCart(item, 1)} />
         {!hasPlaced && relatedCombos}

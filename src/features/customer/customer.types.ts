@@ -157,6 +157,6 @@ export type Suggestions = { forYou: Suggestion[]; buyAgain: Suggestion[] };
 export type CategoryShelf = {
   categoryId: number | null;
   name: string | null;
-  title: string;
+  type: 'CATEGORY' | 'MORE_IN' | 'MORE_FROM_STORE' | 'CART';
   products: StoreProduct[];
 };

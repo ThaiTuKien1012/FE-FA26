@@ -12,3 +12,6 @@
   .freshora-home .customer-shelf .customer-row.freshora-products-grid:not(.is-single) { grid-auto-columns: 76%; }
   .customer-shelf .freshora-section-heading { gap: 6px; }
 }
+
+.customer-cart-main .customer-other-shelves { background: transparent; }
+.customer-cart-main .customer-shelf .freshora-section-heading h2 { font-size: clamp(21px, 2.5vw, 26px); }

@@ -58,7 +58,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
   const cartIds = cart.cart?.items.map(line => line.productId) ?? [];
   const crossSell = cart.cart ? cartCrossSell(home.data, cartIds) : [];
   const fbt = cart.cart ? cartFbtSuggestion(home.data, cartIds, crossSell.map(({ product }) => product.productId)) : null;
-  const addSuggestion = (product: StoreProduct) => { void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }); };
+  const addSuggestion = (product: StoreProduct) => cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }).then(error => !error);
   const cartDialog = useRef<HTMLDialogElement>(null);
   const openQuickCart = () => {
     if (!valid) { document.getElementById('cart-stores-title')?.scrollIntoView({ behavior: 'smooth' }); return; }

@@ -47,6 +47,39 @@ function guardSuggestionAdd(event: KeyboardEvent<HTMLElement>) {
   if (event.type === 'keyup') delete button.dataset.unseen;
 }
 
+// A detail link may reach the catalogue before suggestions have rendered above it.
+function alignLinkedCatalogue() {
+  const list = document.getElementById('fm-products');
+  const heading = document.getElementById('fm-products-title');
+  const main = list?.closest('main');
+  if (!list || !heading || !main) return;
+  const listeners = new AbortController();
+  const align = () => list.scrollIntoView({ block: 'start', behavior: 'instant' });
+  const observer = new ResizeObserver(() => {
+    if (heading.getBoundingClientRect().top <= 120) return;
+    cancel();
+    align();
+  });
+  const cancel = () => {
+    cancelAnimationFrame(frame);
+    observer.disconnect();
+    listeners.abort();
+  };
+  const frame = requestAnimationFrame(() => {
+    heading.focus({ preventScroll: true });
+    align();
+    const initial = window.scrollY;
+    window.addEventListener('scroll', () => {
+      if (window.scrollY !== initial) cancel();
+    }, { signal: listeners.signal, passive: true });
+    observer.observe(main);
+  });
+  for (const event of ['wheel', 'touchstart', 'pointerdown', 'keydown']) {
+    window.addEventListener(event, cancel, { signal: listeners.signal, passive: true });
+  }
+  return cancel;
+}
+
 export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, onProduct, onBundle, onCart, onCartForStore, initialStoreSlug, onSelectStore }: Props) {
   const home = useCustomerHome(initialStoreSlug);
   const { model, filter, visible, filtered } = home;
@@ -72,8 +105,10 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const selectedStoreSlug = home.selectedStoreSlug;
   const shelfRows = useHomeShelves(selectedStoreSlug);
   const requestedCategory = useRef(Number(new URLSearchParams(window.location.search).get('categoryId')));
-  const showCategory = (category: string) => {
+  const filterCategory = (category: string) =>
     home.setFilters({ category, query: '', priceRange: 'all', sort: 'default', inStockOnly: false });
+  const showCategory = (category: string) => {
+    filterCategory(category);
     requestAnimationFrame(() => {
       document.getElementById('fm-products-title')?.focus({ preventScroll: true });
       scrollTo('fm-products');
@@ -84,7 +119,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     const product = model.products.find(p => p.storeSlug === selectedStoreSlug && p.category?.categoryId === requestedCategory.current);
     if (!product?.category) return;
     requestedCategory.current = 0;
-    showCategory(product.category.name);
+    filterCategory(product.category.name);
+    return alignLinkedCatalogue();
   }, [model, selectedStoreSlug, initialStoreSlug]);
   const selectStore = (slug: string) => { home.setStore(slug); onSelectStore(slug); };
   const selectedStore = stores.find(store => store.storeSlug === selectedStoreSlug);
@@ -99,10 +135,11 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   };
   const addProduct = (product: HomeProduct, source?: InteractionSource) => {
     recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source);
-    if (!user) { onLogin(); return; }
+    if (!user) { onLogin(); return Promise.resolve(false); }
     const finish = personalised ? suggestions.adding(product.productId) : undefined;
-    void cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }).then(error => {
+    return cart.mutate({ kind: 'add', productId: product.productId, quantity: 1 }).then(error => {
       if (!error) setAddedProduct(previous => ({ product, sequence: (previous?.sequence ?? 0) + 1 }));
+      return !error;
     }).finally(finish);
   };
   const activeHeroStore = selectedStore;
@@ -262,7 +299,9 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         {suggestionSection('Buy again', 'BUY_AGAIN', suggestions.data?.buyAgain)}
         {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelfRows}
           className={`${containerClass} freshora-shell freshora-products`} onView={showCategory}
-          card={p => homeCard({ ...p, storeSlug: selectedStore.storeSlug, storeName: selectedStore.name })} />}
+          slug={selectedStore.storeSlug} items={cart.cart?.items ?? []} blocked={cart.blocked}
+          onProduct={id => onProduct(selectedStore.storeSlug, id)}
+          onAdd={p => addProduct({ ...p, storeSlug: selectedStore.storeSlug, storeName: selectedStore.name })} />}
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title" tabIndex={-1}>Products at {selectedStore?.name ?? 'this store'}</h2><p>Explore products and current prices from this store.</p></div></div>
           {productsFailed ? <div className="customer-empty-state" role="alert"><h3>Could not load the products</h3><button type="button" className="customer-button" disabled={home.loading} onClick={home.reload}>Try again</button></div> : <>
