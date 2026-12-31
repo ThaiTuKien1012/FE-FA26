@@ -36,3 +36,6 @@
 }
 .customer-shopping[data-industry] :is(.customer-combo-heading>span,.customer-combo-store,.customer-orders-eyebrow){color:var(--shop-deep)}
 .customer-shopping[data-industry] :is(.freshora-section-heading p,.customer-orders-section-title p,.customer-product-breadcrumb){color:#51655e}
+.customer-profile .profile-page :is(.profile-button,.profile-photo-button,.profile-password-input input,.profile-password-input button){min-height:44px}
+.customer-profile .profile-page .profile-password-input button{width:44px}
+.customer-profile .profile-page :is(.profile-muted,.profile-password-rules li:not([data-met=true])){color:#51655e}
