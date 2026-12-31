@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { themeFor } from '../../src/features/customer/customerDesign';
+import { themeFor, compactRow } from '../../src/features/customer/customerDesign';
 
 it.each([
   ['FOOD_BEVERAGE', '#e6f4d7', '#2f5d12', '5/4'],
@@ -11,4 +11,7 @@ it.each([
   [undefined, '#e6f1ef', '#1f5c56', '1/1'],
 ] as const)('chooses the palette and picture for %s', (industry, tint, deep, ratio) => {
   expect(themeFor(industry)).toMatchObject({ tint, deep, ratio });
+});
+it.each([[1,true],[3,true],[4,false],[8,false]] as const)('row of %i', (count, compact) => {
+  expect(compactRow(count)).toBe(compact);
 });

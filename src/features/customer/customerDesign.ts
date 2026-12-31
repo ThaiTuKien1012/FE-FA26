@@ -17,3 +17,5 @@ export function customerStyle(industry?: Industry) {
   const { tint, deep, ratio } = themeFor(industry);
   return { '--shop-tint': tint, '--shop-deep': deep, '--shop-ratio': ratio } as CSSProperties;
 }
+
+export const compactRow = (count: number) => count < 4;

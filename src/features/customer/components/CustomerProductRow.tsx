@@ -1,8 +1,9 @@
+import { compactRow } from '../customerDesign';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 
 /**
- * One home section. Every product stays, in the order given: a single product is a wide card, and
+ * One home section. Every product stays, in the order given: short rows use horizontal cards, and
  * more than fit in one row scroll sideways with arrow buttons and the keyboard. Styles: customer-freshora.css.
  */
 export function CustomerProductRow({ title, heading, count, children }: { title: string; heading: ReactNode; count: number; children: ReactNode }) {
@@ -42,7 +43,7 @@ export function CustomerProductRow({ title, heading, count, children }: { title:
         <button type="button" aria-label={`Scroll ${title} forward`} disabled={!edge.forward} onClick={() => page(1)}><ArrowRight size={18} aria-hidden="true" /></button>
       </div>}
     </div>
-    <div ref={row} className={`fm-products-grid customer-product-grid freshora-products-grid customer-row${count === 1 ? ' is-single' : ''}`}
+    <div ref={row} className={`fm-products-grid customer-product-grid freshora-products-grid customer-row${compactRow(count) ? ' is-compact' : ''}${count === 1 ? ' is-single' : ''}`}
       role="group" aria-label={title} tabIndex={scrolls ? 0 : undefined} onKeyDown={onKeyDown}>{children}</div>
   </>;
 }
