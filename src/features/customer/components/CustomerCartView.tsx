@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { OtherShelves } from './CustomerShelves';
 import { CustomerAmountRows } from './CustomerAmountRows';
 import { useCallback, useRef } from 'react';
@@ -67,7 +68,7 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
     if (!cartDialog.current?.open) cartDialog.current?.showModal();
   };
 
-  return <div className="customer-shopping customer-cart" lang="en">
+  return <CustomerSurface industry={selected?.industry} className="customer-shopping customer-cart">
     <a className="customer-skip" href="#cart-main">Skip to cart</a>
     <CustomerHeader {...navigation} storeSlug={valid ? storeSlug : null} stores={stores.data ?? []} cartCount={valid ? cart.count : null} openCart={openQuickCart} />
     <main id="cart-main" className={`${containerClass} customer-cart-main${valid && customer && hasItems ? ' customer-cart-has-checkout' : ''}`}>
@@ -130,5 +131,5 @@ export function CustomerCartView({ storeSlug, onProduct, ...navigation }: Custom
         onProduct={onProduct} onAdd={addSuggestion} />}
     </main>
     {valid && <CustomerCartDialog user={navigation.user} dialogRef={cartDialog} storeName={selected?.name ?? 'Your store'} state={cart} onLogin={navigation.onLogin} onNavigateCart={navigation.onCartForStore} english />}
-  </div>;
+  </CustomerSurface>;
 }

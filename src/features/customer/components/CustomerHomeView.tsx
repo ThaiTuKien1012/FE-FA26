@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { HomeShelves, useHomeShelves } from './CustomerShelves';
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
@@ -224,7 +225,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     key: `${product.storeSlug}/${product.productId}`, label: product.name, detail: product.storeName, imageUrl: product.imageUrl,
   }));
 
-  return <div className="customer-shopping customer-home freshora-home" lang="en">
+  return <CustomerSurface industry={selectedStore?.industry} className="customer-shopping customer-home freshora-home">
     {cartProblem && !problemDismissed && <div className="customer-cart-problem" role="alert">
       <p>{cartProblem}</p>
       {cart.signInRequired ? <button type="button" onClick={onLogin}>Sign in</button>
@@ -354,5 +355,5 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     </main>
     <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p><button onClick={() => selectedStoreSlug && !unknownStore ? onCartForStore(selectedStoreSlug) : onCart?.()}>View cart</button></div></footer>
     <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={selectedStore?.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={() => { if (selectedStoreSlug) onCartForStore(selectedStoreSlug); }} onNavigateCart={onCartForStore} english />
-  </div>;
+  </CustomerSurface>;
 }

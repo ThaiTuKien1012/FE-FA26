@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { useEffect, useState, type MouseEvent } from 'react';
 import { Armchair, LayoutGrid, Shapes, Shirt, Smartphone, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
@@ -52,7 +53,7 @@ export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, o
     open(storeSlug);
   };
 
-  return <div className="customer-shopping freshora-home customer-directory" lang="en">
+  return <CustomerSurface className="customer-shopping freshora-home customer-directory">
     <a className="customer-skip" href="#directory-main">Skip to main content</a>
     <CustomerHeader query={query} setQuery={setQuery} storeSearch storeSlug={null} stores={list} onStore={open} cartCount={null}
       openCart={onCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout} english />
@@ -96,5 +97,5 @@ export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, o
       </>}
     </main>
     <footer className="customer-footer"><div className={containerClass}><strong>{APP_BRAND.name}</strong><p>Discover more from the stores you love.</p></div></footer>
-  </div>;
+  </CustomerSurface>;
 }

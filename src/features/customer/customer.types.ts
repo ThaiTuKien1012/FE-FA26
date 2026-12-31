@@ -1,6 +1,6 @@
 import type { Industry } from '../storeManagement/storeManagement.api';
 export type Availability = 'AVAILABLE' | 'OUT_OF_STOCK';
-/** `industry` only picks a default picture; an older backend omits it. */
+/** `industry` only affects customer presentation; an older backend omits it. */
 export type StoreSummary = { storeSlug: string; name: string; industry?: Industry; iconUrl: string | null; bannerUrl: string | null };
 export type PromotionOffer = {
   referencePrice: number;

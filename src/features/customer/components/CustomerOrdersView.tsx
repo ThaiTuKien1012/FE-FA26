@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -60,7 +61,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
 
   const selectedStore = availableStores.find(item => item.storeSlug === store);
 
-  return <div className="customer-shopping customer-orders" lang="en">
+  return <CustomerSurface industry={selectedStore?.industry} className="customer-shopping customer-orders">
     <CustomerHeader {...navigation} storeSlug={store} stores={availableStores}
       cartCount={store && customer ? cart.count : null} openCart={navigation.onCart}
       onPickStore={slug => window.location.assign(customerOrdersPath(slug))} />
@@ -116,7 +117,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         </section>
       )}
     </main>
-  </div>;
+  </CustomerSurface>;
 }
 
 function OrderDetails({ order, store, reload }: { order: OrderDetail; store: string; reload: () => void }) {

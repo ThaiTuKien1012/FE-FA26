@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CircleAlert, Package, PackageOpen, ShoppingBag } from 'lucide-react';
 import { CustomerOfferDetails } from './CustomerOfferDetails';
@@ -64,7 +65,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
     onProduct(productId, productSource);
   };
 
-  return <div className="customer-shopping customer-combo-detail" lang="en">
+  return <CustomerSurface industry={home.data?.store.industry} className="customer-shopping customer-combo-detail">
     {notice && <CustomerComboNotice components={notice.components} error={notice.error} products={products} storeName={home.data?.store.name ?? 'this store'} onDismiss={() => setNotice(null)} onCart={() => { setNotice(null); (onCart ?? openQuickCart)(); }} />}
     <a className="customer-skip" href="#combo-main">Skip to combo</a>
     <CustomerHeader storeSlug={storeSlug} onStore={onStore} cartCount={cart.count} openCart={openQuickCart} onLogin={onLogin} onHome={onHome}
@@ -101,5 +102,5 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
       </>}
     </main>
     <CustomerCartDialog user={user} dialogRef={cartDialog} storeName={home.data?.store.name ?? cart.cart?.store.name ?? 'Your store'} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
-  </div>;
+  </CustomerSurface>;
 }

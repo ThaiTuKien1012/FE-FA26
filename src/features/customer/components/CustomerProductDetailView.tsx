@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { OtherShelves } from './CustomerShelves';
 import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -81,7 +82,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
   };
 
   const relatedCombos = home.data && <CustomerRelatedCombos combos={combos} store={home.data.store} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />;
-  return <div className="customer-shopping customer-product-page" lang="en">
+  return <CustomerSurface industry={home.data?.store.industry ?? stores.data?.find(store => store.storeSlug === storeSlug)?.industry} className="customer-shopping customer-product-page">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
     <CustomerHeader storeSlug={isStoreSlug(storeSlug) ? storeSlug : null} stores={stores.data ?? []} onStore={onStore} cartCount={cart.count} openCart={product ? openCart : onCart}
@@ -145,5 +146,5 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
         <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
       </>}
     </main>
-  </div>;
+  </CustomerSurface>;
 }
