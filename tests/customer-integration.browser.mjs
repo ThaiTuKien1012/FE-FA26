@@ -218,7 +218,7 @@ async function shopping() {
   process.stdout.write(`PRODUCT 1280x680 ${JSON.stringify(product)}\n`);
   assert.equal(product.back, 'Back to Demo Store A', 'back button');
   assert.deepEqual(product.crumbs, ['', 'Home', 'Demo Store A'], 'back, Home and Store buttons');
-  assert.ok(product.width === product.height && product.width <= 440 && product.width >= 300, 'square picture of at most 440px');
+  assert.ok(product.width * 4 === product.height * 5 && product.width <= 440 && product.width >= 300, '5:4 food picture of at most 440px');
   assert.ok(product.scrollY === 0 && product.bottom <= 680, 'the whole picture fits without scrolling');
   await until('!document.querySelector(".customer-product-add").disabled', 'cart ready');
   await click($('.customer-product-add'));

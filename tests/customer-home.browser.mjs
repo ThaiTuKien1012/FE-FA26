@@ -219,7 +219,7 @@ try {
   assert.equal(await page.evaluate("[...document.querySelectorAll('.customer-header button')].filter(b=>b.innerText.trim()==='Sign in').length"), 1);
   await saveEvidence('after-home-header');
   const page1 = await text();
-  assert.ok(page1.includes('Discover 1 product for your everyday shop.'), 'The introduction shows the API product total');
+  assert.ok(page1.includes('1 product. Order online and collect at the store.'), 'The introduction shows the API product total');
   // Mock leftovers of the old design must not come back.
   for (const forbidden of ['Bản xem thử', 'minh họa', 'Ưu đãi', 'Mới trên', 'Thảo Điền', 'Ba Đình', 'Hải Châu', 'Ninh Kiều']) assert.ok(!page1.includes(forbidden), 'No mock copy: ' + forbidden);
   assert.equal(await page.evaluate('!document.querySelector("#fm-banner")'), true, 'No featured products from the catalog fallback');

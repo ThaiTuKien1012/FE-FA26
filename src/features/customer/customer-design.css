@@ -11,12 +11,12 @@
 .customer-shopping[data-industry] :is(h1,h2,h3) {line-height:1.25;letter-spacing:normal}
 .customer-shopping[data-industry] :focus-visible {outline:3px solid #06494d;outline-offset:2px;box-shadow:0 0 0 2px white}
 .customer-shopping[data-industry] img {object-fit:contain}
-.customer-shopping[data-industry] .customer-image-empty {background:var(--shop-tint);color:var(--shop-deep);border-radius:12px}
+.customer-shopping[data-industry] .customer-image-empty {grid-template-columns:100%;grid-template-rows:100%;background:var(--shop-tint);color:var(--shop-deep);border-radius:12px}
 .customer-shopping[data-industry] .fm-product-picture {height:auto;aspect-ratio:var(--shop-ratio)}
 .customer-shopping[data-industry] .fm-picture-button {position:absolute;inset:0}
 .customer-shopping[data-industry] .fm-picture-button:has(.customer-image-empty) {padding:0}
 .customer-shopping[data-industry] .fm-picture-button .customer-image-empty {border-radius:0}
-.customer-shopping[data-industry] .fm-picture-button .customer-image-empty svg {width:28%;height:40%;stroke-width:1.4}
+.customer-shopping[data-industry] .fm-picture-button .customer-image-empty svg {width:27%;height:auto;aspect-ratio:1;stroke-width:1.4}
 .customer-shopping[data-industry] .fm-product.is-offer {background:#fff7ef}
 .customer-shopping[data-industry] .customer-card-tag {background:#b12d2d;color:white}
 @media(prefers-reduced-motion:reduce){

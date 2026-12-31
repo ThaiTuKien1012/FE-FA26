@@ -292,7 +292,7 @@ async function picture() {
     await shot(`product-${width}x${height}`);
     if (width <= 1000) continue;
     const [left, top, boxWidth, boxHeight] = boxes.gallery;
-    if (Math.abs(boxWidth - boxHeight) > 1 || boxWidth > 440 || boxWidth < 280) failures.push(`square picture of at most 440px at ${width}x${height}: ${boxWidth}x${boxHeight}`);
+    if (Math.abs(boxWidth * 4 / 5 - boxHeight) > 1 || boxWidth > 440 || boxWidth < 280) failures.push(`5:4 food picture of at most 440px at ${width}x${height}: ${boxWidth}x${boxHeight}`);
     if (top < 0 || top + boxHeight > height) failures.push(`picture fully visible at ${width}x${height}: ends at ${top + boxHeight}`);
     const gap = boxes.purchase[0] - (left + boxWidth);
     if (gap < 0 || gap > 56) failures.push(`information next to the picture at ${width}x${height}: gap ${gap}`);
