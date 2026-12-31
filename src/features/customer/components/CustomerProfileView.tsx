@@ -14,7 +14,7 @@ type Props = CustomerNavigation & { user: AuthUser; storeSlug: string | null; on
 export function CustomerProfileView({ storeSlug, onLogoutAll, ...navigation }: Props) {
   const store = isStoreSlug(storeSlug) ? storeSlug : null;
   const cart = useCustomerCart(store ?? '', navigation.user);
-  return <CustomerSurface industry={cart.cart?.store.industry} className="min-h-dvh bg-white">
+  return <CustomerSurface industry={cart.cart?.store.industry} className="customer-profile min-h-dvh bg-white">
     <CustomerHeader {...navigation} storeSlug={store} cartCount={store ? cart.count : null} openCart={() => navigation.onCartForStore?.(store)} />
     <main className={`${containerClass} py-6`}>
       <button type="button" className="mb-4 inline-flex min-h-11 items-center gap-2 text-sm font-semibold text-[#06494D] hover:underline" onClick={() => navigation.onStore(store)}>
