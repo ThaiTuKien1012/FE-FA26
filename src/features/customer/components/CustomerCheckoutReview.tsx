@@ -182,24 +182,26 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
           <p>{method === transfer ? 'Transfer after placing your order.' : 'Pay at the store when you collect your order.'}</p></div>
           <button type="button" aria-label="Close order review" onClick={() => dialog.current?.close()}><X size={22} /></button></header>
         <div className="customer-checkout-body" tabIndex={0}>
+          <div className="checkout-form">
+            <PickupContactFields value={contact} errors={errors} locked={pending || uncertain}
+              change={(name, text) => {
+                setContact(previous => ({ ...previous, [name]: text }));
+                if (errors[name]) setErrors(previous => ({ ...previous, [name]: undefined }));
+              }} />
+            {methods.includes(transfer) && <fieldset className="customer-checkout-methods">
+              <legend>Payment method</legend>
+              {methods.map(value => <label key={value}>
+                <input type="radio" name="checkout-payment-method" checked={method === value} disabled={pending || uncertain}
+                  onChange={() => { submission.current = null; setMethod(value); setError(''); }} />
+                {checkoutPaymentLabels[value]}
+              </label>)}
+            </fieldset>}
+          </div>
           <section aria-label="Items in this order"><h3>Your items <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
               <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
                 {item.discountAmount > 0 && <span>Discount −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
-          <PickupContactFields value={contact} errors={errors} locked={pending || uncertain}
-            change={(name, text) => {
-              setContact(previous => ({ ...previous, [name]: text }));
-              if (errors[name]) setErrors(previous => ({ ...previous, [name]: undefined }));
-            }} />
-          {methods.includes(transfer) && <fieldset className="customer-checkout-methods">
-            <legend>Payment method</legend>
-            {methods.map(value => <label key={value}>
-              <input type="radio" name="checkout-payment-method" checked={method === value} disabled={pending || uncertain}
-                onChange={() => { submission.current = null; setMethod(value); setError(''); }} />
-              {checkoutPaymentLabels[value]}
-            </label>)}
-          </fieldset>}
         </div>
         <div className="customer-checkout-summary">
           <section className="customer-checkout-totals" aria-label="Order total">
