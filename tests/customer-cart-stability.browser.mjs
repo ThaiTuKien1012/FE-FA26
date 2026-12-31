@@ -83,6 +83,7 @@ async function respond({ requestId, request }) {
   } else if (url.pathname === '/api/auth/me') {
     body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   } else if (url.pathname === '/api/storefront/stores') body = [store];
+  else if (request.method === 'GET' && /^\/api\/storefront\/demo-[ab]\/(category-shelves|(cart|products\/\d+)\/(category-shelf|related-products))$/.test(url.pathname)) body = [];
   else if (url.pathname === '/api/storefront/demo-a/home') body = home;
   else if (url.pathname === '/api/storefront/demo-a/products') body = { items: [product(11, 'Bread', 42000)], page: 0, pageSize: 20, totalElements: 1 };
   else if (url.pathname === '/api/storefront/demo-a/checkout/payment-methods') body = ['PAY_AT_PICKUP'];

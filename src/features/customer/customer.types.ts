@@ -153,3 +153,10 @@ export type PaymentView = {
 
 export type Suggestion = { product: StoreProduct; level: number; reason: string; interactionKey?: string };
 export type Suggestions = { forYou: Suggestion[]; buyAgain: Suggestion[] };
+
+export type CategoryShelf = {
+  categoryId: number | null;
+  name: string | null;
+  type: 'CATEGORY' | 'MORE_IN' | 'MORE_FROM_STORE' | 'CART';
+  products: StoreProduct[];
+};

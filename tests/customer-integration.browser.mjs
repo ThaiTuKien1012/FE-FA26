@@ -84,6 +84,7 @@ async function respond({ requestId, request }) {
   else if (path === '/api/auth/me') body = { userId: role === 'STORE_ADMIN' ? 1 : 12, storeId: role === 'STORE_ADMIN' ? 2 : null,
     name: role === 'STORE_ADMIN' ? 'Fixture Staff' : 'Customer Fixture', email: 'fixture@example.invalid', roleCode: role, status: 'ACTIVE', emailVerified: true };
   else if (path === '/api/storefront/stores') body = [store];
+  else if (request.method === 'GET' && /^\/api\/storefront\/demo-[ab]\/(category-shelves|(cart|products\/\d+)\/(category-shelf|related-products))$/.test(path)) body = [];
   else if (storefront === '/home') body = { store, campaignName: null, fallbackType: 'DEFAULT_CATALOG', zones: [],
     catalog: [{ categoryId: 1, name: 'Food', products: [bread] }], highlights: [] };
   else if (storefront === '/products') body = { items: [bread], page: 0, pageSize: Number(url.searchParams.get('pageSize')) || 20, totalElements: 1 };

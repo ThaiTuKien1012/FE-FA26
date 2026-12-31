@@ -65,8 +65,15 @@ try {
       const repeat = page.locator('section[aria-label="Buy again"]');
       await repeat.waitFor();
       assert.equal(await page.locator('#fm-banner').count(), withFeatured ? 1 : 0);
-      assert(await repeat.evaluate(node => node.parentElement === document.querySelector('main') &&
-        node.nextElementSibling === document.querySelector('#fm-products')), 'Buy again immediately precedes the catalogue');
+      assert(await repeat.evaluate(node => {
+        let next = node.nextElementSibling;
+        const rows = document.querySelectorAll('main > [data-category-shelf]');
+        for (const row of rows) {
+          if (next !== row) return false;
+          next = next.nextElementSibling;
+        }
+        return node.parentElement === document.querySelector('main') && next === document.querySelector('#fm-products');
+      }), 'Only category shelves may stand between Buy again and the catalogue');
     }
     await page.unroute(suggestionsApi);
     await page.goto(home);
