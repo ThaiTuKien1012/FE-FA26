@@ -84,3 +84,6 @@
   .orders-workspace>.customer-orders-empty{grid-column:1/-1}
 }
 @media(max-width:460px){.order-progress{font-size:12px}.customer-orders-detail-summary{padding-inline:12px}}
+.customer-orders .customer-transfer-head{color:#06494d;gap:12px}
+.customer-orders .customer-transfer-status{color:#06494d;font-size:18px;font-weight:700}
+.customer-orders .customer-transfer-bank{background:#edf7f1;padding:14px;border-radius:12px}
