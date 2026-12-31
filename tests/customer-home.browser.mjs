@@ -245,7 +245,7 @@ try {
     } else {
       await until(`!!${heroImage} && !${heroImage}.src.includes('/api/public/stores/') && ${heroImage}.naturalWidth > 0`, 'default banner: ' + mode);
       await followStoresLink();
-      await until(`document.querySelector('${logo} > span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
+      await until(`document.querySelector('${logo} > svg.lucide-utensils-crossed[aria-hidden="true"]')?.getBoundingClientRect().width > 0`, 'Store industry fallback: ' + mode);
       assert.equal(await page.evaluate(`!document.querySelector('${logo} img')`), true, 'No Store icon image: ' + mode);
     }
     checks.push('Store banner and icon: ' + mode);

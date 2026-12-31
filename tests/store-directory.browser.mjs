@@ -149,7 +149,7 @@ async function directoryRules() {
   await waitFor(`${cards}[0].innerText.includes('12 products') && ${cards}[1].innerText.includes('1 product') && ${cards}[3].innerText.includes('0 products')`, 'product counts');
   await check(`${cards}[0].innerText.includes('Food & beverage') && ${cards}[1].innerText.includes('Cosmetics')`, 'readable industry labels');
   await check(`!/product/.test(${cards}[2].innerText)`, 'a failed count is hidden on that card only');
-  await check(`!!${cards}[0].querySelector('img') && !${cards}[1].querySelector('img') && ${cards}[1].innerText.trim().startsWith('G')`, 'logo, else the fallback initial');
+  await check(`!!${cards}[0].querySelector('img') && !${cards}[1].querySelector('img') && ${cards}[1].querySelector('.customer-directory-logo svg.lucide-sparkles')?.getBoundingClientRect().width > 0`, 'logo, else the industry icon');
   await check(`!/km|min|delivery|rating|★/i.test(document.querySelector('.customer-directory-grid').innerText)`, 'no invented facts');
   const apiCalls = requests.filter(path => path.startsWith('/api/storefront/'));
   if (apiCalls.some(path => path.includes('/home')) || apiCalls.some(path => path.includes('/products') && !/pageSize=1(&|$)/.test(path)))

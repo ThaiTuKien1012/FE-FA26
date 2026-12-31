@@ -1,6 +1,6 @@
 import { CustomerSurface } from './CustomerSurface';
 import { useEffect, useState, type MouseEvent } from 'react';
-import { Armchair, LayoutGrid, Shapes, Shirt, Smartphone, Sparkles, UtensilsCrossed, type LucideIcon } from 'lucide-react';
+import { LayoutGrid, Shirt, ShoppingBag, Smartphone } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { industries, type Industry } from '../../storeManagement/storeManagement.api';
 import { customerApi } from '../customer.api';
@@ -11,18 +11,13 @@ import { WELCOME_BANNER } from '../data/customerBanners';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
 import { CustomerHeader } from './CustomerHeader';
-import { CustomerStoreLogo } from './CustomerStoreLogo';
+import { StoreImage } from './CustomerMedia';
+import { themeFor, customerStyle } from '../customerDesign';
 import type { CustomerNavigation } from './CustomerStorefrontView';
 import '../customer-shopping.css';
 import '../customer-freshora.css';
 import '../customer-directory.css';
 
-const industryIcons: Record<Industry, LucideIcon> = {
-  FOOD_BEVERAGE: UtensilsCrossed, COSMETICS: Sparkles, FASHION: Shirt,
-  ELECTRONICS: Smartphone, HOUSEHOLD: Armchair, OTHER: Shapes,
-};
-
-/** The customer home without a Store: every public Store, to choose one. */
 export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, onLogout, onStore, onCart }: CustomerNavigation) {
   const stores = useCustomerResource(customerApi.stores);
   const list = stores.data ?? [];
@@ -59,8 +54,9 @@ export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, o
       openCart={onCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout} english />
     <main id="directory-main" className={`${containerClass} customer-directory-main`}>
       <section className="customer-directory-banner" aria-label="Welcome">
-        <div><span>{WELCOME_BANNER.eyebrow}</span><p>{WELCOME_BANNER.headline.join(' ')}</p></div>
-        <img src="/images/customer-home/store-default.svg" alt="" />
+        <div><p>{WELCOME_BANNER.headline[0]}<br />{WELCOME_BANNER.headline[1]}</p>
+          Choose a store, order online, and collect at the store.</div>
+        <div className="directory-art" aria-hidden="true"><ShoppingBag /><Shirt /><Smartphone /></div>
       </section>
       <h1 id="directory-title">All stores</h1>
       {wanted && <p className="customer-directory-search" role="status">Choose a store to search it for “{wanted}”.
@@ -68,7 +64,7 @@ export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, o
       {tabs.length > 0 && <div className="customer-directory-tabs" role="group" aria-label="Filter by industry">
         <button type="button" aria-pressed={industry === null} onClick={() => setIndustry(null)}><LayoutGrid size={18} aria-hidden="true" />All stores</button>
         {tabs.map(tab => {
-          const Icon = industryIcons[tab.industry];
+          const Icon = themeFor(tab.industry).icon;
           return <button key={tab.industry} type="button" aria-pressed={industry === tab.industry} onClick={() => setIndustry(tab.industry)}>
             <Icon size={18} aria-hidden="true" />{tab.label}</button>;
         })}
@@ -81,9 +77,11 @@ export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, o
         <p className="customer-directory-count" aria-live="polite">{shown.length} {shown.length === 1 ? 'store' : 'stores'}</p>
         {shown.length ? <ul className="customer-directory-grid">{shown.map(store => {
           const count = counts[store.storeSlug];
-          return <li key={store.storeSlug}>
+          const Icon = themeFor(store.industry).icon;
+          return <li style={customerStyle(store.industry)} key={store.storeSlug}>
             <a className="customer-directory-card" href={customerHomePath(store.storeSlug)} onClick={event => follow(event, store.storeSlug)}>
-              <span className="customer-directory-logo" aria-hidden="true"><CustomerStoreLogo store={store} className="size-16 rounded-xl" /></span>
+              <span className="customer-directory-logo" aria-hidden="true"><StoreImage src={store.iconUrl} alt={`Logo for ${store.name}`} className="size-20"
+                fallback={<Icon aria-hidden="true" size={60} strokeWidth={1.4} />} /></span>
               <span className="customer-directory-copy">
                 <strong>{store.name}</strong>
                 {store.industry && <span>{industries[store.industry]}</span>}
