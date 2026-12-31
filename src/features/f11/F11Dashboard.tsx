@@ -236,8 +236,7 @@ function DashboardContent({requestedId,refreshing,onRefresh,salesForPeriod}:{req
   return <div className="f11-dashboard">
     <header className="f11-page-header"><div>
       <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[#191C1B]">Store Dashboard</h1>
-      <p className="mt-1 text-sm sm:text-base leading-6 text-[#6D7974]">Monitor store activity and merchandising performance.</p>
-    </div><button type="button" className="f11-refresh" aria-label="Refresh dashboard" disabled={refreshing} onClick={onRefresh}><RefreshCw size={16} aria-hidden="true"/></button></header>
+    </div><button type="button" className="f11-refresh" aria-label="Refresh dashboard" aria-busy={refreshing} disabled={refreshing} onClick={onRefresh}><RefreshCw size={16} aria-hidden="true"/></button></header>
     <div className="f11-tabs" role="tablist" aria-label="Dashboard views">
       {tabs.map((item, index) => <button key={item} type="button" id={tabId(item)} role="tab" aria-selected={tab === item}
         aria-controls={tabId(item) + '-panel'}

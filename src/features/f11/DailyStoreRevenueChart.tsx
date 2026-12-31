@@ -84,7 +84,7 @@ export function DailyStoreRevenueChart({ current }: { current: ReturnType<typeof
   const plot = typeof series === 'object' ? series : null;
   return <section className="f11-panel f11-daily" aria-label="Daily Store Revenue">
     <header><h2>Daily Store Revenue</h2>{plot && <span>{plot.unit}</span>}</header>
-    {plot && <p>Recorded dates · {chartDate(plot.points[0].date)}{plot.points.length>1 && ' – '+chartDate(plot.points[plot.points.length-1].date)}</p>}
+    {plot && <p><span className="sr-only">Recorded dates: </span>{chartDate(plot.points[0].date)}{plot.points.length>1 && ' – '+chartDate(plot.points[plot.points.length-1].date)}</p>}
     {message ? <div className="f11-daily-state" role="status">{message.startsWith('Loading') && <span className="f11-metric-skeleton"/>}{message}</div> : plot && <RevenuePlot key={current.campaignId} series={plot}/>}
   </section>;
 }

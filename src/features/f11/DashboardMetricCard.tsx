@@ -17,7 +17,7 @@ export function DashboardMetricCard({ title, icon: Icon, variant, status, value,
   const helpId = useId();
   const hasValue = (status === 'ready' || status === 'partial') && value != null;
   const fallback = status === 'error' ? 'Unable to load' : status === 'empty' ? emptyLabel : '—';
-  return <article className="f11-kpi f11-metric" data-variant={variant} aria-busy={status === 'loading'}>
+  return <article className="f11-kpi f11-metric" data-variant={variant} data-long-value={hasValue && String(value).length > 12 || undefined} aria-busy={status === 'loading'}>
     <header>
       <span className="f11-metric-icon"><Icon size={18} aria-hidden="true" /></span>
       <h2>{title}</h2>

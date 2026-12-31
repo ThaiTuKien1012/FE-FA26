@@ -181,8 +181,8 @@ async function fixture(page, { requestId, request }) {
       const days = Array.from({ length: count }, (_, index) => {
         if (defaults && donutScenario !== 'legacy') {
           const last = index === count - 1;
-          const MINED = last && ['mixed','mined'].includes(donutScenario) ? 156 : 0;
-          const MANUAL = last && ['mixed','manual'].includes(donutScenario) ? 84 : 0;
+          const MINED = last && donutScenario === 'large' ? 1 : last && ['mixed','mined'].includes(donutScenario) ? 156 : 0;
+          const MANUAL = last && donutScenario === 'large' ? 8000000000000000 : last && ['mixed','manual'].includes(donutScenario) ? 84 : 0;
           return { date:new Date(start + index*86400000).toISOString().slice(0,10), addActionsByOrigin:{MINED, MANUAL},
             addedProductUnits: last && donutScenario === 'mixed' ? (user().storeId === 2 ? 721 : 652) : MINED + MANUAL };
         }
@@ -430,7 +430,7 @@ try {
   await has(first,'652');
   await first.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1400,deviceScaleFactor:1,mobile:false});
   await shot('none');
-  for (const [scenario, expected] of [['mined','156 · 100%'],['manual','84 · 100%'],['empty','0 · —']]) {
+  for (const [scenario, expected] of [['mined','156 · 100%'],['manual','84 · 100%'],['empty','0 · —'],['large','1 · <0.1%']]) {
     donutScenario = scenario;
     await refreshOverview([]);
     await has(first,expected);
@@ -440,6 +440,7 @@ try {
   donutScenario = 'inconsistent';
   await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()");
   await until(first,"!!document.querySelector('.f11-bundle-loading') && !document.querySelector('.f11-bundle-summary svg[role=img]')",'Bundle loading skeleton');
+  await shot('loading');
   state.holdBundles = false;
   await has(first,'Bundle activity data unavailable.');
   assert.equal(await first.evaluate("document.querySelector('.f11-bundle-summary svg[role=img]')"),null);
@@ -501,6 +502,45 @@ try {
   assert.equal(analytics.storeRevenue, 39400000);
   assert.deepEqual(await values(), ['39.400.000', '146', '8', '12']);
   assert.deepEqual(await summary(), ['Layout B', '19-11-2026 · 00:00', '3']);
+  const viewports = [[1920,1080],[1440,900],[1366,768],[1280,800],[1024,768],[768,1024],[430,932],[390,844],[375,812],[320,568]];
+  for (const role of ['STORE_ADMIN','MERCHANDISER']) {
+    state.role = role;
+    await reload(first);
+    await has(first, groceries[0]);
+    await has(first,'156 · 65%');
+    for (const [width,height] of viewports) {
+      await first.call('Emulation.setDeviceMetricsOverride',{width,height,deviceScaleFactor:1,mobile:false});
+      await first.evaluate("document.fonts.ready.then(()=>new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve))))");
+      const layout = await first.evaluate(`(()=> {
+        const rect = selector => document.querySelector(selector).getBoundingClientRect();
+        const donut = rect('.f11-bundle-summary svg[role=img]');
+        const range = document.createRange(); range.selectNodeContents(document.querySelector('.f11-card-value strong'));
+        return { fullWidth:document.documentElement.scrollWidth, width:document.documentElement.clientWidth,
+          donutRatio:donut.width/donut.height, numberLines:range.getClientRects().length,
+          inventoryLeft:rect('.f11-inventory').left, revenueLeft:rect('.f11-daily').left };
+      })()`);
+      assert.ok(layout.fullWidth <= layout.width && Math.abs(layout.donutRatio-1)<0.01);
+      assert.ok(Math.abs(layout.inventoryLeft-layout.revenueLeft)<1);
+      if (artifacts) {
+        const {cssContentSize} = await first.call('Page.getLayoutMetrics');
+        const {data} = await first.call('Page.captureScreenshot',{format:'png',captureBeyondViewport:true,
+          clip:{x:0,y:0,width,height:Math.ceil(cssContentSize.height),scale:1}});
+        writeFileSync(join(artifacts,'audit-'+role+'-'+width+'.png'),Buffer.from(data,'base64'));
+      }
+      assert.equal(layout.numberLines,1,'KPI amount stays on one line');
+      console.log('AUDIT',role,width,JSON.stringify(layout));
+    }
+  }
+  for (const width of [539,540,541,559,560,561,767,769,799,800,801,819,820,821,899,900,901,1023,1025]) {
+    await first.call('Emulation.setDeviceMetricsOverride',{width,height:900,deviceScaleFactor:1,mobile:false});
+    assert.ok(await first.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.f11-overview .f11-panel,.f11-overview .f11-metric')].every(el=>el.scrollWidth<=el.clientWidth+1)"),'Panel contents fit at '+width);
+  }
+  await first.call('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
+  for (const zoom of [1.25,1.5,2]) {
+    await first.evaluate("document.documentElement.style.zoom="+zoom);
+    assert.ok(await first.evaluate("document.documentElement.scrollWidth <= innerWidth && [...document.querySelectorAll('.f11-overview .f11-panel,.f11-overview .f11-metric')].every(el=>el.scrollWidth<=el.clientWidth+1)"),'Content zoom '+zoom);
+  }
+  await first.evaluate("document.documentElement.style.zoom=''");
   for (const width of [1440, 1024, 768, 390, 320]) {
     await first.call('Emulation.setDeviceMetricsOverride', {width, height:width < 400 ? 2900 : width <= 1024 ? 2200 : 1400, deviceScaleFactor:1, mobile:false});
     await until(first, plot + "?.querySelectorAll('circle[fill=transparent]').length===7", 'Seven recorded days');
@@ -547,6 +587,7 @@ try {
       await first.evaluate(plot+'.focus()');
       await until(first, tip + "?.textContent.includes('01-12-2025')", 'Keyboard focus shows first point');
       assert.equal(await first.evaluate(tip + ".querySelector('strong').textContent"), longDays[0].revenue.toLocaleString('vi-VN')+' VND');
+      await capture(first,'tooltip-first');
       await first.call('Input.dispatchKeyEvent',{type:'keyDown',key:'End'});
       await until(first,tip+"?.textContent.includes('02-02-2026')",'Focus last day');
       await capture(first,'active-tooltip');

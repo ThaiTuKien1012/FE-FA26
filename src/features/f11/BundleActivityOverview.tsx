@@ -18,6 +18,11 @@ export function bundleSummary(data?: BundleAdditions) {
 export function BundleActivityOverview({ resource, onOpen }: { resource: BundleResource; onOpen: () => void }) {
   const data = bundleSummary(resource.data);
   const totalText = data && formatCount(data.total);
+  const groups = totalText ? totalText.split('.') : [];
+  const split = Math.ceil(groups.length / 2);
+  const lines = totalText && totalText.length > 13
+    ? [groups.slice(0, split).join('.') + '.', groups.slice(split).join('.')]
+    : [totalText ?? ''];
   return <section className="f11-panel f11-bundle-summary" aria-label="Bundle Activity overview">
     <header><h2>Bundle Activity</h2><button type="button" onClick={onOpen}>View details <ArrowUpRight size={15} aria-hidden="true" /></button></header>
     <p>All campaigns · Last 30 days</p>
@@ -29,11 +34,13 @@ export function BundleActivityOverview({ resource, onOpen }: { resource: BundleR
           <circle cx="75" cy="75" r="64" fill="none" stroke={data.total ? '#EAB35D' : '#E6ECE8'} strokeWidth="16" />
           {data.mined > 0 && <circle cx="75" cy="75" r="64" fill="none" stroke="#37815E" strokeWidth="16"
             pathLength="100" strokeDasharray={data.share * 100 + ' 100'} transform="rotate(-90 75 75)" />}
-          <g aria-hidden="true" textAnchor="middle"><text x="75" y="75" fontWeight="600" fontSize={Math.min(29, 155 / (totalText?.length || 1))}>{totalText}</text>
+          <g aria-hidden="true" textAnchor="middle">{lines.map((line, index) =>
+            <text key={index} x="75" y={lines.length === 1 ? 75 : 61 + index * 18} fontWeight="600"
+              fontSize={Math.min(29, 172 / line.length)}>{line}</text>)}
             <text x="75" y="95" fontSize="12" fill="#57665e">Bundle adds</text></g>
         </svg>
         <dl>{([['Recommended', data.mined, data.recommendedPercent], ['Manual', data.manual, data.manualPercent]] as const).map(([name,count,percent]) =>
-          <div key={name}><dt>{name}</dt><dd>{formatCount(count)} · {data.total ? percent + '%' : '—'}</dd></div>)}
+          <div key={name}><dt>{name}</dt><dd>{formatCount(count)} · {data.total === 0 ? '—' : count > 0 && percent === 0 ? '<0.1%' : count < data.total && percent === 100 ? '>99.9%' : percent + '%'}</dd></div>)}
           <div><dt>Product units added</dt><dd>{formatCount(data.units)}</dd></div>
         </dl>
       </>}
