@@ -16,6 +16,8 @@ const pending = new Map(), errors = [], calls = [], unexpected = [], checks = []
 let role = 'MERCHANDISER', conflict = false, invalidSave = false, emptyRecommendations = false, noAnalyses = false, noTransactions = false, rejectCreate = false, createError = null;
 const reports = [], rejections = [];
 let operationalCampaign = null;
+let retiredRows = [];
+const retiredMessage = 'Remove the Stock Priority products from the draft. Use Promotion for discounted products.';
 const promotions = new Map();
 let nextPromotionId = 1, requireBelowCost = false, invalidPromotion = false;
 let rejectConflict = false, rejectUnsellable = false;
@@ -162,7 +164,8 @@ async function fixture({ requestId, request }) {
   }
   else if (path === '/api/campaigns/2') body = operationalCampaign;
   else if (['/api/campaigns/2/promotions', '/api/campaigns/2/rejections'].includes(path)) body = [];
-  else if (path === '/api/layouts/3') body = { ...a, layoutId: 3, campaignId: 2, snapshotId: null, placements: [], valid: false, status: 'DRAFT' };
+  else if (path === '/api/layouts/3') body = { ...a, layoutId: 3, campaignId: 2, snapshotId: null,
+    placements: retiredRows, validationErrors: retiredRows.length ? [retiredMessage] : [], valid: false, status: 'DRAFT' };
   else if (path === '/api/layouts/analyses') body = page(noAnalyses ? [] : analyses);
   else if (path === '/api/campaigns') body = page((operationalCampaign ? [operationalCampaign, campaign] : [campaign])
     .sort((first, second) => second.createdAt.localeCompare(first.createdAt) || second.campaignId - first.campaignId));
@@ -1008,6 +1011,31 @@ try {
   assert.equal(await evaluate('document.documentElement.scrollWidth <= window.innerWidth'), true, 'The guided editor fits a narrow viewport');
   await capture('guided-campaign-mobile');
   checks.push('Campaign creation keeps the original source and priority fields; the layout editor shows one product source at a time on mobile');
+  operationalCampaign.createdAt = '2026-12-31T00:00:00Z';
+  operationalCampaign.priorityMode = 'STOCK_ONLY';
+  retiredRows = [1, 2, 3].map((id, index) => ({ ...placement(id, null, index), zone: 'STOCK', placementId: id,
+    productName: 'Retired ' + id, valid: false, validationErrors: [retiredMessage] }));
+  await go('/layouts-campaigns');
+  await until(`!!document.querySelector('button[aria-label="Remove Retired 1"]')`, 'legacy stock draft');
+  for (const id of [1, 3, 2]) {
+    assert.deepEqual(await evaluate("[...document.querySelectorAll('.f07-validation li')].map(li => li.textContent)"), [retiredMessage]);
+    const dimensions = await evaluate(`(() => {
+      const button = document.querySelector('button[aria-label="Remove Retired ${id}"]');
+      button.focus();
+      const label = button.previousElementSibling.getBoundingClientRect();
+      const rect = button.getBoundingClientRect();
+      return [rect.width, rect.height, Math.max(rect.left - label.right, rect.top - label.bottom)];
+    })()`);
+    assert(dimensions.every((value, i) => value >= (i === 2 ? 8 : 44)), '44px Remove target with space after the name');
+    await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', text: '\r', windowsVirtualKeyCode: 13 });
+    await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+    await until(`!document.querySelector('button[aria-label="Remove Retired ${id}"]')`, 'removed stock placement ' + id);
+    const focused = await evaluate(`document.activeElement === document.querySelector('.f07-layout-summary h2')
+      ? 'heading' : document.activeElement.getAttribute('aria-label') ?? document.activeElement.tagName`);
+    assert.equal(focused, id === 2 ? 'heading' : 'Remove Retired 2', 'focus after removing ' + id);
+  }
+  checks.push('Legacy stock has one message, spaced controls and keyboard focus after each removal');
+  retiredRows = [];
   operationalCampaign.createdAt = '2026-10-31T00:00:00Z';
   await go('/layouts-campaigns');
   await until("document.querySelector('#f07-campaign:not([disabled])')?.value === '1'", 'A fresh visit selects the newest campaign even if an older campaign has no snapshot');

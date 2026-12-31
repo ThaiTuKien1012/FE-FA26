@@ -122,7 +122,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     if (!selectedStore || !personalised || !rows?.length) return null;
     const storeSlug = selectedStore.storeSlug;
     return <section className={`${containerClass} freshora-shell freshora-products`} aria-label={title} onKeyDown={suggestionKeys} onKeyUp={suggestionKeys} onClickCapture={event => { byKeyboard.current = event.detail === 0; }}>
-      <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<div className="customer-suggestion-heading"><h2>{title}</h2></div>}>
+      <CustomerProductRow key={storeSlug} title={title} count={rows.length} heading={<h2>{title}</h2>}>
         {rows.map(row => {
           const product = { ...row.product, storeSlug, storeName: selectedStore.name };
           const source = row.interactionKey ? { storeSlug, placementType: type, productId: product.productId,

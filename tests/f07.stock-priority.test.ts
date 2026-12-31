@@ -8,7 +8,7 @@ import type { DraftPlacement } from '../src/features/f07f08/f07.designer';
 const rows = [{ productName: 'Lamp', productId: 7, placementId: 1, zone: 'STOCK' },
   { productName: 'Sale', productId: 4, placementId: 2, zone: 'PROMOTION' }] as DraftPlacement[];
 const render = (status: string, edit: boolean, placements = rows) => renderToStaticMarkup(createElement(RetiredStock, {
-  status, edit, placements, onChange() {},
+  status, edit, placements, onChange() {}, onEmpty() {},
 }));
 
 test('legacy stock has no actions outside draft editing', () => {

@@ -13,7 +13,6 @@ export type PrioritySuggestions = {
   policyVersion: string; referenceDate: string;
   expiry: { productId: number; productName: string; position: number; earliestExpiry: string; batches: { batchId: number; pushDay: string; expiryDate: string; remainingQuantity: number }[] }[];
   seasonal: { productId: number; productName: string; position: number; maxWeight: number }[];
-  /** Absent on a server older than PRIORITY_SECTIONS_V2. */
 };
 export type CampaignSource = 'OPERATIONAL' | 'ANALYSIS';
 export type CampaignStatus = 'DRAFT' | 'PUBLISHED' | 'ACTIVE' | 'ENDED';

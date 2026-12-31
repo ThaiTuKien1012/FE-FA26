@@ -139,6 +139,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
   const [priorityError, setPriorityError] = useState('');
   const [promotionError, setPromotionError] = useState('');
   const [promotionPending, setPromotionPending] = useState(false);
+  const layoutHeading = useRef<HTMLHeadingElement>(null);
   const promotionSearch = useRef<HTMLInputElement>(null);
   const promotionPicker = useRef<HTMLDialogElement>(null);
   const [promotionPage, setPromotionPage] = useState(0);
@@ -466,7 +467,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
       <div className="f07-summary-heading">
         <div className="f07-board-heading">
           <div>
-          <h2>Layout {role}{editableLayout ? ' · Arrange products' : ''}</h2>
+          <h2 ref={layoutHeading} tabIndex={-1}>Layout {role}{editableLayout ? ' · Arrange products' : ''}</h2>
           <p className="f07-muted">{historicBaseline ? new Set(baselineProducts.map(row => row.productId)).size : distinctCount} products
             {showUtility && <> · {dirty ? 'Save to update utility score' : `Utility score ${formatUtility(current.weightedUtilityScore)}`}</>}
           </p>
@@ -621,7 +622,7 @@ export function F07LayoutDesigner({ a, b, policy: configuredPolicy, recommendati
         {role === 'B' && canEdit && !placements.length && recommendations.length > 0 && <div className="f07-readonly"><Sparkles size={15} /><span>Start with your approved recommendations.</span><button className="f07-button" disabled={busy} onClick={onAutoFill}>Fill Layout B</button></div>}
         {feedback && !feedbackZone && <p role="alert" className="f07-warning">{feedback}</p>}
         {edit && placements.length > 1 && <p className="f07-board-help">Drag a product row to reorder it, or choose a position from its ⋯ menu.</p>}
-        <RetiredStock placements={placements} edit={edit} status={campaignStatus} onChange={onChange} />
+        <RetiredStock onEmpty={() => layoutHeading.current?.focus()} placements={placements} edit={edit} status={campaignStatus} onChange={onChange} />
         <div className="f07-canvas">
           {(historicBaseline ? policy.zones.filter(zone => zone.zone === 'BASELINE') : priority && !editableLayout
             ? editableZones.filter(zone => current.placements.some(row => row.zone === zone.zone)) : editableZones).map(zone => {

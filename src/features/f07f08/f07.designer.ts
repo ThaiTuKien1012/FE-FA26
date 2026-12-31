@@ -132,6 +132,10 @@ export function draftErrors(rows: DraftPlacement[], policy: LayoutPolicy, checkE
   const positions = new Set<string>();
   for (const row of rows) {
     const { productId, zone, blockNo, position, sourceRecommendationId } = row;
+    if (zone === 'STOCK') {
+      errors.add('Remove the Stock Priority products from the draft. Use Promotion for discounted products.');
+      continue;
+    }
     if ((!editableZone(zone) && !isOperationalZone(zone)) || !policy.zones.some(item => item.zone === zone)) errors.add(`No editable zone is configured for ${zone}.`);
     if (!positiveInteger(productId) || !positiveInteger(blockNo) || !positiveInteger(position)
       || blockNo > 2147483647 || position > 2147483647 || productId > 2147483647

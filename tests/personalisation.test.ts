@@ -118,3 +118,14 @@ test('blocked storage supplies an empty view list', () => {
   h.add('tea', 3);
   assert.deepEqual(h.read('tea'), []);
 });
+
+test('sign-out deletes the persisted history before any subsequent read or sign-in', () => {
+  const local = storage(), tab = storage();
+  const h = new ViewHistory(local, tab);
+  h.account('A');
+  h.add('tea', 17);
+  assert.deepEqual(JSON.parse(local.getItem('paspm.views.v1')!).stores.tea.map(({ id }: { id: number }) => id), [17]);
+  h.account(null);
+  assert.equal(local.getItem('paspm.views.v1'), null);
+  assert.equal(tab.getItem('paspm.views.v1'), null);
+});

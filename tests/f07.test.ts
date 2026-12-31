@@ -350,3 +350,12 @@ test('the campaign mode decides which priority sections Layout A offers', () => 
 test('a retired stock placement cannot be submitted', () => {
   assert.throws(() => placementRequest({ zone: 'STOCK', productId: 1 } as Parameters<typeof placementRequest>[0]), /editable/);
 });
+
+test('retired rows have one removal message and do not hide errors on other rows', () => {
+  const stock = { ...manual, zone: 'STOCK', valid: false, validationErrors: ['obsolete'] };
+  const other = { ...manual, valid: false, validationErrors: ['Still invalid'] };
+  assert.deepEqual(draftErrors([stock, stock, other], policy), [
+    'Remove the Stock Priority products from the draft. Use Promotion for discounted products.',
+    `Product #${other.productId}: Still invalid`,
+  ]);
+});
