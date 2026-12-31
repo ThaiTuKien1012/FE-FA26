@@ -1,3 +1,4 @@
+@import "./customer-design.css";
 .customer-shopping{--shop-ink:#173b32;--shop-green:#087c70;--shop-muted:#687c73;--shop-line:#dfe9e3;min-height:100dvh;background:#fff;color:var(--shop-ink);font-size:14px;line-height:1.6;isolation:isolate}
 .customer-shopping *{min-width:0}.customer-shopping button,.customer-shopping select{cursor:pointer}.customer-shopping :focus-visible{outline:3px solid #c19b42;outline-offset:4px}.customer-shopping h1,.customer-shopping h2,.customer-shopping h3,.customer-shopping h4{line-height:1.2;overflow-wrap:anywhere}.customer-shopping p{overflow-wrap:anywhere}
 .customer-skip{position:absolute;left:20px;top:-100px;z-index:100;background:white;padding:12px}.customer-skip:focus{top:10px}
