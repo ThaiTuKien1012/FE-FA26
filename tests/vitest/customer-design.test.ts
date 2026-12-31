@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { themeFor, compactRow, descriptionBlocks } from '../../src/features/customer/customerDesign';
+import { themeFor, compactRow, descriptionBlocks, progressStep } from '../../src/features/customer/customerDesign';
 
 it.each([
   ['FOOD_BEVERAGE', '#e6f4d7', '#2f5d12', '5/4'],
@@ -23,4 +23,8 @@ it('keeps paragraph breaks and bullet order', () => {
   expect(descriptionBlocks('A\r\nB\n\nC\n- D\n- E')).toEqual([
     {kind:'paragraph', text:'A\nB'}, {kind:'paragraph', text:'C'}, {kind:'list', items:['D','E']},
   ]);
+});
+it.each(['CONFIRMED','PREPARING','READY','COMPLETED','CANCELLED','EXPIRED','PENDING_PAYMENT','UNKNOWN'])
+('order state %s', status => {
+  expect(progressStep(status)).toBe(['CONFIRMED','PREPARING','READY','COMPLETED'].indexOf(status));
 });

@@ -41,3 +41,6 @@ export function descriptionBlocks(description?: string | null): DescriptionBlock
   }
   return blocks;
 }
+
+export const progressStates = ['CONFIRMED', 'PREPARING', 'READY', 'COMPLETED'];
+export const progressStep = (status: string) => progressStates.indexOf(status);

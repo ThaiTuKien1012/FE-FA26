@@ -1,3 +1,4 @@
+import { progressStates, progressStep } from '../customerDesign';
 import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
@@ -41,20 +42,27 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
 }) {
   const query = new URLSearchParams(window.location.search);
   const rawId = query.get('order') ?? resumedOrderId ?? null;
-  const orderId = customerOrderId(rawId);
+  const [wide, setWide] = useState(() => window.matchMedia('(min-width: 900px)').matches);
+  useEffect(() => {
+    const query = window.matchMedia('(min-width: 900px)');
+    const update = () => setWide(query.matches);
+    query.addEventListener('change', update);
+    return () => query.removeEventListener('change', update);
+  }, []);
   const rawPage = Number(query.get('page') ?? 0);
   const page = Number.isInteger(rawPage) && rawPage >= 0 && rawPage < Math.floor(2147483647 / pageSize) ? rawPage : 0;
   const customer = navigation.user?.role === 'End-Customer';
   const store = isStoreSlug(storeSlug) ? storeSlug : null;
   const stores = useCustomerResource(useCallback(signal => customer ? customerApi.stores(signal) : Promise.resolve([]), [customer]));
-  const order = useCustomerResource(useCallback(signal => customer && store && orderId
-    ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
   const history = useCustomerResource(useCallback(async signal => {
-    if (!customer || !store || rawId !== null) return undefined;
+    if (!customer || !store || (!wide && rawId !== null)) return undefined;
     const rows = await customerApi.orders(store, page, pageSize, signal);
     const hasNext = rows.length === pageSize && (await customerApi.orders(store, page + 1, pageSize, signal)).length > 0;
     return { rows, hasNext };
-  }, [customer, navigation.user?.id, store, rawId, page]));
+  }, [customer, navigation.user?.id, store, rawId, page, wide]));
+  const orderId = rawId !== null ? customerOrderId(rawId) : wide ? history.data?.rows[0]?.orderId : null;
+  const order = useCustomerResource(useCallback(signal => customer && store && orderId
+    ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
   const availableStores = stores.data ?? [];
   const cart = useCustomerCart(store ?? '', navigation.user);
   const hasCurrentStore = availableStores.some(item => item.storeSlug === store);
@@ -88,23 +96,21 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
             <ArrowRight size={19} aria-hidden="true" />
           </a>)}
         </div>
-      </section> : rawId !== null ? (
-        !orderId ? <StoreMessage text="Order not found." /> : order.loading && !order.data ? <StoreMessage text="Loading order…" />
-        : order.error ? <StoreMessage text={order.error.status === 404 ? 'Order not found.' : 'Could not load this order.'}
-            retry={order.error.status === 404 ? undefined : order.reload} />
-        : order.data && <OrderDetails key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
-      ) : (
+      </section> : <div className="orders-workspace">
+        {(wide || rawId === null) && (
         history.loading ? <StoreMessage text="Loading orders…" />
         : history.error ? <StoreMessage text={history.error.status === 404 ? 'Orders are unavailable for this store.' : 'Could not load your orders.'} retry={history.reload} />
         : history.data && <section className="customer-orders-history" aria-label="Order history">
           {history.data.rows.length ? <ul className="customer-orders-list">
-            {history.data.rows.map(row => <li className="customer-orders-row" key={row.orderId}>
+            {history.data.rows.map(summary => {
+              const row = order.data?.orderId === summary.orderId ? order.data : summary;
+              return <li className="customer-orders-row" key={row.orderId} aria-current={row.orderId === orderId ? 'true' : undefined}>
               <div className="customer-orders-row-id"><h2>Order #{row.orderId}</h2>
                 <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time></div>
               <strong className="customer-orders-row-total">{money(row.totalAmount)}</strong>
               <dl className="customer-orders-row-status"><OrderStatuses order={row} /></dl>
               <a href={customerOrdersPath(store, row.orderId, page)} aria-label={`View details for order #${row.orderId}`}>View order <ArrowRight size={17} aria-hidden="true" /></a>
-            </li>)}
+            </li>; })}
           </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span>
             <h2>{page > 0 ? 'No orders on this page.' : `No orders yet at ${selectedStore?.name ?? 'this store'}.`}</h2>
             {page > 0 ? <a href={customerOrdersPath(store, null, page - 1)}>Previous page</a>
@@ -115,7 +121,15 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
             {history.data.hasNext && <a className={link} href={customerOrdersPath(store, null, page + 1)}>Next</a>}
           </nav>}
         </section>
-      )}
+        )}
+        {(rawId !== null || orderId) && (
+
+        !orderId ? <StoreMessage text="Order not found." /> : order.loading && !order.data ? <StoreMessage text="Loading order…" />
+        : order.error ? <StoreMessage text={order.error.status === 404 ? 'Order not found.' : 'Could not load this order.'}
+            retry={order.error.status === 404 ? undefined : order.reload} />
+        : order.data && <OrderDetails key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
+        )}
+      </div>}
     </main>
   </CustomerSurface>;
 }
@@ -181,10 +195,15 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
     }
   }
 
+  const step = waiting ? -1 : progressStep(visibleOrder.fulfillmentStatus);
   return <div className="customer-orders-details">
     <section className={`${panel} customer-orders-detail-summary`} aria-label="Order summary">
       <h2 className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
+      {step >= 0 && <ol className="order-progress" aria-label="Order progress">
+        {progressStates.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}
+          className={index <= step ? 'reached' : undefined}>{statusLabel(state)}</li>)}
+      </ol>}
       {!waiting && <dl className="customer-orders-detail-stats">
         <OrderStatuses order={visibleOrder} />
         {discountRows}

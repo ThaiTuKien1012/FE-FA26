@@ -64,3 +64,23 @@
   .customer-orders-item-discount{order:4;display:flex;flex-basis:100%;gap:6px}
   .customer-orders-item .customer-orders-item-discount dt{position:static;width:auto;height:auto;clip-path:none}
 }
+
+.orders-workspace{display:grid;align-items:start;gap:22px}
+.order-progress{display:grid;grid-template-columns:repeat(4,1fr);margin:24px 0 16px;text-align:center;font-size:13px;color:#51655e}
+.order-progress li{position:relative;padding-top:28px}
+.order-progress li:before,.order-progress li+li:after{content:"";position:absolute;background:#d5dfda}
+.order-progress li:before{top:0;left:calc(50% - 10px);width:20px;height:20px;border-radius:50%;z-index:1}
+.order-progress li+li:after{top:8px;right:50%;width:100%;height:4px}
+.order-progress li.reached{font-weight:700;color:#06494d}
+.order-progress li.reached:before,.order-progress li.reached:after{background:#06494d}
+.order-progress [aria-current]:before{outline:3px solid var(--shop-tint)}
+.orders-workspace .customer-orders-history{padding:0;border:0}
+.orders-workspace .customer-orders-row{padding:16px;border:1px solid #d5dfda;border-radius:14px;gap:10px;grid-template-columns:1fr auto;grid-template-areas:"id total" "status status" "view view"}
+.orders-workspace .customer-orders-row[aria-current]{background:#edf7f1;border-color:#06494d}
+.orders-workspace .customer-orders-row-total{white-space:normal;overflow-wrap:anywhere}
+.orders-workspace .customer-orders-row a{border:0;padding:0;justify-self:start}
+@media(min-width:900px){
+  .orders-workspace:has(.customer-orders-details,.customer-orders-list){grid-template-columns:minmax(270px,32%) minmax(0,1fr)}
+  .orders-workspace>.customer-orders-empty{grid-column:1/-1}
+}
+@media(max-width:460px){.order-progress{font-size:12px}.customer-orders-detail-summary{padding-inline:12px}}
