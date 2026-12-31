@@ -57,6 +57,7 @@ async function respond({ requestId, request }) {
   if (url.pathname === '/api/auth/login' || url.pathname === '/api/auth/refresh') body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (url.pathname === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   else if (url.pathname === cartPath && request.method === 'GET') { status = cartStatus; body = cartStatus === 200 ? cart() : { error: 'Authentication required' }; }
+  else if (request.method === 'GET' && [cartPath + '/category-shelf', cartPath + '/related-products'].includes(url.pathname)) body = [];
   else if (url.pathname.startsWith(cartPath)) { cartWrites.push(`${request.method} ${url.pathname}`); body = cart(); }
   else if (url.pathname === `/api/storefront/${STOREFRONT_SLUG}/checkout/quotes` && request.method === 'POST') body = { quoteId: 6, cartVersion: 1,
     expiresAt: new Date(Date.now() + 15 * 60_000).toISOString(), currency: 'VND', savings: 0, subtotal: 120000, totalAmount: 120000,

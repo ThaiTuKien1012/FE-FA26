@@ -95,6 +95,10 @@ export function storefrontFixture(pathname: string, method = 'GET', store: Store
   if (method !== 'GET') return undefined;
   if (pathname === '/api/storefront/stores') return { status: 200, body: [store] };
   const prefix = `/api/storefront/${STOREFRONT_SLUG}`;
+  if (method === 'GET' && pathname.startsWith(prefix + '/') &&
+    /^(category-shelves|(products\/\d+|cart)\/(related-products|category-shelf))$/.test(pathname.slice(prefix.length + 1))) {
+    return { status: 200, body: [] };
+  }
   if (pathname === `${prefix}/home`) {
     if (placementOrigin) return { status: 200, body: {
       store, campaignName: 'Gian hàng theo mùa', fallbackType: null, zones: placementZones(placementProducts(placementOrigin)), catalog: [],
@@ -166,6 +170,10 @@ export function recoHome(origin: string, store: StoreSummary, anchors: boolean) 
 /** Shared storefront answers for the placement test: the recommendation home and its product details, then the usual fixture. */
 export function recoStorefrontFixture(pathname: string, method: string, origin: string, anchors: boolean, store: StoreSummary = STOREFRONT_STORE): FixtureReply | undefined {
   const prefix = `/api/storefront/${STOREFRONT_SLUG}`;
+  if (method === 'GET' && pathname.startsWith(prefix + '/') &&
+    /^(category-shelves|(products\/\d+|cart)\/(related-products|category-shelf))$/.test(pathname.slice(prefix.length + 1))) {
+    return { status: 200, body: [] };
+  }
   if (method === 'GET' && pathname === `${prefix}/home`) return { status: 200, body: recoHome(origin, store, anchors) };
   const product = method === 'GET' ? recoProducts(origin).find(item => pathname === `${prefix}/products/${item.productId}`) : undefined;
   if (product) return { status: 200, body: product };

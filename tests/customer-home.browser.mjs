@@ -141,6 +141,7 @@ async function fixture({ requestId, request }) {
   }
   else if (url.pathname === '/api/storefront/stores' && state.extraStores) body = [state.storefront, ...Array.from({ length: 7 }, (_, i) => ({ ...STOREFRONT_STORE, storeSlug: `extra-${i}`, name: `Extra Store ${i}` }))];
   else if (url.pathname === '/api/storefront/stores' && state.stores) ({ status: responseCode, body } = state.stores);
+  else if (request.method === 'GET' && /^\/api\/storefront\/extra-\d+\/(category-shelves|products\/\d+\/(category-shelf|related-products))$/.test(url.pathname)) body = [];
   else if (/^\/api\/storefront\/extra-\d+\/(home|products)$/.test(url.pathname)) {
     const slug = url.pathname.split('/')[3];
     body = url.pathname.endsWith('/products') ? { items: [], page: 0, pageSize: 100, totalElements: 0 }

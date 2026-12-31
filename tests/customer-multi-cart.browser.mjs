@@ -102,6 +102,7 @@ async function respond({ requestId, request }) {
   } else if (url.pathname === '/api/auth/me') {
     body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   } else if (url.pathname === '/api/storefront/stores') body = stores;
+  else if (request.method === 'GET' && /^\/api\/storefront\/demo-[ab]\/(category-shelves|(cart|products\/\d+)\/(category-shelf|related-products))$/.test(url.pathname)) body = [];
   else if (url.pathname === checkoutPath + '/payment-methods') body = transferEnabled ? ['PAY_AT_PICKUP', 'SEPAY_TRANSFER'] : ['PAY_AT_PICKUP'];
   else if (url.pathname === checkoutPath + '/quotes') body = { quoteId: 5 + ++quoteReads, cartVersion, expiresAt: new Date(Date.now() + 300_000).toISOString(),
     currency: 'VND', items: [checkoutLine], subtotal: 84000, savings: 0, totalAmount: 84000 };
