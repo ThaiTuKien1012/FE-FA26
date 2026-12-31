@@ -11,6 +11,7 @@ import { f07f08Api } from '../f07f08/f07f08.api';
 import { AppDatePicker } from '../../components/common/AppDatePicker';
 import { f11Api } from './f11.api';
 import { defaultPeriod, formatCount, formatScore, formatUtilityDate, periodError, shiftDate } from './f11.model';
+import { BundleActivityOverview, type BundleResource } from './BundleActivityOverview';
 import { BundleActivity } from './BundleActivity';
 import type { Period, SnapshotUtility } from './f11.types';
 import { CampaignAnalyticsPanel, type CampaignMode } from './CampaignAnalyticsPanel';
@@ -118,11 +119,16 @@ function SnapshotPanel() {
     </Panel>
   </div>;
 }
-function AdditionsPanel({ campaigns }: { campaigns: CampaignResource }) {
-  const [preset, setPreset] = useState('30');
+interface BundleFilters {
+  preset: string;
+  campaign: string;
+  setPreset: (value: string) => void;
+  setCampaign: (value: string) => void;
+}
+function AdditionsPanel({ campaigns, shared, filters }: { campaigns: CampaignResource; shared: BundleResource; filters: BundleFilters }) {
+  const { preset, campaign, setPreset, setCampaign } = filters;
   const [custom, setCustom] = useState(defaultPeriod);
   const [invalidDraft, setInvalidDraft] = useState({ from: false, to: false });
-  const [campaign, setCampaign] = useState('');
   const today = defaultPeriod().to;
   const { from, to } = preset === 'custom' ? custom : { from: shiftDate(today, 1 - Number(preset)), to: today };
   const validation = preset === 'custom'
@@ -130,9 +136,11 @@ function AdditionsPanel({ campaigns }: { campaigns: CampaignResource }) {
     : null;
   const knownCampaign = campaigns.data?.items.find(item => String(item.campaignId) === campaign);
   const campaignMissing = !!campaign && !!campaigns.data && !campaigns.loading && !knownCampaign;
-  const resource = useResource(useCallback((signal: AbortSignal) => f11Api.additions({
+  const defaultScope = preset === '30' && !campaign;
+  const filtered = useResource(useCallback((signal: AbortSignal) => f11Api.additions({
     from, to, ...(campaign ? { campaignId: Number(campaign) } : {}),
-  }, signal), [from, to, campaign]), !validation && !campaignMissing);
+  }, signal), [from, to, campaign]), !defaultScope && !validation && !campaignMissing);
+  const resource = defaultScope ? shared : filtered;
   const notFound = !!campaign && (resource.error as { status?: number })?.status === 404;
   useEffect(() => {
     if (notFound) campaigns.retry();
@@ -183,7 +191,7 @@ const tabs = ['Overview', 'Campaign Analytics', 'Utility Analysis', 'Bundle Acti
 type Tab = typeof tabs[number];
 const tabId = (tab: Tab) => 'f11-' + tabs.indexOf(tab);
 
-function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: number) => void; salesForPeriod?: SalesForPeriod; current: ReturnType<typeof useActiveCampaignAnalytics> }) {
+function Overview({ onCampaign, salesForPeriod, current, shared, openBundles }: { shared: BundleResource; openBundles: () => void; onCampaign: (id: number) => void; salesForPeriod?: SalesForPeriod; current: ReturnType<typeof useActiveCampaignAnalytics> }) {
   const [period, setPeriod] = useState(defaultPeriod);
   const sales = salesForPeriod?.(period) ?? { status: 'unavailable' };
   const push = useResource(useCallback((signal: AbortSignal) => f11Api.dueBatches(signal), []));
@@ -195,8 +203,9 @@ function Overview({ onCampaign, salesForPeriod, current }: { onCampaign: (id: nu
     </div>
     <div className="f11-overview-grid f11-revenue-row f11-inventory-row">
       <InventoryPriorities push={push} />
-      {salesForPeriod && <TopSellingProducts sales={sales}><OverviewRange onChange={setPeriod} /></TopSellingProducts>}
+      <BundleActivityOverview resource={shared} onOpen={openBundles} />
     </div>
+    {salesForPeriod && <TopSellingProducts sales={sales}><OverviewRange onChange={setPeriod} /></TopSellingProducts>}
   </div>;
 }
 function subscribeToNavigation(listener: () => void) {
@@ -217,6 +226,11 @@ function DashboardContent({requestedId,refreshing,onRefresh,salesForPeriod}:{req
     setTab(next);
     setVisited(previous => previous.includes(next) ? previous : [...previous, next]);
   };
+  const [preset, setPreset] = useState('30');
+  const [campaign, setCampaign] = useState('');
+  const shared = useResource(useCallback((signal: AbortSignal) => f11Api.additions({}, signal), []),
+    tab === 'Overview' || (tab === 'Bundle Activity' && preset === '30' && !campaign));
+  const [bundleVisit, setBundleVisit] = useState(0);
   const campaignTab = tab === 'Campaign Analytics';
 
   return <div className="f11-dashboard">
@@ -237,7 +251,13 @@ function DashboardContent({requestedId,refreshing,onRefresh,salesForPeriod}:{req
         }}>{item}</button>)}
     </div>
     <div role="tabpanel" id={tabId('Overview') + '-panel'} aria-labelledby={tabId('Overview')} hidden={tab !== 'Overview'}>
-      <Overview salesForPeriod={salesForPeriod} current={current} onCampaign={id => {
+      <Overview shared={shared} openBundles={() => {
+        setPreset('30');
+        setCampaign('');
+        setBundleVisit(value => value + 1);
+        activate('Bundle Activity');
+        document.getElementById(tabId('Bundle Activity'))?.focus();
+      }} salesForPeriod={salesForPeriod} current={current} onCampaign={id => {
         setSelectedCampaign(String(id));
         setCampaignMode('live');
         activate('Campaign Analytics');
@@ -251,7 +271,7 @@ function DashboardContent({requestedId,refreshing,onRefresh,salesForPeriod}:{req
       {visited.includes('Utility Analysis') && <SnapshotPanel />}
     </div>
     <div role="tabpanel" id={tabId('Bundle Activity') + '-panel'} aria-labelledby={tabId('Bundle Activity')} hidden={tab !== 'Bundle Activity'}>
-      {visited.includes('Bundle Activity') && <AdditionsPanel campaigns={campaigns} />}
+      {visited.includes('Bundle Activity') && <AdditionsPanel filters={{ preset, campaign, setPreset, setCampaign }} key={bundleVisit} shared={shared} campaigns={campaigns} />}
     </div>
   </div>;
 }

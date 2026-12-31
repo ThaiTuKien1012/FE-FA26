@@ -74,8 +74,9 @@ let layoutStatus = 200;
 let missingCampaign, failedReport, holdHistoricalReport = false;
 let holdSevenDays = false, bundleCampaignMissing = false;
 let missingUtilitySnapshot;
+let donutScenario = 'mixed';
 const state = { noTransactions: false, holdDashboard: false, empty: false, additionNetwork: false, inactive: false, snapshotStatus: 200, additionStatus: 200, reportStatus: 200, serial: 0, csrf: '', refresh: '', refreshStatus: 200, network: false, holdRefresh: false, holdLogout: false, logoutStatus: 200, ttl: 3600, role: 'MERCHANDISER' };
-function user() { return { userId: 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
+function user() { return { userId: state.role === 'STORE_ADMIN' ? 13 : 12, email: 'fixture@example.invalid', name: 'Session Fixture', roleCode: state.role, storeId: state.role === 'STORE_ADMIN' ? 2 : 1, status: 'ACTIVE', emailVerified: true, avatarUrl: null }; }
 // Import the exact URL used by the app: Vite can append an HMR timestamp.
 // Importing the bare path after an edit could instantiate a second, unrelated service.
 const session = "(await (window.fixtureService ??= import(performance.getEntriesByType('resource').find(e=>new URL(e.name).pathname==='/src/services/authService.ts').name))).authService";
@@ -166,15 +167,25 @@ async function fixture(page, { requestId, request }) {
         : { error: 'Fixture failure', ...(state.inactive ? { code: 'STORE_INACTIVE' } : {}) };
     }
     else if (path === '/api/dashboard/bundle-additions') {
+      while (state.holdBundles && !closing) await sleep(20);
       if (state.additionNetwork) return page.call('Fetch.failRequest', { requestId, errorReason: 'InternetDisconnected' });
-      const from = url.searchParams.get('from'), to = url.searchParams.get('to');
-      assert.ok(from && to, 'Bundle Activity supplies both dates');
+      const defaults = !url.search;
+      const from = defaults ? '2026-10-27' : url.searchParams.get('from');
+      const to = defaults ? '2026-11-25' : url.searchParams.get('to');
+      assert.ok(from && to, 'Filtered Bundle Activity supplies both dates');
       const campaignId = Number(url.searchParams.get('campaignId')) || null;
       const start = Date.parse(from + 'T00:00:00Z'), count = 1 + (Date.parse(to + 'T00:00:00Z') - start) / 86400000;
       assert.ok(count >= 1 && count <= 90, 'Pushed only valid inclusive date windows');
       while (count === 7 && holdSevenDays) await sleep(20);
       code = campaignId && bundleCampaignMissing ? 404 : state.additionStatus;
       const days = Array.from({ length: count }, (_, index) => {
+        if (defaults && donutScenario !== 'legacy') {
+          const last = index === count - 1;
+          const MINED = last && ['mixed','mined'].includes(donutScenario) ? 156 : 0;
+          const MANUAL = last && ['mixed','manual'].includes(donutScenario) ? 84 : 0;
+          return { date:new Date(start + index*86400000).toISOString().slice(0,10), addActionsByOrigin:{MINED, MANUAL},
+            addedProductUnits: last && donutScenario === 'mixed' ? (user().storeId === 2 ? 721 : 652) : MINED + MANUAL };
+        }
         const offset = count - 1 - index;
         const recent = count > 1 && offset < 7;
         const MINED = recent ? [3, 5, 2, 4, 0, 2, 1][offset] : 0;
@@ -188,6 +199,7 @@ async function fixture(page, { requestId, request }) {
         totalAddedProductUnits: total(day => day.addedProductUnits),
         addActionsByOrigin: { MINED: total(day => day.addActionsByOrigin.MINED), MANUAL: total(day => day.addActionsByOrigin.MANUAL) },
       } : { error: 'Fixture filter failure' };
+      if (defaults && donutScenario === 'inconsistent') body.totalAddActions = 1;
     }
     else if (/^\/api\/dashboard\/campaigns\/(42|43|44|45)\/analytics$/.test(path)) {
       assert.equal(method, 'GET');
@@ -402,6 +414,9 @@ try {
     await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()");
     await until(first, "!document.querySelector('[aria-label=\"Refresh dashboard\"]').disabled", 'Finished refresh');
     const refreshed = calls.slice(start);
+    if (await first.evaluate("document.getElementById('f11-0').getAttribute('aria-selected') === 'true'")) {
+      assert.equal(refreshed.filter(call => call.path === '/api/dashboard/bundle-additions' && !call.search).length, 1);
+    }
     for (const path of ['/api/storefront/active-layout', '/api/utility/expiry-push-batches']) {
       assert.equal(refreshed.filter(call => call.path === path && call.method === 'GET').length, 1, path);
     }
@@ -411,7 +426,30 @@ try {
   };
   assert.equal(await first.evaluate(cards + ".querySelector('[data-variant=inventory] footer').textContent"), 'Store · 25-11-2026');
   assert.equal(await first.evaluate(currentPanel + ".querySelector('button, header span, dl')"), null);
+  await has(first,'156 · 65%');
+  await has(first,'652');
+  await first.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1400,deviceScaleFactor:1,mobile:false});
   await shot('none');
+  for (const [scenario, expected] of [['mined','156 · 100%'],['manual','84 · 100%'],['empty','0 · —']]) {
+    donutScenario = scenario;
+    await refreshOverview([]);
+    await has(first,expected);
+    await shot('donut-'+scenario);
+  }
+  state.holdBundles = true;
+  donutScenario = 'inconsistent';
+  await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()");
+  await until(first,"!!document.querySelector('.f11-bundle-loading') && !document.querySelector('.f11-bundle-summary svg[role=img]')",'Bundle loading skeleton');
+  state.holdBundles = false;
+  await has(first,'Bundle activity data unavailable.');
+  assert.equal(await first.evaluate("document.querySelector('.f11-bundle-summary svg[role=img]')"),null);
+  state.additionStatus = 500;
+  await refreshOverview([]);
+  await shot('donut-error');
+  state.additionStatus = 200;
+  donutScenario = 'mixed';
+  await first.evaluate("document.querySelector('.f11-bundle-summary [role=alert] button').click()");
+  await has(first,'156 · 65%');
   activeCampaign = true;
   overviewFixtureId = 42;
   await refreshOverview([42]);
@@ -464,7 +502,7 @@ try {
   assert.deepEqual(await values(), ['39.400.000', '146', '8', '12']);
   assert.deepEqual(await summary(), ['Layout B', '19-11-2026 · 00:00', '3']);
   for (const width of [1440, 1024, 768, 390, 320]) {
-    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width < 400 ? 2400 : width <= 1024 ? 1800 : 1400, deviceScaleFactor:1, mobile:false});
+    await first.call('Emulation.setDeviceMetricsOverride', {width, height:width < 400 ? 2900 : width <= 1024 ? 2200 : 1400, deviceScaleFactor:1, mobile:false});
     await until(first, plot + "?.querySelectorAll('circle[fill=transparent]').length===7", 'Seven recorded days');
     await until(first, 'document.documentElement.scrollWidth <= innerWidth', 'No overflow at ' + width);
     await shot('week-'+width);
@@ -475,6 +513,9 @@ try {
       assert.ok(rect.left > chart.right);
       if (artifacts) {
         const inventory = await first.evaluate("document.querySelector('.f11-inventory').getBoundingClientRect().toJSON()");
+        const donut = await first.evaluate("document.querySelector('.f11-bundle-summary').getBoundingClientRect().toJSON()");
+        const donutImage = await first.call('Page.captureScreenshot',{format:'png',clip:{x:donut.x,y:donut.y,width:donut.width,height:donut.height,scale:1}});
+        writeFileSync(join(artifacts,'bundle-overview.png'),Buffer.from(donutImage.data,'base64'));
         const crop = { x:inventory.x, y:inventory.y, width:inventory.width, height:inventory.height, scale:1 };
         const detail = await first.call('Page.captureScreenshot',{ format:'png', clip:crop });
         writeFileSync(join(artifacts,'inventory-detail.png'),Buffer.from(detail.data,'base64'));
@@ -609,9 +650,16 @@ try {
   const bundleScope = "document.querySelector('#f11-3-panel')";
   const bundlePreset = value => select(first, 'Date range', value, bundleScope);
   const bundleRows = count => until(first, `document.querySelectorAll('.f11-bundle-breakdown tbody tr').length === ${count}`, 'Bundle Activity contains ' + count + ' days');
-  assert.equal(calls.filter(call => call.path === bundlePath).length, 0, 'Bundle data loads only when visited');
-  await tab('Bundle Activity');
+  assert.ok(calls.filter(call => call.path === bundlePath).every(call => call.search === '' && call.method === 'GET'));
+  donutScenario = 'legacy';
+  await tab('Overview');
+  await refreshOverview([43]);
+  const beforeDetails = calls.filter(call => call.path === bundlePath).length;
+  await click(first,'View details');
   await bundleRows(30);
+  assert.equal(calls.filter(call => call.path === bundlePath).length,beforeDetails);
+  assert.equal(await first.evaluate("document.activeElement.id"),'f11-3');
+  await shot('bundle-details');
   assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-bundle-activity .f11-kpi strong')].map(node=>node.textContent)"), ['27', '71', '17', '10']);
   assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-bundle-breakdown tbody tr:first-child td')].map(node=>node.textContent)"), ['3','2','5','13']);
   await until(first, "document.querySelector('.f11-bundle-hit').getClientRects().length > 0", 'Chart targets visible');
@@ -637,6 +685,13 @@ try {
   await select(first, 'Campaign filter', '42');
   await bundleRows(7);
   assert.ok(calls.some(call => call.path === bundlePath && new URLSearchParams(call.search).get('campaignId') === '42'));
+  await tab('Overview');
+  await click(first,'View details');
+  await bundleRows(30);
+  assert.deepEqual(await first.evaluate("[...document.querySelectorAll('.f11-bundle-filters select')].map(s=>s.value)"),['30','']);
+  await bundlePreset('7');
+  await select(first,'Campaign filter','42');
+  await bundleRows(7);
   checks.push('Bundle lazy load, 7/30/90 presets, KPI and daily mapping, keyboard chart, collapse, campaign and stale response protection');
   await tab('Campaign Analytics');
   await campaignPicker('44'); await has(first, 'Daily Store revenue is unavailable');
@@ -749,8 +804,10 @@ try {
   await click(first, 'Show all campaigns');
   await bundleRows(1);
   bundleCampaignMissing = false;
+  await shot('bundle-custom');
   state.additionStatus = 400;
   await bundlePreset('30');
+  await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()");
   await has(first, 'server rejected');
   state.additionStatus = 200;
   await click(first, 'Retry loading');
@@ -781,9 +838,11 @@ try {
   checks.push('Campaign and report 404, report retry and live analytics');
   await first.call('Emulation.setDeviceMetricsOverride', { width: 1440, height: 1000, deviceScaleFactor: 1, mobile: false });
   happyInventory = true;
+  donutScenario = 'mixed';
   state.role = 'STORE_ADMIN'; await reload(first); await has(first, 'Store Dashboard'); await has(first, 'View batches');
   await has(first, groceries[0]);
   await first.call('Emulation.setDeviceMetricsOverride',{width:1440,height:1400,deviceScaleFactor:1,mobile:false});
+  await has(first,'721');
   await shot('admin');
   await first.evaluate("document.querySelector('.f11-inventory header a').click()");
   await until(first,"location.pathname === '/store/batches' && document.querySelector('h1')?.textContent === 'Inventory Batches'",'F02 inventory navigation');
@@ -805,7 +864,7 @@ try {
   // The Store has sales data: the plain message stays and no guidance claims missing data.
   state.noTransactions = false; await reload(first);await tab('Utility Analysis'); await has(first, 'No completed snapshots.');
   assert.equal(await first.evaluate("!document.querySelector('[data-guidance=no-transaction-data]')"), true, 'no guidance while the Store has transactions');
-  state.additionNetwork = true; await tab('Bundle Activity'); await has(first, 'Check your connection');
+  state.additionNetwork = true; await tab('Bundle Activity'); await first.evaluate("document.querySelector('[aria-label=\"Refresh dashboard\"]').click()"); await has(first, 'Check your connection');
   state.additionNetwork = false; await click(first, 'Retry loading'); await bundleRows(30);
   checks.push('Independent 403 permission state, empty snapshots, network failure and retry');
   if (!process.argv.includes('--production')) {
@@ -874,12 +933,14 @@ try {
   await campaignPicker('42'); await has(first, '245.000');
   checks.push('Campaign selection, loading, two ACTIVE intervals, partial interaction coverage, verified cold-start zero, unavailable history, independent request retry and 404 refresh');
   await capture(first, 'merged-campaign-analytics');
+  const deepLinkStart = calls.length;
   await navigate(first, '/store/dashboard?campaignId=42');
   await has(first, '245.000');
   assert.equal(await first.evaluate("document.querySelector('.f11-tabs [aria-selected=true]').textContent"), 'Campaign Analytics');
   await reload(first); await has(first, '245.000');
   assert.equal(await first.evaluate(campaignScope + ".querySelector('select').value"), '42');
 
+  assert.ok(!calls.slice(deepLinkStart).some(call => call.path === bundlePath));
   const beforeInvalid = calls.length;
   await first.evaluate("history.pushState({}, '', '?campaignId=999'); window.dispatchEvent(new Event('popstate'))");
   await has(first, 'Select another Store campaign');
