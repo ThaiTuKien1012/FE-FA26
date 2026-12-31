@@ -18,11 +18,41 @@
 
 .customer-product-page .customer-product-purchase .customer-offer{margin-bottom:12px;color:#52695c;font-size:14px}
 
-/* Desktop and laptop: a square picture that fits a low screen without scrolling, the information next to it. */
-@media(min-width:1001px){
-  .customer-product-layout{--picture:clamp(300px,58vh,440px);grid-template-columns:var(--picture) minmax(0,560px);gap:44px}
-  .customer-product-gallery{width:var(--picture);height:var(--picture);min-height:0}
-  .customer-product-photo{width:82%;height:82%}
-  .customer-product-gallery .customer-image-empty{width:75%;height:75%;min-height:0}
-  .customer-product-gallery .customer-image-empty svg{width:calc(var(--picture) * .2);height:calc(var(--picture) * .2)}
+.customer-product-page{--picture:440px}
+.customer-product-page[data-industry=ELECTRONICS]{--picture:560px}
+.customer-product-page[data-industry=FASHION]{--picture:380px}
+.customer-product-layout{
+  width:min(100%,calc(var(--picture) + 568px));margin-inline:auto;
+  grid-template-columns:minmax(0,var(--picture)) minmax(0,520px);gap:48px;align-items:center;justify-content:center
+}
+.customer-product-page .customer-product-gallery{min-height:0;width:100%;height:auto;aspect-ratio:var(--shop-ratio);border-radius:20px;background:var(--shop-tint)}
+.customer-product-gallery .customer-product-photo,.customer-product-page .customer-product-gallery .customer-image-empty{position:absolute;inset:0;width:100%;height:100%;min-height:0;max-height:none}
+.customer-product-page .customer-product-gallery .customer-image-empty svg{width:30%;height:35%;stroke-width:1.2}
+.customer-product-page .customer-product-purchase{padding:0}
+.customer-product-purchase .customer-product-category{display:inline-block;background:var(--shop-tint);color:var(--shop-deep);padding:4px 12px;border-radius:16px;letter-spacing:normal;text-transform:none}
+.customer-product-page .customer-product-purchase h1{font-size:clamp(26px,2.5vw,34px);margin:10px 0;color:#06494d}
+.customer-product-purchase .customer-product-price{margin:8px 0;padding:0;border:0}
+.customer-product-price strong{font-size:26px}
+.product-preview,.product-controls{display:flex;align-items:center;gap:12px}
+.product-preview p{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;white-space:pre-line}
+.product-preview button,.customer-product-description button{color:#06494d;text-decoration:underline;font-weight:700;flex:none;max-width:40%}
+.product-controls{margin-top:12px;flex-wrap:wrap}
+.product-controls .customer-product-quantity-row,.product-controls .customer-product-add{margin:0}
+.product-controls .customer-product-add{flex:1 1 155px;background:#bdf078;color:#06494d;min-height:52px;height:auto;padding:10px}
+.product-controls .customer-product-quantity-row>span{position:absolute;clip-path:inset(50%)}
+.customer-product-page .customer-product-view-cart{width:100%;border:1px solid #06494d;border-radius:12px;color:#06494d}
+.customer-product-page .customer-product-description{display:grid;grid-template-columns:minmax(0,1fr) 30%;align-items:start;gap:14px 32px;background:white;margin-top:32px;padding:28px}
+.customer-product-description h2{grid-column:1/-1;scroll-margin-top:96px}
+.customer-product-description dl{display:block;margin:0;background:var(--shop-tint);padding:12px 18px;border-radius:14px}
+.customer-product-description h2+dl{grid-column:1/-1}
+.customer-product-description dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:14px;padding:8px 0;border-bottom:1px solid #14332c22}
+.customer-product-description dl>div:last-child{border:0}
+.customer-product-description dd{text-align:right}
+.customer-product-description ul{list-style:disc;padding-left:22px;margin:12px 0}
+.customer-product-description p{margin:0 0 12px;white-space:pre-wrap}
+.description-fold{max-height:192px;overflow:hidden}
+@media(max-width:899.98px){
+  .customer-product-layout{grid-template-columns:minmax(0,520px);gap:22px}
+  .customer-product-page .customer-product-gallery{max-width:var(--picture);justify-self:center}
+  .customer-product-page .customer-product-description{grid-template-columns:1fr;padding:18px}
 }

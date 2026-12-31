@@ -19,3 +19,25 @@ export function customerStyle(industry?: Industry) {
 }
 
 export const compactRow = (count: number) => count < 4;
+
+type DescriptionBlock = { kind: 'paragraph'; text: string } | { kind: 'list'; items: string[] };
+
+export function descriptionBlocks(description?: string | null): DescriptionBlock[] {
+  const blocks: DescriptionBlock[] = [];
+  let current: DescriptionBlock | undefined;
+  for (const line of (description ?? '').replace(/\r\n?/g, '\n').split('\n')) {
+    if (!line.trim()) current = undefined;
+    else if (line.startsWith('- ')) {
+      if (current?.kind !== 'list') {
+        current = { kind: 'list', items: [] };
+        blocks.push(current);
+      }
+      current.items.push(line.slice(2));
+    } else if (current?.kind === 'paragraph') current.text += '\n' + line;
+    else {
+      current = { kind: 'paragraph', text: line };
+      blocks.push(current);
+    }
+  }
+  return blocks;
+}

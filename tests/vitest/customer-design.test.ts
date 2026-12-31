@@ -1,5 +1,5 @@
 import { expect, it } from 'vitest';
-import { themeFor, compactRow } from '../../src/features/customer/customerDesign';
+import { themeFor, compactRow, descriptionBlocks } from '../../src/features/customer/customerDesign';
 
 it.each([
   ['FOOD_BEVERAGE', '#e6f4d7', '#2f5d12', '5/4'],
@@ -14,4 +14,13 @@ it.each([
 });
 it.each([[1,true],[3,true],[4,false],[8,false]] as const)('row of %i', (count, compact) => {
   expect(compactRow(count)).toBe(compact);
+});
+it.each([['<img onerror=x>'], ['one line'], ['X'.repeat(2000)]])('keeps plain text', text => {
+  expect(descriptionBlocks(text)).toEqual([{kind:'paragraph', text}]);
+});
+it('keeps paragraph breaks and bullet order', () => {
+  expect(descriptionBlocks(' \n ')).toEqual([]);
+  expect(descriptionBlocks('A\r\nB\n\nC\n- D\n- E')).toEqual([
+    {kind:'paragraph', text:'A\nB'}, {kind:'paragraph', text:'C'}, {kind:'list', items:['D','E']},
+  ]);
 });
