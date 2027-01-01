@@ -93,6 +93,8 @@ export function coldStartHighlights(origin: string) {
 
 export function storefrontFixture(pathname: string, method = 'GET', store: StoreSummary = STOREFRONT_STORE, placementOrigin?: string, highlightsOrigin?: string): FixtureReply | undefined {
   if (method !== 'GET') return undefined;
+  // Authenticated headers also fetch their shared inbox badge.
+  if (pathname === '/api/notifications/unread-count') return { status: 200, body: { unreadCount: 0 } };
   if (pathname === '/api/storefront/stores') return { status: 200, body: [store] };
   const prefix = `/api/storefront/${STOREFRONT_SLUG}`;
   if (method === 'GET' && pathname.startsWith(prefix + '/') &&

@@ -104,6 +104,7 @@ async function respond({ requestId, request }) {
       body = cartView();
     }
   }
+  if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') body = { unreadCount: 0 }; // the bell
   if (body === undefined) { unexpected.push(`${request.method} ${url.pathname}`); status = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [
     { name: 'Content-Type', value: 'application/json' },

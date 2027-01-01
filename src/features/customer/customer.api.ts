@@ -17,6 +17,20 @@ export class CustomerApiError extends Error {
   }
 }
 
+const contactFields = ['fullName', 'phone', 'email', 'note'];
+
+/**
+ * The pickup contact answers {phone: text}; DTO validation answers [{field, message}] (VALIDATION_ERROR).
+ * Undefined when no field of the contact form is named, so the customer reads the general message.
+ */
+function contactFieldErrors(answer: unknown): CustomerApiError['fieldErrors'] {
+  const pairs: unknown[][] = Array.isArray(answer)
+    ? answer.map(error => [String(error?.field).replace(/^contact\./, ''), error?.message])
+    : Object.entries(answer ?? {});
+  const named = pairs.filter(([field, message]) => contactFields.includes(String(field)) && typeof message === 'string');
+  return named.length ? Object.fromEntries(named) : undefined;
+}
+
 export function customerErrorText({ status, code }: { status: number | null; code?: string }): PlainKey {
   if (status === 503 && code === 'SEPAY_DISABLED') return 'error.transferUnavailable';
   if (status === 409) {
@@ -44,11 +58,11 @@ export function customerErrorText({ status, code }: { status: number | null; cod
 
 const longFields = new Set(['cartId', 'itemId', 'orderId', 'version', 'quoteId', 'cartVersion', 'refundId', 'eventId']);
 
-export function readInt64Json(body: string): unknown {
+export function readInt64Json(body: string, fields: ReadonlySet<string> = longFields): unknown {
   const parse = JSON.parse as (source: string, reviver: (key: string, value: unknown,
     context?: { source?: string }) => unknown) => unknown;
   return parse(body, (key, value, context) => {
-    if (!longFields.has(key) || value === null) return value;
+    if (!fields.has(key) || value === null) return value;
     const source = context?.source ?? (Number.isSafeInteger(value) ? String(value) : '');
     if (typeof value !== 'number' || !/^\d{1,19}$/.test(source) || BigInt(source) > 9223372036854775807n) {
       throw new Error('Response int64 cannot be represented safely');
@@ -81,12 +95,10 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, p
     if (response.ok) throw new CustomerApiError(502);
   }
   if (!response.ok) {
-    const details = payload as { code?: unknown; components?: unknown; fieldErrors?: Record<string, unknown> } | null;
+    const details = payload as { code?: unknown; components?: unknown; fieldErrors?: unknown } | null;
     throw new CustomerApiError(response.status,
       typeof details?.code === 'string' ? details.code : undefined, componentsOf(details?.components),
-      response.status === 400 && details?.fieldErrors
-        ? Object.fromEntries(Object.entries(details.fieldErrors)
-          .filter(([name, text]) => ['fullName', 'phone', 'email', 'note'].includes(name) && typeof text === 'string')) : undefined);
+      response.status === 400 ? contactFieldErrors(details?.fieldErrors) : undefined);
   }
   return payload as T;
 }

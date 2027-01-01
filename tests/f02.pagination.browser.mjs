@@ -110,7 +110,8 @@ async function fixture({ requestId, request }) {
   const payload = request.postData ? JSON.parse(request.postData) : undefined;
   calls.push({ path, query: url.search, method, body: payload });
   let body, responseCode = 200;
-  if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-only-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-only-csrf' };
+  if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') body = { unreadCount: 0 };
+  else if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-only-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-only-csrf' };
   else if (path === '/api/auth/me') body = { userId: 12, name: 'F02 Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: 1, status: 'ACTIVE', emailVerified: true };
   else if (method !== 'GET') {
     while (state.hold && !closing) await sleep(20);

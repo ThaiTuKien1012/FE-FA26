@@ -12,6 +12,7 @@ import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder, statusText, transferState } from '../customerCheckout';
 import { useCustomerMoney } from '../customerMoney';
 import { customerOrderId, customerOrdersPath } from '../customerRoutes';
+import { returnToListIfMissing } from '../../notifications/notificationNavigation';
 import type { OrderDetail, OrderSummary, PaymentView } from '../customer.types';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
@@ -53,6 +54,16 @@ function observeLocation(update: () => void) {
   return () => window.removeEventListener('popstate', update);
 }
 
+/** Set on the history entry that a notification opened. That entry only inspects its order; see CustomerTransferPayment. */
+const notificationMark = (): string => window.history.state?.fromNotification ?? '';
+
+/** An order that the customer chooses is an ordinary entry, whatever opened the one before. */
+function openOrder(href: string) {
+  const { fromNotification: _, ...state } = window.history.state ?? {};
+  window.history.pushState(state, '', href);
+  window.dispatchEvent(new PopStateEvent('popstate'));
+}
+
 export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }: CustomerNavigation & {
   storeSlug: string | null; resumedOrderId?: string | null;
 }) {
@@ -60,6 +71,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const money = useCustomerMoney();
   const when = (instant: string) => t('common.vietnamTime', { time: formatDateTime(instant, 'Asia/Ho_Chi_Minh') });
   const search = useSyncExternalStore(observeLocation, () => window.location.search);
+  const mark = useSyncExternalStore(observeLocation, notificationMark);
   const query = new URLSearchParams(search);
   const rawId = query.get('order') ?? resumedOrderId ?? null;
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 900px)').matches);
@@ -84,6 +96,9 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const orderId = rawId !== null ? customerOrderId(rawId) : wide ? history.data?.rows[0]?.orderId : null;
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
     ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
+  useEffect(() => {
+    if (order.error) returnToListIfMissing(order.error, customerOrdersPath(store));
+  }, [order.error, store]);
   // What a detail showed last, so that its row keeps it when another order is selected.
   // Status fields only, and for one shopper, Store and page.
   const scope = useMemo(() => ({ shopper: navigation.user?.id, store, page }), [navigation.user?.id, store, page]);
@@ -106,6 +121,23 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
     }
     if (order.data || !wide) previous.current = rawId;
   }, [wide, rawId, order.data]);
+
+  // A new notification says that something changed: read the list again in place, and the order too when it is already open.
+  // Going Back to an entry that was seen before reads nothing but its payment.
+  const inspected = useRef({ marks: new Set([mark]), orderId });
+  const reloadList = history.reload, reloadOrder = order.reload;
+  useEffect(() => {
+    const { marks, orderId: open } = inspected.current;
+    inspected.current.orderId = orderId;
+    if (marks.has(mark)) return;
+    marks.add(mark);
+    if (!mark) return;
+    reloadList();
+    if (open === orderId) {
+      reloadOrder();
+      heading.current?.focus({ preventScroll: true });
+    }
+  }, [mark, orderId, reloadList, reloadOrder]);
 
   const availableStores = stores.data ?? [];
   const cart = useCustomerCart(store ?? '', navigation.user);
@@ -158,12 +190,11 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
               <a href={customerOrdersPath(store, row.orderId, page)} onClick={event => {
                 if (!wide || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault();
-                if (rawId === String(row.orderId)) {
+                if (rawId === String(row.orderId) && !mark) {
                   heading.current?.focus({ preventScroll: true });
                   return;
                 }
-                window.history.pushState(window.history.state, '', event.currentTarget.href);
-                window.dispatchEvent(new PopStateEvent('popstate'));
+                openOrder(event.currentTarget.href);
               }} aria-label={t('order.viewNumber', { id: row.orderId })}>{t('order.view')} <ArrowRight size={17} aria-hidden="true" /></a>
             </li>; })}
           </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span>
@@ -182,7 +213,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         !orderId ? <StoreMessage text="order.notFound" /> : order.loading && !order.data ? <StoreMessage text="order.loading" />
         : order.error ? <StoreMessage text={order.error.status === 404 ? 'order.notFound' : 'order.failed'}
             retry={order.error.status === 404 ? undefined : order.reload} />
-        : order.data && <OrderDetails remember={remember} heading={heading} key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
+        : order.data && <OrderDetails remember={remember} heading={heading} key={`${store}:${orderId}:${mark}`} order={order.data} store={store} reload={order.reload} />
         )}
       </div>}
     </main>

@@ -158,7 +158,8 @@ function CampaignPicker({ campaigns, value, onChange, optional = false, label }:
 }
 function CampaignAnalyticsSelection({ campaignId, onMissing }: { campaignId: number; onMissing: () => void }) {
   const resource = useResource(useCallback((signal: AbortSignal) => f11Api.campaignAnalytics(campaignId, signal), [campaignId]));
-  const missing = (resource.error as { status?: number })?.status === 404;
+  const status = (resource.error as { status?: number })?.status;
+  const missing = status === 404 || (status === 403 && typeof window !== 'undefined' && !!window.history.state?.fromNotification);
   useEffect(() => { if (missing) onMissing(); }, [missing, onMissing]);
   return <>
     {resource.loading && <p role="status">Loading campaign analytics…</p>}

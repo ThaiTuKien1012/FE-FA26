@@ -301,13 +301,13 @@ try {
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BANNER] [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.apple, P.iceCream, P.oil, P.kiwi], 'BANNER: response order, deduplicated');
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll("[data-module=BUNDLE] [data-combo]")].map(e=>Number(e.dataset.combo))'), [1, 2, 3, 4], 'BUNDLE: all four eligible blocks');
   const combo2 = await page.evaluate('document.querySelector("[data-combo=\\"2\\"]").innerText');
-  for (const expected of ['2 of 3 in stock', 'Combo total', '128.000 ₫', 'Out of Stock', 'Sign in to add combo', 'View combo details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
+  for (const expected of ['2 of 3 in stock', 'Price of available products', '100.000 ₫', 'Out of Stock', 'Sign in to add combo', 'View combo details']) assert.ok(combo2.includes(expected), 'combo card: ' + expected);
   assert.equal(await page.evaluate(`document.querySelector('[data-combo="1"] a.customer-reco-secondary').getAttribute('href')`), `${storePath}&bundle=1`, 'combo links to the existing combo detail page');
   const combo1 = await page.evaluate('document.querySelector("[data-combo=\\"1\\"]").innerText');
   assert.ok(combo1.includes('44.651 ₫'), 'complete bundle displays the server promotion price');
   for (const shown of ['47.001 ₫', '-5%']) assert.ok(combo1.includes(shown), 'bundle offer shows the old price and its label (FR-09.6): ' + shown);
   assert.equal(await page.evaluate('document.querySelector("[data-combo=\\"1\\"] s").textContent'), '47.001 ₫', 'the old price is struck through');
-  assert.ok(!/-\d+%/.test(combo2), 'a bundle without an offer shows only the standard total');
+  assert.ok(!/-\d+%/.test(combo2), 'a bundle without an offer shows only what the cart adds');
   for (const width of [390, 768, 1280, 1440]) {
     await viewport(width);
     await moduleShot(`store-guest-bundles-${width}`, '#fm-bundles');

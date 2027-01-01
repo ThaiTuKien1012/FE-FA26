@@ -6,6 +6,8 @@ import { periodError, type SalesPeriod } from '../f03.validation';
 import { Button, errorMessage, navigate, Notice, Pager, primary, readable, secondary, Section } from './F03Shared';
 import { SnapshotDates, type SnapshotFlow } from './SnapshotDates';
 import { SeasonDialog } from './SeasonDialog';
+import { getPathForScreen } from '../../../utils/navigationRouter';
+import { returnToListIfMissing } from '../../notifications/notificationNavigation';
 import { MerchantSnapshotList } from './MerchantSnapshotList';
 import { SnapshotDetailsHeader, SnapshotMetadataContent, SnapshotMetadataDetails } from './SnapshotMetadataDetails';
 import { Matrix } from './UtilityMatrix';
@@ -156,7 +158,9 @@ export function SnapshotDetails({ id, names }: { id: number; names: Record<numbe
   useEffect(() => {
     let live = true; setSnapshot(null); setError('');
     if (!Number.isSafeInteger(id) || id <= 0) { setError('A valid Snapshot ID is required.'); return; }
-    f03Api.getSnapshot(id).then(value => { if (live) setSnapshot(value); }).catch(e => { if (live) setError(errorMessage(e, 'Unable to load snapshot.')); });
+    f03Api.getSnapshot(id).then(value => { if (live) setSnapshot(value); }).catch(e => {
+      if (live && !returnToListIfMissing(e, getPathForScreen('f03-snapshots'))) setError(errorMessage(e, 'Unable to load snapshot.'));
+    });
     return () => { live = false; };
   }, [id, refresh]);
   useEffect(() => {

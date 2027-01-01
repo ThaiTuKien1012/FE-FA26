@@ -142,6 +142,7 @@ async function respond({ requestId, request }) {
   else if (path === '/api/utility/config') body = {};
   else if (path === '/api/store/orders') body = [...orders.values()].map(summary);
   else if (/^\/api\/store\/orders\/\d+$/.test(path)) body = detail(orderById(path.split('/').pop()));
+  if (request.method === 'GET' && path === '/api/notifications/unread-count') body = { unreadCount: 0 }; // the bell
   if (body === undefined) { unexpected.push(`${request.method} ${path}`); status = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode: status,
     responseHeaders: [{ name: 'Content-Type', value: 'application/json' }, ...cookies], body: Buffer.from(JSON.stringify(body)).toString('base64') });

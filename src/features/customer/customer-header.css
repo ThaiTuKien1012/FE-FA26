@@ -29,6 +29,7 @@
 .customer-header .customer-header-action{position:relative;display:grid;flex:none;place-items:center;width:48px;height:48px;padding:0;border:0;border-radius:12px;background:#bdf078;color:#06494d;cursor:pointer}
 .customer-header .customer-header-action:hover{background:#b0e766}
 .customer-header-count{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border:2px solid #fff;border-radius:999px;background:#06494d;color:#fff;font-size:12px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
+.customer-header .fm-header-actions button[aria-haspopup="dialog"]{width:44px;height:44px}
 .customer-header-account{display:flex;flex:none;align-items:center}
 .customer-header .customer-header-account button[aria-expanded][aria-controls]{width:48px;height:48px;background:#06494d;color:#fff;font-size:14px}
 .customer-header .customer-sign-in{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#06494d;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
@@ -56,6 +57,8 @@
 }
 /* No room for the name: the mark alone stands for the home. Signing in needs more room than a picture. */
 @media(max-width:459px){.customer-header:has(.customer-sign-in) .fm-logo [data-brand-variant]>span:last-child{width:0;overflow:hidden}}
+/* The home also has the menu, and a signed-in customer the bell. */
+@media(max-width:419px){.customer-header:has(.customer-header-menu):has([aria-haspopup="dialog"]) .fm-logo [data-brand-variant]>span:last-child{width:0;overflow:hidden}}
 @media(max-width:389px){.customer-header .fm-logo [data-brand-variant]>span:last-child{width:0;overflow:hidden}}
 @media(max-width:359px){
   .customer-header .fm-logo [data-brand-variant]>span:last-child{display:none}

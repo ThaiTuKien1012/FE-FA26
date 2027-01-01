@@ -388,6 +388,55 @@ test('active work silently refreshes shortly before server-provided access expir
   assert.equal(f.session.getSnapshot().attention, false);
 });
 
+test('passive inbox reads never rotate credentials or extend inactivity', async t => {
+  const f = setup(t);
+  await f.login();
+  const before = f.calls.length;
+  const read = () => f.session.request('/api/notifications/unread-count', { method: 'GET' }, 'passive');
+  f.advance(INACTIVITY_MS);
+  f.handle(async () => new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }));
+  assert.equal((await read()).status, 401);
+  assert.ok(f.session.isInactive());
+  f.advance(3600000);
+  assert.equal((await read()).status, 401);
+  assert.equal(f.calls.length, before + 1);
+  f.session.checkActivity();
+  assert.equal(f.session.getSnapshot().attention, true);
+  await read();
+  assert.equal(f.calls.length, before + 1);
+});
+
+test('passive reads require credentials, respect denial and end inactive Store sessions', async t => {
+  const f = setup(t);
+  const read = () => f.session.request('/api/notifications', { method: 'GET' }, 'passive');
+  assert.equal((await read()).status, 401);
+  assert.equal(f.calls.length, 0);
+  await f.login();
+  const before = f.calls.length;
+  f.handle(async () => new Response(null, { status: 403 }));
+  assert.equal((await read()).status, 403);
+  const { init } = f.calls[before];
+  assert.equal(new Headers(init.headers).get('Authorization'), 'Bearer fixture-one');
+  assert.equal(init.credentials, 'include');
+  assert.equal(f.session.getSnapshot().status, 'authenticated');
+  f.handle(async () => Response.json({ code: 'STORE_INACTIVE' }, { status: 403 }));
+  assert.equal((await read()).status, 403);
+  assert.equal(f.session.getSnapshot().status, 'anonymous');
+  assert.equal(f.calls.length, before + 2);
+});
+
+test('a Bearer expiry response cannot replay a notification PATCH or a payment attempt', async t => {
+  const f = setup(t);
+  await f.login();
+  for (const [path, method] of [['/api/notifications/17/read', 'PATCH'], ['/api/storefront/fixture-store/checkout/orders/17/payment-attempts', 'POST']]) {
+    const before = f.calls.length;
+    f.handle(async url => url.endsWith('/me') ? Response.json(me) : url.endsWith('/refresh') ? Response.json(token(method))
+      : new Response(null, { status: 401, headers: { 'WWW-Authenticate': 'Bearer error="invalid_token"' } }));
+    assert.equal((await f.session.request(path, { method })).status, 401);
+    assert.deepEqual(f.calls.slice(before).map(call => call.path), [path, '/api/auth/refresh', '/api/auth/me']);
+  }
+});
+
 test('expired Bearer GET retries once with method, headers, signal and Response intact; ordinary 403 never refreshes', async t => {
   const f = setup(t); await f.login(); let reads = 0;
   f.handle(async path => {

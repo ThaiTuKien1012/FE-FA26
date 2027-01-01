@@ -4,6 +4,7 @@ import { useState } from 'react';
 import { ArrowRight, ChevronDown, Menu, Search, SearchX, ShoppingCart, Store as StoreIcon, X } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { AppWordmark } from '../../../components/common/AppLogo';
+import { NotificationBell } from '../../notifications/NotificationBell';
 import { AvatarDropdown } from '../../../components/common/AvatarDropdown';
 import type { AuthUser } from '../../../services/authService';
 import { customerApi } from '../customer.api';
@@ -118,6 +119,7 @@ export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stor
           {openCart && <button type="button" className="customer-header-action fm-cart-trigger" aria-label={cartCount === null ? t('header.chooseStoreForCart') : t('header.openCart', { quantity: cartCount })} onClick={openCart}>
             <ShoppingCart size={22} aria-hidden="true" />{cartCount !== null && cartCount > 0 && <span className="customer-header-count">{cartCount}</span>}
           </button>}
+          {user && <NotificationBell />}
           <div className="customer-header-account">{user ? <AvatarDropdown user={user} onProfile={onProfile || onLogin} onLogout={onLogout} /> : <button type="button" onClick={onLogin} className="customer-sign-in">{t('common.signIn')}</button>}</div>
           {onToggleMenu && <button type="button" className="customer-header-menu" aria-label={t(menuOpen ? 'header.closeMenu' : 'header.openMenu')} aria-expanded={menuOpen} onClick={() => onToggleMenu()}>{menuOpen ? <X size={22} /> : <Menu size={22} />}</button>}
         </div>

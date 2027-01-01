@@ -74,6 +74,7 @@ async function respond({ requestId, request }) {
   else if (/\/checkout\/orders\/\d+\/payment$/.test(path)) { const row = order(40 - Number(path.split('/').at(-2)));
     body = { orderId: row.orderId, paymentMethod: row.paymentMethod, paymentStatus: row.paymentStatus, fulfillmentStatus: row.fulfillmentStatus, attemptStatus: null, qrUrl: null,
       bankCode: null, accountNumber: null, accountName: null, amount: 42000, transferDescription: null, transferReference: null, createdAt: null, expiresAt: null }; }
+  if (request.method === 'GET' && path === '/api/notifications/unread-count') body = { unreadCount: 0 }; // the bell
   if (body === undefined) { unexpected.push(`${request.method} ${path}`); status = 500; body = {}; }
   return call('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' },
     ...(path.startsWith('/api/auth/') ? [{ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-csrf; Path=/; SameSite=Lax' }] : [])], body: Buffer.from(JSON.stringify(body)).toString('base64') });

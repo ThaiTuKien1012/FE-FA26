@@ -1,7 +1,7 @@
 // Run with Vite on port 3000 (or set PASPM_TEST_ORIGIN), CUSTOMER_TEST_CHROME set to Chrome's executable, and `node --import tsx`.
 // Opens every customer page in English and Vietnamese at five sizes: no word of the other language, no cut or overlapping text,
 // no sideways scroll. Then the switch itself: nothing reloads, nothing is asked from the server again, staff pages stay English.
-// `--guest`, `--customer` and `--switch` run one part. PASPM_LANGUAGE_PICTURES=<folder> also saves a picture of every view.
+// `--guest`, `--customer`, `--switch` and `--return` run one part. PASPM_LANGUAGE_PICTURES=<folder> also saves a picture of every view.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -76,7 +76,12 @@ const transfer = row => ({ orderId: row.orderId, paymentMethod: row.paymentMetho
   ...(row.paymentMethod === 'SEPAY_TRANSFER' ? { attemptStatus: row.paymentStatus === 'PAID' ? 'PAID' : row.paymentStatus === 'REVIEW_REQUIRED' ? 'MANUAL_REVIEW' : row.fulfillmentStatus === 'EXPIRED' ? 'EXPIRED' : 'PENDING', qrUrl: 'https://qr.sepay.vn/fixture.png',
     bankCode: 'MB', accountNumber: '0000000000', accountName: 'CONG TY MAU', amount: 110600, transferDescription: 'DEMO40', transferReference: 'DEMO40' }
     : { attemptStatus: null, qrUrl: null, bankCode: null, accountNumber: null, accountName: null, amount: null, transferDescription: null, transferReference: null }), createdAt: row.createdAt, expiresAt: row.expiresAt });
-const storeData = [...stores.map(item => item.name), ...categories.map(item => item.name), ...products.flatMap(item => [item.name, item.description]), 'khay gỗ', ...Object.values(contact), 'CONG TY MAU', 'DEMO40', 'MB', 'Khách Mẫu', 'KM', 'fixture@example.invalid']
+// Every event of a customer, and one that this version does not know: that one keeps the server's words.
+const notices = [['PAYMENT_REQUIRED', 'Payment required', 'Please complete payment for order #40.'], ['ORDER_CREATED', 'Order placed', 'Your order #40 has been placed.'], ['ORDER_PREPARING', 'Preparing your order', 'The store is preparing order #40.'],
+  ['ORDER_READY', 'Ready for pickup', 'Order #40 is ready for pickup.'], ['ORDER_COMPLETED', 'Order completed', 'Order #40 is complete.'], ['ORDER_CANCELLED', 'Order cancelled', 'Order #40 has been cancelled.'],
+  ['ORDER_PAYMENT_SUCCEEDED', 'Payment successful', 'We received your payment for order #40.'], ['A_LATER_TYPE', 'Fixture news', 'Fixture news text']]
+  .map(([type, title, message], n) => ({ notificationId: n + 1, type, title, message, entityType: 'ORDER', entityId: 40, storeId: 1, storeSlug: 'demo-a', isRead: n > 4, createdAt: soon(-[0, 5, 125, 1500, 1500, 9000, 9000, 9000][n]) }));
+const storeData = ['Fixture news text', 'Fixture news', ...stores.map(item => item.name), ...categories.map(item => item.name), ...products.flatMap(item => [item.name, item.description]), 'khay gỗ', ...Object.values(contact), 'CONG TY MAU', 'DEMO40', 'MB', 'Khách Mẫu', 'KM', 'fixture@example.invalid']
   .filter(Boolean).flatMap(value => value.split('\n')).filter(Boolean).sort((a, b) => b.length - a.length);
 
 // ---- The server. `role`, `broken` and `wait` change its answers.
@@ -88,6 +93,8 @@ function answer(path, method, url) {
   if (path === '/api/auth/login') { if (!role) return [401, { error: 'x' }]; return [200, { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' }]; }
   if (path === '/api/auth/me' || path === '/api/users/me') return [200, roleUser()];
   if (path === '/api/auth/logout') return [200, {}];
+  if (path === '/api/notifications/unread-count') return [200, { unreadCount: 5 }];
+  if (path === '/api/notifications') return [200, { items: notices, page: 0, pageSize: 20, totalElements: 41 }];
   if (path === '/api/auth/register') return [202, { message: 'sent' }];
   if (path === '/api/auth/password-reset/request') return [202, { message: 'sent' }];
   if (path === '/api/storefront/stores') return [200, stores];
@@ -202,6 +209,11 @@ const view = `(() => {
   if (actions) { const boxes = [document.querySelector('.customer-header .fm-logo'), ...actions.children].filter(Boolean).map(child => child.getBoundingClientRect()).filter(box => box.width);
     boxes.forEach((box, n) => boxes.slice(n + 1).forEach(other => { if (box.right > other.left + .5 && other.right > box.left + .5 && box.bottom > other.top && other.bottom > box.top) problems.push('header parts overlap'); }));
     if (!document.querySelector('.customer-header .language-switch')) problems.push('no language switch'); }
+  for (const row of document.querySelectorAll('.customer-orders-row')) { const box = row.getBoundingClientRect(), link = row.querySelector('a').getBoundingClientRect();
+    for (const text of row.querySelectorAll('dd')) { const ink = text.getBoundingClientRect(); if (text.scrollWidth > text.clientWidth + 1 || ink.right > box.right - 8 || (ink.right > link.left && ink.left < link.right && ink.bottom > link.top && ink.top < link.bottom)) problems.push('order status is cut ' + short(text)); } }
+  for (const button of document.querySelectorAll('.customer-cart-items-heading button')) if (button.checkVisibility()) { const range = document.createRange(); range.selectNodeContents(button); if (new Set([...range.getClientRects()].map(rect => Math.round(rect.top))).size > 1) problems.push('two lines in ' + short(button)); }
+  const inbox = document.querySelector('section[role=dialog].fixed');
+  if (inbox) { const box = inbox.getBoundingClientRect(); if (box.left < 0 || box.top < 0 || box.right > innerWidth || box.bottom > innerHeight || inbox.scrollWidth > inbox.clientWidth) problems.push('notifications outside the screen'); }
   const head = document.querySelector('.login-modal-header');
   if (head) { const edge = head.getBoundingClientRect(), boxes = [...head.querySelectorAll('.login-modal-brand img, .login-modal-brand strong, .language-switch, .login-modal-close')].map(part => part.getBoundingClientRect()).filter(box => box.width);
     if (boxes.some((box, n) => box.left < edge.left - 1 || box.right > edge.right + 1 || boxes.slice(n + 1).some(other => box.right > other.left + 1 && other.right > box.left + 1))) problems.push('dialog header parts overlap'); }
@@ -298,6 +310,8 @@ async function customerPages(page) {
   await page.size(1280, 680);
   await signIn(page); await page.until(shows('row.buyAgain')); await look(page, 'home-signed-in');
   await page.evaluate('document.querySelector(".customer-header-account button").click()'); await sleep(100); await look(page, 'account-menu', { full: false });
+  await page.go('/customer-home?store=demo-a', productCard); await page.evaluate(`document.querySelector('.customer-header button[aria-haspopup="dialog"]').click()`);
+  await page.until('document.querySelectorAll("section[role=dialog].fixed li").length === 8'); await look(page, 'notifications', { full: false });
   await page.go('/customer-home?store=demo-a', productCard); await page.evaluate('document.querySelector("#fm-products .fm-add-cart").click()');
   await sleep(500); await look(page, 'home-added', { full: false });
   await page.evaluate('document.querySelector(".customer-header-action").click()'); await page.until(has('dialog[open]')); await sleep(300); await look(page, 'quick-cart');
@@ -436,12 +450,33 @@ async function theSwitch(page) {
   await page.evaluate(choose('vi')); await page.until(shows('directory.title', 'vi'), 'switch without storage');
 }
 
+/** Before anything is drawn, the document already has the saved language. And coming back to the tab reads the page again. */
+async function startAndReturn(page) {
+  await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `{ const real = Element.prototype.appendChild;
+    Element.prototype.appendChild = function (child) { if (this.id === 'root' && !window.__first) window.__first = document.documentElement.lang + '|' + document.title; return real.call(this, child); }; }` });
+  await page.evaluate('localStorage.setItem("paspm.language", "vi")');
+  for (const path of ['/customer-home', '/login']) {
+    await page.go(path, '!!window.__first');
+    check(await page.evaluate('window.__first') === 'vi|' + text('title.app', 'vi'), `${path}: first drawn as ${await page.evaluate('window.__first')}`);
+  }
+  await page.evaluate('localStorage.setItem("paspm.language", "en")');
+  await page.size(1280, 680); await signIn(page);
+  for (const [path, ready, reads] of [['/cart?store=demo-a', shows('cart.summary'), ['home', 'checkout/payment-methods']], ['/orders?store=demo-a', has('.customer-orders-row'), ['checkout/orders', 'checkout/orders/40']], ['/product/12?store=demo-a', has('.customer-header'), ['products/12']]]) {
+    await page.go(path, ready); await sleep(1300);
+    const from = page.calls.length;
+    await page.evaluate('window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange"))'); await sleep(400);
+    const again = page.calls.slice(from);
+    for (const one of reads) check(again.filter(call => call === 'GET /api/storefront/demo-a/' + one).length === 1, `${path}: coming back did not read ${one} once: ${again}`);
+  }
+}
+
 let page;
 try {
   page = await tab(await waitForDevToolsPage(profile));
   if (part('guest')) await guestPages(page);
   if (part('customer')) await customerPages(page);
   if (part('switch')) { await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await theSwitch(page); }
+  if (part('return')) { await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await startAndReturn(page); }
   assert.deepEqual([...failures], []);
   assert.deepEqual([...new Set(unexpected)], []);
   assert.deepEqual(errors, []);

@@ -467,17 +467,28 @@
 .f07-group-browser button[aria-pressed=true] { background: var(--hupm-forest-subtle); border-color: var(--hupm-forest); }
 .f07-group-pagination { justify-content: space-between; color: var(--muted); font-size: 13px; }
 .f07-workspace .f07-placement-offer { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
-.f07-placement-details .f07-placement-offer { margin-top: 6px; }
+.f07-placement-actions { display: contents; }
+.f07-placement-actions:has(> .f07-placement-offer):not(:has(> .f07-placement-controls[open])) {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 6px;
+  min-width: 0;
+  max-width: 100%;
+  margin-inline-start: auto;
+}
+.f07-placement-actions:has(> .f07-placement-controls[open]) > .f07-placement-offer { margin-inline-end: 44px; }
 .f07-saved-offer {
   border-radius: 6px;
   padding: 4px 8px;
-  background: var(--hupm-forest-subtle);
-  color: var(--hupm-forest);
+  background: #fce8e6;
+  color: #a51d24;
   font-size: 12px;
   font-weight: 700;
   white-space: nowrap;
 }
 .f07-workspace .f07-add-layout-offer { min-height: 32px; padding: 4px 8px; font-size: 12px; }
+.f07-workspace .f07-placement-actions .f07-add-layout-offer { min-height: 36px; }
 .f07-offer-dialog {
   width: min(560px, calc(100% - 32px));
   max-height: calc(100dvh - 32px);

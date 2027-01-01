@@ -13,6 +13,8 @@ import { miningButton, miningErrorMessage } from '../f05.display';
 import type { Page, RequestView } from '../f05.types';
 import { RequestDetails } from './RequestDetails';
 import { SystemAnalysisList } from './SystemAnalysisList';
+import { returnToListIfMissing } from '../../notifications/notificationNavigation';
+import { getPathForScreen } from '../../../utils/navigationRouter';
 
 interface Props {
   compact?: boolean;
@@ -52,6 +54,7 @@ export function MiningHistoryView({ requestId, selectionError, onSelect, reader=
     setResult(previous => previous?.data ? { ...previous, data: { ...previous.data, items: previous.data.items.map(item => item.requestId === request.requestId ? request : item) } } : previous);
   }, []);
   const onReadError = useCallback((error: unknown) => {
+    if (reader.kind === 'store' && returnToListIfMissing(error, getPathForScreen('f05-mining') + '?view=history')) return;
     if (error instanceof F05ApiError && (error.status === 401 || error.status === 403)) setAccessError(reader.kind==='store'?analysisErrorMessage(error):miningErrorMessage(error));
   }, []);
   const refresh = () => { setAccessError(''); setRevision(value => value + 1); };

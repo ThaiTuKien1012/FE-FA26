@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createCustomerApi } from '../src/features/customer/customer.api';
+import { createCustomerApi, type CustomerApiError } from '../src/features/customer/customer.api';
 import { canCancelOrder, isQuoteExpired, transferState } from '../src/features/customer/customerCheckout';
 
 const contact = { fullName: 'Test Buyer', phone: '0900000000', email: 'buyer@example.test', note: 'Pickup' };
@@ -31,6 +31,23 @@ test('checkout exposes stale quote and rejects an invalid quote identifier befor
   await assert.rejects(api.confirmOrder('qa-store', '1', 'confirm', contact), { status: 409, code: 'CHECKOUT_QUOTE_STALE' });
   await assert.rejects(async () => api.confirmOrder('qa-store', '01', 'confirm', contact), { status: 400 });
   assert.equal(calls, 1);
+});
+
+test('an order refused for single fields names them in both answers of the server, and nothing else', async () => {
+  const refused = async (body: object) => createCustomerApi(async () => assert.fail(), async () => Response.json(body, { status: 400 }))
+    .confirmOrder('qa-store', '1', 'confirm', contact).then(() => assert.fail(), (error: CustomerApiError) => error);
+  const phone = 'Enter a Vietnamese phone number starting with 0 or +84.';
+  // The pickup contact answers a map.
+  assert.deepEqual((await refused({ error: 'Invalid pickup contact', fieldErrors: { phone, other: 'x' } })).fieldErrors, { phone });
+  // DTO validation answers a list (VALIDATION_ERROR).
+  const dto = (...fieldErrors: unknown[]) => refused({ error: 'Invalid request fields', code: 'VALIDATION_ERROR', fieldErrors });
+  assert.deepEqual((await dto({ field: 'phone', message: phone }, { field: 'contact.email', message: 'Enter a valid email address.' })).fieldErrors,
+    { phone, email: 'Enter a valid email address.' });
+  // No field of this form: the customer must still read a general message.
+  for (const error of [await dto({ field: 'quoteId', message: 'This field is required.' }), await dto(), await dto(null, 'x', { field: 'phone' }), await refused({ fieldErrors: { other: 'x' } })]) {
+    assert.equal(error.fieldErrors, undefined);
+    assert.equal(error.text, 'error.invalid');
+  }
 });
 
 test('quote expiry and cancel eligibility respect the exact expiry boundary and both states', () => {

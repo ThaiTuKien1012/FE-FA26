@@ -62,6 +62,17 @@ describe('loading one Store', () => {
     expect(closed.closed).toBe(true);
   });
 
+  it('shows a product once when it moves to another page while the pages are read', async () => {
+    const pages = [[1, 2, 3], [3, 4, 5], [5, 1, 6]];
+    const products = vi.fn(async (_slug: string, query: { page?: number; pageSize?: number }) => ({ page: query.page ?? 0, pageSize: query.pageSize ?? 100, totalElements: (query.pageSize ?? 100) * 3,
+      items: pages[query.page ?? 0].map(id => product(id)) }));
+    const parts: number[][] = [];
+    const data = await loadStoreData({ home: async () => home, products }, 'a', signal(), part => parts.push(part.page?.items.map(item => item.productId) ?? []));
+    expect(products).toHaveBeenCalledTimes(3);
+    expect(data.page?.items.map(item => item.productId)).toEqual([1, 2, 3, 4, 5, 6]);
+    for (const part of parts) expect(new Set(part).size).toBe(part.length);
+  });
+
   it('stops after the customer leaves the Store: no further page and no further part', async () => {
     const abort = new AbortController();
     const products = catalogue(1560, () => later(2));

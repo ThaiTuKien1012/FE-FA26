@@ -1,6 +1,6 @@
 import { useTranslate } from '../../../i18n/LanguageProvider';
 import { compactRow } from '../customerDesign';
-import { Children, useEffect, useId, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
+import { Children, useId, useLayoutEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
 import { ShowAllButton, useShowAll } from './CustomerShowAll';
 
@@ -18,7 +18,8 @@ export function CustomerProductRow({ title, heading, count, limit, children }: {
   const row = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ back: false, forward: false });
 
-  useEffect(() => {
+  // Before the first paint: the arrows make the heading taller, and must not push the row down afterwards.
+  useLayoutEffect(() => {
     const element = row.current;
     if (!element) return;
     const read = () => {

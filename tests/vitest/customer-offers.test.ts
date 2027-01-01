@@ -3,7 +3,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
 import type { Placement, PromotionOffer, StoreProduct } from '../../src/features/customer/customer.types';
 import { homePrioritySections } from '../../src/features/customer/customerHomeModel';
-import { customerBundleOffer, customerBundlePrice, customerOfferLabel } from '../../src/features/customer/customerMoney';
+import { customerComboPrice, customerOfferLabel } from '../../src/features/customer/customerMoney';
 import { ProductCard } from '../../src/features/customer/components/CustomerCommerce';
 import { CustomerOfferDetails } from '../../src/features/customer/components/CustomerOfferDetails';
 import { CustomerComboCard, CustomerSuggestionItem } from '../../src/features/customer/components/CustomerPlacementModules';
@@ -92,11 +92,50 @@ describe('customer offers (FR-09.6)', () => {
     expect(visible).not.toContain('1 × Product 3');
   });
 
-  it('does not promise a bundle offer that cannot apply because an item is out of stock', () => {
-    const placement = bundle([product(1), product(2, { availability: 'OUT_OF_STOCK' })], offer);
-    expect(customerBundleOffer(placement)).toBeUndefined();
-    expect(customerBundlePrice(placement)).toBe(62000);
-    expect(customerBundleOffer(bundle([product(1), product(2)], offer))).toBe(offer);
+  // One combo put into an empty cart, as CartService adds it: see DEC-20270101-02.
+  describe('the price of a combo', () => {
+    const prices = { referencePrice: 62000, discountAmount: 12000, promotionalPrice: 50000, startsAt: offer.startsAt, endsAt: offer.endsAt };
+    const promoted = product(1, { promotion: { ...prices, referencePrice: 31000, discountAmount: 6000, promotionalPrice: 25000 } });
+    const gone = product(2, { availability: 'OUT_OF_STOCK' });
+
+    it('is the combo offer when every product can be added, whatever the product promotions', () => {
+      const placement = bundle([promoted, product(2)], prices);
+      expect(customerComboPrice(placement)).toEqual({ kind: 'complete', total: 50000, before: 62000, offer: prices });
+    });
+    it('without a combo offer is the sum of the prices the cart uses, product promotions included', () => {
+      expect(customerComboPrice(bundle([product(1), product(2)]))).toEqual({ kind: 'complete', total: 62000, before: null });
+      expect(customerComboPrice(bundle([promoted, product(2)]))).toEqual({ kind: 'complete', total: 56000, before: 62000 });
+    });
+    it('with a sold-out product counts only what can be added, and gives no combo discount', () => {
+      expect(customerComboPrice(bundle([product(1), gone], prices))).toEqual({ kind: 'available', total: 31000, before: null });
+      expect(customerComboPrice(bundle([promoted, gone], prices))).toEqual({ kind: 'available', total: 25000, before: 31000 });
+    });
+    it('has no total when nothing can be added', () => {
+      expect(customerComboPrice(bundle([gone], prices))).toEqual({ kind: 'none' });
+      expect(customerComboPrice(bundle([]))).toEqual({ kind: 'none' });
+      // A combo has two products or more, so a single one is what is left of it.
+      expect(customerComboPrice(bundle([product(1)]))).toEqual({ kind: 'available', total: 31000, before: null });
+    });
+    it('a combo offer above the normal price is still what the cart takes, without a price before', () => {
+      const dear = { ...prices, referencePrice: 62000, discountAmount: -3000, promotionalPrice: 65000 };
+      expect(customerComboPrice(bundle([product(1), product(2)], dear))).toEqual({ kind: 'complete', total: 65000, before: null, offer: dear });
+    });
+    it('gives no number when the offer was made for other products or prices than the Store shows', () => {
+      // A product of the combo that is no longer sold is left out of the answer, and the cart then gives no combo discount.
+      expect(customerComboPrice(bundle([product(1), product(2)], { ...prices, referencePrice: 93000 }))).toEqual({ kind: 'unknown' });
+    });
+
+    const views = (placement: Placement) => text(renderToStaticMarkup(createElement(CustomerComboCard, { storeSlug: 's', placement, blocked: false, onAdd: nothing, onOpen: nothing, onProduct: nothing })));
+    it('the card says what the price stands for', () => {
+      expect(views(bundle([product(1), gone], prices))).toContain('Price of available products 31.000 ₫');
+      expect(views(bundle([product(1), gone], prices))).not.toContain('50.000');
+      expect(views(bundle([product(1), product(2)], prices))).toContain('Combo total 50.000 ₫');
+      expect(views(bundle([promoted, product(2)]))).toMatch(/62\.000 ₫.*Combo total 56\.000 ₫/);
+      const none = views(bundle([gone], prices));
+      expect(none).toContain('Combo out of stock');
+      expect(none).not.toMatch(/Combo total|Price of/);
+      expect(views(bundle([product(1), product(2)], { ...prices, referencePrice: 93000 }))).toContain('See the price in your cart');
+    });
   });
 
   it('renders nothing without an active offer (absent, or null from the API)', () => {

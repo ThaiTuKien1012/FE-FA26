@@ -17,18 +17,39 @@ export function customerProductPrice(product: StoreProduct): number {
   return product.promotion?.promotionalPrice ?? product.sellingPrice;
 }
 
+export type OfferAmounts = Pick<PromotionOffer, 'referencePrice' | 'discountAmount' | 'promotionalPrice'>;
+
 /** "-15%" from the two prices the backend returned, for display only; use the amount when rounding would imply no discount or a free item. */
-export function customerOfferLabel(offer: PromotionOffer): string {
+export function customerOfferLabel(offer: OfferAmounts): string {
   const percent = offer.referencePrice > 0 ? Math.round((offer.referencePrice - offer.promotionalPrice) / offer.referencePrice * 100) : 0;
   return percent > 0 && (percent < 100 || offer.promotionalPrice === 0) ? `-${percent}%` : `-${formatCustomerMoney(offer.discountAmount)}`;
 }
 
-/** The bundle offer, only when it can apply: the cart gives it to complete bundles alone. */
-export function customerBundleOffer(placement: Placement): PromotionOffer | undefined {
-  return placement.promotion && placement.products.every(product => product.availability === 'AVAILABLE') ? placement.promotion : undefined;
-}
+/**
+ * What the cart asks for one combo put into an empty cart. It follows CartService (DEC-20270101-02):
+ * one of each product that can be added; the combo offer alone when every product of the combo is added,
+ * otherwise the price of each product with its own promotion.
+ */
+export type ComboPrice =
+  | { kind: 'complete' | 'available'; total: number; before: number | null; offer?: PromotionOffer }
+  /** Nothing can be added. */
+  | { kind: 'none' }
+  /** The Store's answer does not say whether the cart gives the combo offer, so no number is shown. */
+  | { kind: 'unknown' };
 
-export function customerBundlePrice(placement: Placement): number | null {
-  if (!placement.products.length) return null;
-  return customerBundleOffer(placement)?.promotionalPrice ?? placement.products.reduce((sum, product) => sum + product.sellingPrice, 0);
+const sum = (values: number[]) => Math.round(values.reduce((total, value) => total + value, 0) * 100) / 100;
+
+export function customerComboPrice({ products, promotion }: Placement): ComboPrice {
+  const added = products.filter(product => product.availability === 'AVAILABLE');
+  if (!added.length) return { kind: 'none' };
+  const standard = sum(added.map(product => product.sellingPrice));
+  const price = (kind: 'complete' | 'available', total: number) => ({ kind, total, before: standard > total ? standard : null });
+  // A combo has two products or more, so a single product is what is left of one.
+  const complete = products.length > 1 && added.length === products.length;
+  if (promotion && complete) {
+    // Prices cannot change during an offer. Another sum means a product is missing from the answer, or a price moved before the offer began.
+    if (promotion.referencePrice !== standard) return { kind: 'unknown' };
+    return { ...price('complete', promotion.promotionalPrice), offer: promotion };
+  }
+  return price(complete ? 'complete' : 'available', sum(added.map(customerProductPrice)));
 }
