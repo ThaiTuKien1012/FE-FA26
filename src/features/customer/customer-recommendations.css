@@ -6,7 +6,7 @@
 .customer-reco-price{margin:4px 0 0;font-size:13px;color:#4f6459}
 .customer-reco-price strong{font-size:16px;color:#14302a}
 .customer-reco-stock{margin:2px 0 0;font-size:13px;color:#4f6459}
-.customer-reco-note{margin:8px 0 0;font-size:12px;color:#5d6f66}
+.customer-reco-note{margin:8px 0 0;font-size:12px;color:#364f44}
 .customer-featured a:focus-visible,.customer-combo-card a:focus-visible,.customer-combo-card button:focus-visible,.customer-suggestion a:focus-visible,.customer-suggestion button:focus-visible,.customer-suggestion-rail:focus-visible{outline:3px solid #0b6f63;outline-offset:2px}
 
 /* Featured (BANNER) */
@@ -24,7 +24,6 @@
 .customer-combo-card{display:flex;min-width:0;border:1px solid #e1ebe5;border-radius:16px;background:#fff;color:#14302a;box-shadow:0 6px 18px #16472e0b}
 .customer-combo-card-body{display:flex;flex:1;min-width:0;flex-direction:column;padding:18px}
 .customer-combo-card-body h3,.customer-combo-card-body h4{margin:0;color:#06494d;font-size:17px;line-height:1.35;font-weight:700;overflow-wrap:anywhere}
-.customer-combo-card-store{margin:0 0 5px;color:#38614f;font-size:12px;font-weight:650;overflow-wrap:anywhere}
 .customer-combo-card-count{margin:6px 0 12px;color:#426053;font-size:14px}
 .customer-combo-card-items{display:grid;gap:1px;margin:0;padding:0;list-style:none;border-radius:10px;background:#edf5ef}
 .customer-combo-card-items li{display:flex;justify-content:space-between;align-items:center;gap:8px;min-width:0;padding:4px 8px;border-bottom:1px solid #dfece3;font-size:14px}
@@ -187,4 +186,44 @@
   .customer-store-combos .customer-combo-list {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
+}
+
+:is(.freshora-combos,.customer-related-combos) .customer-combo-list {
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:18px;
+}
+:is(.freshora-combos,.customer-related-combos) .customer-combo-card {
+  background:var(--shop-tint);
+  border:0;
+  border-radius:18px;
+  box-shadow:none;
+}
+:is(.freshora-combos,.customer-related-combos) .customer-combo-card-items {background:#ffffffa8}
+:is(.freshora-combos,.customer-related-combos) .customer-combo-card-items li {padding-block:1px}
+:is(.freshora-combos,.customer-related-combos) .customer-combo-card-body h3 {font-size:16px}
+:is(.freshora-combos,.customer-related-combos) .customer-combo-card-count {margin:3px 0 8px}
+:is(.freshora-combos,.customer-related-combos) .customer-combo-card-sum {padding-top:6px}
+@media(max-width:999px){
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-list {grid-template-columns:minmax(0,1fr)}
+}
+@media(min-width:700px) {
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-body {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) minmax(170px,36%);
+    grid-template-rows:auto auto 1fr auto;
+    column-gap:16px;
+  }
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-body > * {grid-column:1}
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-items {align-self:start}
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-sum {
+    grid-area:1/2/3;
+    align-self:start;
+    margin:0;
+  }
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-actions {
+    grid-area:3/2/5;
+    align-self:end;
+  }
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-actions > * {padding-inline:6px}
+  :is(.freshora-combos,.customer-related-combos) .customer-combo-card-body > .customer-reco-feedback {grid-column:1/-1}
 }

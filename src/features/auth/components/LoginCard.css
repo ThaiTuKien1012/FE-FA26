@@ -193,3 +193,10 @@
   margin: 6px 0 20px;
   text-align: left;
 }
+
+.login-modal.login-page .login-card > h1 { color:#06494d; line-height:1.25; letter-spacing:normal; }
+.login-modal.login-page .login-card > .login-subtitle { color:#51655e; margin-bottom:20px; }
+.login-modal.login-page .login-primary { background:#06494d; color:white; min-height:44px; }
+.login-modal.login-page .login-card .login-text-action { min-height:44px; }
+.login-modal.login-page .login-card { --login-muted:#51655e; }
+.login-modal.login-page .login-modal-close { width:44px; height:44px; }

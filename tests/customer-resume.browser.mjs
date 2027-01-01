@@ -226,7 +226,7 @@ try {
     if (mode === 'available') {
       await until(loaded(iconSelector), 'Decoded Store icon');
     } else {
-      await until('document.querySelector(".customer-directory-logo > span[aria-hidden=true]")?.textContent === "F"', 'Default Store icon: ' + mode);
+      await until('document.querySelector(".customer-directory-logo > svg.lucide-utensils-crossed[aria-hidden=true]")?.getBoundingClientRect().width > 0', 'Default Store icon: ' + mode);
       assert.equal(await page.evaluate(`!document.querySelector(${JSON.stringify(iconSelector)})`), true);
     }
     const requests = calls.slice(firstCall);

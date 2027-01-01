@@ -1,3 +1,4 @@
+import { CustomerSurface } from './CustomerSurface';
 import { useCallback, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, ChevronDown, ChevronRight, Package, Store } from 'lucide-react';
 import type { AuthUser } from '../../../services/authService';
@@ -45,7 +46,7 @@ interface Props extends CustomerNavigation {
 export function CustomerStorefrontView(props: Props) {
   const stores = useCustomerResource(customerApi.stores);
   if (props.storeSlug && props.bundleNo) return <CustomerComboDetailView key={`${props.storeSlug}/${props.bundleNo}`} {...props} storeSlug={props.storeSlug} blockNo={props.bundleNo} />;
-  return <div className="customer-shopping customer-storefront" lang="en">
+  return <CustomerSurface industry={stores.data?.find(store => store.storeSlug === props.storeSlug)?.industry} className="customer-shopping customer-storefront">
     <a className="absolute -top-25 left-4 z-100 bg-white p-3 focus:top-2" href="#shop-main">Skip to main content</a>
     {props.storeSlug ? <SelectedStore key={props.storeSlug} {...props} storeSlug={props.storeSlug} stores={stores.data ?? []} /> : <>
       <CustomerHeader {...props} storeSlug={null} stores={stores.data ?? []} cartCount={null} openCart={props.onCart} />
@@ -70,7 +71,7 @@ export function CustomerStorefrontView(props: Props) {
         </div>
       </main>
     </>}
-  </div>;
+  </CustomerSurface>;
 }
 
 function SelectedStore({ storeSlug, stores, onStore, onProduct, onBundle, ...navigation }: Props & {

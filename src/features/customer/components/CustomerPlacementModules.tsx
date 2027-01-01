@@ -1,5 +1,5 @@
 import type { MouseEvent, ReactNode } from 'react';
-import { ArrowRight, Package, ShoppingBag } from 'lucide-react';
+import { ArrowRight, ShoppingBag } from 'lucide-react';
 import type { BundleComponent, PlacedProduct, Placement, StoreProduct } from '../customer.types';
 import { customerBundleOffer, customerBundlePrice, customerProductPrice, formatCustomerMoney as money } from '../customerMoney';
 import type { AuthUser } from '../../../services/authService';
@@ -7,7 +7,7 @@ import { placementInteractionSource, recordCustomerInteraction, type OpenCustome
 import { customerPath } from '../customerRoutes';
 import { unitLabel } from '../data/customerLocale';
 import { CustomerCardPrice, CustomerWasPrice } from './CustomerCardPrice';
-import { ProductImage, StoreImage } from './CustomerMedia';
+import { ProductImage, StoreImage, IndustryIcon } from './CustomerMedia';
 import '../customer-recommendations.css';
 import '../customer-cards.css';
 
@@ -60,8 +60,8 @@ export function CustomerFeaturedBanners({ storeSlug, products, user, onProduct }
 }
 
 /** One active BUNDLE block, with the products and prices returned by the Store. */
-export function CustomerComboCard({ storeSlug, storeName, placement, user, blocked, headingLevel = 3, onAdd, onOpen, onProduct, feedback }: {
-  storeSlug: string; storeName?: string; placement: Placement; user?: AuthUser | null; blocked: boolean; headingLevel?: 3 | 4;
+export function CustomerComboCard({ storeSlug, placement, user, blocked, headingLevel = 3, onAdd, onOpen, onProduct, feedback }: {
+  storeSlug: string; placement: Placement; user?: AuthUser | null; blocked: boolean; headingLevel?: 3 | 4;
   onAdd: (placement: Placement) => void; onOpen: OpenCustomerBundle; onProduct: OpenCustomerProduct; feedback?: ReactNode;
 }) {
   const products = placement.products;
@@ -74,7 +74,6 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
   const addLabel = !placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Combo out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo';
   return <article className="customer-combo-card" data-store={storeSlug} data-placement={placement.blockNo} data-combo={placement.blockNo} aria-label={`Combo: ${title}`}>
     <div className="customer-combo-card-body">
-      {storeName && <p className="customer-combo-card-store">{storeName}</p>}
       <Heading>{title}</Heading>
       <p className="customer-combo-card-count">{products.length} {products.length === 1 ? 'product' : 'products'} · {available === 0 ? 'Out of Stock' : available === products.length ? 'All in stock' : `${available} of ${products.length} in stock`}</p>
       <ul className="customer-combo-card-items">{products.map(product => {
@@ -82,7 +81,7 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
         const productSource = placementInteractionSource(storeSlug, placement, product.productId);
         return <li key={product.productId} data-product-id={product.productId}>
           <a href={href} onClick={spaLink(() => onProduct(product.productId, productSource), () => recordCustomerInteraction(user, 'CLICK', productSource))}>
-            <span className="customer-combo-card-photo"><StoreImage src={product.imageUrl} alt="" className="customer-combo-card-img" fallback={<Package size={22} aria-hidden="true" />} /></span>
+            <span className="customer-combo-card-photo"><StoreImage src={product.imageUrl} alt="" className="customer-combo-card-img" fallback={<IndustryIcon size={22} />} /></span>
             <span className="customer-combo-card-product">
               {/* Adding a combo puts one of each in-stock product in the cart. */}
               <span>{product.availability === 'AVAILABLE' && '1 × '}{product.name}</span>

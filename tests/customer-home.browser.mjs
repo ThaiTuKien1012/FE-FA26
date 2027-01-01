@@ -121,6 +121,7 @@ async function fixture({ requestId, request }) {
   if (!url.pathname.startsWith('/api/')) return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' })
   });
+  if (state.holdStores && url.pathname === '/api/storefront/stores') await state.holdStores;
   calls.push({ path: url.pathname, method: request.method, query: url.searchParams });
   if (request.method === 'POST' && /^\/api\/storefront\/[^/]+\/cart\/items$/.test(url.pathname)) {
     const ifMatch = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'if-match')?.[1];
@@ -201,8 +202,21 @@ try {
   const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
   const card = '#fm-products .fm-product';
   const ready = () => until(`!!document.querySelector('${card}')`, 'product card');
-  await openHome();
-  await ready();
+  // The introduction and the category chips keep their place while the Store loads, and no name is guessed.
+  const heroBottom = () => page.evaluate("document.querySelector('.freshora-hero').getBoundingClientRect().bottom");
+  for (const width of [390, 768, 1280, 1440]) {
+    let releaseStores;
+    state.holdStores = new Promise(resolve => { releaseStores = resolve; });
+    await openHome(width);
+    await until("!!document.querySelector('.freshora-hero')", 'Store pending');
+    assert.equal(await page.evaluate("document.querySelector('#home-title').textContent"), '', 'no Store name before the answer');
+    const loading = await heroBottom();
+    releaseStores();
+    state.holdStores = null;
+    await ready();
+    const loaded = await heroBottom();
+    assert.ok(Math.abs(loaded - loading) <= 8, `the introduction moves the page at ${width}: ${loading} -> ${loaded}`);
+  }
   for (const [selector, label] of [['.customer-header', 'header'], ['.customer-navigation', 'navigation bar'],
     ['.freshora-hero', 'introduction'], ['#fm-products', 'product section'],
     ['select[aria-label="Current store"]', 'Store choice'], ['.customer-footer', 'footer']]) {
@@ -219,7 +233,7 @@ try {
   assert.equal(await page.evaluate("[...document.querySelectorAll('.customer-header button')].filter(b=>b.innerText.trim()==='Sign in').length"), 1);
   await saveEvidence('after-home-header');
   const page1 = await text();
-  assert.ok(page1.includes('Discover 1 product for your everyday shop.'), 'The introduction shows the API product total');
+  assert.ok(page1.includes('1 product. Order online and collect at the store.'), 'The introduction shows the API product total');
   // Mock leftovers of the old design must not come back.
   for (const forbidden of ['Bản xem thử', 'minh họa', 'Ưu đãi', 'Mới trên', 'Thảo Điền', 'Ba Đình', 'Hải Châu', 'Ninh Kiều']) assert.ok(!page1.includes(forbidden), 'No mock copy: ' + forbidden);
   assert.equal(await page.evaluate('!document.querySelector("#fm-banner")'), true, 'No featured products from the catalog fallback');
@@ -245,7 +259,7 @@ try {
     } else {
       await until(`!!${heroImage} && !${heroImage}.src.includes('/api/public/stores/') && ${heroImage}.naturalWidth > 0`, 'default banner: ' + mode);
       await followStoresLink();
-      await until(`document.querySelector('${logo} > span[aria-hidden="true"]')?.textContent === 'F'`, 'Store initial fallback: ' + mode);
+      await until(`document.querySelector('${logo} > svg.lucide-utensils-crossed[aria-hidden="true"]')?.getBoundingClientRect().width > 0`, 'Store industry fallback: ' + mode);
       assert.equal(await page.evaluate(`!document.querySelector('${logo} img')`), true, 'No Store icon image: ' + mode);
     }
     checks.push('Store banner and icon: ' + mode);
@@ -310,8 +324,10 @@ try {
   state.bundle = true;
   await openHome();
   await until('!!document.querySelector("#fm-bundles .customer-combo-card")', 'combo card');
+  assert.equal(await page.evaluate("document.querySelector('#home-title').textContent"), 'Fixture Store');
   const bundleText = await page.evaluate('document.querySelector("#fm-bundles").innerText');
-  for (const expected of ['Combos', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Fixture Store', 'Out of Stock', 'Only in-stock products can be added.']) assert.ok(bundleText.includes(expected), 'Combo card shows ' + expected + ': ' + bundleText);
+  assert.equal(bundleText.includes('Fixture Store'), false, 'the Store is not repeated on combo cards');
+  for (const expected of ['Combos', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Out of Stock', 'Only in-stock products can be added.']) assert.ok(bundleText.includes(expected), 'Combo card shows ' + expected + ': ' + bundleText);
   await clickText('Categories');
   await until('[...document.querySelectorAll("#freshora-category-menu button")].some(b => b.textContent === "Pantry")', 'category from a later catalog page during an active campaign');
   await page.evaluate('document.querySelector("#fm-bundles .customer-combo-card-actions a").click()');

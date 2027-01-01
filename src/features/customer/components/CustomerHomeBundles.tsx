@@ -49,7 +49,7 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
   const feedbackBlock = placements.some(placement => placement.blockNo === selected?.blockNo)
     ? selected?.blockNo
     : placements[0]?.blockNo;
-  return <>{placements.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={slug} storeName={store.name}
+  return <>{placements.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={slug}
     placement={placement} user={user} blocked={cart.blocked || loading} onAdd={addBundle}
     onOpen={(blockNo, source) => onBundle(slug, blockNo, source)} onProduct={(productId, source) => onProduct(slug, productId, source)}
     feedback={placement.blockNo === feedbackBlock && (cart.message || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">

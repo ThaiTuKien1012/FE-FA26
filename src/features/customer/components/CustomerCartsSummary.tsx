@@ -1,3 +1,5 @@
+import { customerStyle } from '../customerDesign';
+import { StoreIndustry } from './CustomerSurface';
 import { CustomerAmountRows } from './CustomerAmountRows';
 import { ArrowRight } from 'lucide-react';
 import type { CartView } from '../customer.types';
@@ -13,7 +15,8 @@ export function CustomerCartsSummary({ carts, onOpenCart, compact = false }: {
   compact?: boolean;
 }) {
   return <div className={`customer-carts-overview${compact ? ' is-compact' : ''}`}>
-    {carts.map(cart => <section className="customer-carts-store" key={cart.store.storeSlug} aria-label={`Cart at ${cart.store.name}`}>
+    {carts.map(cart => <StoreIndustry.Provider key={cart.store.storeSlug} value={cart.store.industry}>
+      <section className="customer-carts-store" style={customerStyle(cart.store.industry)} aria-label={`Cart at ${cart.store.name}`}>
       <div className="customer-carts-store-heading"><h3 className="flex items-center gap-2">
         {!compact && <CustomerStoreLogo store={cart.store} className="size-9" />}{cart.store.name}
       </h3>{!compact && <span>{customerCartsItemCount([cart])} {customerCartsItemCount([cart]) === 1 ? 'item' : 'items'}</span>}</div>
@@ -28,6 +31,7 @@ export function CustomerCartsSummary({ carts, onOpenCart, compact = false }: {
         </div>}
         <button type="button" onClick={() => onOpenCart(cart.store.storeSlug)}>{compact ? 'View cart' : 'Review cart'} <ArrowRight size={17} aria-hidden="true" /></button>
       </div>
-    </section>)}
+      </section>
+    </StoreIndustry.Provider>)}
   </div>;
 }

@@ -1,6 +1,6 @@
 .customer-orders{min-height:100vh;background:#f7f9f6;color:#173d39}
 .customer-orders-main{padding-top:20px;padding-bottom:90px}
-.customer-orders-title{margin:4px 0 16px;font-size:clamp(24px,3vw,30px);font-weight:700;line-height:1.25}
+.customer-orders-title{color:#06494d;margin:4px 0 16px;font-size:clamp(24px,3vw,30px);font-weight:700;line-height:1.25}
 .customer-orders-back,.customer-orders-context>a{display:inline-flex;align-items:center;gap:9px;min-height:44px;color:#467168;font-size:14px;font-weight:650;text-decoration:none}
 .customer-orders-back:hover,.customer-orders-context>a:hover{color:#08776d}
 .customer-orders-eyebrow{display:block;color:#408c70;font-size:11px;font-weight:800;letter-spacing:1.8px}
@@ -63,4 +63,54 @@
   .customer-orders-item-total{order:3;margin-left:auto}
   .customer-orders-item-discount{order:4;display:flex;flex-basis:100%;gap:6px}
   .customer-orders-item .customer-orders-item-discount dt{position:static;width:auto;height:auto;clip-path:none}
+}
+
+.orders-workspace{display:grid;align-items:start;gap:22px}
+.order-progress{display:grid;grid-template-columns:repeat(4,1fr);margin:24px 0 16px;text-align:center;font-size:13px;color:#51655e}
+.order-progress li{position:relative;padding-top:28px}
+.order-progress li:before,.order-progress li+li:after{content:"";position:absolute;background:#d5dfda}
+.order-progress li:before{top:0;left:calc(50% - 10px);width:20px;height:20px;border-radius:50%;z-index:1}
+.order-progress li+li:after{top:8px;right:50%;width:100%;height:4px}
+.order-progress li.reached{font-weight:700;color:#06494d}
+.order-progress li.reached:before,.order-progress li.reached:after{background:#06494d}
+.order-progress [aria-current]:before{outline:3px solid var(--shop-tint)}
+.orders-workspace .customer-orders-history{padding:0;border:0;border-radius:0}
+.orders-workspace .customer-orders-row{padding:10px 12px;border:1px solid #d5dfda;border-radius:14px;gap:2px 12px;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"id total" "time view" "status view"}
+.orders-workspace .customer-orders-row[aria-current]{background:#edf7f1;border-color:#06494d}
+.orders-workspace .customer-orders-row-total{white-space:normal;overflow-wrap:anywhere}
+.orders-workspace .customer-orders-row a{border:0;padding:0;justify-self:start}
+@media(min-width:900px){
+  .orders-workspace:has(.customer-orders-details,.customer-orders-list){grid-template-columns:minmax(270px,32%) minmax(0,1fr)}
+  .orders-workspace>.customer-orders-empty{grid-column:1/-1}
+}
+@media(max-width:460px){.order-progress{font-size:12px}.customer-orders-detail-summary{padding-inline:12px}}
+.customer-orders .customer-transfer-head{color:#06494d;gap:12px}
+.customer-orders .customer-transfer-status{color:#06494d;font-size:18px;font-weight:700}
+.customer-orders .customer-transfer-bank{background:#edf7f1;padding:14px;border-radius:12px}
+
+.orders-workspace .customer-orders-row[aria-current] a{background:transparent;color:#06494d;text-decoration:underline}
+/* Order cards: the status is a coloured label, always with its text. */
+.orders-store-name{margin:-12px 0 16px;color:#435b52;overflow-wrap:anywhere}
+.orders-workspace .customer-orders-row-id{display:contents}
+.orders-workspace .customer-orders-row-id h2{grid-area:id}
+.orders-workspace .customer-orders-row-id time{grid-area:time;font-size:13px}
+.orders-workspace .customer-orders-row>a{align-self:end}
+.customer-orders-row-status{align-items:center;gap:4px 10px}
+.customer-orders-row-status dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.customer-orders-row-status dd{font-size:13px;white-space:nowrap}
+.customer-orders-row-status [data-order-status]{padding:2px 9px;border-radius:8px;background:#fff0ca;color:#704500;font-weight:700}
+.customer-orders-row-status :is([data-order-status=CONFIRMED],[data-order-status=PREPARING]){background:#e2eef8;color:#1d4f7c}
+.customer-orders-row-status :is([data-order-status=READY],[data-order-status=COMPLETED]){background:#e6f4d7;color:#2f5d12}
+.customer-orders-row-status :is([data-order-status=CANCELLED],[data-order-status=EXPIRED]){background:#fce7e5;color:#8b2834}
+.order-progress .reached svg{position:absolute;z-index:2;top:3px;left:calc(50% - 7px);color:#fff}
+
+/* The list scrolls next to the order. It shows whole cards only, so no border is cut. */
+@media(min-width:900px){
+  .orders-workspace .customer-orders-list{--step:112px;max-height:440px;overflow-y:auto;scrollbar-gutter:stable;scroll-snap-type:y mandatory}
+  .orders-workspace .customer-orders-list{max-height:calc(round(down,max(100dvh - 224px,3*var(--step)),var(--step)) - 8px)}
+  .orders-workspace .customer-orders-row{min-height:calc(var(--step) - 8px);scroll-snap-align:start}
+}
+@media(min-width:900px) and (max-width:1199.98px){
+  .orders-workspace .customer-orders-list{--step:132px}
+  .orders-workspace .customer-orders-row{grid-template-areas:"id total" "time time" "status view"}
 }

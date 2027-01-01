@@ -129,6 +129,32 @@ try {
       });
     }
     await page.unroute(api + '/cart/items');
+    for (const label of ['Home', 'More in ', 'You May Also Like']) {
+      await check('successful keyboard add focus in ' + label, async () => {
+        await page.route(homeEndpoint, route => route.fulfill({ json: active }));
+        await page.route(api + '/products/*/related-products', route => route.fulfill({ json: [visible, shelves[1].products[0]] }));
+        try {
+          await page.goto(label === 'Home' ? home : detail, { waitUntil: 'networkidle' });
+          const row = label === 'Home' ? rows.first() : rows.filter({ has: page.locator('h2', { hasText: label }) });
+          const add = row.locator('.fm-add-cart:not([aria-label="Add to cart ' + covered.name + '"])').first();
+          const name = (await add.getAttribute('aria-label')).slice('Add to cart '.length);
+          const saved = page.waitForResponse(api + '/cart/items');
+          await add.press('Enter');
+          assert((await saved).ok());
+          await page.waitForLoadState('networkidle');
+          const target = label === 'You May Also Like' ? row.locator('h2') : add;
+          const focused = await target.evaluate(el => document.activeElement === el);
+          await page.goto(cart, { waitUntil: 'networkidle' });
+          const remove = page.getByRole('button', { name: 'Remove ' + name, exact: true });
+          await remove.click();
+          await remove.waitFor({ state: 'detached' });
+          assert(focused, label);
+        } finally {
+          await page.unroute(homeEndpoint);
+          await page.unroute(api + '/products/*/related-products');
+        }
+      });
+    }
     await check('transparent cart and heading size', async () => {
       await page.goto(cart, { waitUntil: 'networkidle' });
       assert(await page.locator('.customer-other-shelves').evaluate(el =>

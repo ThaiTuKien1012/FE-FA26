@@ -1,3 +1,5 @@
+import { descriptionBlocks } from '../customerDesign';
+import { CustomerSurface } from './CustomerSurface';
 import { OtherShelves } from './CustomerShelves';
 import { views } from '../viewHistory';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -42,6 +44,9 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
   const stores = useCustomerResource(customerApi.stores);
   const result = useCustomerResource(loadProduct);
   const product = result.data;
+  const blocks = descriptionBlocks(product?.description);
+  const first = blocks[0];
+  const preview = first?.kind === 'list' ? first.items[0] : first?.text;
   const loadHome = useCallback((signal: AbortSignal) => product && storeSlug ? customerApi.home(storeSlug, signal) : Promise.resolve(undefined), [Boolean(product), storeSlug]);
   const home = useCustomerResource(loadHome);
   useEffect(() => {
@@ -81,7 +86,7 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
   };
 
   const relatedCombos = home.data && <CustomerRelatedCombos combos={combos} store={home.data.store} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />;
-  return <div className="customer-shopping customer-product-page" lang="en">
+  return <CustomerSurface industry={home.data?.store.industry ?? stores.data?.find(store => store.storeSlug === storeSlug)?.industry} className="customer-shopping customer-product-page">
     {notice && <CustomerAddNotice name={notice.item.name} imageUrl={notice.item.imageUrl} storeName={storeName} quantity={notice.quantity} error={notice.error} onDismiss={() => setNotice(null)} onCart={onCart ?? openCart} />}
     <a className="customer-skip" href="#product-main">Skip to product</a>
     <CustomerHeader storeSlug={isStoreSlug(storeSlug) ? storeSlug : null} stores={stores.data ?? []} onStore={onStore} cartCount={cart.count} openCart={product ? openCart : onCart}
@@ -105,14 +110,19 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
             <div className="customer-product-price"><strong>{money(customerProductPrice(product))}</strong><span>/ {unitNames[product.unit] ?? product.unit}</span></div>
             <CustomerOfferDetails offer={product.promotion} />
             <div className={`customer-product-stock ${product.availability === 'AVAILABLE' ? 'is-available' : 'is-unavailable'}`}><span />{product.availability === 'AVAILABLE' ? 'In stock' : 'Out of stock'}</div>
+            {preview && <div className="product-preview"><p>{preview}</p>
+              <button onClick={() => document.getElementById('product-details-title')?.focus()}>See details</button>
+            </div>}
+            <div className="product-controls">
             <div className="customer-product-quantity-row"><span>Quantity</span><div className="customer-product-quantity"><button type="button" onClick={() => setQuantity(value => Math.max(1, value - 1))} disabled={quantity <= 1} aria-label="Decrease quantity"><Minus size={17} /></button><strong>{quantity}</strong><button type="button" onClick={() => setQuantity(value => Math.min(99, value + 1))} disabled={quantity >= 99 || product.availability !== 'AVAILABLE'} aria-label="Increase quantity"><Plus size={17} /></button></div></div>
             <button type="button" className="customer-product-add" onClick={() => addToCart(product, quantity, currentSource)} disabled={product.availability !== 'AVAILABLE' || cart.blocked || result.loading}><ShoppingBag size={20} />{product.availability === 'AVAILABLE' ? 'Add to cart' : 'Out of stock'}<ArrowRight size={19} /></button>
+            </div>
             <button type="button" className="customer-product-view-cart" onClick={onCart}>View cart <ArrowRight size={16} /></button>
           </section>
         </div>
         <section className="customer-product-description" aria-labelledby="product-details-title">
-          <h2 id="product-details-title">Product details</h2>
-          {product.description?.trim() && <p>{product.description}</p>}
+          <h2 id="product-details-title" tabIndex={-1}>Product details</h2>
+          {blocks.length > 0 && <ProductDescription key={product.productId} blocks={blocks} />}
           <dl>
             {product.category?.name && <div><dt>Category</dt><dd>{product.category.name}</dd></div>}
             <div><dt>Unit</dt><dd>{unitNames[product.unit] ?? product.unit}</dd></div>
@@ -145,5 +155,28 @@ export function CustomerProductDetailView({ storeSlug, productId, user, onHome, 
         <CustomerCartDialog user={user} dialogRef={dialog} storeName={cart.cart?.store.name ?? storeName} state={cart} onLogin={onLogin} onFullCart={onCart} onNavigateCart={onCartForStore} english />
       </>}
     </main>
+  </CustomerSurface>;
+}
+
+function ProductDescription({ blocks }: { blocks: ReturnType<typeof descriptionBlocks> }) {
+  const content = useRef<HTMLDivElement>(null);
+  const [expanded, setExpanded] = useState(false);
+  const [long, setLong] = useState(false);
+  useEffect(() => {
+    const node = content.current;
+    if (!node) return;
+    const observer = new ResizeObserver(() => setLong(node.offsetHeight > 192));
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return <div>
+    <div id="description-copy" className={expanded ? '' : `description-fold${long ? ' is-long' : ''}`}>
+      <div ref={content}>
+        {blocks.map((block, i) => block.kind === 'paragraph' ? <p key={i}>{block.text}</p>
+          : <ul key={i}>{block.items.map((item, j) => <li key={j}>{item}</li>)}</ul>)}
+      </div>
+    </div>
+    {long && <button aria-controls="description-copy" aria-expanded={expanded}
+      onClick={() => setExpanded(!expanded)}>{expanded ? 'Show less' : 'Show more'}</button>}
   </div>;
 }
