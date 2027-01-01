@@ -127,6 +127,22 @@ export function filterHomeProducts(products: HomeProduct[], filter: HomeFilter):
     .sort((a, b) => filter.sort === 'priceAsc' ? a.sellingPrice - b.sellingPrice : filter.sort === 'priceDesc' ? b.sellingPrice - a.sellingPrice : filter.sort === 'name' ? a.name.localeCompare(b.name, 'en') : Number(a.availability !== 'AVAILABLE') - Number(b.availability !== 'AVAILABLE'));
 }
 
+/** Page numbers around the current one, with the first and the last. null stands for the pages left out. */
+export function pageItems(page: number, total: number): (number | null)[] {
+  const from = Math.min(page - 1, total - 2), to = Math.max(page + 1, 3);
+  const items: (number | null)[] = [];
+  let previous = 0;
+  for (let number = 1; number <= total; number++) {
+    if (number !== 1 && number !== total && (number < from || number > to)) continue;
+    // One missing page takes the same place as the dots, so its number is shown.
+    if (number - previous === 2) items.push(number - 1);
+    else if (number - previous > 2) items.push(null);
+    items.push(number);
+    previous = number;
+  }
+  return items;
+}
+
 export type HomeCategory = { name: string; storeCount: number; imageUrl: string | null };
 
 /** Categories of the products on the page. The same name in two Stores is one category. */

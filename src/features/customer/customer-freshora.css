@@ -275,3 +275,12 @@
 /* The home without its Store: one small state instead of the introduction. */
 .freshora-home #fm-main>.customer-empty-state{margin-block:20px}
 .freshora-home #fm-main>.customer-empty-state h1{color:#06494d;font-size:22px;font-weight:700}
+
+/* Page numbers on wide screens, "Page 5 of 130" on phones. */
+.customer-page-numbers{display:flex;align-items:center;gap:6px}
+.freshora-home .customer-home-pagination .customer-page-numbers button{min-width:44px;padding:0 6px;border-color:#d5dfda;font-size:14px;font-variant-numeric:tabular-nums}
+.freshora-home .customer-home-pagination .customer-page-numbers button[aria-current=page]{border-color:#06494d;background:#06494d;color:#fff}
+.customer-page-numbers>span{min-width:20px;text-align:center}
+.freshora-home .customer-home-pagination{min-height:67px}
+@media(min-width:721px){.customer-page-of{display:none}.customer-home-pagination{gap:12px}}
+@media(max-width:720px){.customer-page-numbers{display:none}}

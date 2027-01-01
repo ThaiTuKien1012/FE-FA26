@@ -6,7 +6,7 @@ import { HomeShelves, useHomeShelves } from './CustomerShelves';
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, SearchX, Store as StoreIcon } from 'lucide-react';
+import { ArrowDownUp, ArrowRight, ChevronDown, X, SearchX, Store as StoreIcon } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
@@ -19,6 +19,7 @@ import { peekSearch } from '../customerSearchHandoff';
 import { CustomerHeader } from './CustomerHeader';
 import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
+import { CustomerPagination } from './CustomerPagination';
 import { CustomerProductRow } from './CustomerProductRow';
 import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
 import { CustomerAddNotice } from './CustomerAddNotice';
@@ -111,12 +112,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const requestedCategory = useRef(Number(new URLSearchParams(window.location.search).get('categoryId')));
   const filterCategory = (category: string) =>
     home.setFilters({ category, query: '', priceRange: 'all', sort: 'default', inStockOnly: false });
+  const showList = () => requestAnimationFrame(() => {
+    document.getElementById('fm-products-title')?.focus({ preventScroll: true });
+    scrollTo('fm-products');
+  });
   const showCategory = (category: string) => {
     filterCategory(category);
-    requestAnimationFrame(() => {
-      document.getElementById('fm-products-title')?.focus({ preventScroll: true });
-      scrollTo('fm-products');
-    });
+    showList();
   };
   useEffect(() => {
     if (!requestedCategory.current || !model || selectedStoreSlug !== initialStoreSlug) return;
@@ -350,11 +352,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </div>}
           <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
           {!filtered.length && <div className="customer-empty-state"><span className="customer-empty-icon"><SearchX size={24} aria-hidden="true" /></span><h3>{t(home.products.length === 0 ? 'home.noProductsYet' : 'home.noProductsFound')}</h3><button className="customer-button" onClick={home.reset}>{t('home.browseAll')}</button></div>}
-          {home.totalPages > 1 && <nav className="customer-home-pagination" aria-label={t('home.productPages')}>
-            <button disabled={home.page === 1} onClick={() => home.setPage(home.page - 1)} aria-label={t('common.previousPage')}><ArrowLeft size={17} /> {t('common.previous')}</button>
-            <span aria-live="polite">{t('common.pageOf', { page: home.page, total: home.totalPages })}</span>
-            <button disabled={home.page === home.totalPages} onClick={() => home.setPage(home.page + 1)} aria-label={t('common.nextPage')}>{t('common.next')} <ArrowRight size={17} /></button>
-          </nav>}
+          <CustomerPagination page={home.page} total={home.totalPages} onPage={page => { home.setPage(page); showList(); }} />
           </>}
         </section>
         <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} />
