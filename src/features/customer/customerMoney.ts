@@ -44,12 +44,12 @@ export function customerComboPrice({ products, promotion }: Placement): ComboPri
   if (!added.length) return { kind: 'none' };
   const standard = sum(added.map(product => product.sellingPrice));
   const price = (kind: 'complete' | 'available', total: number) => ({ kind, total, before: standard > total ? standard : null });
-  const complete = added.length === products.length;
-  // An offer always belongs to a combo of two or more, so a single product is what is left of one.
-  if (promotion && complete && products.length > 1) {
+  // A combo has two products or more, so a single product is what is left of one.
+  const complete = products.length > 1 && added.length === products.length;
+  if (promotion && complete) {
     // Prices cannot change during an offer. Another sum means a product is missing from the answer, or a price moved before the offer began.
     if (promotion.referencePrice !== standard) return { kind: 'unknown' };
     return { ...price('complete', promotion.promotionalPrice), offer: promotion };
   }
-  return price(complete && !promotion ? 'complete' : 'available', sum(added.map(customerProductPrice)));
+  return price(complete ? 'complete' : 'available', sum(added.map(customerProductPrice)));
 }

@@ -113,6 +113,8 @@ describe('customer offers (FR-09.6)', () => {
     it('has no total when nothing can be added', () => {
       expect(customerComboPrice(bundle([gone], prices))).toEqual({ kind: 'none' });
       expect(customerComboPrice(bundle([]))).toEqual({ kind: 'none' });
+      // A combo has two products or more, so a single one is what is left of it.
+      expect(customerComboPrice(bundle([product(1)]))).toEqual({ kind: 'available', total: 31000, before: null });
     });
     it('a combo offer above the normal price is still what the cart takes, without a price before', () => {
       const dear = { ...prices, referencePrice: 62000, discountAmount: -3000, promotionalPrice: 65000 };
