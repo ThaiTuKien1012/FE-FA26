@@ -3,11 +3,11 @@ import type { Translate } from '../../../i18n/translate';
 import type { MouseEvent, ReactNode } from 'react';
 import { ArrowRight, ShoppingBag } from 'lucide-react';
 import type { BundleComponent, PlacedProduct, Placement, StoreProduct } from '../customer.types';
-import { customerBundleOffer, customerBundlePrice, useCustomerMoney } from '../customerMoney';
+import { customerComboPrice, useCustomerMoney } from '../customerMoney';
 import type { AuthUser } from '../../../services/authService';
 import { placementInteractionSource, recordCustomerInteraction, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerPath } from '../customerRoutes';
-import { CustomerCardPrice, CustomerWasPrice } from './CustomerCardPrice';
+import { CustomerCardPrice, CustomerComboTotal, CustomerComboWas, CustomerWasPrice } from './CustomerCardPrice';
 import { ProductImage, StoreImage, IndustryIcon } from './CustomerMedia';
 import '../customer-recommendations.css';
 import '../customer-cards.css';
@@ -40,8 +40,7 @@ export function CustomerComboCard({ storeSlug, placement, user, blocked, heading
   const products = placement.products;
   const source = placementInteractionSource(storeSlug, placement);
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
-  const total = customerBundlePrice(placement);
-  const offer = customerBundleOffer(placement);
+  const price = customerComboPrice(placement);
   const title = comboTitle(products, t);
   const Heading = headingLevel === 3 ? 'h3' : 'h4';
   const addLabel = t(!placement.bundleKey ? 'combo.unavailable' : available === 0 ? 'combo.outOfStock' : user ? 'combo.add' : 'combo.signInToAdd');
@@ -66,8 +65,8 @@ export function CustomerComboCard({ storeSlug, placement, user, blocked, heading
       })}</ul>
       {available > 0 && available < products.length && <p className="customer-reco-note">{t('combo.onlyInStock')}</p>}
       <div className="customer-combo-card-sum">
-        <CustomerWasPrice offer={offer} />
-        <p className="customer-combo-card-total"><span>{t('combo.total')}</span><strong>{money(total)}</strong></p>
+        <CustomerComboWas price={price} />
+        <CustomerComboTotal price={price} className="customer-combo-card-total" label="combo.total" />
       </div>
       <div className="customer-combo-card-actions">
         <button type="button" className="customer-reco-primary" disabled={!placement.bundleKey || available === 0 || (Boolean(user) && blocked)} onClick={() => {

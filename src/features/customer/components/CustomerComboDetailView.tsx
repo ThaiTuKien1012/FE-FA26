@@ -3,11 +3,12 @@ import type { PlainKey } from '../../../i18n/translate';
 import { CustomerSurface } from './CustomerSurface';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CircleAlert, PackageOpen, ShoppingBag } from 'lucide-react';
+import { CustomerComboTotal, CustomerComboWas } from './CustomerCardPrice';
 import { CustomerOfferDetails } from './CustomerOfferDetails';
 import type { CustomerNavigation } from '../customerNavigation';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerApi } from '../customer.api';
-import { customerBundleOffer, customerBundlePrice, useCustomerMoney } from '../customerMoney';
+import { customerComboPrice, useCustomerMoney } from '../customerMoney';
 import { isCombo } from '../customerRecommendationPlacements';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { useCustomerResource } from '../hooks/useCustomerResource';
@@ -47,7 +48,7 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
   const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && isCombo(item)) : []) ?? [];
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
-  const total = placement ? customerBundlePrice(placement) : null;
+  const price = placement && customerComboPrice(placement);
   const title = comboTitle(products, t);
   const addCombo = () => {
     if (!user) { onLogin(); return; }
@@ -90,8 +91,11 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
             <span className="customer-combo-store">{t('combo.from', { store: home.data?.store.name ?? '' })}</span>
             <h2>{t('combo.contents')}</h2>
             <ul>{products.map(product => <li key={product.productId}><button onClick={() => openProduct(product.productId)}>{product.availability === 'AVAILABLE' && '1 × '}{product.name}</button><span>{money(product.sellingPrice)}</span>{product.availability !== 'AVAILABLE' && <small>{t('common.outOfStock')}</small>}</li>)}</ul>
-            <div className="customer-combo-total"><span>{t('combo.price')}</span><strong>{money(total)}</strong></div>
-            <CustomerOfferDetails offer={customerBundleOffer(placement)} />
+            {price && <>
+              <CustomerComboTotal price={price} className="customer-combo-total" label="combo.price" />
+              {/* A combo offer also has a period; product promotions have their own on each product. */}
+              {'offer' in price && price.before !== null ? <CustomerOfferDetails offer={price.offer} /> : <CustomerComboWas price={price} />}
+            </>}
             <p className="customer-combo-stock">{available === products.length ? t('combo.allAvailable') : t('combo.someAvailable', { available, total: products.length })}</p>
             {cart.needsReload && <div className="customer-combo-cart-reload" role="alert"><CircleAlert size={18} aria-hidden="true" /><span>{t(cart.signInRequired ? 'combo.signInToContinue' : 'combo.refreshFirst')}</span><button type="button" onClick={cart.signInRequired ? onLogin : () => void cart.load()}>{t(cart.signInRequired ? 'common.signIn' : 'combo.refreshCart')}</button></div>}
             <button className="customer-combo-add" disabled={!placement.bundleKey || available === 0 || cart.blocked} onClick={() => { recordCustomerInteraction(user, 'ADD_TO_CART_CLICK', source); addCombo(); }}><ShoppingBag size={18} />{t(!placement.bundleKey ? 'combo.unavailable' : available === 0 ? 'common.outOfStock' : user ? 'combo.add' : 'combo.signInToAdd')}</button>

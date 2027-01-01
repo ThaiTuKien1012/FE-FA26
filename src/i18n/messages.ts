@@ -279,6 +279,8 @@ export const messages = {
   'combo.someInStock': ['{available} of {total} in stock', 'Còn {available}/{total} sản phẩm'],
   'combo.onlyInStock': ['Only in-stock products can be added.', 'Chỉ thêm được sản phẩm còn hàng.'],
   'combo.total': ['Combo total', 'Tổng combo'],
+  'combo.availablePrice': ['Price of available products', 'Giá các sản phẩm còn hàng'],
+  'combo.priceInCart': ['See the price in your cart', 'Xem giá trong giỏ hàng'],
   'combo.viewDetails': ['View combo details', 'Xem chi tiết combo'],
   'combo.adding': ['Adding combo…', 'Đang thêm combo…'],
   'combo.results': ['Combo add results', 'Kết quả thêm combo'],
