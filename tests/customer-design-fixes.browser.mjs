@@ -146,10 +146,12 @@ async function phoneBanner() {
     homeDelay = 700;
     await go('/customer-home?store=demo-a', '!!document.querySelector(".freshora-hero[aria-busy=true]")');
     const loading = await hero();
+    check(await evaluate('getComputedStyle(document.querySelector(".customer-footer")).display') === 'none', `footer hidden while the home loads at ${width}`);
     await until('document.querySelector(".freshora-hero")?.getAttribute("aria-busy") === "false" && document.querySelector(".freshora-hero img")?.naturalWidth > 0', 'home with a banner');
     homeDelay = 0;
     await sleep(150);
     const loaded = await hero();
+    check(await evaluate('document.querySelector(".customer-footer").getBoundingClientRect().height > 0'), `footer shown after loading at ${width}`);
     check(Math.abs(loaded.bottom - loading.bottom) <= 2, `introduction moved at ${width}: ${loading.bottom} to ${loaded.bottom}`);
     check(loaded.apart && loaded.title && loaded.button && loaded.name === 'Grove Market' && (!bannerUrl || loaded.wide >= (width - 40) * .9), `banner at ${width}: ${JSON.stringify(loaded)}`);
   }
@@ -258,6 +260,22 @@ async function expiredOrder() {
   detail = null;
 }
 
+/** An answer that carries an older version of an order must not take the list back. */
+async function olderAnswer() {
+  await size(1280, 680);
+  let version = 3;
+  const answer = status => ({ ...order(0), orderId: 40, version, fulfillmentStatus: status, currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null, items: [] });
+  detail = { orderId: 40, answer: async payment => payment ? { orderId: 40, paymentMethod: 'PAY_AT_PICKUP', paymentStatus: 'UNPAID', fulfillmentStatus: null, attemptStatus: null } : answer(version === 3 ? 'READY' : 'CONFIRMED') };
+  const first = '[...document.querySelectorAll(".customer-orders-row")].find(row => row.innerText.includes("#40")).querySelector("dd").innerText';
+  await go('/orders?store=demo-a&order=40', `!!document.querySelector(".customer-orders-details") && ${first} === "Ready"`);
+  version = 2;
+  await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');
+  await until('[...document.querySelectorAll(".customer-orders-details dd")].some(dd => dd.innerText === "Confirmed")', 'the older answer arrived');
+  await sleep(100);
+  check(await evaluate(first) === 'Ready', `the list after an older answer: ${await evaluate(first)}`);
+  detail = null;
+}
+
 async function checkoutButtons() {
   for (cartCount of [1, 3]) {
     await size(1280, 680);
@@ -309,6 +327,7 @@ try {
   await until('!!document.querySelector("[aria-label=\\"Account menu\\"]")', 'signed in');
   await orderPage();
   await expiredOrder();
+  await olderAnswer();
   await checkoutButtons();
   assert.deepEqual(failures, []);
   assert.deepEqual(unexpected, []);
