@@ -113,6 +113,20 @@ async function homeWithoutStore() {
   }
 }
 
+/** With no open Store at all, a Store link shows the small state and nothing under it. */
+async function noOpenStore() {
+  storeRows = [];
+  for (const [width, height] of [[390, 844], [1280, 680]]) {
+    await size(width, height);
+    await go('/customer-home?store=gone', 'document.body.innerText.includes("Store not found")');
+    await sleep(400);
+    const shown = await evaluate(`({ states: document.querySelectorAll('#fm-main .customer-empty-state').length,
+      sections: document.querySelectorAll('#fm-main section').length, height: Math.round(document.querySelector('#fm-main').getBoundingClientRect().height) })`);
+    check(shown.states === 1 && !shown.sections && shown.height <= 360, `a Store link with no open Store at ${width}: ${JSON.stringify(shown)}`);
+  }
+  storeRows = [store];
+}
+
 async function homeContrast() {
   await size(1280, 680);
   await go('/customer-home?store=demo-a', '!!document.querySelector("#fm-bundles .customer-reco-note")');
@@ -228,6 +242,7 @@ try {
   await call('Page.enable'); await call('Runtime.enable');
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await homeWithoutStore();
+  await noOpenStore();
   await homeContrast();
   await comboHeading();
   await description();

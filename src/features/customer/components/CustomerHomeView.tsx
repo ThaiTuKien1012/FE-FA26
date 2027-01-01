@@ -128,7 +128,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const selectStore = (slug: string) => { home.setStore(slug); onSelectStore(slug); };
   const selectedStore = stores.find(store => store.storeSlug === selectedStoreSlug);
   // A link to a Store that is not in the public list says so instead of showing an empty or another Store.
-  const unknownStore = stores.length > 0 && selectedStoreSlug !== null && !selectedStore;
+  const unknownStore = Boolean(model) && selectedStoreSlug !== null && !selectedStore;
   const cart = useCustomerCart(unknownStore ? '' : selectedStoreSlug ?? '', user);
   const openQuickCart = () => {
     if (!selectedStoreSlug || unknownStore) { onCart?.(); return; }
@@ -272,7 +272,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         <button type="button" className="customer-button" onClick={home.reload}>Try again</button>
       </div> : <>
       {/* While the Store loads, the introduction keeps its final place without a guessed name. */}
-      {model && !selectedStore ? storeNotFound : <section className={`${containerClass} freshora-shell freshora-hero`} aria-busy={!model} aria-labelledby="home-title">
+      <section className={`${containerClass} freshora-shell freshora-hero`} aria-busy={!model} aria-labelledby="home-title">
         <div className="freshora-hero-store">
           <div className="freshora-hero-copy">
             {selectedStore?.industry && <span className="freshora-hero-eyebrow">{industries[selectedStore.industry]}</span>}
@@ -293,7 +293,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           {home.categories.map(({ name }) => <button key={name} aria-pressed={filter.category === name}
             onClick={() => { home.setCategory(name); scrollTo('fm-products'); }}>{name}</button>)}
         </div>}
-      </section>}
+      </section>
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
       {model && <>
         {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">We could not load this store’s offers and picks. <button type="button" disabled={home.loading} onClick={home.reload}>Try again</button></div>}
