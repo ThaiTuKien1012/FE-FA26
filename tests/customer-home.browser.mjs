@@ -302,7 +302,8 @@ try {
   // 4b. Loading is followed by empty, error, retry and partial-failure states.
   state.stores = json([]);
   await openHome();
-  await has('No products yet');
+  await has('Store not found');
+  assert.equal(await page.evaluate('!!document.querySelector("#fm-products")'), false, 'no empty product section under the not-found state');
   await followStoresLink(); await has('No stores are open right now.');
   assert.equal(await page.evaluate('document.querySelectorAll("[data-module]").length'), 0, 'No invented campaign placements');
   state.stores = json({ error: 'down' }, 503);
