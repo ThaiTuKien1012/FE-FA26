@@ -37,6 +37,10 @@ export function SessionLanguage({ children }: { children: (t: Translate) => Reac
   const language = useLanguage();
   const surface = useSyncExternalStore(surfaceStore.subscribe, surfaceStore.get, surfaceStore.get);
   const t = surface === 'customer' ? translators[language] : english;
-  useLayoutEffect(() => { document.documentElement.lang = t.language; }, [t]);
+  useLayoutEffect(() => {
+    document.documentElement.lang = t.language;
+    // Without a page under it, nothing else renames the browser tab. A title that the page chose stays.
+    if (Object.values(translators).some(language => language('title.app') === document.title)) document.title = t('title.app');
+  }, [t]);
   return <TranslateContext.Provider value={t}>{children(t)}</TranslateContext.Provider>;
 }
