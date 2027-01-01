@@ -25,6 +25,9 @@ async function optional<T>(parent: AbortSignal, load: (signal: AbortSignal) => P
   }
 }
 
+/** How long the product list waits for the category rows above it, so that they do not push it down. */
+const SHELVES_DEADLINE = 1500;
+
 type Cards = {
   slug: string;
   items: { productId: number; quantity: number }[];
@@ -64,13 +67,18 @@ function Row({ title, action, products, className = '', cards }: {
   </section>;
 }
 
+/** `settled` says that the rows are there, or that the rest of the page no longer waits for them. */
 export function useHomeShelves(slug: string | null) {
   const [data, setData] = useState<{ slug: string; rows: CategoryShelf[] }>();
+  const [settled, setSettled] = useState<string>();
   useEffect(() => {
     setData(undefined);
+    setSettled(undefined);
     if (!slug) return;
     const request = new AbortController();
     const { signal } = request;
+    const settle = () => { if (!signal.aborted) setSettled(slug); };
+    const deadline = window.setTimeout(settle, SHELVES_DEADLINE);
     void customerApi.categoryShelves(slug, signal).then(rows => {
       if (signal.aborted || !Array.isArray(rows) || !rows.length) return;
       // Keep late rows off screen until inserting them cannot displace the catalogue being read.
@@ -82,10 +90,10 @@ export function useHomeShelves(slug: string | null) {
       };
       window.addEventListener('scroll', reveal, { passive: true, signal });
       reveal();
-    }).catch(() => { /* Optional content. The catalogue remains available. */ });
-    return () => request.abort();
+    }).catch(() => { /* Optional content. The catalogue remains available. */ }).finally(settle);
+    return () => { clearTimeout(deadline); request.abort(); };
   }, [slug]);
-  return data?.slug === slug ? data.rows : [];
+  return { rows: data?.slug === slug ? data.rows : [], settled: settled === slug };
 }
 
 export function HomeShelves({ rows, className, onView, ...cards }: Cards & {

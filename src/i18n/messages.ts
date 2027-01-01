@@ -129,6 +129,7 @@ export const messages = {
   'home.sectionsFailed': ['We could not load this store’s offers and picks.', 'Chưa tải được ưu đãi và gợi ý của cửa hàng này.'],
   'home.productsAt': ['Products at {store}', 'Sản phẩm tại {store}'],
   'home.productsHint': ['Explore products and current prices from this store.', 'Xem sản phẩm và giá hiện tại của cửa hàng này.'],
+  'home.productsLoading': ['Loading products…', 'Đang tải sản phẩm…'],
   'home.productsFailed': ['Could not load the products', 'Chưa tải được sản phẩm'],
   'home.chooseStore': ['Choose store', 'Chọn cửa hàng'],
   'home.sort': ['Sort products', 'Sắp xếp sản phẩm'],

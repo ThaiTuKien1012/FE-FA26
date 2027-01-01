@@ -412,10 +412,11 @@ try {
   await openHome(); await until('!!document.querySelector("#fm-bundles .customer-combo-card")', 'campaign shown');
   await sleep(1100);
   state.allZones = false;
-  const readsBeforeReturn = calls.filter(call => call.path === '/api/storefront/stores').length;
+  const reads = () => ['/home', '/products', '/stores'].map(end => calls.filter(call => call.path.split('?')[0].endsWith(end)).length);
+  const [homes, catalogues, lists] = reads();
   await page.evaluate("window.dispatchEvent(new Event('focus')); document.dispatchEvent(new Event('visibilitychange'))");
   await until('document.querySelectorAll("[data-module]").length === 0', 'tab return removes the ended campaign');
-  assert.equal(calls.filter(call => call.path === '/api/storefront/stores').length, readsBeforeReturn + 1, 'focus and visibility events trigger one reload');
+  assert.deepEqual(reads(), [homes + 1, catalogues + 1, lists], 'focus and visibility events trigger one reload, of the chosen Store only');
   checks.push('Returning to the tab removes an ended campaign without duplicate reads');
   state.placements = true;
   const startFeatured = calls.length;

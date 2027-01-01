@@ -2,11 +2,10 @@ import { english, type Translate } from '../../i18n/translate';
 import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
 import { placementProducts } from './customerPlacements';
 
-// Catalogue requests are paginated; selected campaign layouts are read for EVERY public Store.
-// Three workers keep the number of simultaneous requests bounded without truncating layouts.
-export const HOME_LOAD_CONCURRENCY = 3;
+// The home reads one Store: its layout and its whole catalogue, 100 products per request.
+// After the first page, three workers read the other pages.
+export const CATALOGUE_CONCURRENCY = 3;
 export const HOME_PRODUCTS_PER_STORE = 100;
-
 /** What a home section shows before "View all". The layout itself is never cut. */
 export const SECTION_LIMIT = 8;
 export const COMBO_LIMIT = 4;
@@ -37,42 +36,72 @@ export function homePrioritySections(selected: StoreData | undefined, t: Transla
 
 export type StoreData = { store: StoreSummary; page?: StoreProductPage; home?: StoreHome };
 
-type HomeApi = {
-  stores: (signal?: AbortSignal) => Promise<StoreSummary[]>;
+/** One Store while it loads. A part that is not pending and is missing could not be read. */
+export type StoreLoad = Omit<StoreData, 'store'> & {
+  homePending: boolean;
+  /** `page` then holds the first products only, in the final order and without a hole. */
+  cataloguePending: boolean;
+  /** The server no longer shows this Store. */
+  closed: boolean;
+};
+
+type StoreApi = {
   home: (slug: string, signal?: AbortSignal) => Promise<StoreHome>;
   products: (slug: string, filters: { page?: number; pageSize?: number; sortBy?: 'name' | 'sellingPrice' }, signal?: AbortSignal) => Promise<StoreProductPage>;
 };
 
-async function readCatalogue(api: HomeApi, slug: string, signal?: AbortSignal): Promise<StoreProductPage> {
-  const items: StoreProduct[] = [];
-  for (let page = 0; ; page++) {
-    if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-    const result = await api.products(slug, { page, pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, signal);
-    items.push(...result.items);
-    if ((page + 1) * result.pageSize >= result.totalElements || result.items.length === 0) return { ...result, items, page: 0, pageSize: items.length };
+async function readCatalogue(api: StoreApi, slug: string, signal: AbortSignal, onPart: (page: StoreProductPage) => void): Promise<StoreProductPage> {
+  const request = new AbortController();
+  const stop = () => request.abort();
+  signal.addEventListener('abort', stop);
+  const read = (page: number) => api.products(slug, { page, pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, request.signal);
+  try {
+    const first = await read(0);
+    const count = first.items.length ? Math.ceil(first.totalElements / first.pageSize) : 1;
+    const pages: (StoreProduct[] | undefined)[] = [first.items];
+    const joined = (): StoreProductPage => {
+      const gap = pages.findIndex(page => !page);
+      // A product that moved while the pages were read must not appear twice.
+      const items = [...new Map((gap < 0 ? pages : pages.slice(0, gap)).flatMap(page => page ?? []).map(item => [item.productId, item])).values()];
+      return { ...first, items, page: 0, pageSize: items.length };
+    };
+    if (count > 1) {
+      pages.length = count;
+      pages.fill(undefined, 1);
+      onPart(joined());
+    }
+    let next = 1;
+    await Promise.all(Array.from({ length: Math.min(CATALOGUE_CONCURRENCY, count - 1) }, async () => {
+      while (next < count && !request.signal.aborted) {
+        const page = next++;
+        pages[page] = (await read(page)).items;
+        onPart(joined());
+      }
+    }));
+    return joined();
+  } finally {
+    // One failed page ends the whole read, so the others need not finish.
+    stop();
+    signal.removeEventListener('abort', stop);
   }
 }
 
-/** Reads all public Store layouts, preserving Store and server placement order. */
-export async function loadCustomerHome(api: HomeApi, signal?: AbortSignal): Promise<HomeModel> {
-  const stores = await api.stores(signal);
-  const results: StoreData[] = new Array(stores.length);
-  let next = 0;
-  await Promise.all(Array.from({ length: Math.min(HOME_LOAD_CONCURRENCY, stores.length) }, async () => {
-    while (next < stores.length) {
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      const index = next++;
-      const store = stores[index];
-      const [page, home] = await Promise.allSettled([
-        readCatalogue(api, store.storeSlug, signal),
-        api.home(store.storeSlug, signal),
-      ]);
-      if (signal?.aborted) throw new DOMException('Aborted', 'AbortError');
-      results[index] = { store, page: page.status === 'fulfilled' ? page.value : undefined,
-        home: home.status === 'fulfilled' ? home.value : undefined };
-    }
-  }));
-  return buildHomeModel(stores, results);
+/** Reads the layout and the catalogue of one Store side by side and publishes each part as soon as it is there. */
+export async function loadStoreData(api: StoreApi, slug: string, signal: AbortSignal, publish: (part: StoreLoad) => void): Promise<StoreLoad> {
+  let state: StoreLoad = { homePending: true, cataloguePending: true, closed: false };
+  const update = (part: Partial<StoreLoad>) => {
+    if (signal.aborted) return;
+    state = { ...state, ...part };
+    publish(state);
+  };
+  await Promise.all([
+    api.home(slug, signal).then(home => update({ home, homePending: false }),
+      error => update({ homePending: false, closed: (error as { status?: unknown } | null)?.status === 404 })),
+    readCatalogue(api, slug, signal, page => update({ page })).then(page => update({ page, cataloguePending: false }),
+      () => update({ page: undefined, cataloguePending: false })),
+  ]);
+  if (signal.aborted) throw new DOMException('Aborted', 'AbortError');
+  return state;
 }
 
 function interleave<T>(lists: T[][]): T[] {
@@ -129,6 +158,14 @@ export function filterHomeProducts(products: HomeProduct[], filter: HomeFilter):
     && product.sellingPrice >= min && product.sellingPrice < max
     && (!query || normalizeSearch(`${product.name} ${product.description ?? ''} ${product.category?.name ?? ''} ${product.storeName}`).includes(query)))
     .sort((a, b) => filter.sort === 'priceAsc' ? a.sellingPrice - b.sellingPrice : filter.sort === 'priceDesc' ? b.sellingPrice - a.sellingPrice : filter.sort === 'name' ? a.name.localeCompare(b.name, 'en') : Number(a.availability !== 'AVAILABLE') - Number(b.availability !== 'AVAILABLE'));
+}
+
+/**
+ * While catalogue pages are still coming, the first page of the list is already right in the usual order:
+ * products in stock come first, in the order of the server. Any other order needs the whole catalogue.
+ */
+export function firstPageIsFinal(loaded: Pick<StoreProduct, 'availability'>[], filter: Pick<HomeFilter, 'sort'>, pageSize: number): boolean {
+  return (filter.sort ?? 'default') === 'default' && loaded.filter(product => product.availability === 'AVAILABLE').length >= pageSize;
 }
 
 /** Page numbers around the current one, with the first and the last. null stands for the pages left out. */

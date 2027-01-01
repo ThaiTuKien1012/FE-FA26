@@ -265,13 +265,18 @@
 .freshora-home .customer-load-failed button{min-height:44px;min-width:44px}
 
 /* While the Store loads: the same place as the final introduction and category chips. */
-.freshora-hero[aria-busy=true] .freshora-hero-store>*{visibility:hidden}
-.freshora-hero[aria-busy=true] .freshora-hero-store::before{
+.freshora-hero.is-loading .freshora-hero-store>*{visibility:hidden}
+.freshora-hero.is-loading .freshora-hero-store::before{
   content:"";position:absolute;inset:20% 44% 20% 4%;border-radius:14px;
   background:linear-gradient(#06494d12 18%,transparent 18% 30%,#06494d12 30% 62%,transparent 62% 82%,#06494d12 82%);
 }
-.freshora-hero[aria-busy=true]::after{content:"";display:block;height:66px}
-.freshora-home:has(.freshora-hero[aria-busy=true])>.customer-footer{display:none}
+.freshora-hero.is-waiting::after{content:"";display:block;height:66px}
+.freshora-hero .is-reserved{visibility:hidden}
+/* The footer waits for the product list, which opens above it. */
+.freshora-home:has(.freshora-hero.is-opening)>.customer-footer{display:none}
+/* Tall from the start, so that a scrollbar does not appear later and push the page sideways. */
+#fm-main:has(>.freshora-hero.is-opening){min-height:100vh}
+.catalog-waiting{min-height:100vh}
 /* The home without its Store: one small state instead of the introduction. */
 .freshora-home #fm-main>.customer-empty-state{margin-block:20px}
 .freshora-home #fm-main>.customer-empty-state h1{color:#06494d;font-size:22px;font-weight:700}

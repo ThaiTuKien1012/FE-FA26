@@ -46,6 +46,8 @@ interface CustomerHeaderProps {
   /** The Store directory: the search box filters Store names, with no product suggestions. */
   storeSearch?: boolean;
   searchSuggestions?: CustomerSearchSuggestion[];
+  /** More products are still loading, so "no matches" would be too early. */
+  suggestionsPending?: boolean;
   onSuggestionSelect?: (suggestion: CustomerSearchSuggestion) => void;
 }
 
@@ -67,7 +69,7 @@ function LoadedStorePicker(props: Omit<Parameters<typeof StorePicker>[0], 'store
   return <StorePicker {...props} stores={stores.data ?? []} />;
 }
 
-export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stores, onStore, cartCount, openCart, onLogin, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, searchSuggestions = [], onSuggestionSelect, onPickStore, storeSearch = false }: CustomerHeaderProps) {
+export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stores, onStore, cartCount, openCart, onLogin, onHome, user, onProfile, onLogout, menuOpen = false, onToggleMenu, searchSuggestions = [], suggestionsPending = false, onSuggestionSelect, onPickStore, storeSearch = false }: CustomerHeaderProps) {
   const t = useTranslate();
   const [searchFocused, setSearchFocused] = useState(false);
   const [draft, setDraft] = useState('');
@@ -104,9 +106,11 @@ export function CustomerHeader({ query = '', setQuery, onSearch, storeSlug, stor
             </button>)}
           </div>}
           {suggesting && searchSuggestions.length === 0 && <div id="customer-search-suggestions" role="status" className="customer-search-results customer-search-none">
-            <SearchX size={27} aria-hidden="true" />
-            <strong>{t('header.noMatches')}</strong>
-            <small>{t('header.noMatchesHint')}</small>
+            {suggestionsPending ? <small>{t('home.productsLoading')}</small> : <>
+              <SearchX size={27} aria-hidden="true" />
+              <strong>{t('header.noMatches')}</strong>
+              <small>{t('header.noMatchesHint')}</small>
+            </>}
           </div>}
         </form>
         <div className="fm-header-actions">

@@ -100,15 +100,17 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   }, [addedProduct]);
   // A search typed on another page opens here; show its results once the products are in.
   const searchedElsewhere = useRef(peekSearch() !== '');
-  useEffect(() => {
-    if (!model || !searchedElsewhere.current) return;
-    searchedElsewhere.current = false;
-    scrollTo('fm-products');
-  }, [model]);
-
   const stores = model?.stores ?? [];
   const selectedStoreSlug = home.selectedStoreSlug;
-  const shelfRows = useHomeShelves(selectedStoreSlug);
+  const shelves = useHomeShelves(selectedStoreSlug);
+  // The list waits for the sections above it. A customer who changes Store inside the list keeps the list and the focus.
+  const [keptList, setKeptList] = useState<string | null>(null);
+  const listShown = Boolean(model) && (!home.homePending && shelves.settled || keptList === selectedStoreSlug);
+  useEffect(() => {
+    if (!listShown || !searchedElsewhere.current) return;
+    searchedElsewhere.current = false;
+    scrollTo('fm-products');
+  }, [listShown]);
   const requestedCategory = useRef(Number(new URLSearchParams(window.location.search).get('categoryId')));
   const filterCategory = (category: string) =>
     home.setFilters({ category, query: '', priceRange: 'all', sort: 'default', inStockOnly: false });
@@ -120,15 +122,21 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     filterCategory(category);
     showList();
   };
+  // The linked category is known once a page of the catalogue holds one of its products.
+  const linkedCategory = listShown && selectedStoreSlug === initialStoreSlug
+    ? home.products.find(p => p.category?.categoryId === requestedCategory.current)?.category?.name : undefined;
+  const openedLink = useRef(false);
   useEffect(() => {
-    if (!requestedCategory.current || !model || selectedStoreSlug !== initialStoreSlug) return;
-    const product = model.products.find(p => p.storeSlug === selectedStoreSlug && p.category?.categoryId === requestedCategory.current);
-    if (!product?.category) return;
-    requestedCategory.current = 0;
-    filterCategory(product.category.name);
+    if (!linkedCategory || openedLink.current) return;
+    openedLink.current = true;
+    filterCategory(linkedCategory);
     return alignLinkedCatalogue();
-  }, [model, selectedStoreSlug, initialStoreSlug]);
-  const selectStore = (slug: string) => { home.setStore(slug); onSelectStore(slug); };
+  }, [linkedCategory]);
+  const selectStore = (slug: string) => {
+    setKeptList(document.getElementById('fm-products')?.contains(document.activeElement) ? slug : null);
+    home.setStore(slug);
+    onSelectStore(slug);
+  };
   const selectedStore = stores.find(store => store.storeSlug === selectedStoreSlug);
   // A link to a Store that is not in the public list says so instead of showing an empty or another Store.
   const unknownStore = Boolean(model) && selectedStoreSlug !== null && !selectedStore;
@@ -200,8 +208,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   };
   const prioritySections = homePrioritySections(selectedHome, t);
   // A Store whose products or home layout did not load is an error, not an empty Store.
-  const productsFailed = Boolean(selectedHome && !selectedHome.page);
-  const sectionsFailed = Boolean(selectedHome && !selectedHome.home);
+  const productsFailed = Boolean(selectedStore) && !home.cataloguePending && !selectedHome?.page;
+  const sectionsFailed = Boolean(selectedStore) && !home.homePending && !selectedHome?.home;
   const cartProblem = cart.notice === 'cart.updated' ? undefined : cart.notice;
   const [problemDismissed, setProblemDismissed] = useState(false);
   useEffect(() => { if (!cartProblem) setProblemDismissed(false); }, [cartProblem]);
@@ -247,7 +255,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     <a className="customer-skip" href="#fm-main">{t('common.skipToMain')}</a>
     <CustomerHeader query={filter.query} setQuery={home.setQuery} onSearch={() => scrollTo('fm-products')} storeSlug={selectedStoreSlug} stores={stores} onStore={selectStore} cartCount={selectedStoreSlug && !unknownStore ? cart.count : null}
       openCart={openQuickCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout}
-      menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} searchSuggestions={searchMatches}
+      menuOpen={menuOpen} onToggleMenu={() => setMenuOpen(!menuOpen)} searchSuggestions={searchMatches} suggestionsPending={home.cataloguePending}
       onSuggestionSelect={suggestion => { const [slug, id] = suggestion.key.split('/'); onProduct(slug, Number(id)); }} />
     <div className="customer-navigation-border"><nav className={`${containerClass} customer-navigation ${menuOpen ? 'is-open' : ''}`} aria-label={t('home.navigation')}>
       <div className={`freshora-nav-links ${menuOpen ? 'is-open' : ''}`}>
@@ -259,7 +267,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             <div className="freshora-current-categories">
               <button type="button" onClick={() => { home.setCategory(null); setCategoryMenuOpen(false); setMenuOpen(false); scrollTo('fm-products'); }}>{t('home.allProducts')}</button>
               {home.categories.map(category => <button key={category.name} type="button" onClick={() => { home.setCategory(category.name); setCategoryMenuOpen(false); setMenuOpen(false); scrollTo('fm-products'); }}>{category.name}</button>)}
-              {home.categories.length === 0 && <small>{t('home.noCategories')}</small>}
+              {home.categories.length === 0 && <small>{t(home.cataloguePending && !unknownStore ? 'common.loading' : 'home.noCategories')}</small>}
             </div>
           </div>}
         </div>
@@ -274,12 +282,14 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         <button type="button" className="customer-button" onClick={home.reload}>{t('common.tryAgain')}</button>
       </div> : <>
       {/* While the Store loads, the introduction keeps its final place without a guessed name. */}
-      <section className={`${containerClass} freshora-shell freshora-hero`} aria-busy={!model} aria-labelledby="home-title">
+      <section className={`${containerClass} freshora-shell freshora-hero${model ? '' : ' is-loading'}${home.cataloguePending ? ' is-waiting' : ''}${listShown ? '' : ' is-opening'}`} aria-busy={!listShown || home.cataloguePending} aria-labelledby="home-title">
         <div className="freshora-hero-store">
           <div className="freshora-hero-copy">
             {selectedStore?.industry && <span className="freshora-hero-eyebrow">{t(`industry.${selectedStore.industry}`)}</span>}
             <h1 id="home-title" aria-live="polite">{selectedStore?.name}</h1>
-            <p>{productCount != null && t('home.productTotal', { count: productCount }) + ' '}
+            {/* The place of the count is kept, so the text below it does not move when the count arrives. */}
+            <p>{productCount != null ? t('home.productTotal', { count: productCount }) + ' '
+              : home.cataloguePending && <span className="is-reserved" aria-hidden="true">{t('home.productTotal', { count: 100 })} </span>}
               {t('home.intro')}</p>
             <button className="freshora-primary-button" onClick={() => scrollTo('fm-products')}>{t('home.viewProducts')} <ArrowRight size={18} aria-hidden="true" /></button>
           </div>
@@ -296,8 +306,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             onClick={() => { home.setCategory(name); scrollTo('fm-products'); }}>{name}</button>)}
         </div>}
       </section>
-      {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">{t('home.loading')}</div>}
-      {model && <>
+      {!listShown && <div className={`${containerClass} freshora-shell customer-loading`} role="status">{t('home.loading')}</div>}
+      {model && !home.homePending && <>
         {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">{t('home.sectionsFailed')} <button type="button" disabled={home.loading} onClick={home.reload}>{t('common.tryAgain')}</button></div>}
         {suggestionSection(t('row.forYou'), 'FOR_YOU', suggestions.data?.forYou)}
         {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
@@ -306,18 +316,20 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
           <CustomerProductRow key={selectedStoreSlug} title={t('row.featured')} heading={<h2 id="fm-banner-title">{t('row.featured')}</h2>} count={banners.length} limit={SECTION_LIMIT}>{banners.map(hotCard)}</CustomerProductRow>
         </section>}
-        {selectedHome && <CustomerHomeCombos key={`combos/${selectedStoreSlug}`} {...selectedHome} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
+        {selectedHome && <CustomerHomeCombos key={`combos/${selectedStoreSlug}`} {...selectedHome} storeCart={cart} user={user} loading={home.refreshing} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
         {suggestionSection(t('row.buyAgain'), 'BUY_AGAIN', suggestions.data?.buyAgain)}
-        {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelfRows}
+        {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelves.rows}
           className={`${containerClass} freshora-shell freshora-products`} onView={showCategory}
           slug={selectedStore.storeSlug} items={cart.cart?.items ?? []} blocked={cart.blocked}
           onProduct={id => onProduct(selectedStore.storeSlug, id)}
           onAdd={p => addProduct({ ...p, storeSlug: selectedStore.storeSlug, storeName: selectedStore.name })} />}
+      </>}
+      {listShown && <>
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
           <div className="freshora-section-heading"><div><h2 id="fm-products-title" tabIndex={-1}>{t('home.productsAt', { store: selectedStore?.name ?? t('common.thisStore') })}</h2><p>{t('home.productsHint')}</p></div></div>
           {productsFailed ? <div className="customer-empty-state" role="alert"><h3>{t('home.productsFailed')}</h3><button type="button" className="customer-button" disabled={home.loading} onClick={home.reload}>{t('common.tryAgain')}</button></div> : <>
           <div className="catalog-toolbar">
-            <span className="catalog-result-count" aria-live="polite">{t('common.productCount', { count: filtered.length })}</span>
+            <span className="catalog-result-count" aria-live="polite">{home.cataloguePending ? t('home.productsLoading') : t('common.productCount', { count: filtered.length })}</span>
             <div className="catalog-toolbar-controls">
               <label className="catalog-select catalog-store-select">
                 <StoreIcon size={17} aria-hidden="true" />
@@ -345,9 +357,11 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             {filter.inStockOnly && <span>{t('common.inStock')}</span>}
             <button type="button" onClick={home.reset}>{t('home.clearFilters')} <X size={13} aria-hidden="true" /></button>
           </div>}
-          <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>
-          {!filtered.length && <div className="customer-empty-state"><span className="customer-empty-icon"><SearchX size={24} aria-hidden="true" /></span><h3>{t(home.products.length === 0 ? 'home.noProductsYet' : 'home.noProductsFound')}</h3><button className="customer-button" onClick={home.reset}>{t('home.browseAll')}</button></div>}
-          <CustomerPagination page={home.page} total={home.totalPages} onPage={page => { home.setPage(page); showList(); }} />
+          {home.listPending ? <div className="catalog-waiting" aria-hidden="true" />
+            : <div className="fm-products-grid customer-product-grid freshora-products-grid">{visible.map(homeCard)}</div>}
+          {!home.cataloguePending && !filtered.length && <div className="customer-empty-state"><span className="customer-empty-icon"><SearchX size={24} aria-hidden="true" /></span><h3>{t(home.products.length === 0 ? 'home.noProductsYet' : 'home.noProductsFound')}</h3><button className="customer-button" onClick={home.reset}>{t('home.browseAll')}</button></div>}
+          {home.cataloguePending ? !home.listPending && <div className="customer-home-pagination" aria-hidden="true">{t('home.productsLoading')}</div>
+            : <CustomerPagination page={home.page} total={home.totalPages} onPage={page => { home.setPage(page); showList(); }} />}
           </>}
         </section>
         <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} />
