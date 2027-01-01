@@ -40,6 +40,7 @@ const states = ['PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'READY', 'COMPLETED
 const order = n => ({ orderId: 40 - n, version: 1, paymentMethod: 'PAY_AT_PICKUP', fulfillmentStatus: states[n % 7], paymentStatus: states[n % 7] === 'COMPLETED' ? 'PAID' : 'UNPAID',
   totalAmount: 42000, createdAt: '2026-12-30T03:00:00Z', expiresAt: new Date(Date.now() + 900_000).toISOString() });
 let storesStatus = 200, storeRows = [store], cartCount = 1;
+let detail = null; // `detail` replaces the answers about one order.
 const cart = () => ({ cartId: 1, store, version: 1, currency: 'VND', updatedAt: null, savings: 4200, subtotal: cartCount * 42000 - 4200,
   items: Array.from({ length: cartCount }, (_, n) => ({ itemId: n + 1, productId: 11 + n, name: 'Product ' + (n + 1), imageUrl: null, unit: 'loaf', quantity: 1,
     unitPrice: 42000, discountAmount: n ? 0 : 4200, lineTotal: n ? 42000 : 37800, state: 'AVAILABLE' })) });
@@ -63,6 +64,7 @@ async function respond({ requestId, request }) {
   else if (path === prefix + '/checkout/quotes') body = { quoteId: 101, cartVersion: 1, expiresAt: new Date(Date.now() + 300_000).toISOString(), currency: 'VND',
     items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }], subtotal: 42000, savings: 0, totalAmount: 42000 };
   else if (path === prefix + '/checkout/orders') body = Number(url.searchParams.get('page')) ? [] : Array.from({ length: 20 }, (_, n) => order(n));
+  else if (detail && path.includes(`/checkout/orders/${detail.orderId}`)) body = await detail.answer(path.endsWith('/payment'), body);
   else if (/\/checkout\/orders\/\d+$/.test(path)) body = { ...order(40 - Number(path.split('/').pop())), currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null,
     items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }] };
   else if (/\/checkout\/orders\/\d+\/payment$/.test(path)) { const row = order(40 - Number(path.split('/').at(-2)));
@@ -204,6 +206,31 @@ async function orderPage() {
   check(JSON.stringify(ticks) === '[1,1,1,0]', `ticks for a ready order: ${ticks}`);
 }
 
+/** The backend closes an order that is past its time only when its payment is read, so one press must read the payment first. */
+async function expiredOrder() {
+  await size(390, 844);
+  for (const paymentMethod of ['PAY_AT_PICKUP', 'SEPAY_TRANSFER']) {
+    let late = false, closed = false;
+    const row = () => ({ ...order(0), orderId: 40, paymentMethod, version: closed ? 2 : 1, fulfillmentStatus: closed ? 'EXPIRED' : 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
+      expiresAt: new Date(Date.now() + (late ? -1000 : 900_000)).toISOString() });
+    detail = { orderId: 40, answer: async payment => {
+      if (!payment) return { ...row(), currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null, items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }] };
+      if (late) { await sleep(250); closed = true; }
+      const now = row();
+      return { orderId: 40, paymentMethod, paymentStatus: 'UNPAID', fulfillmentStatus: now.fulfillmentStatus, attemptStatus: paymentMethod === 'SEPAY_TRANSFER' ? (closed ? 'EXPIRED' : 'PENDING') : null,
+        qrUrl: null, bankCode: 'MB', accountNumber: '0000000000', accountName: 'DEMO', amount: 42000, transferDescription: 'DEMO40', transferReference: 'DEMO40', createdAt: null, expiresAt: now.expiresAt };
+    } };
+    await go('/orders?store=demo-a&order=40', '[...document.querySelectorAll("button")].some(b => b.innerText.trim() === "Refresh status" && !b.disabled)');
+    await sleep(300);
+    late = true;
+    await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');
+    await sleep(1800);
+    const label = await evaluate('document.querySelector(".customer-orders-detail-stats [data-order-status]")?.innerText ?? ""');
+    check(label === 'Expired', `one press on an expired ${paymentMethod} order shows: ${label}`);
+  }
+  detail = null;
+}
+
 async function checkoutButtons() {
   for (cartCount of [1, 3]) {
     await size(1280, 680);
@@ -253,6 +280,7 @@ try {
     document.querySelector('#identifier').closest('form').requestSubmit(); })()`);
   await until('!!document.querySelector("[aria-label=\\"Account menu\\"]")', 'signed in');
   await orderPage();
+  await expiredOrder();
   await checkoutButtons();
   assert.deepEqual(failures, []);
   assert.deepEqual(unexpected, []);

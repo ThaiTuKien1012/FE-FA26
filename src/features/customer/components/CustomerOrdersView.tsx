@@ -191,6 +191,13 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
   const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
   const payment = useCustomerResource(useCallback(signal => transfer ? Promise.resolve(undefined)
     : customerApi.payment(store, order.orderId, signal), [store, order.orderId, transfer]));
+  // Reading the payment is what closes an order past its time, so the order is read again after it.
+  const orderAfterPayment = useRef(false);
+  useEffect(() => {
+    if (payment.loading || !orderAfterPayment.current) return;
+    orderAfterPayment.current = false;
+    reload();
+  }, [payment.loading, reload]);
   const [transferPayment, setTransferPayment] = useState<PaymentView | null>(null);
   const [cancelled, setCancelled] = useState<OrderDetail | null>(null);
   const [expires, setExpires] = useState(false);
@@ -277,7 +284,7 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
       {transfer ? <CustomerTransferPayment store={store} order={visibleOrder} onOrderChanged={reload} onPaymentChanged={setTransferPayment} />
       : <div className="mt-4 rounded-xl border border-[#e2ebe5] p-4" aria-label="Payment details">
         <div className="flex flex-wrap items-center justify-between gap-2"><h3 className="font-semibold">Payment status</h3>
-          <button type="button" className={link} onClick={() => { payment.reload(); reload(); }}>Refresh status</button></div>
+          <button type="button" className={link} onClick={() => { orderAfterPayment.current = true; payment.reload(); }}>Refresh status</button></div>
         {payment.loading && <p role="status" className="mt-2 text-sm">Loading payment status…</p>}
         {payment.error && <p role="alert" className="mt-2 text-sm">Could not load payment status. Refresh to try again.</p>}
         {payment.data && <>
