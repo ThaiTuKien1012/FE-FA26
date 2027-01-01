@@ -60,8 +60,8 @@ export function CustomerFeaturedBanners({ storeSlug, products, user, onProduct }
 }
 
 /** One active BUNDLE block, with the products and prices returned by the Store. */
-export function CustomerComboCard({ storeSlug, storeName, placement, user, blocked, headingLevel = 3, onAdd, onOpen, onProduct, feedback }: {
-  storeSlug: string; storeName?: string; placement: Placement; user?: AuthUser | null; blocked: boolean; headingLevel?: 3 | 4;
+export function CustomerComboCard({ storeSlug, placement, user, blocked, headingLevel = 3, onAdd, onOpen, onProduct, feedback }: {
+  storeSlug: string; placement: Placement; user?: AuthUser | null; blocked: boolean; headingLevel?: 3 | 4;
   onAdd: (placement: Placement) => void; onOpen: OpenCustomerBundle; onProduct: OpenCustomerProduct; feedback?: ReactNode;
 }) {
   const products = placement.products;
@@ -74,7 +74,6 @@ export function CustomerComboCard({ storeSlug, storeName, placement, user, block
   const addLabel = !placement.bundleKey ? 'Combo unavailable' : available === 0 ? 'Combo out of stock' : user ? 'Add combo to cart' : 'Sign in to add combo';
   return <article className="customer-combo-card" data-store={storeSlug} data-placement={placement.blockNo} data-combo={placement.blockNo} aria-label={`Combo: ${title}`}>
     <div className="customer-combo-card-body">
-      {storeName && <p className="customer-combo-card-store">{storeName}</p>}
       <Heading>{title}</Heading>
       <p className="customer-combo-card-count">{products.length} {products.length === 1 ? 'product' : 'products'} · {available === 0 ? 'Out of Stock' : available === products.length ? 'All in stock' : `${available} of ${products.length} in stock`}</p>
       <ul className="customer-combo-card-items">{products.map(product => {

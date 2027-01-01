@@ -5,7 +5,7 @@ import { HomeShelves, useHomeShelves } from './CustomerShelves';
 import { useSuggestions } from '../hooks/useSuggestions';
 import type { Suggestion } from '../customer.types';
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent } from 'react';
-import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, PackageCheck, SearchX, Store as StoreIcon, Tag } from 'lucide-react';
+import { ArrowDownUp, ArrowLeft, ArrowRight, ChevronDown, X, SearchX, Store as StoreIcon } from 'lucide-react';
 import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
@@ -300,8 +300,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           <CustomerProductRow key={selectedStoreSlug} title="Featured products" heading={<h2 id="fm-banner-title">Featured products</h2>} count={banners.length}>{banners.map(hotCard)}</CustomerProductRow>
         </section>}
         {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
-          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2><p>Good products, picked together by this store.</p></div></div>
-          <div className="freshora-combo-content"><div className="freshora-combo-intro"><div className="freshora-combo-intro-copy"><span>BETTER TOGETHER</span><h3>Good things go together.</h3><p>Explore ready-made combos from this store.</p></div><img src={defaultStoreImage(selectedStore?.industry)} alt="" loading="lazy" /></div>
+          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">Combos</h2></div></div>
+          <div className="freshora-combo-content">
             <CustomerHomeBundles bundles={bundles} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />
           </div>
         </div></section>}
@@ -353,11 +353,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </>}
         </section>
         <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
-        <section className={`${containerClass} freshora-shell freshora-benefits`} aria-label="Shopping with us">
-          <div><StoreIcon size={22} /><strong>Local stores</strong><p>Browse products from the stores around you.</p></div>
-          <div><Tag size={22} /><strong>Current prices</strong><p>See product prices from each store.</p></div>
-          <div><PackageCheck size={22} /><strong>Shop together</strong><p>Discover combinations picked by stores.</p></div>
-        </section>
       </>}
       </>}
     </main>

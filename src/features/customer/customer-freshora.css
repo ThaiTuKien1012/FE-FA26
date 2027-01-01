@@ -33,8 +33,6 @@
 .freshora-category-menu .freshora-current-categories button{justify-content:flex-start;min-height:38px;padding:8px 10px;border-radius:7px;font-size:13px}
 .freshora-home .customer-navigation .freshora-nav-note{margin:0;font-size:12px;color:#75918e}
 
-.freshora-combo-content .customer-home-bundle-grid{scrollbar-width:none}
-.freshora-combo-content .customer-home-bundle-grid::-webkit-scrollbar{display:none}
 
 .freshora-section-heading{display:flex;align-items:end;justify-content:space-between;gap:20px;margin-bottom:25px}
 .freshora-section-heading h2{margin:5px 0 0;font-size:clamp(29px,3vw,40px);line-height:1.1;letter-spacing:-1.8px;font-weight:640}
@@ -81,23 +79,10 @@
 .freshora-home .customer-home-pagination{border-color:#e3eeea}
 .freshora-home .customer-home-pagination button{border-radius:7px;border-color:#0a5555}
 
-.freshora-home #fm-bundles{padding-block:30px 38px;background:#f5f8f3}
+.freshora-home #fm-bundles{padding-block:24px 12px;background:transparent}
 .freshora-home #fm-bundles .freshora-section-heading{margin-bottom:26px}
 .freshora-combo-content{display:grid;grid-template-columns:minmax(0,1fr);gap:20px}
-.freshora-combo-intro{position:relative;display:flex;align-items:center;overflow:hidden;min-height:215px;padding:28px 42px;border-radius:22px;background:linear-gradient(110deg,#d5efa8 0%,#e4f5c9 70%,#f1f8e8 100%)}
-.freshora-combo-intro-copy{position:relative;z-index:1;max-width:62%}
-.freshora-combo-intro span{color:#165a4b;font-size:12px;font-weight:800;letter-spacing:1.5px}
-.freshora-combo-intro h3{margin:12px 0 9px;color:#06494d;font-size:clamp(28px,3vw,42px);font-weight:700;line-height:1.08;letter-spacing:-1.5px}
-.freshora-combo-intro p{color:#37685b;font-size:14px;line-height:1.5}
-.freshora-combo-intro img{position:absolute;right:4%;bottom:-35px;width:32%;height:265px;object-fit:contain}
-.freshora-combo-content .customer-home-bundle-grid{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(320px,calc((100% - 18px)/2));grid-template-columns:none;align-items:stretch;gap:18px;min-width:0;overflow-x:auto;padding:0 0 12px;scroll-snap-type:x mandatory}
 
-@media(min-width:1500px){.freshora-combo-content .customer-home-bundle-grid{grid-auto-columns:minmax(320px,calc((100% - 36px)/3))}}
-.freshora-benefits{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;padding-block:48px 70px}
-.freshora-benefits>div{display:grid;align-content:start;gap:8px;min-height:135px;padding:20px;border:5px solid #b9eb78;border-radius:14px;background:#f8faf6}
-.freshora-benefits svg{color:var(--fresh-ink)}
-.freshora-benefits strong{font-size:15px}
-.freshora-benefits p{font-size:12px;line-height:1.5;color:#51655e}
 .freshora-home .customer-footer{background:#06494d}
 @media(max-width:1100px){
   .freshora-home .freshora-pick-grid,.freshora-home .freshora-products-grid{grid-template-columns:repeat(3,minmax(0,1fr))}
@@ -112,8 +97,6 @@
   .freshora-promo{padding:22px;min-height:250px}
   .freshora-promo>div{width:65%}
   .freshora-promo h2{font-size:24px}
-  .freshora-benefits{grid-template-columns:repeat(2,minmax(0,1fr))}
-  .freshora-benefits>div:last-child{grid-column:1/-1}
 }
 @media(max-width:600px){
   .freshora-home .freshora-shell,.freshora-home .fm-header,.freshora-home .customer-navigation{width:calc(100% - 32px)}
@@ -141,32 +124,9 @@
 
   .freshora-category-menu-store>div:nth-child(2){grid-template-columns:1fr}
   .freshora-home #fm-bundles{padding-block:22px}
-  .freshora-combo-intro{min-height:185px;padding:22px 24px}
-  .freshora-combo-intro-copy{max-width:62%}
-  .freshora-combo-intro h3{font-size:26px;letter-spacing:-1px}
-  .freshora-combo-intro p{font-size:14px}
-  .freshora-combo-intro img{width:40%;height:210px;right:-2%;bottom:-28px}
-  .freshora-combo-content .customer-home-bundle-grid{grid-auto-columns:minmax(260px,88%)}
-  .freshora-benefits{gap:7px;padding-block:35px 50px}
-  .freshora-benefits>div{padding:12px;min-height:145px;border-width:3px}
-  .freshora-benefits strong{font-size:12px}
-  .freshora-benefits p{font-size:12px}
 }
 @media(max-width:360px){.freshora-promo>div{width:68%}}
 
-.freshora-combo-content .customer-home-bundle-grid > .customer-combo-card { align-self: stretch; scroll-snap-align: start; }
-
-.freshora-combo-content .customer-home-bundle-grid { min-width: 0; }
-.freshora-combo-content .customer-combo-list.customer-home-bundle-grid {
-  grid-auto-flow: row;
-  grid-auto-columns: auto;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-@media (max-width: 1000px) {
-  .freshora-combo-content .customer-combo-list.customer-home-bundle-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
-}
 .catalog-toolbar {
   display: flex;
   align-items: center;

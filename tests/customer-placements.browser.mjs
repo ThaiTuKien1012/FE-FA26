@@ -145,6 +145,15 @@ async function moduleChecks(selector, label) {
 
 async function comboCardChecks(width, label) {
   await moduleChecks('[data-module=BANNER],[data-module=BUNDLE]', label);
+  assert.equal(await page.evaluate("document.querySelectorAll('.freshora-combo-intro, .customer-combo-card-store, .freshora-benefits').length"), 0, 'no old banner, repeated store or benefit panels');
+  assert.ok(await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].every(card => {
+    const probe = document.createElement('i');
+    probe.style.backgroundColor = 'var(--shop-tint)';
+    card.append(probe);
+    const match = getComputedStyle(card).backgroundColor === getComputedStyle(probe).backgroundColor;
+    probe.remove();
+    return match;
+  })`), 'industry tint on every combo');
   const geometry = await page.evaluate(`[...document.querySelectorAll('#fm-bundles [data-combo]')].map(card => {
     const box = element => element.getBoundingClientRect();
     const body = card.querySelector('.customer-combo-card-body');

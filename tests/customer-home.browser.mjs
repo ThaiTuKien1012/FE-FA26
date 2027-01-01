@@ -310,8 +310,10 @@ try {
   state.bundle = true;
   await openHome();
   await until('!!document.querySelector("#fm-bundles .customer-combo-card")', 'combo card');
+  assert.equal(await page.evaluate("document.querySelector('#home-title').textContent"), 'Fixture Store');
   const bundleText = await page.evaluate('document.querySelector("#fm-bundles").innerText');
-  for (const expected of ['Combos', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Fixture Store', 'Out of Stock', 'Only in-stock products can be added.']) assert.ok(bundleText.includes(expected), 'Combo card shows ' + expected + ': ' + bundleText);
+  assert.equal(bundleText.includes('Fixture Store'), false, 'the Store is not repeated on combo cards');
+  for (const expected of ['Combos', STOREFRONT_PRODUCT.name, 'Fixture granola', 'Out of Stock', 'Only in-stock products can be added.']) assert.ok(bundleText.includes(expected), 'Combo card shows ' + expected + ': ' + bundleText);
   await clickText('Categories');
   await until('[...document.querySelectorAll("#freshora-category-menu button")].some(b => b.textContent === "Pantry")', 'category from a later catalog page during an active campaign');
   await page.evaluate('document.querySelector("#fm-bundles .customer-combo-card-actions a").click()');
