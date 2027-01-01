@@ -3,7 +3,7 @@ import { customerStyle, progressStates, progressStep } from '../customerDesign';
 import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ArrowRight, Package, ShoppingBag } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
@@ -38,10 +38,16 @@ function OrderStatuses({ order }: { order: OrderSummary }) {
   </>;
 }
 
+function observeLocation(update: () => void) {
+  window.addEventListener('popstate', update);
+  return () => window.removeEventListener('popstate', update);
+}
+
 export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }: CustomerNavigation & {
   storeSlug: string | null; resumedOrderId?: string | null;
 }) {
-  const query = new URLSearchParams(window.location.search);
+  const search = useSyncExternalStore(observeLocation, () => window.location.search);
+  const query = new URLSearchParams(search);
   const rawId = query.get('order') ?? resumedOrderId ?? null;
   const [wide, setWide] = useState(() => window.matchMedia('(min-width: 900px)').matches);
   useEffect(() => {
@@ -55,15 +61,25 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const customer = navigation.user?.role === 'End-Customer';
   const store = isStoreSlug(storeSlug) ? storeSlug : null;
   const stores = useCustomerResource(useCallback(signal => customer ? customerApi.stores(signal) : Promise.resolve([]), [customer]));
+  const showList = wide || rawId === null;
   const history = useCustomerResource(useCallback(async signal => {
-    if (!customer || !store || (!wide && rawId !== null)) return undefined;
+    if (!customer || !store || !showList) return undefined;
     const rows = await customerApi.orders(store, page, pageSize, signal);
     const hasNext = rows.length === pageSize && (await customerApi.orders(store, page + 1, pageSize, signal)).length > 0;
     return { rows, hasNext };
-  }, [customer, navigation.user?.id, store, rawId, page, wide]));
+  }, [customer, navigation.user?.id, store, showList, page]));
   const orderId = rawId !== null ? customerOrderId(rawId) : wide ? history.data?.rows[0]?.orderId : null;
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
     ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
+  const heading = useRef<HTMLHeadingElement>(null);
+  const previous = useRef(rawId);
+  useEffect(() => {
+    if (wide && previous.current !== rawId && order.data) {
+      heading.current?.focus({ preventScroll: true });
+    }
+    if (order.data || !wide) previous.current = rawId;
+  }, [wide, rawId, order.data]);
+
   const availableStores = stores.data ?? [];
   const cart = useCustomerCart(store ?? '', navigation.user);
   const hasCurrentStore = availableStores.some(item => item.storeSlug === store);
@@ -75,11 +91,11 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
       cartCount={store && customer ? cart.count : null} openCart={navigation.onCart}
       onPickStore={slug => window.location.assign(customerOrdersPath(slug))} />
     <main className={`${containerClass} customer-orders-main`}>
-      {rawId === null && <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>}
-      {store && rawId !== null && <div className="customer-orders-context">
+      {showList && <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />Continue shopping</a>}
+      {store && !showList && <div className="customer-orders-context">
         <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>
       </div>}
-      <h1 className="customer-orders-title">{rawId !== null ? 'Order details' : 'My orders'}</h1>
+      <h1 className="customer-orders-title">{showList ? 'My orders' : 'Order details'}</h1>
       {!customer ? <section className={`${panel} grid justify-items-center gap-4 py-12 text-center`}>
         <Package size={36} className="text-[#06494d]" aria-hidden="true" />
         <h2 className="text-xl font-semibold">Sign in to view your orders</h2>
@@ -98,7 +114,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
           </a>)}
         </div>
       </section> : <div className="orders-workspace">
-        {(wide || rawId === null) && (
+        {showList && (
         history.loading ? <StoreMessage text="Loading orders…" />
         : history.error ? <StoreMessage text={history.error.status === 404 ? 'Orders are unavailable for this store.' : 'Could not load your orders.'} retry={history.reload} />
         : history.data && <section className="customer-orders-history" aria-label="Order history">
@@ -110,7 +126,16 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
                 <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time></div>
               <strong className="customer-orders-row-total">{money(row.totalAmount)}</strong>
               <dl className="customer-orders-row-status"><OrderStatuses order={row} /></dl>
-              <a href={customerOrdersPath(store, row.orderId, page)} aria-label={`View details for order #${row.orderId}`}>View order <ArrowRight size={17} aria-hidden="true" /></a>
+              <a href={customerOrdersPath(store, row.orderId, page)} onClick={event => {
+                if (!wide || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
+                event.preventDefault();
+                if (rawId === String(row.orderId)) {
+                  heading.current?.focus({ preventScroll: true });
+                  return;
+                }
+                window.history.pushState(window.history.state, '', event.currentTarget.href);
+                window.dispatchEvent(new PopStateEvent('popstate'));
+              }} aria-label={`View details for order #${row.orderId}`}>View order <ArrowRight size={17} aria-hidden="true" /></a>
             </li>; })}
           </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span>
             <h2>{page > 0 ? 'No orders on this page.' : `No orders yet at ${selectedStore?.name ?? 'this store'}.`}</h2>
@@ -128,14 +153,14 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         !orderId ? <StoreMessage text="Order not found." /> : order.loading && !order.data ? <StoreMessage text="Loading order…" />
         : order.error ? <StoreMessage text={order.error.status === 404 ? 'Order not found.' : 'Could not load this order.'}
             retry={order.error.status === 404 ? undefined : order.reload} />
-        : order.data && <OrderDetails key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
+        : order.data && <OrderDetails heading={heading} key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
         )}
       </div>}
     </main>
   </CustomerSurface>;
 }
 
-function OrderDetails({ order, store, reload }: { order: OrderDetail; store: string; reload: () => void }) {
+function OrderDetails({ order, store, reload, heading }: { heading: React.RefObject<HTMLHeadingElement | null>; order: OrderDetail; store: string; reload: () => void }) {
   const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
   const payment = useCustomerResource(useCallback(signal => transfer ? Promise.resolve(undefined)
     : customerApi.payment(store, order.orderId, signal), [store, order.orderId, transfer]));
@@ -199,7 +224,7 @@ function OrderDetails({ order, store, reload }: { order: OrderDetail; store: str
   const step = waiting ? -1 : progressStep(visibleOrder.fulfillmentStatus);
   return <div className="customer-orders-details">
     <section className={`${panel} customer-orders-detail-summary`} aria-label="Order summary">
-      <h2 className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
+      <h2 ref={heading} tabIndex={-1} aria-live="polite" className="break-all text-xl font-semibold">Order #{order.orderId}</h2>
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
       {step >= 0 && <ol className="order-progress" aria-label="Order progress">
         {progressStates.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}

@@ -314,6 +314,39 @@ async function orderDetails() {
   const text = await page.evaluate('document.body.innerText');
   for (const value of Object.values(contact)) assert.ok(text.includes(value), 'shopper order detail shows ' + value);
   await shot('shopper-order-detail');
+  // Hold a completed response even if the browser aborts the original request.
+  for (const id of [18, 19]) orders.set('fixture-' + id, { ...orderById(17), orderId: id });
+  await go('/orders?store=demo-a');
+  await until("document.querySelectorAll('.customer-orders-row').length === 3", 'three orders');
+  await page.evaluate(`(() => {
+    const fetch = window.fetch.bind(window);
+    window.list = document.querySelector('.customer-orders-list');
+    window.fetch = async (...args) => {
+      const response = await fetch(...args);
+      if (!window.releaseOrder && new URL(response.url).pathname.endsWith('/orders/18')) {
+        const copy = new Response(await response.text(), { headers: response.headers });
+        await new Promise(resolve => window.releaseOrder = resolve);
+        return copy;
+      }
+      return response;
+    };
+  })()`);
+  const choose = index => click(`document.querySelectorAll('.customer-orders-row a')[${index}]`);
+  await choose(1);
+  await until("!!window.releaseOrder", 'second detail pending without navigation');
+  await choose(2);
+  const selected = id => `location.search.includes('order=${id}') && document.activeElement.tagName === 'H2' && document.activeElement.textContent === 'Order #${id}'`;
+  await until(selected(19), 'focus on last order');
+  await page.evaluate('window.releaseOrder()');
+  await sleep(100);
+  assert.ok(await page.evaluate(selected(19)), 'late response cannot replace last selection');
+  assert.ok(await page.evaluate("window.list.isConnected && document.querySelector('h1').textContent === 'My orders'"));
+  await page.evaluate('history.back()');
+  await until(selected(18), 'back to second order');
+  await page.evaluate('history.forward()');
+  await until(selected(19), 'forward to third order');
+  orders.delete('fixture-18');
+  orders.delete('fixture-19');
   await signOut();
   await go('/login');
   await submitSignIn('staff@example.invalid');
