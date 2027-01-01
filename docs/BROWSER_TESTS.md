@@ -4,7 +4,7 @@
 The regular suites intercept API traffic with fixtures: no real backend, account, mining run or cart write is involved.
 Any request that a fixture does not know lands in `unexpected`, and every test fails on a non-empty `unexpected`.
 
-`tests/customer-layout.live.browser.mjs` and `tests/f07-f11.live.browser.mjs` are separate **live** checks; they do not intercept API requests and are not included in the fixture runner below. See [the customer layout verification report](testing/CUSTOMER_LAYOUT_2026-11-28.md). The customer layout script is read-only by default; `--cart` requires explicit QA credentials/configuration through stdin and writes only the designated QA account's cart.
+`tests/customer-layout.live.browser.mjs` and `tests/f07-f11.live.browser.mjs` are separate **live** checks; they do not intercept API requests and are not included in the fixture runner below. The same holds for `customer-shelves`, `customer-shelves-review`, `personalisation`, `suggestion-refresh`, `customer-combo-price` and `customer-field-errors` (`*.live.browser.mjs`): they use the real backend with a disposable Team Demo Grocery and a fictional customer. The backend allows 30 session refreshes in 15 minutes for one address, so restart your disposable backend between long live runs. See [the customer layout verification report](testing/CUSTOMER_LAYOUT_2026-11-28.md). The customer layout script is read-only by default; `--cart` requires explicit QA credentials/configuration through stdin and writes only the designated QA account's cart.
 
 ## Run all of them on macOS
 
@@ -31,7 +31,7 @@ npx vite --port=3000 --host=127.0.0.1
 | `F05_TEST_CHROME` | `f05` |
 | `F06_TEST_CHROME` | `f06.browser`, `f06.browse`, `f06.complete`, `f06.expiry` |
 | `F07_TEST_CHROME` | `f07` |
-| `CUSTOMER_TEST_CHROME` | `customer-resume`, `customer-home`, `customer-product-image`, `customer-highlights`, `customer-cart-stability`, `store-directory`, `customer-integration`, `customer-language`, `customer-home-loading` |
+| `CUSTOMER_TEST_CHROME` | `customer-resume`, `customer-home`, `customer-product-image`, `customer-highlights`, `customer-cart-stability`, `store-directory`, `customer-integration`, `customer-language`, `customer-home-loading`, `customer-notifications` |
 | `LEGACY_TEST_CHROME` | `legacy-route` |
 
 **Origin.** The default is `http://127.0.0.1:3000`, except `f11`, which defaults to `3011`. Set `PASPM_TEST_ORIGIN=http://127.0.0.1:3000`
@@ -71,8 +71,11 @@ Each test prints a JSON result (`PASS …` or `FAIL` with `error`, `unexpected` 
 - The F02 product form always sends `imageUrl` and `description` (`null` when empty); the tests assert both keys.
 - Product images: an uploaded image has a **relative** URL (`/api/public/products/{id}/images/{file}`); the F02 form keeps it apart from the "Image URL" link field and sends it back unchanged on save. Tests that upload a file build a real PNG with `makePng()` from [`tests/image-fixtures.mjs`](../tests/image-fixtures.mjs) (Chrome's `createImageBitmap` rejects some hand-minimised PNGs that `<img>` still shows). `customer-product-image.browser.mjs` checks the storefront screens (home, Store list, product, cart) with relative, missing, external and absent images.
 
-- `customer-language.browser.mjs` opens every customer page in English and Vietnamese at 1280, 1440, 768, 390 and 320 px. It reports words of the other language, cut or overlapping text and sideways scroll. Then it checks the switch itself. Run it with `node --import tsx`; `--guest`, `--customer` and `--switch` run one part, and `PASPM_LANGUAGE_PICTURES=<folder>` saves a picture of every view. It reads the real DM Sans from Google Fonts when there is a network, and says which font it measured. All texts are in [`src/i18n/messages.ts`](../src/i18n/messages.ts).
+- `customer-language.browser.mjs` opens every customer page in English and Vietnamese at 1280, 1440, 768, 390 and 320 px. It reports words of the other language, cut or overlapping text and sideways scroll. Then it checks the switch itself. Run it with `node --import tsx`; `--guest`, `--customer` (with the bell open), `--switch` and `--return` run one part, and `PASPM_LANGUAGE_PICTURES=<folder>` saves a picture of every view. It reads the real DM Sans from Google Fonts when there is a network, and says which font it measured. All texts are in [`src/i18n/messages.ts`](../src/i18n/messages.ts).
 - `customer-home-loading.browser.mjs` checks the home of one Store in both languages at 1280, 768, 390 and 320 px: "View all" of sections with 8, 9 and 24 products and 4, 5 and 6 combos, page numbers of a Store with 1,560 products, requests of the chosen Store only, slow and failed catalogue pages, fast changes of Store and the movement while loading. `--sections`, `--pages` and `--loading` run one part, and `PASPM_HOME_PICTURES=<folder>` saves pictures.
+- `customer-notifications.browser.mjs` opens orders from the bell: another order chosen in the list shows its own payment, the list keeps its place, Back returns to the order of the notification, a second notification of the open order refreshes it, a refused background read uses no session refresh, and the reading stops on sign-out. It also measures the bell and its panel at 1280, 768, 390 and 320 px in both languages. `PASPM_NOTICE_PICTURES=<folder>` saves pictures.
+- `customer-combo-price.live.browser.mjs` adds each combo to an empty real cart and compares the subtotal with the price on the card, in the combo detail and in related combos. Its header lists the combos it needs.
+- `customer-field-errors.live.browser.mjs` proves both answers for single fields: the map of the pickup contact and the `VALIDATION_ERROR` list.
 
 ## Test stability notes
 
