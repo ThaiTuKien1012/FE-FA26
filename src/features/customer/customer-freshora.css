@@ -215,7 +215,7 @@
 
 /* Home banner: low enough that the first products show without scrolling. */
 .freshora-home .freshora-shell.freshora-hero{margin-top:20px;max-width:1280px}
-.freshora-hero-store{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);min-height:230px;background:var(--shop-tint);border-radius:20px;overflow:hidden}
+.freshora-hero-store{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);position:relative;min-height:230px;background:var(--shop-tint);border-radius:20px;overflow:hidden}
 .freshora-hero-copy{padding:26px 0 26px clamp(20px,3vw,40px);align-self:center;color:#14332c}
 .freshora-hero-eyebrow{font-size:14px;color:var(--shop-deep);font-weight:700}
 .freshora-home .freshora-hero h1{margin:4px 0 8px;font-size:clamp(26px,3vw,40px);color:#06494d;font-weight:700}
@@ -230,7 +230,7 @@
 .freshora-hero-art>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .freshora-hero-art>svg{padding:36px}
 @media(max-width:600px){
-  .freshora-hero-store{grid-template-columns:minmax(0,1fr) 28%;min-height:180px}
+  .freshora-hero-store{grid-template-columns:minmax(0,1fr) 28%;min-height:246px}
   .freshora-hero-copy{padding:18px 0 18px 16px}
   .freshora-hero-art>svg{padding:12px}
   .freshora-primary-button{padding-inline:12px}
@@ -261,3 +261,12 @@
 .customer-cart-problem button{display:inline-flex;flex:none;min-width:44px;min-height:44px;align-items:center;justify-content:center;border:0;background:transparent;color:inherit;font-size:14px;font-weight:700;text-decoration:underline}
 .freshora-home .customer-load-failed{font-size:14px;color:#6b5220}
 .freshora-home .customer-load-failed button{min-height:44px;min-width:44px}
+
+/* While the Store loads: the same place as the final introduction and category chips. */
+.freshora-hero[aria-busy=true] .freshora-hero-store>*{visibility:hidden}
+.freshora-hero[aria-busy=true] .freshora-hero-store::before{
+  content:"";position:absolute;inset:20% 44% 20% 4%;border-radius:14px;
+  background:linear-gradient(#06494d12 18%,transparent 18% 30%,#06494d12 30% 62%,transparent 62% 82%,#06494d12 82%);
+}
+.freshora-hero[aria-busy=true]::after{content:"";display:block;height:66px}
+.freshora-home:has(.freshora-hero[aria-busy=true])>.customer-footer{display:none}

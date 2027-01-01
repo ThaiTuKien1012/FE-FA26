@@ -121,6 +121,7 @@ async function fixture({ requestId, request }) {
   if (!url.pathname.startsWith('/api/')) return page.call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' })
   });
+  if (state.holdStores && url.pathname === '/api/storefront/stores') await state.holdStores;
   calls.push({ path: url.pathname, method: request.method, query: url.searchParams });
   if (request.method === 'POST' && /^\/api\/storefront\/[^/]+\/cart\/items$/.test(url.pathname)) {
     const ifMatch = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'if-match')?.[1];
@@ -201,8 +202,21 @@ try {
   const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
   const card = '#fm-products .fm-product';
   const ready = () => until(`!!document.querySelector('${card}')`, 'product card');
-  await openHome();
-  await ready();
+  // The introduction and the category chips keep their place while the Store loads, and no name is guessed.
+  const heroBottom = () => page.evaluate("document.querySelector('.freshora-hero').getBoundingClientRect().bottom");
+  for (const width of [390, 768, 1280, 1440]) {
+    let releaseStores;
+    state.holdStores = new Promise(resolve => { releaseStores = resolve; });
+    await openHome(width);
+    await until("!!document.querySelector('.freshora-hero')", 'Store pending');
+    assert.equal(await page.evaluate("document.querySelector('#home-title').textContent"), '', 'no Store name before the answer');
+    const loading = await heroBottom();
+    releaseStores();
+    state.holdStores = null;
+    await ready();
+    const loaded = await heroBottom();
+    assert.ok(Math.abs(loaded - loading) <= 8, `the introduction moves the page at ${width}: ${loading} -> ${loaded}`);
+  }
   for (const [selector, label] of [['.customer-header', 'header'], ['.customer-navigation', 'navigation bar'],
     ['.freshora-hero', 'introduction'], ['#fm-products', 'product section'],
     ['select[aria-label="Current store"]', 'Store choice'], ['.customer-footer', 'footer']]) {

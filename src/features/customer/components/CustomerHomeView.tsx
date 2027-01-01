@@ -266,7 +266,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         <h1>Store not found</h1><p>This store is not available.</p>
         <button type="button" className="customer-button" onClick={onHome}>See all stores</button>
       </div> : <>
-      <section className={`${containerClass} freshora-shell freshora-hero`} aria-labelledby="home-title">
+      <section className={`${containerClass} freshora-shell freshora-hero`} aria-busy={home.loading && !model} aria-labelledby="home-title">
         <div className="freshora-hero-store">
           <div className="freshora-hero-copy">
             {selectedStore?.industry && <span className="freshora-hero-eyebrow">{industries[selectedStore.industry]}</span>}
