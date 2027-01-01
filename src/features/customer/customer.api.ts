@@ -44,11 +44,11 @@ export function customerErrorText({ status, code }: { status: number | null; cod
 
 const longFields = new Set(['cartId', 'itemId', 'orderId', 'version', 'quoteId', 'cartVersion', 'refundId', 'eventId']);
 
-export function readInt64Json(body: string): unknown {
+export function readInt64Json(body: string, fields: ReadonlySet<string> = longFields): unknown {
   const parse = JSON.parse as (source: string, reviver: (key: string, value: unknown,
     context?: { source?: string }) => unknown) => unknown;
   return parse(body, (key, value, context) => {
-    if (!longFields.has(key) || value === null) return value;
+    if (!fields.has(key) || value === null) return value;
     const source = context?.source ?? (Number.isSafeInteger(value) ? String(value) : '');
     if (typeof value !== 'number' || !/^\d{1,19}$/.test(source) || BigInt(source) > 9223372036854775807n) {
       throw new Error('Response int64 cannot be represented safely');

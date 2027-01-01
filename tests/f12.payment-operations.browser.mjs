@@ -44,6 +44,7 @@ const has = value => waitFor(`document.body.innerText.includes(${JSON.stringify(
 const el = (selector, label) => `[...document.querySelectorAll(${JSON.stringify(selector)})].find(el=>el.getClientRects().length&&!el.disabled&&el.textContent.trim()===${JSON.stringify(label)})`;
 async function click(selector, label) { await waitFor(`Boolean(${el(selector, label)})`, label); await evaluate(`${el(selector, label)}.click()`); }
 async function fill(selector, value) {
+  await waitFor(`Boolean(document.querySelector(${JSON.stringify(selector)}))`, selector);
   await evaluate(`(()=>{const element=document.querySelector(${JSON.stringify(selector)});const prototype=element instanceof HTMLTextAreaElement?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;
     Object.getOwnPropertyDescriptor(prototype,'value').set.call(element,${JSON.stringify(value)});element.dispatchEvent(new Event('input',{bubbles:true}));})()`);
 }
@@ -53,7 +54,8 @@ async function fixture({ requestId, request }) {
   if (!url.pathname.startsWith('/api/')) return call('Fetch.continueRequest', { requestId });
   const path = url.pathname, method = request.method;
   let data = {}, status = 200;
-  if (path === '/api/auth/login') data = { accessToken: 'fixture', tokenType: 'Bearer', expiresIn: 3600, csrfToken: 'fixture' };
+  if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') data = { unreadCount: 0 };
+  else if (path === '/api/auth/login') data = { accessToken: 'fixture', tokenType: 'Bearer', expiresIn: 3600, csrfToken: 'fixture' };
   else if (path === '/api/auth/me') data = { userId: 1, storeId: state.role === 'STORE_ADMIN' ? 2 : null, name: 'Fixture Staff', email: 'staff@example.invalid', status: 'ACTIVE', roleCode: state.role, emailVerified: true };
   else if (path === '/api/storefront/stores') data = state.role === 'END_CUSTOMER'
     ? [{ storeSlug: 'qa-shop', name: 'Fixture Shop', iconUrl: null, bannerUrl: null }] : [];
@@ -133,6 +135,7 @@ try {
   await fill('textarea', 'Checked');
   await click('button', 'Confirm decision');
   await has('Decision recorded.');
+  await has('Event #17 · RESOLVED');
   await login('SYSTEM_ADMIN');
   await navigate('/payments/operations');
   await has('Events not assigned to a Store.');
@@ -141,6 +144,7 @@ try {
   await fill('textarea', 'Checked');
   await click('button', 'Confirm decision');
   await has('Decision recorded.');
+  await has('Event #18 · RESOLVED');
   await login('END_CUSTOMER');
   await navigate('/orders?store=qa-shop&order=17');
   await has('Payment status');

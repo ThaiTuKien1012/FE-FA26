@@ -12,6 +12,7 @@ import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder, statusText, transferState } from '../customerCheckout';
 import { useCustomerMoney } from '../customerMoney';
 import { customerOrderId, customerOrdersPath } from '../customerRoutes';
+import { returnToListIfMissing } from '../../notifications/notificationNavigation';
 import type { OrderDetail, OrderSummary, PaymentView } from '../customer.types';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
@@ -84,6 +85,9 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const orderId = rawId !== null ? customerOrderId(rawId) : wide ? history.data?.rows[0]?.orderId : null;
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
     ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
+  useEffect(() => {
+    if (order.error) returnToListIfMissing(order.error, customerOrdersPath(store));
+  }, [order.error, store]);
   // What a detail showed last, so that its row keeps it when another order is selected.
   // Status fields only, and for one shopper, Store and page.
   const scope = useMemo(() => ({ shopper: navigation.user?.id, store, page }), [navigation.user?.id, store, page]);
