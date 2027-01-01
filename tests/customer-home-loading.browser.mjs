@@ -332,7 +332,7 @@ async function loading() {
     wait = { '/api/storefront/stores': 500, [`/api/storefront/${slug}/home`]: 1100, [`/api/storefront/${slug}/category-shelves`]: 1100, [`/api/storefront/${slug}/products`]: 400 };
     await size(width, height); await openHome(slug); await sleep(200);
     const { total, moves } = await evaluate('window.__shift'); shifts[`${slug} ${width}`] = Number(total.toFixed(4));
-    check(total <= 0.01, `${slug} ${width}: layout shift ${total.toFixed(4)}: ${moves.join(' | ')}`);
+    check(total <= (width === 390 ? 0.004 : 0.01), `${slug} ${width}: layout shift ${total.toFixed(4)}: ${moves.join(' | ')}`);
   }
   wait = {}; process.stdout.write('Layout shift: ' + JSON.stringify(shifts) + '\n');
 }

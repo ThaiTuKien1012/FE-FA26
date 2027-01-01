@@ -270,7 +270,9 @@
   content:"";position:absolute;inset:20% 44% 20% 4%;border-radius:14px;
   background:linear-gradient(#06494d12 18%,transparent 18% 30%,#06494d12 30% 62%,transparent 62% 82%,#06494d12 82%);
 }
-.freshora-hero.is-waiting::after{content:"";display:block;height:66px}
+.freshora-hero.is-waiting::after{content:"";display:block;visibility:hidden;height:72px}
+/* A long Store name may take a second line. Nothing is shown below the introduction until the name is known, so nothing moves down. */
+.freshora-hero.is-loading+.customer-loading{visibility:hidden}
 .freshora-hero .is-reserved{visibility:hidden}
 /* The footer waits for the product list, which opens above it. */
 .freshora-home:has(.freshora-hero.is-opening)>.customer-footer{display:none}
