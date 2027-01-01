@@ -307,5 +307,6 @@ try {
   ws?.close();
   chrome.kill();
   await new Promise(resolve => chrome.exitCode !== null || chrome.signalCode ? resolve() : chrome.once('exit', resolve));
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
+  // Chrome's helper processes may still write for a moment.
+  for (let n = 0; n < 20; n++) try { rmSync(profile, { recursive: true, force: true }); break; } catch { await sleep(100); }
 }
