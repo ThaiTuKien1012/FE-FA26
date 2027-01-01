@@ -96,6 +96,7 @@ async function respond({ requestId, request }) {
     else body = { items: [product], page: 0, pageSize: Number(url.searchParams.get('pageSize')) || 20,
       totalElements: url.searchParams.get('pageSize') === '1' ? totals[slug] ?? 0 : 1 };
   }
+  if (request.method === 'GET' && url.pathname === '/api/notifications/unread-count') body = { unreadCount: 0 }; // the bell
   if (body === undefined) { unexpected.push(`${request.method} ${url.pathname}`); status = 500; body = { error: 'Unexpected fixture endpoint' }; }
   return page.call('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [
     { name: 'Content-Type', value: 'application/json' },

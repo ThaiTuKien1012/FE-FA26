@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { setTimeout as sleep } from 'node:timers/promises';
 import { waitForDevToolsPage } from './browser-devtools.mjs';
+import { makePng } from './image-fixtures.mjs';
 import { storefrontFixture } from './storefront.fixtures.ts';
 
 import { configView, snapshot, matrix } from './f03.fixtures.ts';
@@ -75,6 +76,9 @@ const campaign = { campaignId: 43, name: 'Weekend essentials', status: 'ACTIVE',
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
   const path = url.pathname, method = request.method;
+  // Without its picture the page tells the customer to transfer by hand.
+  if (request.url === 'https://example.invalid/qr') return call('Fetch.fulfillRequest', { requestId, responseCode: 200,
+    responseHeaders: [{ name: 'Content-Type', value: 'image/png' }], body: makePng(4, 4).toString('base64') });
   if (url.origin !== origin || path.startsWith('/videos/')) return call('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
   if (!path.startsWith('/api/')) return call('Fetch.continueRequest', { requestId });
   calls.push(method + ' ' + path + url.search);
@@ -517,7 +521,8 @@ try {
   const previousReads = calls.filter(c => c.endsWith('/17/payment')).length;
   await openRow(payment);
   await has('Waiting for payment');
-  assert.ok(await evaluate('!!' + qr));
+  // The list beside the order shows the same status, so its text does not mean the order is there.
+  await waitFor('!!' + qr, 'transfer details of the open order');
   assert.equal(await evaluate('location.search'), '?store=fixture-store&order=17');
   assert.equal(await evaluate("document.body.innerText.includes('Payment confirmed.')"), false);
   await waitFor(`performance.getEntriesByType('resource').filter(e=>e.name.endsWith('/17/payment')).length >= ${previousReads + 2}`, 'SePay polling');
