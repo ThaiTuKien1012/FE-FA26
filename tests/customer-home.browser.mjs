@@ -441,7 +441,7 @@ try {
   state.placements = false;
   checks.push('BANNER-only featured section, reused Store home read and Store-scoped product link');
 
-  // 4d. Cold-start highlights: three sections after the catalogue, a product only in the first section it belongs to.
+  // 4d. Cold-start highlights: three sections before the catalogue, a product only in the first section it belongs to.
   state.highlights = true;
   await openHome();
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
@@ -467,7 +467,7 @@ try {
   state.highlights = false;
   await openHome(); await ready();
   assert.equal(await page.evaluate('!document.querySelector("#fm-highlights,#shop-highlights")'), true, 'a home without the highlights field shows no section (missing means [])');
-  checks.push('Cold-start highlights: three sections after the catalogue, also from the old Store address, first-section deduplication, no discount labels, none when the field is missing');
+  checks.push('Cold-start highlights: three sections before the catalogue, also from the old Store address, first-section deduplication, no discount labels, none when the field is missing');
 
   // 5a. A narrow screen has no horizontal overflow.
   await openHome(390);

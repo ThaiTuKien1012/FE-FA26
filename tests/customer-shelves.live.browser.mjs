@@ -27,7 +27,11 @@ try {
     assert(expected.every(row => row.type === 'CATEGORY' && !('title' in row)));
     await page.goto(home, { waitUntil: 'networkidle' });
     assert.deepEqual(await rows.locator('h2').allTextContents(), expected.map(row => row.name));
-    assert(await rows.last().evaluate(el => el.nextElementSibling.id === 'fm-products'));
+    const order = await page.locator('[data-highlight], [data-category-shelf], #fm-products').evaluateAll(nodes =>
+      nodes.map(node => node.dataset.highlight ?? (node.id === 'fm-products' ? 'catalogue' : 'category')));
+    const highlights = (await (await page.request.get(api + '/home')).json()).highlights.map(row => row.key);
+    assert.deepEqual(order, [...highlights.filter(key => key !== 'NEW_ARRIVALS'), 'category', 'category', 'category',
+      ...highlights.filter(key => key === 'NEW_ARRIVALS'), 'catalogue']);
     const cards = first.locator('.fm-picture-button');
     assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
       expected[0].products.map(p => 'View ' + p.name));
