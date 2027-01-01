@@ -22,7 +22,7 @@
 .customer-combo-info li span{font-weight:700;white-space:nowrap}
 .customer-combo-info li small{flex-basis:100%;color:#ad373c}
 .customer-combo-total{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin-top:26px;font-size:13px;color:#51655e}
-.customer-combo-total strong{color:#06494d;font-size:28px}
+.customer-combo-total strong{ white-space:nowrap;color:#06494d;font-size:28px}
 .customer-combo-stock{font-size:12px;color:#2f674c;margin:10px 0 24px}
 .customer-combo-cart-reload{display:flex;align-items:center;flex-wrap:wrap;gap:9px;margin-bottom:14px;padding:11px 12px;border:1px solid #e8d9b9;border-radius:10px;background:#fffaf0;color:#6b552d;font-size:12px}
 .customer-combo-cart-reload>svg{flex:none}.customer-combo-cart-reload>span{flex:1}.customer-combo-cart-reload>button{color:#0b6158;font-weight:750;text-decoration:underline}

@@ -157,7 +157,7 @@ it('the panel and the bell follow the language of a customer page; a staff page 
     children: createElement(InboxPanel, { controller, id: 'panel', user: account(role), trigger: { current: null } }) }));
   const vietnamese = page(true, 'END_CUSTOMER');
   expect(vietnamese).toContain('lang="vi"');
-  for (const text of ['Thông báo', 'Tất cả', 'Chưa đọc', 'Đánh dấu tất cả đã đọc', 'Sẵn sàng để nhận', 'Trước', 'Sau', 'Thử lại']) expect(vietnamese).toContain(text);
+  for (const text of ['Thông báo', 'Tất cả', 'Chưa đọc', 'Đã đọc tất cả', 'Sẵn sàng để nhận', 'Trước', 'Sau', 'Thử lại']) expect(vietnamese).toContain(text);
   for (const text of ['Notification', 'Unread', 'Mark', 'Ready', 'Next', 'Previous', 'Unable']) expect(vietnamese).not.toContain(text);
   const staff = page(false, 'STORE_ADMIN');
   expect(staff).toContain('lang="en"');

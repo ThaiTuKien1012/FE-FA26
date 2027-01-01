@@ -84,7 +84,7 @@ async function connect(url) {
     if (path.endsWith('/products')) peak = Math.max(peak, ++open);
     await sleep(wait[key] ?? wait[path] ?? 5);
     if (path.endsWith('/products')) open--;
-    const [status, body] = broken[key] ?? answer(path, url, request) ?? [];
+    const [status, body] = broken[key] ?? answer(path, url, request) ?? (path === '/api/notifications/unread-count' ? [200, { unreadCount: 0 }] : []);
     if (!status) unexpected.push(request.method + ' ' + path);
     return call('Fetch.fulfillRequest', { requestId, responseCode: status ?? 500, responseHeaders: [{ name: 'Content-Type', value: 'application/json' },
       ...(path.startsWith('/api/auth/') ? [{ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-csrf; Path=/; SameSite=Lax' }] : [])], body: Buffer.from(JSON.stringify(body ?? {})).toString('base64') });

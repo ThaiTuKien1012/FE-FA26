@@ -61,7 +61,7 @@ export const messages = {
   'notice.all': ['All', 'Tất cả'],
   'notice.unread': ['Unread', 'Chưa đọc'],
   'notice.unreadMark': ['Unread. ', 'Chưa đọc. '],
-  'notice.markAll': ['Mark all as read', 'Đánh dấu tất cả đã đọc'],
+  'notice.markAll': ['Mark all as read', 'Đã đọc tất cả'],
   'notice.mark': ['Mark as read', 'Đánh dấu đã đọc'],
   'notice.markNamed': ['Mark as read: {title}', 'Đánh dấu đã đọc: {title}'],
   'notice.markFailed': ['Unable to mark as read. Please try again.', 'Chưa đánh dấu được. Bạn hãy thử lại.'],

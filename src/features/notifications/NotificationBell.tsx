@@ -128,7 +128,7 @@ export function InboxPanel({ controller, user, id, trigger }: {
             const active = unreadOnly === Boolean(index);
             return <button type="button" key={label} aria-pressed={active} disabled={writing}
               onClick={() => { if (!active) controller.show(!unreadOnly); }}
-              className={`h-11 min-w-9 border-b-2 text-sm font-semibold focus-visible:outline-2 ${active ? 'border-[#286349] text-[#20513e]' : 'border-transparent text-[#63736c] hover:text-[#20513e]'}`}>{t(label)}</button>;
+              className={`h-11 min-w-9 whitespace-nowrap border-b-2 text-sm font-semibold focus-visible:outline-2 ${active ? 'border-[#286349] text-[#20513e]' : 'border-transparent text-[#63736c] hover:text-[#20513e]'}`}>{t(label)}</button>;
           })}
         </div>
         <button type="button" className={`${button} -mr-1 min-h-10 px-1`} disabled={writing || count === 0 || count === null}

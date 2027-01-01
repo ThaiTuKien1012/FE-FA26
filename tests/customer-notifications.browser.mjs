@@ -225,7 +225,7 @@ try {
   })()`;
   const view = `(() => { const el = document.querySelector('${panel}'), box = el.getBoundingClientRect();
     const cut = [...el.querySelectorAll('button, h2, p, time, span')].filter(one => one.scrollWidth > one.clientWidth + 1 && one.clientWidth > 1 && getComputedStyle(one).display !== 'inline').map(one => one.innerText);
-    const wrapped = [...el.querySelectorAll('button')].filter(one => !one.closest('li') && one.getBoundingClientRect().height > 46).map(one => one.innerText);
+    const wrapped = [...el.querySelectorAll('button')].filter(one => !one.closest('li') && (range => { range.selectNodeContents(one); return new Set([...range.getClientRects()].filter(line => line.width > 20).map(line => Math.round(line.top))).size > 1; })(document.createRange())).map(one => one.innerText);
     return { inside: box.left >= 0 && box.top >= 0 && box.right <= innerWidth && box.bottom <= innerHeight, cut, wrapped, lang: el.lang, text: el.innerText, labels: [...el.querySelectorAll('[aria-label]')].map(one => one.ariaLabel).join('|'), foreign: [...el.querySelectorAll('li [lang="en"]')].map(one => one.innerText) }; })()`;
   const english = /[\p{L}]*(Notification|Unread|Mark|Order|Ready|Payment|ago|Yesterday|Previous|Next|Close)[\p{L}]*/u;
   for (const code of ['en', 'vi']) for (const [width, height] of [[1280, 800], [768, 1000], [390, 800], [320, 568]]) for (const path of ['/customer-home?store=demo-a', '/orders?store=demo-a']) {
@@ -242,7 +242,7 @@ try {
     const seen = await run(view);
     assert.deepEqual({ inside: seen.inside, cut: seen.cut, wrapped: seen.wrapped, lang: seen.lang }, { inside: true, cut: [], wrapped: [], lang: code }, label);
     if (code === 'vi') {
-      for (const word of ['Thông báo', 'Tất cả', 'Chưa đọc', 'Đánh dấu tất cả đã đọc', 'Cần thanh toán', 'Bạn hãy thanh toán đơn hàng #40.', 'phút trước', '20/12/2026']) assert.ok(seen.text.includes(word), label + ': ' + word);
+      for (const word of ['Thông báo', 'Tất cả', 'Chưa đọc', 'Đã đọc tất cả', 'Cần thanh toán', 'Bạn hãy thanh toán đơn hàng #40.', 'phút trước', '20/12/2026']) assert.ok(seen.text.includes(word), label + ': ' + word);
       assert.deepEqual(seen.foreign, ['A new kind of news', 'The store sent news on 20/12/2026.']);
       const rest = (seen.text + seen.labels).replaceAll('A new kind of news', '').replaceAll('The store sent news on 20/12/2026.', '');
       assert.equal(english.exec(rest)?.[0], undefined, label);
