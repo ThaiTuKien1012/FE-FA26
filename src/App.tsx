@@ -69,7 +69,8 @@ const StoreManagementView = lazy(() => import('./features/storeManagement/StoreM
   .then(module => ({ default: module.StoreManagementView })));
 
 export default function App() {
-  // Reopen notification targets even when only their query (or the same order's status) changed.
+  // Reopen staff targets of a notification even when only their query (or the same order's status) changed.
+  // The customer orders page reads this mark itself, so that its list stays.
   const [inboxEntry, setInboxEntry] = useState(() => window.history.state?.fromNotification ?? '');
   const [registeredEmail, setRegisteredEmail] = useState('');
   const [currentUser, setCurrentUser] = useState<AuthUser | null>(() => authService.getCurrentUser());
@@ -391,7 +392,7 @@ export default function App() {
 
   if (publicScreens.includes(currentScreen) && (!currentUser || currentUser.role === 'End-Customer')) {
     if (currentScreen === 'customer-orders') {
-      return customerPage(<CustomerOrdersView key={inboxEntry} {...customerNavigation} storeSlug={customerStoreSlug}
+      return customerPage(<CustomerOrdersView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
         resumedOrderId={window.location.pathname === '/login' ? customerResume?.orderId : null} />);
     }
     if (currentScreen === 'customer-cart') {
