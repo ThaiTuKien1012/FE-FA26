@@ -4,7 +4,7 @@ import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
-import { ArrowLeft, ArrowRight, Package, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Check, Package, ShoppingBag } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
 import { canCancelOrder, transferState } from '../customerCheckout';
@@ -33,7 +33,7 @@ function OrderStatuses({ order }: { order: OrderSummary }) {
   const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
   const pickup = !transfer && order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
   return <>
-    <div><dt className={muted}>Order status</dt><dd className="font-semibold">{pickup ? 'Awaiting pickup' : statusLabel(order.fulfillmentStatus)}</dd></div>
+    <div><dt className={muted}>Order status</dt><dd className="font-semibold" data-order-status={order.fulfillmentStatus}>{pickup ? 'Awaiting pickup' : statusLabel(order.fulfillmentStatus)}</dd></div>
     <div><dt className={muted}>Payment</dt><dd className="font-semibold">{transfer ? `SePay · ${statusLabel(order.paymentStatus)}` : pickup ? 'Pay at pickup' : statusLabel(order.paymentStatus)}</dd></div>
   </>;
 }
@@ -121,6 +121,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />All orders</a>
       </div>}
       <h1 className="customer-orders-title">{showList ? 'My orders' : 'Order details'}</h1>
+      {selectedStore && <p className="orders-store-name">{selectedStore.name}</p>}
       {!customer ? <section className={`${panel} grid justify-items-center gap-4 py-12 text-center`}>
         <Package size={36} className="text-[#06494d]" aria-hidden="true" />
         <h2 className="text-xl font-semibold">Sign in to view your orders</h2>
@@ -264,7 +265,9 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
       <time className={muted} dateTime={order.createdAt}>{formatDateTime(order.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time>
       {step >= 0 && <ol className="order-progress" aria-label="Order progress">
         {progressStates.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}
-          className={index <= step ? 'reached' : undefined}>{statusLabel(state)}</li>)}
+          className={index <= step ? 'reached' : undefined}>
+          {index <= step && <Check size={14} strokeWidth={3} aria-hidden="true" />}{statusLabel(state)}
+        </li>)}
       </ol>}
       {!waiting && <dl className="customer-orders-detail-stats">
         <OrderStatuses order={visibleOrder} />

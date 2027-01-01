@@ -138,6 +138,40 @@ async function comboHeading() {
   }
 }
 
+async function orderPage() {
+  const list = `[...document.querySelectorAll('.customer-orders-list, .customer-orders-history')].find(box => box.scrollHeight > box.clientHeight + 1)`;
+  for (const [width, height] of [[900, 680], [1024, 680], [1280, 680], [1440, 780]]) {
+    await size(width, height);
+    await go('/orders?store=demo-a', 'document.querySelectorAll(".customer-orders-row").length === 20 && !!document.querySelector(".customer-orders-details")');
+    const cards = () => evaluate(`(() => { const box = ${list}.getBoundingClientRect(); return [...document.querySelectorAll('.customer-orders-row')].map(row => row.getBoundingClientRect())
+      .filter(row => row.bottom > box.top + 1 && row.top < box.bottom - 1).map(row => ({ cut: row.top < box.top - 0.5 || row.bottom > box.bottom + 0.5, onScreen: row.bottom <= innerHeight })); })()`);
+    const first = await cards();
+    check(first.filter(row => !row.cut && row.onScreen).length >= (width < 1200 ? 3 : 4), `${first.filter(row => !row.cut && row.onScreen).length} whole orders on screen at ${width}x${height}, card heights ${await evaluate("[...new Set([...document.querySelectorAll(\".customer-orders-row\")].map(row => Math.round(row.getBoundingClientRect().height)))].join()")}`);
+    for (const to of [0, 150, 777, 99999]) {
+      await evaluate(`${list}.scrollTo({ top: ${to}, behavior: 'instant' })`);
+      await sleep(200);
+      check((await cards()).every(row => !row.cut), `no cut order card at ${width}x${height} after scrolling to ${to}`);
+    }
+  }
+  const labels = await evaluate(`[...document.querySelectorAll('.customer-orders-row-status > div:first-child dd')].slice(0, 7).map(label => label.innerText.trim())`);
+  assert.deepEqual(labels, ['Awaiting pickup', 'Confirmed', 'Preparing', 'Ready', 'Completed', 'Cancelled', 'Expired'], 'the present words');
+  const colours = [];
+  for (let n = 0; n < 7; n++) {
+    const label = `document.querySelectorAll('.customer-orders-row-status > div:first-child dd')[${n}]`;
+    const ratio = await contrast(label);
+    check(ratio >= 4.5, `${labels[n]} label: ${ratio}`);
+    colours.push(await evaluate(`getComputedStyle(${label}).backgroundColor`));
+  }
+  const [waiting, confirmed, preparing, ready, completed, cancelled, expired] = colours;
+  check(new Set([waiting, confirmed, ready, cancelled]).size === 4 && !colours.includes('rgba(0, 0, 0, 0)') && confirmed === preparing && ready === completed && cancelled === expired,
+    `one label colour per kind of status: ${colours.join(' ')}`);
+  check(await evaluate('getComputedStyle(document.querySelector("h1")).color') === 'rgb(6, 73, 77)', 'title colour');
+  check(await evaluate('document.querySelector("h1").nextElementSibling?.innerText') === 'Grove Market', 'Store name under the title');
+  await go('/orders?store=demo-a&order=37', 'document.querySelectorAll(".order-progress li").length === 4');
+  const ticks = await evaluate('[...document.querySelectorAll(".order-progress li")].map(step => step.querySelectorAll("svg[aria-hidden=true]").length)');
+  check(JSON.stringify(ticks) === '[1,1,1,0]', `ticks for a ready order: ${ticks}`);
+}
+
 try {
   const pageUrl = await waitForDevToolsPage(profile);
   ws = new WebSocket(pageUrl);
@@ -159,6 +193,7 @@ try {
     Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); }
     document.querySelector('#identifier').closest('form').requestSubmit(); })()`);
   await until('!!document.querySelector("[aria-label=\\"Account menu\\"]")', 'signed in');
+  await orderPage();
   assert.deepEqual(failures, []);
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
