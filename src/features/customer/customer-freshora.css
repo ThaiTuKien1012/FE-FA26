@@ -230,8 +230,10 @@
 .freshora-hero-art>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .freshora-hero-art>svg{padding:36px}
 @media(max-width:600px){
-  .freshora-hero-store{grid-template-columns:minmax(0,1fr) 28%;min-height:246px}
-  .freshora-hero-copy{padding:18px 0 18px 16px}
+  /* The picture takes its own row in the shape of a Store banner (8:3), so a wide banner is large and whole. */
+  .freshora-hero-store{grid-template-columns:minmax(0,1fr);min-height:0}
+  .freshora-hero-art{order:-1;aspect-ratio:8/3}
+  .freshora-hero-copy{min-height:212px;padding:16px;align-self:start}
   .freshora-hero-art>svg{padding:12px}
   .freshora-primary-button{padding-inline:12px}
 }

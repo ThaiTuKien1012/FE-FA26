@@ -40,16 +40,20 @@ const states = ['PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'READY', 'COMPLETED
 const order = n => ({ orderId: 40 - n, version: 1, paymentMethod: 'PAY_AT_PICKUP', fulfillmentStatus: states[n % 7], paymentStatus: states[n % 7] === 'COMPLETED' ? 'PAID' : 'UNPAID',
   totalAmount: 42000, createdAt: '2026-12-30T03:00:00Z', expiresAt: new Date(Date.now() + 900_000).toISOString() });
 let storesStatus = 200, storeRows = [store], cartCount = 1;
-let detail = null; // `detail` replaces the answers about one order.
+let homeDelay = 0, detail = null; // `detail` replaces the answers about one order.
+const bannerPath = '/fixture-banner.svg'; // 1600 x 600, like the banners Stores upload.
+const banner = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#2b7a5b"/></svg>';
 const cart = () => ({ cartId: 1, store, version: 1, currency: 'VND', updatedAt: null, savings: 4200, subtotal: cartCount * 42000 - 4200,
   items: Array.from({ length: cartCount }, (_, n) => ({ itemId: n + 1, productId: 11 + n, name: 'Product ' + (n + 1), imageUrl: null, unit: 'loaf', quantity: 1,
     unitPrice: 42000, discountAmount: n ? 0 : 4200, lineTotal: n ? 42000 : 37800, state: 'AVAILABLE' })) });
 
 async function respond({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname, prefix = '/api/storefront/demo-a';
+  if (path === bannerPath) return call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }], body: Buffer.from(banner).toString('base64') });
   if (!path.startsWith('/api/')) return call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }) });
   let status = 200, body;
+  if (path === prefix + '/home' && homeDelay) await sleep(homeDelay);
   if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (path === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   else if (path === '/api/storefront/stores') { status = storesStatus; body = status === 200 ? storeRows : { error: 'down' }; }
@@ -125,6 +129,29 @@ async function noOpenStore() {
     const shown = await evaluate(`({ states: document.querySelectorAll('#fm-main .customer-empty-state').length,
       sections: document.querySelectorAll('#fm-main section').length, height: Math.round(document.querySelector('#fm-main').getBoundingClientRect().height) })`);
     check(shown.states === 1 && !shown.sections && shown.height <= 360, `a Store link with no open Store at ${width}: ${JSON.stringify(shown)}`);
+  }
+  storeRows = [store];
+}
+
+/** A wide banner is shown whole and large on a phone, and loading keeps the place of the whole introduction. */
+async function phoneBanner() {
+  const hero = () => evaluate(`(() => { const box = document.querySelector('.freshora-hero'), image = box.querySelector('img'), button = box.querySelector('.freshora-primary-button').getBoundingClientRect(),
+    title = box.querySelector('h1'), r = image?.getBoundingClientRect(), scale = r ? Math.min(r.width / image.naturalWidth, r.height / image.naturalHeight) : 0;
+    return { bottom: Math.round(box.getBoundingClientRect().bottom), wide: Math.round(image?.naturalWidth * scale), high: Math.round(image?.naturalHeight * scale),
+      apart: !r || r.bottom <= title.getBoundingClientRect().top + 1 || r.left >= button.right, name: title.innerText, title: title.scrollWidth <= title.clientWidth,
+      button: button.height >= 44 && button.right <= innerWidth && button.bottom <= innerHeight }; })()`);
+  for (const bannerUrl of [bannerPath, null]) for (const width of [320, 390, 600]) {
+    storeRows = [{ ...store, bannerUrl }];
+    await size(width, 844);
+    homeDelay = 700;
+    await go('/customer-home?store=demo-a', '!!document.querySelector(".freshora-hero[aria-busy=true]")');
+    const loading = await hero();
+    await until('document.querySelector(".freshora-hero")?.getAttribute("aria-busy") === "false" && document.querySelector(".freshora-hero img")?.naturalWidth > 0', 'home with a banner');
+    homeDelay = 0;
+    await sleep(150);
+    const loaded = await hero();
+    check(Math.abs(loaded.bottom - loading.bottom) <= 2, `introduction moved at ${width}: ${loading.bottom} to ${loaded.bottom}`);
+    check(loaded.apart && loaded.title && loaded.button && loaded.name === 'Grove Market' && (!bannerUrl || loaded.wide >= (width - 40) * .9), `banner at ${width}: ${JSON.stringify(loaded)}`);
   }
   storeRows = [store];
 }
@@ -270,6 +297,7 @@ try {
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await homeWithoutStore();
   await noOpenStore();
+  await phoneBanner();
   await homeContrast();
   await comboHeading();
   await description();
