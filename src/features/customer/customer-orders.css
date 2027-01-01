@@ -104,6 +104,12 @@
 .customer-orders-row-status :is([data-order-status=CANCELLED],[data-order-status=EXPIRED]){background:#fce7e5;color:#8b2834}
 .order-progress .reached svg{position:absolute;z-index:2;top:3px;left:calc(50% - 7px);color:#fff}
 
+/* Very narrow: the status takes the whole width, below the link, so no text is cut in either language. */
+@media(max-width:380px){
+  .orders-workspace .customer-orders-row{grid-template-areas:"id total" "time view" "status status"}
+  .customer-orders-row-status dd{white-space:normal}
+}
+
 /* The list scrolls next to the order. It shows whole cards only, so no border is cut. */
 @media(min-width:900px){
   .orders-workspace .customer-orders-list{--step:112px;max-height:440px;overflow-y:auto;scrollbar-gutter:stable;scroll-snap-type:y mandatory}
