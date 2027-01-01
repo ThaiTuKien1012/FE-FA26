@@ -104,6 +104,19 @@ async function homeWithoutStore() {
   }
 }
 
+async function comboHeading() {
+  for (const width of [320, 360, 375, 390, 430]) {
+    await size(width, 844);
+    await go('/storefront?store=demo-a&bundle=1', '!!document.querySelector(".customer-combo-more-heading > button")');
+    for (const longer of [false, true]) {
+      if (longer) await evaluate(`(() => { const grow = (selector, text) => document.querySelector(selector).firstChild.data = text;
+        grow('.customer-combo-more-heading > button', 'Explore this store now '); grow('#customer-combo-more-title', 'More combos you can buy from this store'); })()`);
+      const over = await evaluate('document.documentElement.scrollWidth') - width; // A phone's innerWidth grows with wide content.
+      check(over <= 0, `combo page ${longer ? 'with longer texts ' : ''}at ${width}: ${over}px too wide`);
+    }
+  }
+}
+
 try {
   const pageUrl = await waitForDevToolsPage(profile);
   ws = new WebSocket(pageUrl);
@@ -117,6 +130,7 @@ try {
   await call('Page.enable'); await call('Runtime.enable');
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await homeWithoutStore();
+  await comboHeading();
   await size(1280, 680);
   await go('/login?returnStore=demo-a&returnHome=1', '!!document.querySelector("#identifier")');
   await evaluate(`(() => { for (const [id, value] of [['identifier', 'fixture@example.invalid'], ['passcode', 'Fixture-password-2026!']]) { const input = document.getElementById(id);

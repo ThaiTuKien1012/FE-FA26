@@ -45,3 +45,6 @@
 .customer-combo-detail .customer-combo-heading{margin-bottom:24px;color:#06494d}
 .customer-combo-detail .customer-combo-heading h1{font-size:clamp(26px,3vw,36px)}
 .customer-combo-detail .customer-combo-heading p,.customer-combo-detail .customer-combo-more-heading span{color:#51655e}
+
+.customer-combo-more-heading{flex-wrap:wrap;row-gap:8px}
+.customer-combo-more-heading>button{max-width:100%;white-space:normal;text-align:left}
