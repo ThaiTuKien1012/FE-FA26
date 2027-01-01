@@ -1,6 +1,7 @@
 import { OtpInput, PasswordRequirements } from './AuthFlowFields';
 import { AuthFlowLayout, AuthFlowFeedback } from './AuthFlowLayout';
-import { authCopy } from '../authMessages';
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { PlainKey } from '../../../i18n/translate';
 import { useAuthFields } from './AuthFormFeedback';
 import React, { useState, useEffect, useCallback } from 'react';
 import { Mail, ShieldCheck, Lock, Eye, EyeOff, RotateCw } from 'lucide-react';
@@ -12,11 +13,14 @@ interface RegisterViewProps {
   onNavigateHome: () => void;
 }
 
+const STEPS: PlainKey[] = ['auth.emailAddress', 'register.stepVerify', 'register.stepSetup'];
+
 export const RegisterView: React.FC<RegisterViewProps> = ({
   onRegistrationComplete,
   onNavigateLogin, onNavigateHome
 }) => {
   // Step 1: Email Request, Step 2: OTP Verification, Step 3: Name & Password Setup
+  const t = useTranslate();
   const fields = useAuthFields();
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [completed, setCompleted] = useState(false);
@@ -32,8 +36,8 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
   // States
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<PlainKey | null>(null);
+  const [successNotice, setSuccessNotice] = useState<PlainKey | null>(null);
 
   // Resend OTP countdown
   const [resendCooldown, setResendCooldown] = useState(0);
@@ -62,7 +66,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setSuccessNotice(null);
 
     if (!email.trim() || !email.includes('@')) {
-      fields.setError('reg-email', authCopy.email);
+      fields.setError('reg-email', 'auth.email');
       return;
     }
 
@@ -70,16 +74,16 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     try {
       const res = await authService.requestRegistration(email);
       if (res.continueToCode) {
-        setSuccessNotice(res.message);
+        setSuccessNotice(res.code);
         setOtp('');
         setVerificationToken('');
         setStep(2);
         setResendCooldown(60); // 60s cooldown according to backend otp-cooldown-seconds
       } else {
-        setErrorMessage(res.message);
+        setErrorMessage(res.code);
       }
     } catch {
-      setErrorMessage('Unable to send the verification request. Please try again.');
+      setErrorMessage('register.sendFailed');
     } finally {
       setIsLoading(false);
     }
@@ -92,7 +96,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setSuccessNotice(null);
 
     if (otp.trim().length !== 6) {
-      fields.setError('reg-otp', authCopy.otpFormat);
+      fields.setError('reg-otp', 'auth.otpFormat');
       return;
     }
 
@@ -101,13 +105,13 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       const res = await authService.verifyOtp(email, otp);
       if (res.success) {
         setVerificationToken(res.verificationToken ?? '');
-        setSuccessNotice('Email verified. Complete your account.');
+        setSuccessNotice('register.verified');
         setStep(3);
       } else {
-        setErrorMessage(res.message);
+        setErrorMessage(res.code);
       }
     } catch {
-      setErrorMessage('Unable to verify the code.');
+      setErrorMessage('register.verifyFailed');
     } finally {
       setIsLoading(false);
     }
@@ -122,13 +126,13 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
       // Not /otp/resend: it sends nothing when an earlier code of an unfinished registration was already accepted.
       const res = await authService.requestRegistration(email);
       if (res.continueToCode) {
-        setSuccessNotice(res.success ? 'A new verification code has been sent to your email.' : res.message);
+        setSuccessNotice(res.success ? 'register.resent' : res.code);
         setResendCooldown(60);
       } else {
-        setErrorMessage(res.message);
+        setErrorMessage(res.code);
       }
     } catch {
-      setErrorMessage('Unable to resend the verification code.');
+      setErrorMessage('register.resendFailed');
     } finally {
       setIsLoading(false);
     }
@@ -141,17 +145,17 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
     setSuccessNotice(null);
 
     if (!fullName.trim()) {
-      fields.setError('reg-name', authCopy.required);
+      fields.setError('reg-name', 'auth.required');
       return;
     }
 
     if (!isPasswordValid) {
-      fields.setError('reg-password', 'Use at least 12 characters, including uppercase, lowercase and a digit.');
+      fields.setError('reg-password', 'auth.passwordRules');
       return;
     }
 
     if (!isPasswordMatch) {
-      fields.setError('reg-confirm', authCopy.passwordMismatch);
+      fields.setError('reg-confirm', 'auth.passwordMismatch');
       return;
     }
 
@@ -174,36 +178,36 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
         setVerificationToken('');
         setOtp('');
         setStep(2);
-        setErrorMessage(res.message);
+        setErrorMessage(res.code);
       } else {
-        setErrorMessage(res.message);
+        setErrorMessage(res.code);
       }
     } catch {
-      setErrorMessage('Unable to complete registration.');
+      setErrorMessage('register.completeFailed');
     } finally {
       setIsLoading(false);
     }
   };
 
   const dismissFeedback = useCallback(() => { setErrorMessage(null); setSuccessNotice(null); }, []);
-  if (completed) return <AuthFlowLayout busy={isLoading} title="Account created" subtitle="You're ready to sign in with your new account." steps={['Email address', 'Verification', 'Account setup']} step={3} completedThrough={3} onNavigateLogin={() => onRegistrationComplete(email)} onNavigateHome={onNavigateHome}>
+  if (completed) return <AuthFlowLayout busy={isLoading} title="register.doneTitle" subtitle="register.doneSubtitle" steps={STEPS} step={3} completedThrough={3} onNavigateLogin={() => onRegistrationComplete(email)} onNavigateHome={onNavigateHome}>
     <div className="space-y-5">
       <div role="status" className="rounded-xl bg-emerald-50 p-4 text-emerald-800">
         <ShieldCheck size={28} aria-hidden="true" className="mb-2" />
-        <p>Your account has been created successfully.</p>
+        <p>{t('register.done')}</p>
         <p className="mt-1 break-all font-semibold">{email}</p>
       </div>
-      <button type="button" onClick={() => onRegistrationComplete(email)} className="login-button login-primary">Back to sign in</button>
+      <button type="button" onClick={() => onRegistrationComplete(email)} className="login-button login-primary">{t('auth.backToSignIn')}</button>
     </div>
   </AuthFlowLayout>;
-  return <AuthFlowLayout busy={isLoading} title={step===1?'Create your account':step===2?'Verify your email':'Complete your account'} subtitle={step===1?'Enter your email to get started.':step===2?'Enter your verification code.':'Enter your name and choose a password.'} steps={['Email address','Verification','Account setup']} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
-<AuthFlowFeedback errorTitle="Registration unavailable" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
+  return <AuthFlowLayout busy={isLoading} title={`register.title${step}`} subtitle={`register.subtitle${step}`} steps={STEPS} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
+<AuthFlowFeedback errorTitle="register.failedTitle" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
               {/* STEP 1: Email Form */}
               {step === 1 && (
                 <form {...fields.form} onSubmit={handleRequestOtp} className="space-y-3">
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1.5" htmlFor="reg-email">
-                      Email address
+                      {t('auth.emailAddress')}
                     </label>
                     <div className="relative">
                       <Mail className="w-5 h-5 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -219,7 +223,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     </div>
                     {fields.message('reg-email')}
                     <p className="text-[11px] text-[#6D7974] mt-1.5">
-                      Use an email address you can access.
+                      {t('register.emailHint')}
                     </p>
                   </div>
 
@@ -232,7 +236,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>Send verification code</span>
+                        <span>{t('auth.sendCode')}</span>
 
                       </>
                     )}
@@ -248,12 +252,12 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         onClick={() => setStep(1)}
                         className="text-xs text-emerald-700 hover:underline font-semibold cursor-pointer"
                       >
-                        Change email
+                        {t('auth.changeEmail')}
                       </button></div>
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="block text-xs font-semibold text-[#191C1B]" htmlFor="reg-otp">
-                        Verification code (6 digits)
+                        {t('register.codeLabel')}
                       </label>
 
                     </div>
@@ -271,7 +275,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                     </div>
                     {fields.message('reg-otp')}
                     <div className="flex items-center justify-between mt-2 text-xs">
-                        <span className="text-slate-500">Didn’t receive the code?</span>
+                        <span className="text-slate-500">{t('register.noCode')}</span>
                       <button
                         type="button"
                         onClick={handleResendOtp}
@@ -279,7 +283,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         className="font-semibold text-emerald-700 hover:text-emerald-800 disabled:opacity-40 disabled:cursor-not-allowed flex items-center gap-1 cursor-pointer"
                       >
                         <RotateCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-                        <span>{resendCooldown > 0 ? `Resend in ${resendCooldown}s` : 'Resend code'}</span>
+                        <span>{resendCooldown > 0 ? t('register.resendIn', { seconds: resendCooldown }) : t('auth.resendCode')}</span>
                       </button>
                     </div>
                   </div>
@@ -293,7 +297,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>Verify code</span>
+                        <span>{t('register.verifyCode')}</span>
 
                       </>
                     )}
@@ -306,14 +310,14 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                 <form {...fields.form} onSubmit={handleComplete} className="space-y-3.5">
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1">
-                      Full name
+                      {t('contact.fullName')}
                     </label>
                     <input id="reg-name" {...fields.input('reg-name')}
                       type="text"
                       required
                       value={fullName}
                       onChange={(e) => setFullName(e.target.value)}
-                      placeholder="John Doe"
+                      placeholder={t('register.namePlaceholder')}
                       className="w-full h-10 px-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium login-input"
                     />
                     {fields.message('reg-name')}
@@ -321,7 +325,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1">
-                      Password (minimum 12 characters)
+                      {t('register.passwordLabel')}
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -348,7 +352,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
 
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1">
-                      Confirm password
+                      {t('auth.confirmPassword')}
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -357,14 +361,14 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                         required
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Re-enter your password"
+                        placeholder={t('auth.reenter')}
                         className="w-full h-10 pl-9 pr-3.5 text-sm bg-white text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#E1D8D6] focus:border-[#1E3A2F] focus:ring-1 focus:ring-[#1E3A2F] outline-hidden font-medium login-input"
                       />
                     </div>
                     {fields.message('reg-confirm')}
                     {confirmPassword && (
                       <p className={`text-[10px] mt-1 ${isPasswordMatch ? 'text-emerald-600 font-semibold' : 'text-rose-600 font-semibold'}`}>
-                        {isPasswordMatch ? '✓ Passwords match' : '✕ Passwords do not match'}
+                        {t(isPasswordMatch ? 'auth.matches' : 'auth.matchesNot')}
                       </p>
                     )}
                   </div>
@@ -378,7 +382,7 @@ export const RegisterView: React.FC<RegisterViewProps> = ({
                       <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                     ) : (
                       <>
-                        <span>Create account</span>
+                        <span>{t('register.submit')}</span>
 
                       </>
                     )}

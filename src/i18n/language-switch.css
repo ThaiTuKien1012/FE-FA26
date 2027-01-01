@@ -1,0 +1,12 @@
+.language-switch { display: inline-flex; flex: none; align-items: center; }
+.language-switch button { min-width: 44px; height: 44px; padding: 0; border: 0; border-radius: 10px; background: none; color: #52695c; font-size: 14px; font-weight: 600; line-height: 1.2; cursor: pointer; }
+.language-switch button:hover { background: #edf7f1; color: #06494d; }
+.language-switch button:focus-visible { outline: 2px solid #06494d; outline-offset: -2px; }
+.language-switch button[aria-pressed="true"] { color: #06494d; font-weight: 800; text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 6px; }
+.language-choice + .language-choice { position: relative; }
+.language-choice + .language-choice::before { position: absolute; top: 14px; bottom: 14px; left: 0; width: 1px; background: #cfdcd4; content: ''; }
+.language-switch .language-other { display: none; }
+@media (max-width: 760px) {
+  .language-switch .language-choice { display: none; }
+  .language-switch .language-other { display: block; border: 1px solid #cfdcd4; color: #06494d; }
+}

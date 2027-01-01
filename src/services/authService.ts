@@ -1,6 +1,7 @@
 import { views } from '../features/customer/viewHistory';
 import { BANK_TRANSFER_ENABLED } from '../config/features';
-import { authCopy, authResponseMessage } from '../features/auth/authMessages';
+import { authResponseCode } from '../features/auth/authMessages';
+import { serverText, type PlainKey, type Text } from '../i18n/translate';
 import { AuthSession, SessionError } from './authSession';
 import { SystemRole } from '../types/users';
 import { ActiveNavScreen } from '../types/mining';
@@ -35,7 +36,7 @@ export interface AuthResponse {
   success: boolean;
   token?: string;
   user?: AuthUser;
-  error?: string;
+  code?: PlainKey;
   redirectScreen?: ActiveNavScreen;
 }
 
@@ -347,13 +348,23 @@ export function mapAuthUser(me: any): AuthUser {
   const roles: Record<string, SystemRole> = { SYSTEM_ADMIN: 'System Admin', STORE_ADMIN: 'Store Admin', MERCHANDISER: 'Merchandiser', END_CUSTOMER: 'End-Customer' };
   const role = roles[me?.roleCode];
   if (!role || me.status !== 'ACTIVE' || !me.emailVerified || !Number.isInteger(me.userId) || typeof me.email !== 'string') {
-    throw new SessionError(401, 'Your account is unavailable or its role is unsupported. Please sign in again.');
+    throw new SessionError(401, 'session.unsupported');
   }
   const permissions = ROLE_PERMISSIONS[role];
   return { id: `usr-${me.userId}`, name: me.name || me.email, email: me.email, role,
     avatarText: (me.name || me.email).trim().split(/\s+/).map((part: string) => part[0]).join('').slice(0, 2).toUpperCase(),
     avatarUrl: me.avatarUrl, storeId: me.storeId, ...permissions };
 }
+
+// These answers have no code, only a sentence. It is read here once and never shown.
+const serverProblems: Record<string, PlainKey | undefined> = {
+  'Current password is incorrect': 'profile.passwordWrong',
+  'New password must differ from current password': 'profile.passwordSame',
+  'Password change is unavailable for this account': 'profile.passwordNotAllowed',
+  'Only valid JPEG or PNG images are accepted': 'profile.photoInvalid',
+  'Uploaded file exceeds the 5 MiB limit': 'profile.photoTooBig',
+  'Avatar storage unavailable': 'profile.photoStorage',
+};
 
 class AuthService extends AuthSession<AuthUser> {
   constructor() { super(mapAuthUser); }
@@ -373,7 +384,7 @@ class AuthService extends AuthSession<AuthUser> {
     try {
       const user = await this.authenticate('/api/auth/login', { email: credentials.email.trim(), password: credentials.password || '' });
       return { success: true, user, redirectScreen: user.defaultScreen };
-    } catch (error) { return { success: false, error: error instanceof Error ? error.message : 'Unable to sign in.' }; }
+    } catch (error) { return { success: false, code: error instanceof SessionError ? error.code : 'auth.signInFailed' }; }
   }
   public async loginGoogle(idToken: string): Promise<AuthUser> {
     return this.authenticate('/api/auth/google', { idToken });
@@ -383,16 +394,16 @@ class AuthService extends AuthSession<AuthUser> {
    * Request OTP for registration (Backend: POST /api/auth/register).
    * An unfinished registration continues the same way as a new one. A 429 still allows the code step (`continueToCode`).
    */
-  public async requestRegistration(email: string): Promise<{ success: boolean; continueToCode: boolean; message: string }> {
+  public async requestRegistration(email: string): Promise<{ success: boolean; continueToCode: boolean; code: PlainKey }> {
     try {
       const res = await fetch('/api/auth/register', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase() })
       });
-      return { success: res.ok, continueToCode: res.ok || res.status === 429, message: res.ok ? 'Check your email for a verification code.' : await authResponseMessage('register', res) };
+      return { success: res.ok, continueToCode: res.ok || res.status === 429, code: res.ok ? 'auth.codeSent' : await authResponseCode('register', res) };
     } catch {
-      return { success: false, continueToCode: false, message: authCopy.network };
+      return { success: false, continueToCode: false, code: 'auth.network' };
     }
   }
 
@@ -400,41 +411,41 @@ class AuthService extends AuthSession<AuthUser> {
    * Verify OTP (Backend: POST /api/auth/otp/verify)
    * `verificationToken` is single-use and short-lived. Keep it in memory only and pass it to `completeRegistration`.
    */
-  public async verifyOtp(email: string, otp: string): Promise<{ success: boolean; message: string; verificationToken?: string }> {
+  public async verifyOtp(email: string, otp: string): Promise<{ success: boolean; code: PlainKey; verificationToken?: string }> {
     try {
       const res = await fetch('/api/auth/otp/verify', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase(), otp: otp.trim() })
       });
-      if (!res.ok) return { success: false, message: await authResponseMessage('verify', res) };
+      if (!res.ok) return { success: false, code: await authResponseCode('verify', res) };
       const body = await res.json().catch(() => null);
-      return { success: true, message: 'Email verified.', verificationToken: typeof body?.verificationToken === 'string' ? body.verificationToken : undefined };
+      return { success: true, code: 'auth.emailVerified', verificationToken: typeof body?.verificationToken === 'string' ? body.verificationToken : undefined };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, code: 'auth.network' };
     }
   }
 
   /**
    * Resend OTP (Backend: POST /api/auth/otp/resend)
    */
-  public async resendOtp(email: string, purpose: 'SELF_REGISTER' | 'ADMIN_INVITE' = 'SELF_REGISTER'): Promise<{ success: boolean; message: string }> {
+  public async resendOtp(email: string, purpose: 'SELF_REGISTER' | 'ADMIN_INVITE' = 'SELF_REGISTER'): Promise<{ success: boolean; code: PlainKey }> {
     try {
       const res = await fetch('/api/auth/otp/resend', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ email: email.trim().toLowerCase(), purpose })
       });
-      return { success: res.ok, message: res.ok ? 'Check your email for a new verification code.' : await authResponseMessage('resend', res) };
+      return { success: res.ok, code: res.ok ? 'auth.codeResent' : await authResponseCode('resend', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, code: 'auth.network' };
     }
   }
 
   /**
    * Complete registration (Backend: POST /api/auth/register/complete)
    */
-  public async completeRegistration(payload: { email: string; name: string; password: string; verificationToken: string }): Promise<{ success: boolean; verificationRequired: boolean; message: string }> {
+  public async completeRegistration(payload: { email: string; name: string; password: string; verificationToken: string }): Promise<{ success: boolean; verificationRequired: boolean; code: PlainKey }> {
     try {
       const res = await fetch('/api/auth/register/complete', {
         method: 'POST',
@@ -446,18 +457,18 @@ class AuthService extends AuthSession<AuthUser> {
           verificationToken: payload.verificationToken
         })
       });
-      if (res.ok) return { success: true, verificationRequired: false, message: 'Account registration completed successfully.' };
+      if (res.ok) return { success: true, verificationRequired: false, code: 'auth.registered' };
       const verificationRequired = (await res.clone().json().catch(() => null))?.code === 'VERIFICATION_REQUIRED';
-      return { success: false, verificationRequired, message: await authResponseMessage('complete', res) };
+      return { success: false, verificationRequired, code: await authResponseCode('complete', res) };
     } catch {
-      return { success: false, verificationRequired: false, message: authCopy.network };
+      return { success: false, verificationRequired: false, code: 'auth.network' };
     }
   }
 
   /**
    * Activate invited account (Backend: POST /api/auth/activate)
    */
-  public async activateAccount(payload: { email: string; otp: string; password: string }): Promise<{ success: boolean; message: string }> {
+  public async activateAccount(payload: { email: string; otp: string; password: string }): Promise<{ success: boolean; code: PlainKey }> {
     try {
       const res = await fetch('/api/auth/activate', {
         method: 'POST',
@@ -468,9 +479,9 @@ class AuthService extends AuthSession<AuthUser> {
           password: payload.password
         })
       });
-      return { success: res.ok, message: res.ok ? 'Account activated successfully. You can sign in now.' : await authResponseMessage('activate', res) };
+      return { success: res.ok, code: res.ok ? 'auth.activated' : await authResponseCode('activate', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, code: 'auth.network' };
     }
   }
 
@@ -493,35 +504,43 @@ class AuthService extends AuthSession<AuthUser> {
     }
   }
 
-  public async changePassword(currentPassword: string, newPassword: string): Promise<{ success: boolean; message: string }> {
+  public async changePassword(currentPassword: string, newPassword: string): Promise<{ success: true; code: PlainKey } | { success: false; text: Text }> {
     const res = await this.request('/api/auth/password/change', { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${this.getToken()}` }, body: JSON.stringify({ currentPassword, newPassword }) });
-    const data = await res.json().catch(() => ({}));
-    return { success: res.ok, message: data.message || data.error || (res.ok ? 'Password changed.' : 'Unable to change password.') };
+    if (res.ok) return { success: true, code: 'session.passwordChanged' };
+    const problem = (await res.json().catch(() => ({}))).error;
+    return { success: false, text: serverText(problem, serverProblems[problem] ?? 'profile.passwordFailed') };
   }
 
-  public async requestPasswordReset(email: string): Promise<{ success: boolean; message: string }> {
+  public async requestPasswordReset(email: string): Promise<{ success: boolean; code: PlainKey }> {
     try {
       const res = await fetch('/api/auth/password-reset/request', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email }) });
-      return { success: res.ok, message: res.ok ? authCopy.resetRequested : await authResponseMessage('reset-request', res) };
+      return { success: res.ok, code: res.ok ? 'auth.resetRequested' : await authResponseCode('reset-request', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, code: 'auth.network' };
     }
   }
 
-  public async confirmPasswordReset(email: string, otp: string, password: string): Promise<{ success: boolean; message: string }> {
+  public async confirmPasswordReset(email: string, otp: string, password: string): Promise<{ success: boolean; code: PlainKey }> {
     try {
       const res = await fetch('/api/auth/password-reset/confirm', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email, otp, password }) });
-      return { success: res.ok, message: res.ok ? 'Password reset successfully.' : await authResponseMessage('verify', res) };
+      return { success: res.ok, code: res.ok ? 'auth.passwordReset' : await authResponseCode('verify', res) };
     } catch {
-      return { success: false, message: authCopy.network };
+      return { success: false, code: 'auth.network' };
     }
+  }
+
+  public async linkGoogle(idToken: string): Promise<Text | null> {
+    const res = await this.request('/api/auth/google/link', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ idToken }) });
+    if (res.ok) return null;
+    const codes: Record<number, PlainKey> = { 401: 'profile.googleInvalid', 409: 'profile.googleTaken', 503: 'profile.googleOff' };
+    return serverText((await res.json().catch(() => null))?.error, codes[res.status] ?? 'profile.googleFailed');
   }
 
   public async uploadAvatar(file: File): Promise<any> {
     const form = new FormData(); form.append('file', file);
     const res = await this.request('/api/users/me/avatar', { method: 'PUT', headers: { Authorization: `Bearer ${this.getToken()}` }, body: form });
     const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.error || 'Unable to upload avatar.');
+    if (!res.ok) throw new SessionError(res.status, 'profile.photoFailed', serverText(data.error, serverProblems[data.error] ?? 'profile.photoFailed'));
     return data;
   }
 

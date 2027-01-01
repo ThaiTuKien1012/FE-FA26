@@ -230,8 +230,10 @@
 .freshora-hero-art>*{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 .freshora-hero-art>svg{padding:36px}
 @media(max-width:600px){
-  .freshora-hero-store{grid-template-columns:minmax(0,1fr) 28%;min-height:246px}
-  .freshora-hero-copy{padding:18px 0 18px 16px}
+  /* The picture takes its own row in the shape of a Store banner (8:3), so a wide banner is large and whole. */
+  .freshora-hero-store{grid-template-columns:minmax(0,1fr);min-height:0}
+  .freshora-hero-art{order:-1;aspect-ratio:8/3}
+  .freshora-hero-copy{min-height:212px;padding:16px;align-self:start}
   .freshora-hero-art>svg{padding:12px}
   .freshora-primary-button{padding-inline:12px}
 }
@@ -263,13 +265,32 @@
 .freshora-home .customer-load-failed button{min-height:44px;min-width:44px}
 
 /* While the Store loads: the same place as the final introduction and category chips. */
-.freshora-hero[aria-busy=true] .freshora-hero-store>*{visibility:hidden}
-.freshora-hero[aria-busy=true] .freshora-hero-store::before{
+.freshora-hero.is-loading .freshora-hero-store>*{visibility:hidden}
+.freshora-hero.is-loading .freshora-hero-store::before{
   content:"";position:absolute;inset:20% 44% 20% 4%;border-radius:14px;
   background:linear-gradient(#06494d12 18%,transparent 18% 30%,#06494d12 30% 62%,transparent 62% 82%,#06494d12 82%);
 }
-.freshora-hero[aria-busy=true]::after{content:"";display:block;height:66px}
-.freshora-home:has(.freshora-hero[aria-busy=true])>.customer-footer{display:none}
+.freshora-hero.is-waiting::after{content:"";display:block;height:66px}
+.freshora-hero .is-reserved{visibility:hidden}
+/* The footer waits for the product list, which opens above it. */
+.freshora-home:has(.freshora-hero.is-opening)>.customer-footer{display:none}
+/* Tall from the start, so that a scrollbar does not appear later and push the page sideways. */
+#fm-main:has(>.freshora-hero.is-opening){min-height:100vh}
+.catalog-waiting{min-height:100vh}
 /* The home without its Store: one small state instead of the introduction. */
 .freshora-home #fm-main>.customer-empty-state{margin-block:20px}
 .freshora-home #fm-main>.customer-empty-state h1{color:#06494d;font-size:22px;font-weight:700}
+
+/* "View all" of a long section opens it in place as a grid. */
+.freshora-home .freshora-section-heading:has(.customer-show-all){flex-wrap:wrap;align-items:center;justify-content:flex-start;gap:6px 14px}
+.freshora-home .freshora-section-heading .customer-show-all{min-height:44px;padding:0;color:#06494d;font-size:14px;font-weight:600;text-decoration:underline;text-underline-offset:3px;white-space:normal}
+.freshora-home .customer-row.freshora-products-grid.is-open{grid-auto-flow:row;grid-template-columns:repeat(var(--row-columns),minmax(0,1fr));grid-auto-columns:auto;overflow:visible;scroll-snap-type:none}
+
+/* Page numbers on wide screens, "Page 5 of 130" on phones. */
+.customer-page-numbers{display:flex;align-items:center;gap:6px}
+.freshora-home .customer-home-pagination .customer-page-numbers button{min-width:44px;padding:0 6px;border-color:#d5dfda;font-size:14px;font-variant-numeric:tabular-nums}
+.freshora-home .customer-home-pagination .customer-page-numbers button[aria-current=page]{border-color:#06494d;background:#06494d;color:#fff}
+.customer-page-numbers>span{min-width:20px;text-align:center}
+.freshora-home .customer-home-pagination{min-height:67px}
+@media(min-width:721px){.customer-page-of{display:none}.customer-home-pagination{gap:12px}}
+@media(max-width:720px){.customer-page-numbers{display:none}}

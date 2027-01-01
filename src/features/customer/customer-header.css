@@ -30,7 +30,7 @@
 .customer-header .customer-header-action:hover{background:#b0e766}
 .customer-header-count{position:absolute;top:-6px;right:-6px;display:grid;place-items:center;min-width:22px;height:22px;padding:0 5px;border:2px solid #fff;border-radius:999px;background:#06494d;color:#fff;font-size:12px;font-weight:800;line-height:1;font-variant-numeric:tabular-nums}
 .customer-header-account{display:flex;flex:none;align-items:center}
-.customer-header .customer-header-account button[aria-label="Account menu"]{width:48px;height:48px;background:#06494d;color:#fff;font-size:14px}
+.customer-header .customer-header-account button[aria-expanded][aria-controls]{width:48px;height:48px;background:#06494d;color:#fff;font-size:14px}
 .customer-header .customer-sign-in{display:inline-flex;align-items:center;justify-content:center;min-height:44px;padding:0 16px;border:0;border-radius:12px;background:#06494d;color:#fff;font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer}
 .customer-header .customer-header-account [role="group"]{font-size:14px}
 .customer-header .customer-header-account [role="group"] p+p,.customer-header .customer-header-account [role="group"] p+p+div{font-size:12px}
@@ -54,7 +54,14 @@
   .customer-header .fm-search>button{width:44px;padding:0}
   .customer-header .fm-search>button span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 }
-@media(max-width:359px){.customer-header .fm-logo [data-brand-variant]>span:last-child{display:none}}
+/* No room for the name: the mark alone stands for the home. Signing in needs more room than a picture. */
+@media(max-width:459px){.customer-header:has(.customer-sign-in) .fm-logo [data-brand-variant]>span:last-child{width:0;overflow:hidden}}
+@media(max-width:389px){.customer-header .fm-logo [data-brand-variant]>span:last-child{width:0;overflow:hidden}}
+@media(max-width:359px){
+  .customer-header .fm-logo [data-brand-variant]>span:last-child{display:none}
+  .customer-header .fm-header-actions{gap:4px}
+  .customer-header .customer-sign-in{padding:0 10px}
+}
 
 @media(max-width:760px){
   body:has(.customer-header .customer-sign-in) [data-session-toast]{top:auto;bottom:max(16px,env(safe-area-inset-bottom))}

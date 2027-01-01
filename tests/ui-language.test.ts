@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
+import { messages } from '../src/i18n/messages';
+import { translators } from '../src/i18n/translate';
 import { batchExpiryLabel } from '../src/features/store/f02.tables';
 
 // Check screens and shared copy where mixed-language text has appeared.
@@ -30,8 +32,11 @@ for (const [screen, path] of englishSurfaces) {
 }
 
 test('the inactive-Store notice is in the same language as the sign-in page', () => {
-  assert.match(visibleSource('src/features/auth/authMessages.ts'), /Your store is inactive\./);
-  assert.match(visibleSource('src/features/auth/components/LoginView.tsx'), /Sign in to your account/);
+  for (const key of ['auth.storeInactive', 'login.store'] as const) {
+    assert.match(translators.en(key), /^Your store is inactive\./);
+    assert.match(translators.vi(key), /^Cửa hàng của bạn đang tạm ngừng\./);
+  }
+  assert.match(Object.values(messages).map(([en]) => en).join('\n'), /^Sign in to your account/m);
 });
 
 test('batch expiry labels use the screen\'s own words', () => {

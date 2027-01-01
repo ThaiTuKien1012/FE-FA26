@@ -40,15 +40,20 @@ const states = ['PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'READY', 'COMPLETED
 const order = n => ({ orderId: 40 - n, version: 1, paymentMethod: 'PAY_AT_PICKUP', fulfillmentStatus: states[n % 7], paymentStatus: states[n % 7] === 'COMPLETED' ? 'PAID' : 'UNPAID',
   totalAmount: 42000, createdAt: '2026-12-30T03:00:00Z', expiresAt: new Date(Date.now() + 900_000).toISOString() });
 let storesStatus = 200, storeRows = [store], cartCount = 1;
+let homeDelay = 0, detail = null; // `detail` replaces the answers about one order.
+const bannerPath = '/fixture-banner.svg'; // 1600 x 600, like the banners Stores upload.
+const banner = '<svg xmlns="http://www.w3.org/2000/svg" width="1600" height="600"><rect width="1600" height="600" fill="#2b7a5b"/></svg>';
 const cart = () => ({ cartId: 1, store, version: 1, currency: 'VND', updatedAt: null, savings: 4200, subtotal: cartCount * 42000 - 4200,
   items: Array.from({ length: cartCount }, (_, n) => ({ itemId: n + 1, productId: 11 + n, name: 'Product ' + (n + 1), imageUrl: null, unit: 'loaf', quantity: 1,
     unitPrice: 42000, discountAmount: n ? 0 : 4200, lineTotal: n ? 42000 : 37800, state: 'AVAILABLE' })) });
 
 async function respond({ requestId, request }) {
   const url = new URL(request.url), path = url.pathname, prefix = '/api/storefront/demo-a';
+  if (path === bannerPath) return call('Fetch.fulfillRequest', { requestId, responseCode: 200, responseHeaders: [{ name: 'Content-Type', value: 'image/svg+xml' }], body: Buffer.from(banner).toString('base64') });
   if (!path.startsWith('/api/')) return call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
     requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }) });
   let status = 200, body;
+  if (path === prefix + '/home' && homeDelay) await sleep(homeDelay);
   if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
   else if (path === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
   else if (path === '/api/storefront/stores') { status = storesStatus; body = status === 200 ? storeRows : { error: 'down' }; }
@@ -63,6 +68,7 @@ async function respond({ requestId, request }) {
   else if (path === prefix + '/checkout/quotes') body = { quoteId: 101, cartVersion: 1, expiresAt: new Date(Date.now() + 300_000).toISOString(), currency: 'VND',
     items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }], subtotal: 42000, savings: 0, totalAmount: 42000 };
   else if (path === prefix + '/checkout/orders') body = Number(url.searchParams.get('page')) ? [] : Array.from({ length: 20 }, (_, n) => order(n));
+  else if (detail && path.includes(`/checkout/orders/${detail.orderId}`)) body = await detail.answer(path.endsWith('/payment'), body);
   else if (/\/checkout\/orders\/\d+$/.test(path)) body = { ...order(40 - Number(path.split('/').pop())), currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null,
     items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }] };
   else if (/\/checkout\/orders\/\d+\/payment$/.test(path)) { const row = order(40 - Number(path.split('/').at(-2)));
@@ -111,6 +117,45 @@ async function homeWithoutStore() {
     const gone = await shape();
     check(gone.title === 'Store not found' && !gone.hero && gone.height <= 360, `home of an unknown Store at ${width}: ${JSON.stringify(gone)}`);
   }
+}
+
+/** With no open Store at all, a Store link shows the small state and nothing under it. */
+async function noOpenStore() {
+  storeRows = [];
+  for (const [width, height] of [[390, 844], [1280, 680]]) {
+    await size(width, height);
+    await go('/customer-home?store=gone', 'document.body.innerText.includes("Store not found")');
+    await sleep(400);
+    const shown = await evaluate(`({ states: document.querySelectorAll('#fm-main .customer-empty-state').length,
+      sections: document.querySelectorAll('#fm-main section').length, height: Math.round(document.querySelector('#fm-main').getBoundingClientRect().height) })`);
+    check(shown.states === 1 && !shown.sections && shown.height <= 360, `a Store link with no open Store at ${width}: ${JSON.stringify(shown)}`);
+  }
+  storeRows = [store];
+}
+
+/** A wide banner is shown whole and large on a phone, and loading keeps the place of the whole introduction. */
+async function phoneBanner() {
+  const hero = () => evaluate(`(() => { const box = document.querySelector('.freshora-hero'), image = box.querySelector('img'), button = box.querySelector('.freshora-primary-button').getBoundingClientRect(),
+    title = box.querySelector('h1'), r = image?.getBoundingClientRect(), scale = r ? Math.min(r.width / image.naturalWidth, r.height / image.naturalHeight) : 0;
+    return { bottom: Math.round(box.getBoundingClientRect().bottom), wide: Math.round(image?.naturalWidth * scale), high: Math.round(image?.naturalHeight * scale),
+      apart: !r || r.bottom <= title.getBoundingClientRect().top + 1 || r.left >= button.right, name: title.innerText, title: title.scrollWidth <= title.clientWidth,
+      button: button.height >= 44 && button.right <= innerWidth && button.bottom <= innerHeight }; })()`);
+  for (const bannerUrl of [bannerPath, null]) for (const width of [320, 390, 600]) {
+    storeRows = [{ ...store, bannerUrl }];
+    await size(width, 844);
+    homeDelay = 700;
+    await go('/customer-home?store=demo-a', '!!document.querySelector(".freshora-hero[aria-busy=true]")');
+    const loading = await hero();
+    check(await evaluate('getComputedStyle(document.querySelector(".customer-footer")).display') === 'none', `footer hidden while the home loads at ${width}`);
+    await until('document.querySelector(".freshora-hero")?.getAttribute("aria-busy") === "false" && document.querySelector(".freshora-hero img")?.naturalWidth > 0', 'home with a banner');
+    homeDelay = 0;
+    await sleep(150);
+    const loaded = await hero();
+    check(await evaluate('document.querySelector(".customer-footer").getBoundingClientRect().height > 0'), `footer shown after loading at ${width}`);
+    check(Math.abs(loaded.bottom - loading.bottom) <= 2, `introduction moved at ${width}: ${loading.bottom} to ${loaded.bottom}`);
+    check(loaded.apart && loaded.title && loaded.button && loaded.name === 'Grove Market' && (!bannerUrl || loaded.wide >= (width - 40) * .9), `banner at ${width}: ${JSON.stringify(loaded)}`);
+  }
+  storeRows = [store];
 }
 
 async function homeContrast() {
@@ -190,6 +235,47 @@ async function orderPage() {
   check(JSON.stringify(ticks) === '[1,1,1,0]', `ticks for a ready order: ${ticks}`);
 }
 
+/** The backend closes an order that is past its time only when its payment is read, so one press must read the payment first. */
+async function expiredOrder() {
+  await size(390, 844);
+  for (const paymentMethod of ['PAY_AT_PICKUP', 'SEPAY_TRANSFER']) {
+    let late = false, closed = false;
+    const row = () => ({ ...order(0), orderId: 40, paymentMethod, version: closed ? 2 : 1, fulfillmentStatus: closed ? 'EXPIRED' : 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
+      expiresAt: new Date(Date.now() + (late ? -1000 : 900_000)).toISOString() });
+    detail = { orderId: 40, answer: async payment => {
+      if (!payment) return { ...row(), currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null, items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }] };
+      if (late) { await sleep(250); closed = true; }
+      const now = row();
+      return { orderId: 40, paymentMethod, paymentStatus: 'UNPAID', fulfillmentStatus: now.fulfillmentStatus, attemptStatus: paymentMethod === 'SEPAY_TRANSFER' ? (closed ? 'EXPIRED' : 'PENDING') : null,
+        qrUrl: null, bankCode: 'MB', accountNumber: '0000000000', accountName: 'DEMO', amount: 42000, transferDescription: 'DEMO40', transferReference: 'DEMO40', createdAt: null, expiresAt: now.expiresAt };
+    } };
+    await go('/orders?store=demo-a&order=40', '[...document.querySelectorAll("button")].some(b => b.innerText.trim() === "Refresh status" && !b.disabled)');
+    await sleep(300);
+    late = true;
+    await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');
+    await sleep(1800);
+    const label = await evaluate('document.querySelector(".customer-orders-detail-stats [data-order-status]")?.innerText ?? ""');
+    check(label === 'Expired', `one press on an expired ${paymentMethod} order shows: ${label}`);
+  }
+  detail = null;
+}
+
+/** An answer that carries an older version of an order must not take the list back. */
+async function olderAnswer() {
+  await size(1280, 680);
+  let version = 3;
+  const answer = status => ({ ...order(0), orderId: 40, version, fulfillmentStatus: status, currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null, items: [] });
+  detail = { orderId: 40, answer: async payment => payment ? { orderId: 40, paymentMethod: 'PAY_AT_PICKUP', paymentStatus: 'UNPAID', fulfillmentStatus: null, attemptStatus: null } : answer(version === 3 ? 'READY' : 'CONFIRMED') };
+  const first = '[...document.querySelectorAll(".customer-orders-row")].find(row => row.innerText.includes("#40"))?.querySelector("dd").innerText';
+  await go('/orders?store=demo-a&order=40', `!!document.querySelector(".customer-orders-details") && ${first} === "Ready"`);
+  version = 2;
+  await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');
+  await until('[...document.querySelectorAll(".customer-orders-details dd")].some(dd => dd.innerText === "Confirmed")', 'the older answer arrived');
+  await sleep(100);
+  check(await evaluate(first) === 'Ready', `the list after an older answer: ${await evaluate(first)}`);
+  detail = null;
+}
+
 async function checkoutButtons() {
   for (cartCount of [1, 3]) {
     await size(1280, 680);
@@ -228,6 +314,8 @@ try {
   await call('Page.enable'); await call('Runtime.enable');
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await homeWithoutStore();
+  await noOpenStore();
+  await phoneBanner();
   await homeContrast();
   await comboHeading();
   await description();
@@ -238,6 +326,8 @@ try {
     document.querySelector('#identifier').closest('form').requestSubmit(); })()`);
   await until('!!document.querySelector("[aria-label=\\"Account menu\\"]")', 'signed in');
   await orderPage();
+  await expiredOrder();
+  await olderAnswer();
   await checkoutButtons();
   assert.deepEqual(failures, []);
   assert.deepEqual(unexpected, []);

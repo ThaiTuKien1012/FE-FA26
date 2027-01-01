@@ -1,5 +1,7 @@
 import React, { useState } from 'react';
 import { Check } from 'lucide-react';
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { PlainKey } from '../../../i18n/translate';
 
 // One native input preserves autofill, selection, arrow keys and form validation.
 export function OtpInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
@@ -22,6 +24,7 @@ export function OtpInput(props: React.InputHTMLAttributes<HTMLInputElement>) {
 }
 
 export function PasswordRequirements({password}: {password:string}) {
-  const rules: [string, boolean][] = [['At least 12 characters',password.length>=12],['One uppercase letter',/[A-Z]/.test(password)],['One lowercase letter',/[a-z]/.test(password)],['One number',/[0-9]/.test(password)]];
-  return <ul className="auth-password-rules" aria-label="Password requirements">{rules.map(([label,met])=><li key={label} data-met={met}><Check aria-hidden="true"/><span>{label}</span><span className="sr-only">{met?' — met':' — not met'}</span></li>)}</ul>;
+  const t = useTranslate();
+  const rules: [PlainKey, boolean][] = [['auth.min12',password.length>=12],['auth.ruleUpper',/[A-Z]/.test(password)],['auth.ruleLower',/[a-z]/.test(password)],['auth.ruleNumber',/[0-9]/.test(password)]];
+  return <ul className="auth-password-rules" aria-label={t('auth.requirements')}>{rules.map(([label,met])=><li key={label} data-met={met}><Check aria-hidden="true"/><span>{t(label)}</span><span className="sr-only">{t(met?'auth.met':'auth.notMet')}</span></li>)}</ul>;
 }

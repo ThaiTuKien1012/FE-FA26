@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
-  homeCategories, loadCustomerHome, matchingProductNames, normalizeSearch, promoProducts, type HomeProduct,
+  buildHomeModel, filterHomeProducts, HOME_PRODUCTS_PER_STORE,
+  homeCategories, loadStoreData, matchingProductNames, normalizeSearch, type HomeProduct,
 } from '../../src/features/customer/customerHomeModel';
-import { BANNER_ART, defaultStoreImage } from '../../src/features/customer/data/customerBanners';
+import { defaultStoreImage } from '../../src/features/customer/data/customerBanners';
 import { formatCustomerMoney } from '../../src/features/customer/customerMoney';
 import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE, STOREFRONT_WITH_IMAGES, storefrontFixture } from '../storefront.fixtures';
@@ -58,50 +58,35 @@ describe('customer home data model', () => {
     ]);
   });
 
-  it('never invents data: no Stores gives no products, bundles or banner slides but the welcome one', () => {
+  it('never invents data: no Stores gives no products, or bundles', () => {
     const model = buildHomeModel([], []);
     expect(model).toMatchObject({ stores: [], products: [], storefronts: [], sampledStores: 0, failedStores: 0 });
-    expect(buildBannerSlides([]).map(slide => slide.kind)).toEqual(['welcome']);
   });
 
-  it('reads every Store beyond the former six-Store cutoff and survives one failing catalogue', async () => {
+  it('reads the chosen Store only, whatever the number of public Stores', async () => {
     const stores = Array.from({ length: 8 }, (_, index) => store(`s${index}`));
     const api = {
-      stores: vi.fn(async () => stores),
-      products: vi.fn(async (slug: string) => {
-        if (slug === 's1') throw new Error('boom');
-        return page([product(Number(slug.slice(1)) + 1)]);
-      }),
+      products: vi.fn(async (slug: string) => page([product(Number(slug.slice(1)) + 1)])),
       home: vi.fn(async (slug: string) => homeOf(stores.find(item => item.storeSlug === slug)!)),
     };
-    const model = await loadCustomerHome(api);
-    expect(api.products).toHaveBeenCalledTimes(8);
-    expect(api.home).toHaveBeenCalledTimes(8);
-    expect(api.products).toHaveBeenCalledWith('s0', { page: 0, pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, undefined);
+    const loaded = await loadStoreData(api, 's7', new AbortController().signal, () => undefined);
+    expect(api.home.mock.calls.map(call => call[0])).toEqual(['s7']);
+    expect(api.products).toHaveBeenCalledTimes(1);
+    expect(api.products).toHaveBeenCalledWith('s7', { page: 0, pageSize: HOME_PRODUCTS_PER_STORE, sortBy: 'name' }, expect.any(AbortSignal));
+    const model = buildHomeModel(stores, [{ ...loaded, store: stores[7] }]);
     expect(model.stores).toHaveLength(8);
-    expect(model.sampledStores).toBe(8);
-    expect(model.storefronts[7].store.storeSlug).toBe('s7');
-    expect(model.failedStores).toBe(1);
-    expect(model.products.map(item => item.storeSlug)).not.toContain('s1');
+    expect(model.products.map(item => `${item.storeSlug}:${item.productId}`)).toEqual(['s7:8']);
   });
 
   it('reads later catalogue pages so search and saved filters include products beyond the first page', async () => {
     const a = store('a');
     const products = vi.fn(async (_slug: string, query: { page?: number }) => ({ items: query.page === 0 ? Array.from({ length: 100 }, (_, i) => product(i + 1)) : [product(101)], page: query.page!, pageSize: 100, totalElements: 101 }));
-    const model = await loadCustomerHome({ stores: async () => [a], home: async () => homeOf(a), products });
+    const loaded = await loadStoreData({ home: async () => homeOf(a), products }, 'a', new AbortController().signal, () => undefined);
+    const model = buildHomeModel([a], [{ ...loaded, store: a }]);
     expect(products).toHaveBeenCalledTimes(2);
     expect(model.products).toHaveLength(101);
     expect(model.products[100].productId).toBe(101);
     expect(model.truncated).toBe(false);
-  });
-
-  it('bounds concurrent Store requests while retaining API order even when responses finish out of order', async () => {
-    const stores = Array.from({ length: 9 }, (_, i) => store(`s${i}`));
-    let current = 0; let peak = 0;
-    const read = async (slug: string) => { current++; peak = Math.max(current, peak); await new Promise(resolve => setTimeout(resolve, slug === 's0' ? 8 : 1)); current--; return homeOf(stores.find(s => s.storeSlug === slug)!); };
-    const model = await loadCustomerHome({ stores: async () => stores, products: async () => page([]), home: read });
-    expect(peak).toBeLessThanOrEqual(HOME_LOAD_CONCURRENCY);
-    expect(model.storefronts.map(s => s.store.storeSlug)).toEqual(stores.map(s => s.storeSlug));
   });
 
   it('keeps every zone, placement and product in API order, including empty bundles and more than four blocks', () => {
@@ -117,16 +102,12 @@ describe('customer home data model', () => {
     expect(model.storefronts[0].home?.zones[3].placements).toHaveLength(6);
   });
 
-  it('fails as a whole only when the Store list itself fails', async () => {
-    const api = { stores: vi.fn(async () => { throw new Error('down'); }), home: vi.fn(), products: vi.fn() };
-    await expect(loadCustomerHome(api)).rejects.toThrow('down');
-    expect(api.products).not.toHaveBeenCalled();
-  });
-
   it('maps the shared storefront fixture to one Store, one product and no bundle', async () => {
     const request = async (path: string) => Response.json(storefrontFixture(new URL(path, 'http://localhost').pathname, 'GET', STOREFRONT_WITH_IMAGES)?.body);
     const { createCustomerApi } = await import('../../src/features/customer/customer.api');
-    const model = await loadCustomerHome(createCustomerApi(request, request));
+    const api = createCustomerApi(request, request);
+    const stores = await api.stores();
+    const model = buildHomeModel(stores, [{ ...await loadStoreData(api, stores[0].storeSlug, new AbortController().signal, () => undefined), store: stores[0] }]);
     expect(model.stores).toEqual([{ ...STOREFRONT_WITH_IMAGES, iconUrl: STOREFRONT_WITH_IMAGES.iconUrl, productCount: 1 }]);
     expect(model.products).toHaveLength(1);
     expect(model.products[0]).toMatchObject({ productId: STOREFRONT_PRODUCT.productId, storeSlug: STOREFRONT_STORE.storeSlug, sellingPrice: 32000.5 });
@@ -166,12 +147,6 @@ describe('customer home filters and categories', () => {
     ].sort((x, y) => x.name.localeCompare(y.name, 'vi')));
   });
 
-  it('picks promo products only from real products that have an image, one per category', () => {
-    expect(promoProducts(items).map(item => item.productId)).toEqual([1]);
-    expect(promoProducts([items[1]])).toEqual([]);
-    expect(promoProducts([])).toEqual([]);
-  });
-
   it('shows prices with the shared formatter: whole đồng, HALF_UP', () => {
     expect(formatCustomerMoney(STOREFRONT_PRODUCT.sellingPrice)).toBe('32.001 ₫');
     expect(formatCustomerMoney(32000.49)).toBe('32.000 ₫');
@@ -182,31 +157,6 @@ describe('customer home filters and categories', () => {
     expect(matchingProductNames(products, 'tra xanh').map(item => item.productId)).toEqual([1, 2]);
     expect(matchingProductNames(products, 'ca phe').map(item => item.productId)).toEqual([3]);
     expect(matchingProductNames(products, '   ')).toEqual([]);
-  });
-});
-
-describe('customer home banner slides', () => {
-  it('starts with the decorative welcome slide, then one slide per Store with its own banner and icon', () => {
-    const stores = [store('a', { bannerUrl: '/api/public/stores/1/images/b.png', iconUrl: '/api/public/stores/1/images/i.png' }), store('b')];
-    const slides = buildBannerSlides(stores);
-    expect(slides.map(slide => slide.id)).toEqual(['welcome', 'store-a', 'store-b']);
-    expect(slides[1]).toMatchObject({ kind: 'store', storeSlug: 'a', storeName: 'Store a', bannerUrl: '/api/public/stores/1/images/b.png', iconUrl: '/api/public/stores/1/images/i.png' });
-    // A Store without a banner keeps null: the view falls back to decorative art, never to invented content.
-    expect(slides[2]).toMatchObject({ kind: 'store', bannerUrl: null, iconUrl: null });
-  });
-
-  it('caps the Store slides and reuses the decorative art in turn', () => {
-    const many = Array.from({ length: HOME_BANNER_STORES + 3 }, (_, index) => store(`s${index}`));
-    const slides = buildBannerSlides(many);
-    expect(slides).toHaveLength(1 + HOME_BANNER_STORES);
-    const art = slides.flatMap(slide => slide.kind === 'store' ? [slide.art] : []);
-    expect(art).toEqual(BANNER_ART.slice(0, HOME_BANNER_STORES));
-    expect(BANNER_ART.every(item => item.image.startsWith('/images/customer-home/banners/'))).toBe(true);
-  });
-
-  it('uses only Store names from the API in Store slides', () => {
-    const slide = buildBannerSlides([store('a', { name: 'Tên từ API' })])[1];
-    expect(slide).toMatchObject({ label: 'Tên từ API', storeName: 'Tên từ API' });
   });
 });
 

@@ -1,3 +1,4 @@
+import { english, type Translate } from '../../i18n/translate';
 import { industries, type Industry } from '../storeManagement/storeManagement.api';
 import { normalizeSearch } from './customerHomeModel';
 import type { StoreProductPage, StoreSummary } from './customer.types';
@@ -5,9 +6,9 @@ import type { StoreProductPage, StoreSummary } from './customer.types';
 export const DIRECTORY_COUNT_CONCURRENCY = 3;
 
 /** One tab per industry that has a Store, in the fixed industry order. One industry needs no tabs. */
-export function directoryIndustries(stores: StoreSummary[]): { industry: Industry; label: string }[] {
+export function directoryIndustries(stores: StoreSummary[], t: Translate = english): { industry: Industry; label: string }[] {
   const present = (Object.keys(industries) as Industry[]).filter(industry => stores.some(store => store.industry === industry));
-  return present.length < 2 ? [] : present.map(industry => ({ industry, label: industries[industry] }));
+  return present.length < 2 ? [] : present.map(industry => ({ industry, label: t(`industry.${industry}`) }));
 }
 
 export function filterDirectoryStores(stores: StoreSummary[], query: string, industry: Industry | null): StoreSummary[] {

@@ -1,8 +1,16 @@
+import { useTranslate } from '../../i18n/LanguageProvider';
+import { english, type Translate } from '../../i18n/translate';
 import type { Placement, PromotionOffer, StoreProduct } from './customer.types';
 import { formatWholeVnd } from '../../utils/money';
 
-export function formatCustomerMoney(value: number | null | undefined): string {
-  return value == null ? 'Price unavailable' : formatWholeVnd(value);
+export function formatCustomerMoney(value: number | null | undefined, t: Translate = english): string {
+  return value == null ? t('common.priceUnavailable') : formatWholeVnd(value);
+}
+
+/** Prices look the same in both languages; only a missing price is a text. */
+export function useCustomerMoney() {
+  const t = useTranslate();
+  return (value: number | null | undefined) => formatCustomerMoney(value, t);
 }
 
 export function customerProductPrice(product: StoreProduct): number {

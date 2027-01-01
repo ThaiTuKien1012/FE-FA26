@@ -1,12 +1,8 @@
+import { english, type Translate } from '../../i18n/translate';
 import type { HighlightKey, StoreHome, StoreProduct } from './customer.types';
 
 /** Cold-start sections in display order. The order of the response is ignored. */
 export const HIGHLIGHT_ORDER: readonly HighlightKey[] = ['PUSH_PRIORITY', 'SEASONAL', 'NEW_ARRIVALS'];
-export const HIGHLIGHT_TITLES: Record<HighlightKey, string> = {
-  PUSH_PRIORITY: 'Priority to sell today',
-  SEASONAL: 'In season',
-  NEW_ARRIVALS: 'New arrivals',
-};
 export const HIGHLIGHT_LIMIT = 8;
 
 export type HighlightSection = { key: HighlightKey; title: string; products: StoreProduct[] };
@@ -18,7 +14,7 @@ export type HomeHighlightSection = { key: HighlightKey; title: string; products:
  * malformed field is no sections. A product is shown only in the first section it belongs to (display order), empty sections
  * are dropped and each section keeps at most eight products.
  */
-export function highlightSections(home: StoreHome | undefined): HighlightSection[] {
+export function highlightSections(home: StoreHome | undefined, t: Translate = english): HighlightSection[] {
   if (!home || home.fallbackType !== 'DEFAULT_CATALOG' || !Array.isArray(home.highlights)) return [];
   const byKey = new Map<string, StoreProduct[]>();
   for (const item of home.highlights) {
@@ -33,14 +29,14 @@ export function highlightSections(home: StoreHome | undefined): HighlightSection
       seen.add(product.productId);
       products.push(product);
     }
-    if (products.length) sections.push({ key, title: HIGHLIGHT_TITLES[key], products: products.slice(0, HIGHLIGHT_LIMIT) });
+    if (products.length) sections.push({ key, title: t(`row.${key}`), products: products.slice(0, HIGHLIGHT_LIMIT) });
   }
   return sections;
 }
 
 /** The same sections for the customer home: every Store's sections merged per key, interleaved by Store, at most eight each. */
-export function homeHighlightSections(storefronts: { store: { storeSlug: string; name: string }; home?: StoreHome }[]): HomeHighlightSection[] {
-  const perStore = storefronts.map(({ store, home }) => highlightSections(home).map(section => ({
+export function homeHighlightSections(storefronts: { store: { storeSlug: string; name: string }; home?: StoreHome }[], t: Translate = english): HomeHighlightSection[] {
+  const perStore = storefronts.map(({ store, home }) => highlightSections(home, t).map(section => ({
     ...section, products: section.products.map(product => ({ ...product, storeSlug: store.storeSlug, storeName: store.name })),
   })));
   const sections: HomeHighlightSection[] = [];
@@ -52,7 +48,7 @@ export function homeHighlightSections(storefronts: { store: { storeSlug: string;
       for (const list of lists) if (index < list.length && products.length < HIGHLIGHT_LIMIT) { products.push(list[index]); added = true; }
       if (!added) break;
     }
-    if (products.length) sections.push({ key, title: HIGHLIGHT_TITLES[key], products });
+    if (products.length) sections.push({ key, title: t(`row.${key}`), products });
   }
   return sections;
 }

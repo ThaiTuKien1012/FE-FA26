@@ -28,7 +28,7 @@ import { ProfileView } from './features/auth/components/ProfileView';
 import { CustomerHomeView } from './features/customer/components/CustomerHomeView';
 import { CustomerStoreDirectoryView } from './features/customer/components/CustomerStoreDirectoryView';
 import { CustomerProfileView } from './features/customer/components/CustomerProfileView';
-import { CustomerStorefrontView } from './features/customer/components/CustomerStorefrontView';
+import { CustomerComboDetailView } from './features/customer/components/CustomerComboDetailView';
 import { customerCartPath, customerComboPath, customerHomePath, customerLoginPath, customerLoginTarget, customerOrderId, customerOrdersLoginPath, customerOrdersPath, customerPath, isStoreDirectory } from './features/customer/customerRoutes';
 import { MerchandiserRecommendationsView } from './features/merchandiser/components/MerchandiserRecommendationsView';
 import { ReviewApproveGroupView } from './features/merchandiser/components/ReviewApproveGroupView';
@@ -56,6 +56,7 @@ import { LayoutCapacityPolicyView } from './features/f07f08/components/LayoutCap
 import { authService, AuthUser, ROLE_PERMISSIONS } from './services/authService';
 import { logoutToStorefront } from './features/auth/logoutToStorefront';
 import { ProductItem } from './types/storeInventory';
+import { PageLanguage } from './i18n/LanguageProvider';
 
 const hasStorefrontBundle = (search: string) => {
   const value = new URLSearchParams(search).get('bundle');
@@ -351,6 +352,9 @@ export default function App() {
     onBundle={(blockNo, source) => slug && openCustomerBundle(slug, blockNo, source)}
     onBack={() => openCustomerStore(slug)} />;
 
+  // Staff pages are always English. This wraps every page the same way, so a change of language never remounts one.
+  const customerPage = (content: React.ReactNode) => <PageLanguage customer>{content}</PageLanguage>;
+
   if (authScreen || (currentScreen === 'customer-home' || currentScreen === 'customer-product') && (!currentUser || currentUser.role === 'End-Customer')) {
     const slug = authReturn?.slug ?? customerStoreSlug;
     const productId = authScreen ? authReturn?.productId : currentScreen === 'customer-product' ? customerProductId : null;
@@ -369,7 +373,7 @@ export default function App() {
       setCurrentScreen(screen);
     };
     const signIn = () => navigateAuth('login');
-    return <>
+    return <PageLanguage customer={!currentUser || currentUser.role === 'End-Customer'} title={productId ? 'title.app' : 'title.customer'}>
       {productId ? renderProduct(slug, productId) : isStoreDirectory(slug) ? <CustomerStoreDirectoryView {...customerNavigation} /> : <CustomerHomeView {...customerNavigation} initialStoreSlug={slug} onSelectStore={selectCustomerHomeStore}
         onProduct={(store, id, source) => openCustomerStore(store, String(id), source)} onBundle={openCustomerBundle} onCartForStore={openCustomerCart} />}
       {authScreen === 'login' && <LoginView registeredEmail={registeredEmail} onLoginSuccess={handleLoginSuccess} onNavigateHome={closeAuth}
@@ -379,32 +383,33 @@ export default function App() {
         onRegistrationComplete={email => { setRegisteredEmail(email); signIn(); }} />}
       {authScreen === 'forgot-password' && <ForgotPasswordView onNavigateHome={closeAuth} onNavigateLogin={signIn} />}
       {authScreen === 'activate' && <ActivateView onNavigateHome={closeAuth} onNavigateLogin={signIn} />}
-    </>;
+    </PageLanguage>;
   }
 
   if (publicScreens.includes(currentScreen) && (!currentUser || currentUser.role === 'End-Customer')) {
     if (currentScreen === 'customer-orders') {
-      return <CustomerOrdersView {...customerNavigation} storeSlug={customerStoreSlug}
-        resumedOrderId={window.location.pathname === '/login' ? customerResume?.orderId : null} />;
+      return customerPage(<CustomerOrdersView {...customerNavigation} storeSlug={customerStoreSlug}
+        resumedOrderId={window.location.pathname === '/login' ? customerResume?.orderId : null} />);
     }
     if (currentScreen === 'customer-cart') {
-      return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
-        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
+      return customerPage(<CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
+        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />);
     }
-    if (currentScreen === 'customer-storefront') {
-      return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo} interactionSource={customerInteractionSource}
-        onBundle={(blockNo, source) => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo, source)}
-        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
+    // A Store address without a valid combo number is sent to the customer home before it gets here.
+    if (currentScreen === 'customer-storefront' && customerStoreSlug && customerBundleNo) {
+      return customerPage(<CustomerComboDetailView key={`${customerStoreSlug}/${customerBundleNo}`} {...customerNavigation} storeSlug={customerStoreSlug} blockNo={customerBundleNo} interactionSource={customerInteractionSource}
+        onBundle={(blockNo, source) => openCustomerBundle(customerStoreSlug, blockNo, source)}
+        onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />);
     }
   }
 
   if (currentScreen === 'profile' && currentUser?.role === 'End-Customer') {
-    return <CustomerProfileView key={currentUser.id} {...customerNavigation} user={currentUser} storeSlug={customerStoreSlug} onLogoutAll={handleLogoutAll} />;
+    return customerPage(<CustomerProfileView key={currentUser.id} {...customerNavigation} user={currentUser} storeSlug={customerStoreSlug} onLogoutAll={handleLogoutAll} />);
   }
 
   // 3. For administrative roles (Store Admin, System Admin, Merchandiser), render within AppLayout
   return (
-    <AppLayout
+    <PageLanguage customer={false}><AppLayout
       currentScreen={currentScreen}
       onNavigate={handleNavigate}
       currentUser={currentUser}
@@ -548,6 +553,6 @@ export default function App() {
           )}
         </>
       )}
-    </AppLayout>
+    </AppLayout></PageLanguage>
   );
 }

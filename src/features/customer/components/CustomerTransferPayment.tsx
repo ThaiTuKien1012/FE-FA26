@@ -1,29 +1,31 @@
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { PlainKey } from '../../../i18n/translate';
 import { useEffect, useRef, useState } from 'react';
 import { Copy, Download } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError } from '../customer.api';
-import { canCancelOrder, transferState, type TransferState } from '../customerCheckout';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { canCancelOrder, statusText, transferState, type TransferState } from '../customerCheckout';
+import { useCustomerMoney } from '../customerMoney';
 import type { OrderDetail, PaymentView } from '../customer.types';
 
 const refreshClass = 'inline-flex min-h-11 items-center rounded-lg border border-[#d3e9df] px-3 text-sm font-semibold text-[#06494d] disabled:opacity-50';
-const statusCopy: Record<Exclude<TransferState, 'waiting'>, string> = {
-  paid: 'Payment confirmed.',
-  review: 'Your transfer needs review. Contact the store before sending any more money.',
-  closed: 'This order is no longer accepting transfers.',
-  expired: 'The transfer deadline has passed. Check the latest order status before taking another action.',
-  unavailable: 'Bank transfer instructions are unavailable. Check again or contact the store.',
+const statusCopy: Record<Exclude<TransferState, 'waiting'>, PlainKey> = {
+  paid: 'pay.paid',
+  review: 'pay.review',
+  closed: 'pay.closed',
+  expired: 'pay.expired',
+  unavailable: 'pay.unavailable',
 };
-const label = (status: string) => status.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
 
 function TransferQr({ url, download }: { url: string; download: (url: string) => Promise<void> }) {
+  const t = useTranslate();
   const [status, setStatus] = useState<'loading' | 'ready' | 'failed'>('loading');
-  if (status === 'failed') return <p role="status">Transfer manually using the details below.</p>;
+  if (status === 'failed') return <p role="status">{t('pay.manual')}</p>;
   return <div className="customer-transfer-qr">
-    <img src={url} referrerPolicy="no-referrer" alt="SePay bank transfer QR code" width={200} height={200}
+    <img src={url} referrerPolicy="no-referrer" alt={t('pay.qr')} width={200} height={200}
       onLoad={() => setStatus('ready')} onError={() => setStatus('failed')} />
     {status === 'ready' && <button type="button" className={refreshClass} onClick={() => void download(url)}>
-      <Download size={16} aria-hidden="true" />Download QR
+      <Download size={16} aria-hidden="true" />{t('pay.downloadQr')}
     </button>}
   </div>;
 }
@@ -34,12 +36,14 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
   onOrderChanged: () => void;
   onPaymentChanged: (payment: PaymentView | null) => void;
 }) {
+  const t = useTranslate();
+  const money = useCustomerMoney();
   const { orderId, expiresAt, paymentStatus, fulfillmentStatus } = order;
   const [payment, setPayment] = useState<PaymentView | null>(null);
   const [busy, setBusy] = useState(true);
   const [version, setVersion] = useState(0);
-  const [error, setError] = useState('');
-  const [copied, setCopied] = useState('');
+  const [error, setError] = useState<PlainKey | null>(null);
+  const [copied, setCopied] = useState<PlainKey | null>(null);
   const [now, setNow] = useState(Date.now);
   const key = useRef('');
   const state = transferState(payment, order, now);
@@ -60,7 +64,7 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
 
     async function read(initial = false) {
       setBusy(true);
-      setError('');
+      setError(null);
       try {
         let result = await customerApi.payment(store, orderId, signal);
         if (signal.aborted) return;
@@ -86,8 +90,8 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
         setPayment(null);
         onPaymentChanged(null);
         setError(cause instanceof CustomerApiError && cause.code === 'SEPAY_DISABLED'
-          ? 'Bank transfer is unavailable for this order. Contact the store if you already transferred.'
-          : 'Payment could not be verified. Check again before sending any money.');
+          ? 'pay.disabled'
+          : 'pay.unverified');
         if (cause instanceof CustomerApiError && cause.status === 409) onOrderChanged();
       } finally {
         if (!signal.aborted) setBusy(false);
@@ -98,9 +102,9 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
     return () => { controller.abort(); window.clearTimeout(timer); };
   }, [store, orderId, expiresAt, paymentStatus, fulfillmentStatus, version, onOrderChanged, onPaymentChanged]);
 
-  async function copy(text: string, field: string) {
-    try { await navigator.clipboard.writeText(text); setCopied(`${field} copied.`); }
-    catch { setCopied('Could not copy. Select and copy the displayed value.'); }
+  async function copy(text: string, done: PlainKey) {
+    try { await navigator.clipboard.writeText(text); setCopied(done); }
+    catch { setCopied('pay.copyFailed'); }
   }
 
   async function downloadQr(url: string) {
@@ -114,51 +118,51 @@ export function CustomerTransferPayment({ store, order, onOrderChanged, onPaymen
       link.download = `order-${orderId}-qr.png`;
       link.click();
       window.setTimeout(() => URL.revokeObjectURL(link.href), 1000);
-      setCopied('QR picture downloaded.');
-    } catch { setCopied('Could not download the QR picture. Take a screenshot instead.'); }
+      setCopied('pay.qrSaved');
+    } catch { setCopied('pay.qrFailed'); }
   }
 
   const show = state === 'waiting' && payment && !error;
   const amount = payment?.amount == null ? '' : String(payment.amount);
-  const copyButton = (field: string, value: string) => <button type="button" className="customer-transfer-copy"
-    aria-label={`Copy ${field.toLowerCase()}`} onClick={() => void copy(value, field)}><Copy size={17} aria-hidden="true" /></button>;
+  const copyButton = (label: PlainKey, done: PlainKey, value: string) => <button type="button" className="customer-transfer-copy"
+    aria-label={t(label)} onClick={() => void copy(value, done)}><Copy size={17} aria-hidden="true" /></button>;
   const qrUrl = payment?.qrUrl?.startsWith('https://') ? payment.qrUrl : null;
 
-  return <section className={`customer-transfer${show ? ' is-waiting' : ''}`} aria-label="Bank transfer">
+  return <section className={`customer-transfer${show ? ' is-waiting' : ''}`} aria-label={t('pay.section')}>
     <div className="customer-transfer-head">
-      {show ? <p className="customer-transfer-status">Waiting for payment · <strong>{Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, '0')} remaining</strong>
-        {payment.expiresAt && <> · Until {formatDateTime(payment.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</>}</p>
-        : <h3 className="font-semibold">Bank transfer via SePay</h3>}
+      {show ? <p className="customer-transfer-status">{t('pay.waiting')} · <strong>{t('pay.remaining', { time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}` })}</strong>
+        {payment.expiresAt && <> · {t('pay.until', { time: t('common.vietnamTime', { time: formatDateTime(payment.expiresAt, 'Asia/Ho_Chi_Minh') }) })}</>}</p>
+        : <h3 className="font-semibold">{t('method.SEPAY_TRANSFER')}</h3>}
       <button className={refreshClass} type="button" disabled={busy} onClick={() => {
         setNow(Date.now()); setVersion(value => value + 1); onOrderChanged();
-      }}>Refresh status</button>
+      }}>{t('pay.refresh')}</button>
     </div>
-    {payment && !show && <p className="text-sm">Payment: {label(payment.paymentStatus)}
-      {payment.attemptStatus && ` · Attempt: ${label(payment.attemptStatus)}`}
-      {payment.fulfillmentStatus && ` · Order: ${label(payment.fulfillmentStatus)}`}</p>}
-    {error && <p role="alert" className="text-sm">{error}</p>}
-    {busy && !payment && !error && <p role="status" className="text-sm">Checking payment status…</p>}
-    {state !== 'waiting' && state !== 'unavailable' && <p role="status" className="text-sm">{statusCopy[state]}</p>}
-    {state === 'unavailable' && !busy && !error && <p role="status" className="text-sm">{statusCopy.unavailable}</p>}
+    {payment && !show && <p className="text-sm">{t('pay.paymentIs', { status: statusText(t, payment.paymentStatus) })}
+      {payment.attemptStatus && ` · ${t('pay.attemptIs', { status: statusText(t, payment.attemptStatus) })}`}
+      {payment.fulfillmentStatus && ` · ${t('pay.orderIs', { status: statusText(t, payment.fulfillmentStatus) })}`}</p>}
+    {error && <p role="alert" className="text-sm">{t(error)}</p>}
+    {busy && !payment && !error && <p role="status" className="text-sm">{t('pay.checking')}</p>}
+    {state !== 'waiting' && state !== 'unavailable' && <p role="status" className="text-sm">{t(statusCopy[state])}</p>}
+    {state === 'unavailable' && !busy && !error && <p role="status" className="text-sm">{t(statusCopy.unavailable)}</p>}
     {show && <>
       <div className="customer-transfer-instructions">
         {qrUrl && <TransferQr key={qrUrl} url={qrUrl} download={downloadQr} />}
         <dl className="customer-transfer-key">
-          <div><dt>Exact amount</dt><dd>{money(payment.amount)}{copyButton('Amount', amount)}</dd></div>
-          <div><dt>Transfer content</dt><dd>{payment.transferDescription}{copyButton('Transfer content', payment.transferDescription!)}</dd></div>
+          <div><dt>{t('pay.exactAmount')}</dt><dd>{money(payment.amount)}{copyButton('pay.copyAmount', 'pay.amountCopied', amount)}</dd></div>
+          <div><dt>{t('pay.content')}</dt><dd>{payment.transferDescription}{copyButton('pay.copyContent', 'pay.contentCopied', payment.transferDescription!)}</dd></div>
           {payment.transferReference !== payment.transferDescription
-            && <div><dt>Transfer reference</dt><dd>{payment.transferReference}</dd></div>}
+            && <div><dt>{t('pay.reference')}</dt><dd>{payment.transferReference}</dd></div>}
         </dl>
         <div className="customer-transfer-bank">
-          <h3>Bank transfer via SePay</h3>
+          <h3>{t('method.SEPAY_TRANSFER')}</h3>
           <dl>
-            <div><dt>Bank</dt><dd>{payment.bankCode}</dd></div>
-            {payment.accountName && <div><dt>Account holder</dt><dd>{payment.accountName}</dd></div>}
-            <div><dt>Account number</dt><dd>{payment.accountNumber}{copyButton('Account number', payment.accountNumber!)}</dd></div>
+            <div><dt>{t('pay.bank')}</dt><dd>{payment.bankCode}</dd></div>
+            {payment.accountName && <div><dt>{t('pay.holder')}</dt><dd>{payment.accountName}</dd></div>}
+            <div><dt>{t('pay.accountNumber')}</dt><dd>{payment.accountNumber}{copyButton('pay.copyAccount', 'pay.accountCopied', payment.accountNumber!)}</dd></div>
           </dl>
         </div>
       </div>
-      {copied && <p role="status" className="text-sm">{copied}</p>}
+      {copied && <p role="status" className="text-sm">{t(copied)}</p>}
     </>}
   </section>;
 }

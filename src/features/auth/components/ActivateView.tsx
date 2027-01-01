@@ -1,6 +1,7 @@
 import { OtpInput, PasswordRequirements } from './AuthFlowFields';
 import { AuthFlowLayout, AuthFlowFeedback } from './AuthFlowLayout';
-import { authCopy } from '../authMessages';
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { PlainKey } from '../../../i18n/translate';
 import { useAuthFields } from './AuthFormFeedback';
 import React, { useState, useEffect, useCallback } from 'react';
 import { KeyRound, Mail, Lock, Eye, EyeOff, CheckCircle2, ArrowLeft, ShieldCheck, RotateCw } from 'lucide-react';
@@ -20,12 +21,13 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
   const [showPassword, setShowPassword] = useState(false);
 
   // Multi-step flow: 1 = Verify Invite & OTP, 2 = Set Password, 3 = Activated Success
+  const t = useTranslate();
   const fields = useAuthFields();
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
   const [isLoading, setIsLoading] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<PlainKey | null>(null);
+  const [successNotice, setSuccessNotice] = useState<PlainKey | null>(null);
   const [resendCooldown, setResendCooldown] = useState(0);
 
 
@@ -37,7 +39,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
       const urlOtp = params.get('otp') || params.get('code');
       if ((params.has('email') || params.has('otp') || params.has('code'))
         && (!urlEmail || !/^[^\s@]+@[^\s@]+$/.test(urlEmail) || !urlOtp || !/^\d{6}$/.test(urlOtp))) {
-        setErrorMessage(authCopy.invalidLink);
+        setErrorMessage('auth.invalidLink');
       }
       if (urlEmail) setEmail(urlEmail);
       if (urlOtp) setOtp(urlOtp.replace(/\D/g, '').slice(0, 6));
@@ -69,12 +71,12 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
 
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      fields.setError('act-email', authCopy.email);
+      fields.setError('act-email', 'auth.email');
       return;
     }
 
     if (!otp.trim() || otp.trim().length !== 6) {
-      fields.setError('act-otp', authCopy.otpFormat);
+      fields.setError('act-otp', 'auth.otpFormat');
       return;
     }
 
@@ -86,7 +88,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
     if (resendCooldown > 0 || isLoading) return;
     const cleanEmail = email.trim().toLowerCase();
     if (!cleanEmail || !cleanEmail.includes('@')) {
-      fields.setError('act-email', !cleanEmail ? authCopy.required : authCopy.email);
+      fields.setError('act-email', !cleanEmail ? 'auth.required' : 'auth.email');
       return;
     }
 
@@ -95,13 +97,13 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
     try {
       const res = await authService.resendOtp(cleanEmail, 'ADMIN_INVITE');
       if (res.success) {
-        setSuccessNotice('A new activation code has been sent to your email.');
+        setSuccessNotice('activate.resent');
         setResendCooldown(60);
       } else {
-        setErrorMessage(res.message);
+        setErrorMessage(res.code);
       }
     } catch {
-      setErrorMessage('Unable to resend the activation code. Please try again later.');
+      setErrorMessage('activate.resendFailed');
     } finally {
       setIsLoading(false);
     }
@@ -114,12 +116,12 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
     setSuccessNotice(null);
 
     if (!isPasswordValid) {
-      fields.setError('act-password', 'Use at least 12 characters, including uppercase, lowercase and a digit.');
+      fields.setError('act-password', 'auth.passwordRules');
       return;
     }
 
     if (!isMatch) {
-      fields.setError('act-confirm', authCopy.passwordMismatch);
+      fields.setError('act-confirm', 'auth.passwordMismatch');
       return;
     }
 
@@ -137,18 +139,18 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
           onNavigateLogin();
         }, 2200);
       } else {
-        setErrorMessage(response.message || 'Unable to activate your account. Please try again.');
+        setErrorMessage(response.code);
       }
     } catch {
-      setErrorMessage('Unable to connect. Please try again.');
+      setErrorMessage('auth.connection');
     } finally {
       setIsLoading(false);
     }
   };
 
   const dismissFeedback = useCallback(() => { setErrorMessage(null); setSuccessNotice(null); }, []);
-  return <AuthFlowLayout busy={isLoading} title={step===1?'Activate your account':step===2?'Set your password':'Account activated'} subtitle={step===1?'Enter your invitation email and verification code.':step===2?'Choose a password to activate your account.':'Sign in to continue.'} steps={['Invitation details','Set password']} completedThrough={step === 3 ? 2 : 0} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
-<AuthFlowFeedback errorTitle="Activation unavailable" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
+  return <AuthFlowLayout busy={isLoading} title={`activate.title${step}`} subtitle={`activate.subtitle${step}`} steps={['activate.stepInvite', 'activate.stepPassword']} completedThrough={step === 3 ? 2 : 0} step={step} onNavigateLogin={onNavigateLogin} onNavigateHome={onNavigateHome}>
+<AuthFlowFeedback errorTitle="activate.failedTitle" error={errorMessage} success={successNotice} onDismiss={dismissFeedback}/>
               {/* STEP 1: Verify Email & OTP */}
               {step === 1 && (
                 <form {...fields.form} onSubmit={handleProceedToPassword} className="space-y-3">
@@ -157,7 +159,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                   {/* Email Input */}
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1.5" htmlFor="act-email">
-                      Invitation email
+                      {t('activate.email')}
                     </label>
                     <div className="relative">
                       <Mail className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -178,7 +180,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                   <div>
                     <div className="flex items-center justify-between mb-1.5">
                       <label className="block text-xs font-semibold text-[#191C1B]" htmlFor="act-otp">
-                        Activation code
+                        {t('activate.code')}
                       </label>
                       <button
                         type="button"
@@ -187,7 +189,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                         className="text-[11px] font-semibold text-[#1E3A2F] hover:underline disabled:text-slate-400 disabled:no-underline transition-colors cursor-pointer flex items-center gap-1"
                       >
                         <RotateCw className={`w-3 h-3 ${isLoading ? 'animate-spin' : ''}`} />
-                        {resendCooldown > 0 ? `Resend in (${resendCooldown}s)` : 'Resend code'}
+                        {resendCooldown > 0 ? t('activate.resendIn', { seconds: resendCooldown }) : t('auth.resendCode')}
                       </button>
                     </div>
                     <div className="relative">
@@ -212,7 +214,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                       disabled={isLoading}
                       className="w-full h-11 rounded-xl bg-[#1E3A2F] hover:bg-[#294D3F] active:scale-[0.99] text-white font-semibold text-sm transition-all shadow-md flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 login-button login-primary"
                     >
-                      <span>Continue</span>
+                      <span>{t('activate.continue')}</span>
 
                     </button>
                   </div>
@@ -228,7 +230,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                   {/* Password Input */}
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1.5" htmlFor="act-password">
-                      New password
+                      {t('auth.newPassword')}
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -238,7 +240,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                         required
                         value={password}
                         onChange={(e) => setPassword(e.target.value)}
-                        placeholder="At least 12 characters"
+                        placeholder={t('auth.min12')}
                         className="w-full h-11 pl-10 pr-12 text-sm bg-[#EEF5FD] text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#D5E2F1] focus:border-[#1E3A2F] focus:ring-2 focus:ring-[#1E3A2F]/15 outline-hidden transition-all font-medium login-input"
                       />
                       <button
@@ -255,19 +257,19 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                     <div className="mt-2 grid grid-cols-2 gap-1.5 text-[10px]">
                       <span className={`flex items-center gap-1.5 ${hasMinLength ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${hasMinLength ? 'bg-emerald-600' : 'bg-slate-300'}`} />
-                        At least 12 characters
+                        {t('auth.min12')}
                       </span>
                       <span className={`flex items-center gap-1.5 ${hasUpper ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${hasUpper ? 'bg-emerald-600' : 'bg-slate-300'}`} />
-                        Uppercase letter (A-Z)
+                        {t('activate.ruleUpper')}
                       </span>
                       <span className={`flex items-center gap-1.5 ${hasLower ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${hasLower ? 'bg-emerald-600' : 'bg-slate-300'}`} />
-                        Lowercase letter (a-z)
+                        {t('activate.ruleLower')}
                       </span>
                       <span className={`flex items-center gap-1.5 ${hasNumber ? 'text-emerald-700 font-semibold' : 'text-slate-400'}`}>
                         <span className={`w-1.5 h-1.5 rounded-full ${hasNumber ? 'bg-emerald-600' : 'bg-slate-300'}`} />
-                        Digit (0-9)
+                        {t('activate.ruleDigit')}
                       </span>
                     </div>
                   </div>
@@ -275,7 +277,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                   {/* Confirm Password Input */}
                   <div>
                     <label className="block text-xs font-semibold text-[#191C1B] mb-1.5" htmlFor="act-confirm">
-                      Confirm password
+                      {t('auth.confirmPassword')}
                     </label>
                     <div className="relative">
                       <Lock className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -285,14 +287,14 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                         required
                         value={confirmPassword}
                         onChange={(e) => setConfirmPassword(e.target.value)}
-                        placeholder="Re-enter your password"
+                        placeholder={t('auth.reenter')}
                         className="w-full h-11 pl-10 pr-3.5 text-sm bg-[#EEF5FD] text-[#191C1B] placeholder-[#89938F] rounded-xl border border-[#D5E2F1] focus:border-[#1E3A2F] focus:ring-2 focus:ring-[#1E3A2F]/15 outline-hidden transition-all font-medium login-input"
                       />
                     </div>
                     {fields.message('act-confirm')}
                     {confirmPassword && (
                       <p className={`text-[11px] mt-1 font-medium ${isMatch ? 'text-emerald-700' : 'text-rose-600'}`}>
-                        {isMatch ? '✓ Passwords match' : '✕ Passwords do not match'}
+                        {t(isMatch ? 'auth.matches' : 'auth.matchesNot')}
                       </p>
                     )}
                   </div>
@@ -305,7 +307,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                       className="h-11 px-4 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-50 font-semibold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
                     >
                       <ArrowLeft className="w-3.5 h-3.5" />
-                      <span>Back to invitation details</span>
+                      <span>{t('activate.back')}</span>
                     </button>
                     <button
                       type="submit"
@@ -316,7 +318,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                         <div className="w-5 h-5 border-2 border-white border-t-transparent rounded-full animate-spin" />
                       ) : (
                         <>
-                          <span>Activate account</span>
+                          <span>{t('activate.submit')}</span>
 
                         </>
                       )}
@@ -334,7 +336,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                   <div>
 
                     <p className="mt-2 text-xs text-slate-600 max-w-xs mx-auto leading-relaxed">
-                      Your account is ready. Redirecting to sign in…
+                      {t('activate.done')}
                     </p>
                   </div>
                   <div className="pt-2">
@@ -343,7 +345,7 @@ export const ActivateView: React.FC<ActivateViewProps> = ({ onNavigateLogin, onN
                       onClick={onNavigateLogin}
                       className="login-button login-primary"
                     >
-                      <span>Sign in</span>
+                      <span>{t('common.signIn')}</span>
 
                     </button>
                   </div>

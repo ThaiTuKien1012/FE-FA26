@@ -151,7 +151,9 @@ export type PaymentView = {
   expiresAt: string | null;
 };
 
-export type Suggestion = { product: StoreProduct; level: number; reason: string; interactionKey?: string };
+export type Suggestion = { product: StoreProduct; level: number; reason: string; interactionKey?: string;
+  reasonType?: 'BOUGHT_TOGETHER' | 'STORE_PICK' | 'SAME_CATEGORY' | 'BOUGHT_BEFORE';
+  reasonName?: string; reasonCategory?: string; reasonCount?: number };
 export type Suggestions = { forYou: Suggestion[]; buyAgain: Suggestion[] };
 
 export type CategoryShelf = {
