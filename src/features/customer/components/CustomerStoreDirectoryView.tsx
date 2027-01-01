@@ -7,13 +7,12 @@ import { customerApi } from '../customer.api';
 import { directoryIndustries, filterDirectoryStores, loadStoreCounts } from '../customerDirectory';
 import { customerHomePath } from '../customerRoutes';
 import { clearSearch, handOffSearch, peekSearch } from '../customerSearchHandoff';
-import { WELCOME_BANNER } from '../data/customerBanners';
 import { useCustomerResource } from '../hooks/useCustomerResource';
 import { containerClass } from './CustomerCommerce';
 import { CustomerHeader } from './CustomerHeader';
 import { StoreImage } from './CustomerMedia';
 import { themeFor, customerStyle } from '../customerDesign';
-import type { CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 import '../customer-shopping.css';
 import '../customer-freshora.css';
 import '../customer-directory.css';
@@ -54,7 +53,7 @@ export function CustomerStoreDirectoryView({ user, onHome, onLogin, onProfile, o
       openCart={onCart} onLogin={onLogin} onHome={onHome} user={user} onProfile={onProfile} onLogout={onLogout} english />
     <main id="directory-main" className={`${containerClass} customer-directory-main`}>
       <section className="customer-directory-banner" aria-label="Welcome">
-        <div><p>{WELCOME_BANNER.headline[0]}<br />{WELCOME_BANNER.headline[1]}</p>
+        <div><p>Your favorite stores.<br />Easy shopping.</p>
           Choose a store, order online, and collect at the store.</div>
         <div className="directory-art" aria-hidden="true"><ShoppingBag /><Shirt /><Smartphone /></div>
       </section>

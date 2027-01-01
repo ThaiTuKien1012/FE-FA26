@@ -17,7 +17,7 @@ import { CustomerTransferPayment } from './CustomerTransferPayment';
 import { CustomerHeader } from './CustomerHeader';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { StoreImage } from './CustomerMedia';
-import { StoreMessage, type CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 import '../customer-orders.css';
 
 const pageSize = 20;
@@ -343,5 +343,12 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
         </li>)}
       </ul>
     </section>
+  </div>;
+}
+
+function StoreMessage({ text, retry }: { text: string; retry?: () => void }) {
+  return <div role="status" className="flex flex-wrap items-center gap-3 rounded-xl border border-[#e2ebe5] bg-white p-5">
+    <p className="text-[#436858]">{text}</p>
+    {retry && <button onClick={retry} className="font-semibold text-[#088178] underline">Try again</button>}
   </div>;
 }

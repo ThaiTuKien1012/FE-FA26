@@ -19,7 +19,7 @@ import { CustomerRelatedCombos } from './CustomerRelatedCombos';
 import { CustomerHeader } from './CustomerHeader';
 import { ProductImage } from './CustomerMedia';
 import { containerClass, ProductCard } from './CustomerCommerce';
-import type { CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 import '../customer-shopping.css';
 import '../customer-product.css';
 import '../customer-recommendations.css';

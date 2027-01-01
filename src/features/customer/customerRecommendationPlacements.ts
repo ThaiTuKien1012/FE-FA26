@@ -40,18 +40,8 @@ function collect(blocks: Placement[], exclude: ReadonlySet<number>, cap: number,
   return products;
 }
 
-/** Store page: featured products of the BANNER blocks (at most 3). */
-export function featuredBannerProducts(home: StoreHome | undefined): PlacedProduct[] {
-  return collect(placementsOf(home, 'BANNER'), new Set(), RECOMMENDATION_CAPS.BANNER);
-}
-
 /** An issued key identifies a valid block even if F09 hides some or all of its products. */
 export const isCombo = (placement: Placement) => placement.type === 'BUNDLE' && (placement.products.length >= 2 || Boolean(placement.bundleKey));
-
-/** Store page: BUNDLE blocks shown as combos, including valid blocks with one public member (at most 4). */
-export function storeCombos(home: StoreHome | undefined): Placement[] {
-  return placementsOf(home, 'BUNDLE').filter(isCombo).slice(0, RECOMMENDATION_CAPS.BUNDLE_BLOCKS);
-}
 
 /** Some public layouts expose a bought-together selection as separate one-product blocks. */
 function fbtGroups(home: StoreHome | undefined): Placement[][] {

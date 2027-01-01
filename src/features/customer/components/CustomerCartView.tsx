@@ -17,7 +17,7 @@ import { CustomerCartContents } from './CustomerCartContents';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { CustomerCartsSummary } from './CustomerCartsSummary';
 import { containerClass } from './CustomerCommerce';
-import type { CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 import { formatCustomerMoney as money } from '../customerMoney';
 import { cartCrossSell, cartFbtSuggestion } from '../customerRecommendationPlacements';
 import type { OpenCustomerProduct } from '../customerInteractions';

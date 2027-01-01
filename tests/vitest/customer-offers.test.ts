@@ -6,7 +6,7 @@ import { homePrioritySections } from '../../src/features/customer/customerHomeMo
 import { customerBundleOffer, customerBundlePrice, customerOfferLabel } from '../../src/features/customer/customerMoney';
 import { ProductCard } from '../../src/features/customer/components/CustomerCommerce';
 import { CustomerOfferDetails } from '../../src/features/customer/components/CustomerOfferDetails';
-import { CustomerComboCard, CustomerFeaturedBanners, CustomerSuggestionItem } from '../../src/features/customer/components/CustomerPlacementModules';
+import { CustomerComboCard, CustomerSuggestionItem } from '../../src/features/customer/components/CustomerPlacementModules';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
 const offer: PromotionOffer = { referencePrice: 31000, discountAmount: 6200, promotionalPrice: 24800, startsAt: '2026-12-24T17:00:00Z', endsAt: '2026-12-31T16:59:00Z' };
@@ -65,11 +65,9 @@ describe('customer offers (FR-09.6)', () => {
 
   it('shows the new price, the old price and the label on product cards with an offer', () => {
     const card = (item: StoreProduct) => renderToStaticMarkup(createElement(ProductCard, { product: item, quantity: 0, onOpen: nothing }));
-    const banner = (item: StoreProduct) => renderToStaticMarkup(createElement(CustomerFeaturedBanners, { storeSlug: 's', onProduct: nothing,
-      products: [{ product: item, placement: { ...bundle([item]), type: 'BANNER' } }] }));
     const suggestion = (item: StoreProduct) => renderToStaticMarkup(createElement(CustomerSuggestionItem, { storeSlug: 's', product: item,
       placement: { ...bundle([item]), type: 'CROSS_SELL' }, blocked: false, onAdd: nothing, onProduct: nothing }));
-    for (const render of [card, banner, suggestion]) {
+    for (const render of [card, suggestion]) {
       expectOffer(render(product(1, { promotion: offer })));
       expect(render(product(1, { promotion: offer }))).toContain('is-offer');
       expectStandardOnly(render(product(1)));

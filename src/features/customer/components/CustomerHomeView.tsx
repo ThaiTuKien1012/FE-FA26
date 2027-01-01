@@ -24,7 +24,7 @@ import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { ProductImage, StoreImage } from './CustomerMedia';
 import { containerClass, ProductCard } from './CustomerCommerce';
-import type { CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 import '../customer-shopping.css';
 import '../customer-freshora.css';
 
@@ -357,7 +357,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </nav>}
           </>}
         </section>
-        <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} homepage />
+        <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} />
       </>}
       </>}
     </main>

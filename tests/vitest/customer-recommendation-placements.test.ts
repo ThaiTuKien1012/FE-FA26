@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
-  RECOMMENDATION_CAPS, anchorOf, cartCrossSell, cartFbtSuggestion, crossSellMatches, featuredBannerProducts,
-  productCombos, productCrossSell, productFbt, storeCombos,
+  RECOMMENDATION_CAPS, anchorOf, cartCrossSell, cartFbtSuggestion, crossSellMatches,
+  productCombos, productCrossSell, productFbt,
 } from '../../src/features/customer/customerRecommendationPlacements';
 import type { PlacedProduct, Placement, StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
@@ -84,18 +84,9 @@ describe('Store page', () => {
   it('uses a server-issued key for a valid bundle with a hidden component', () => {
     const partial = block('BUNDLE', 1, [12], { bundleKey: 'valid-persisted-block' });
     const invalid = block('BUNDLE', 2, [13]);
-    expect(storeCombos(home(partial, invalid)).map(item => item.blockNo)).toEqual([1]);
     expect(productCombos(home(partial, invalid), 12)).toEqual([]);
   });
 
-  it('featured: BANNER products in response order, deduped, at most three', () => {
-    expect(ids(featuredBannerProducts(home(block('BANNER', 1, [4, 2]), block('BANNER', 2, [2, 6, 7]))))).toEqual([4, 2, 6]);
-    expect(featuredBannerProducts(home())).toEqual([]);
-  });
-  it('combos: BUNDLE blocks with at least two products, at most four', () => {
-    const view = home(...[1, 2, 3, 4, 5].map(n => block('BUNDLE', n, [n * 10, n * 10 + 1])), block('BUNDLE', 9, [99]));
-    expect(storeCombos(view).map(item => item.blockNo)).toEqual([1, 2, 3, 4]);
-  });
 });
 
 describe('cart', () => {

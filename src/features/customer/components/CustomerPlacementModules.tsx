@@ -31,34 +31,6 @@ export function comboTitle(products: StoreProduct[]) {
   return products.map(product => product.name).join(' + ') || 'Product combo';
 }
 
-/** Store page: the BANNER placements as prominent featured products (at most 3, selected by the caller). */
-export function CustomerFeaturedBanners({ storeSlug, products, user, onProduct }: {
-  storeSlug: string; products: PlacedProduct[]; user?: AuthUser | null; onProduct: OpenCustomerProduct;
-}) {
-  if (!products.length) return null;
-  return <section className="customer-featured" aria-labelledby="customer-featured-title" lang="en" data-module="BANNER">
-    <div className="customer-reco-heading"><span>FEATURED</span><h2 id="customer-featured-title">Featured Products</h2></div>
-    <div className={`customer-featured-grid is-${products.length}`}>{products.map(({ product, placement }, index) => {
-      const source = placementInteractionSource(storeSlug, placement, product.productId);
-      const open = spaLink(() => onProduct(product.productId, source), () => recordCustomerInteraction(user, 'CLICK', source));
-      return <article key={product.productId} className={`customer-featured-card${index === 0 ? ' is-lead' : ''}${product.promotion ? ' is-offer' : ''}`} data-product-id={product.productId}>
-        <a className="customer-featured-media" href={customerPath(storeSlug, String(product.productId))} onClick={open} tabIndex={-1} aria-hidden="true">
-          <ProductImage src={product.imageUrl} name={product.name} />
-        </a>
-        <div className="customer-featured-copy">
-          {product.category?.name && <span className="customer-reco-kicker">{product.category.name}</span>}
-          <h3><a href={customerPath(storeSlug, String(product.productId))} onClick={open}>{product.name}</a></h3>
-          <CustomerWasPrice offer={product.promotion} />
-          <CustomerCardPrice product={product} unit={unitLabel(product.unit)} />
-          <p className="customer-reco-stock">{availabilityText(product)}</p>
-          <a className="customer-reco-link" href={customerPath(storeSlug, String(product.productId))} onClick={open}>
-            View product<span className="sr-only">: {product.name}</span> <ArrowRight size={16} aria-hidden="true" /></a>
-        </div>
-      </article>;
-    })}</div>
-  </section>;
-}
-
 /** One active BUNDLE block, with the products and prices returned by the Store. */
 export function CustomerComboCard({ storeSlug, placement, user, blocked, headingLevel = 3, onAdd, onOpen, onProduct, feedback }: {
   storeSlug: string; placement: Placement; user?: AuthUser | null; blocked: boolean; headingLevel?: 3 | 4;

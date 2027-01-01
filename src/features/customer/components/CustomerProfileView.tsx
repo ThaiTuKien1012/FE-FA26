@@ -6,7 +6,7 @@ import { isStoreSlug } from '../customer.api';
 import { useCustomerCart } from '../hooks/useCustomerCart';
 import { containerClass } from './CustomerCommerce';
 import { CustomerHeader } from './CustomerHeader';
-import type { CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 
 type Props = CustomerNavigation & { user: AuthUser; storeSlug: string | null; onLogoutAll: () => void };
 

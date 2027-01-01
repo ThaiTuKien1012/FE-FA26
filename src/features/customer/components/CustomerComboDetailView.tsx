@@ -2,7 +2,7 @@ import { CustomerSurface } from './CustomerSurface';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ArrowLeft, ArrowRight, CircleAlert, PackageOpen, ShoppingBag } from 'lucide-react';
 import { CustomerOfferDetails } from './CustomerOfferDetails';
-import type { CustomerNavigation } from './CustomerStorefrontView';
+import type { CustomerNavigation } from '../customerNavigation';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource, type OpenCustomerBundle, type OpenCustomerProduct } from '../customerInteractions';
 import { customerApi } from '../customer.api';
 import { customerBundleOffer, customerBundlePrice, formatCustomerMoney } from '../customerMoney';

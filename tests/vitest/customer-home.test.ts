@@ -1,10 +1,10 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it, vi } from 'vitest';
 import {
-  buildBannerSlides, buildHomeModel, filterHomeProducts, HOME_BANNER_STORES, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
-  homeCategories, loadCustomerHome, matchingProductNames, normalizeSearch, promoProducts, type HomeProduct,
+  buildHomeModel, filterHomeProducts, HOME_PRODUCTS_PER_STORE, HOME_LOAD_CONCURRENCY,
+  homeCategories, loadCustomerHome, matchingProductNames, normalizeSearch, type HomeProduct,
 } from '../../src/features/customer/customerHomeModel';
-import { BANNER_ART, defaultStoreImage } from '../../src/features/customer/data/customerBanners';
+import { defaultStoreImage } from '../../src/features/customer/data/customerBanners';
 import { formatCustomerMoney } from '../../src/features/customer/customerMoney';
 import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE, STOREFRONT_WITH_IMAGES, storefrontFixture } from '../storefront.fixtures';
@@ -58,10 +58,9 @@ describe('customer home data model', () => {
     ]);
   });
 
-  it('never invents data: no Stores gives no products, bundles or banner slides but the welcome one', () => {
+  it('never invents data: no Stores gives no products, or bundles', () => {
     const model = buildHomeModel([], []);
     expect(model).toMatchObject({ stores: [], products: [], storefronts: [], sampledStores: 0, failedStores: 0 });
-    expect(buildBannerSlides([]).map(slide => slide.kind)).toEqual(['welcome']);
   });
 
   it('reads every Store beyond the former six-Store cutoff and survives one failing catalogue', async () => {
@@ -166,12 +165,6 @@ describe('customer home filters and categories', () => {
     ].sort((x, y) => x.name.localeCompare(y.name, 'vi')));
   });
 
-  it('picks promo products only from real products that have an image, one per category', () => {
-    expect(promoProducts(items).map(item => item.productId)).toEqual([1]);
-    expect(promoProducts([items[1]])).toEqual([]);
-    expect(promoProducts([])).toEqual([]);
-  });
-
   it('shows prices with the shared formatter: whole đồng, HALF_UP', () => {
     expect(formatCustomerMoney(STOREFRONT_PRODUCT.sellingPrice)).toBe('32.001 ₫');
     expect(formatCustomerMoney(32000.49)).toBe('32.000 ₫');
@@ -182,31 +175,6 @@ describe('customer home filters and categories', () => {
     expect(matchingProductNames(products, 'tra xanh').map(item => item.productId)).toEqual([1, 2]);
     expect(matchingProductNames(products, 'ca phe').map(item => item.productId)).toEqual([3]);
     expect(matchingProductNames(products, '   ')).toEqual([]);
-  });
-});
-
-describe('customer home banner slides', () => {
-  it('starts with the decorative welcome slide, then one slide per Store with its own banner and icon', () => {
-    const stores = [store('a', { bannerUrl: '/api/public/stores/1/images/b.png', iconUrl: '/api/public/stores/1/images/i.png' }), store('b')];
-    const slides = buildBannerSlides(stores);
-    expect(slides.map(slide => slide.id)).toEqual(['welcome', 'store-a', 'store-b']);
-    expect(slides[1]).toMatchObject({ kind: 'store', storeSlug: 'a', storeName: 'Store a', bannerUrl: '/api/public/stores/1/images/b.png', iconUrl: '/api/public/stores/1/images/i.png' });
-    // A Store without a banner keeps null: the view falls back to decorative art, never to invented content.
-    expect(slides[2]).toMatchObject({ kind: 'store', bannerUrl: null, iconUrl: null });
-  });
-
-  it('caps the Store slides and reuses the decorative art in turn', () => {
-    const many = Array.from({ length: HOME_BANNER_STORES + 3 }, (_, index) => store(`s${index}`));
-    const slides = buildBannerSlides(many);
-    expect(slides).toHaveLength(1 + HOME_BANNER_STORES);
-    const art = slides.flatMap(slide => slide.kind === 'store' ? [slide.art] : []);
-    expect(art).toEqual(BANNER_ART.slice(0, HOME_BANNER_STORES));
-    expect(BANNER_ART.every(item => item.image.startsWith('/images/customer-home/banners/'))).toBe(true);
-  });
-
-  it('uses only Store names from the API in Store slides', () => {
-    const slide = buildBannerSlides([store('a', { name: 'Tên từ API' })])[1];
-    expect(slide).toMatchObject({ label: 'Tên từ API', storeName: 'Tên từ API' });
   });
 });
 

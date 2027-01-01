@@ -28,7 +28,7 @@ import { ProfileView } from './features/auth/components/ProfileView';
 import { CustomerHomeView } from './features/customer/components/CustomerHomeView';
 import { CustomerStoreDirectoryView } from './features/customer/components/CustomerStoreDirectoryView';
 import { CustomerProfileView } from './features/customer/components/CustomerProfileView';
-import { CustomerStorefrontView } from './features/customer/components/CustomerStorefrontView';
+import { CustomerComboDetailView } from './features/customer/components/CustomerComboDetailView';
 import { customerCartPath, customerComboPath, customerHomePath, customerLoginPath, customerLoginTarget, customerOrderId, customerOrdersLoginPath, customerOrdersPath, customerPath, isStoreDirectory } from './features/customer/customerRoutes';
 import { MerchandiserRecommendationsView } from './features/merchandiser/components/MerchandiserRecommendationsView';
 import { ReviewApproveGroupView } from './features/merchandiser/components/ReviewApproveGroupView';
@@ -391,9 +391,10 @@ export default function App() {
       return <CustomerCartView key={customerStoreSlug} {...customerNavigation} storeSlug={customerStoreSlug}
         onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
     }
-    if (currentScreen === 'customer-storefront') {
-      return <CustomerStorefrontView {...customerNavigation} storeSlug={customerStoreSlug} bundleNo={customerBundleNo} interactionSource={customerInteractionSource}
-        onBundle={(blockNo, source) => customerStoreSlug && openCustomerBundle(customerStoreSlug, blockNo, source)}
+    // A Store address without a valid combo number is sent to the customer home before it gets here.
+    if (currentScreen === 'customer-storefront' && customerStoreSlug && customerBundleNo) {
+      return <CustomerComboDetailView key={`${customerStoreSlug}/${customerBundleNo}`} {...customerNavigation} storeSlug={customerStoreSlug} blockNo={customerBundleNo} interactionSource={customerInteractionSource}
+        onBundle={(blockNo, source) => openCustomerBundle(customerStoreSlug, blockNo, source)}
         onProduct={(id, source) => openCustomerStore(customerStoreSlug, String(id), source)} />;
     }
   }

@@ -1,12 +1,10 @@
 import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
 import { placementProducts } from './customerPlacements';
-import { BANNER_ART, WELCOME_BANNER, type BannerArt } from './data/customerBanners';
 
 // Catalogue requests are paginated; selected campaign layouts are read for EVERY public Store.
 // Three workers keep the number of simultaneous requests bounded without truncating layouts.
 export const HOME_LOAD_CONCURRENCY = 3;
 export const HOME_PRODUCTS_PER_STORE = 100;
-export const HOME_BANNER_STORES = 4;
 
 export type HomeProduct = StoreProduct & { storeSlug: string; storeName: string };
 export type HomeStore = StoreSummary & { productCount: number | null };
@@ -146,33 +144,4 @@ export function homeCategories(products: HomeProduct[]): HomeCategory[] {
   }
   return [...byName].map(([name, entry]) => ({ name, storeCount: entry.stores.size, imageUrl: entry.imageUrl }))
     .sort((a, b) => a.name.localeCompare(b.name, 'vi'));
-}
-
-/** Up to `limit` products with an image, each from a different category, for the promo tiles. */
-export function promoProducts(products: HomeProduct[], limit = 2): HomeProduct[] {
-  const seen = new Set<string>();
-  const result: HomeProduct[] = [];
-  for (const product of products) {
-    const category = product.category?.name;
-    if (!product.imageUrl || !category || seen.has(category)) continue;
-    seen.add(category);
-    result.push(product);
-    if (result.length === limit) break;
-  }
-  return result;
-}
-
-export type BannerSlide =
-  | { id: string; kind: 'welcome'; label: string }
-  | { id: string; kind: 'store'; label: string; storeSlug: string; storeName: string; iconUrl: string | null; bannerUrl: string | null; art: BannerArt };
-
-/** The decorative welcome slide first, then one slide per Store (their own banner, or decorative art when it has none). */
-export function buildBannerSlides(stores: StoreSummary[]): BannerSlide[] {
-  return [
-    { id: WELCOME_BANNER.id, kind: 'welcome', label: WELCOME_BANNER.label },
-    ...stores.slice(0, HOME_BANNER_STORES).map((store, index): BannerSlide => ({
-      id: `store-${store.storeSlug}`, kind: 'store', label: store.name, storeSlug: store.storeSlug, storeName: store.name,
-      iconUrl: store.iconUrl, bannerUrl: store.bannerUrl, art: BANNER_ART[index % BANNER_ART.length],
-    })),
-  ];
 }
