@@ -27,7 +27,11 @@ test('the same word is used for the same thing', () => {
   for (const [key, [, vi]] of Object.entries(messages)) {
     const text = forms(vi).join(' ').replace(/\{\w+\}/g, '');
     assert.doesNotMatch(text, /huỷ|xoá|quí khách|anh\/chị|\bStore\b|đơn đặt hàng|thuê bao|click|nhấp/i, key);
+    // LANGUAGE_REVIEW.md: one word for refresh, and no technical word.
+    assert.doesNotMatch(text, /trình đơn(?! hàng)|cách thanh toán|xin mã|tải lại|CSRF|localhost/i, key);
   }
+  assert.equal(messages['home.hotDeals'][1], messages['row.PROMOTION'][1]);
+  for (const [key, [en, vi]] of Object.entries(messages)) if (/\brefresh/i.test(forms(en).join(' '))) assert.match(forms(vi).join(' '), /làm mới/i, key);
 });
 
 test('English keeps its singular and plural; Vietnamese has one form', () => {
