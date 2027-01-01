@@ -135,3 +135,15 @@
   .customer-checkout-heading{padding-block:16px}
   .customer-checkout-actions{padding-block:10px 16px}
 }
+
+@media(min-width:1001px){
+  .customer-cart .customer-cart-summary{padding:16px 20px}
+  .customer-cart .customer-cart-summary>div:not(.customer-cart-checkout-area){padding-block:9px}
+  .customer-cart .customer-cart-summary .customer-cart-summary-note{margin-block:8px}
+  .customer-cart .customer-cart-payment-preview{margin-block:8px;padding-top:8px}
+  .customer-cart .customer-cart-summary .customer-checkout{margin-block:6px}
+}
+@media(max-width:375px){
+  .customer-checkout-actions{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.2fr)}
+  .customer-checkout-actions button{min-width:0;padding:6px;line-height:1.3}
+}

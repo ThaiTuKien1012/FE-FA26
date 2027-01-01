@@ -190,6 +190,31 @@ async function orderPage() {
   check(JSON.stringify(ticks) === '[1,1,1,0]', `ticks for a ready order: ${ticks}`);
 }
 
+async function checkoutButtons() {
+  for (cartCount of [1, 3]) {
+    await size(1280, 680);
+    await go('/cart?store=demo-a', '!!document.querySelector(".customer-checkout-open:not([disabled])") && !!document.querySelector(".customer-cart-payment-preview li")');
+    const state = await evaluate(`(() => { const shown = s => { const r = document.querySelector(s).getBoundingClientRect(); return r.height > 0 && r.top >= 0 && r.bottom <= innerHeight; };
+      return { scroll: scrollY, bottom: Math.round(document.querySelector('.customer-checkout-open').getBoundingClientRect().bottom), total: shown('.customer-cart-subtotal'),
+        note: shown('.customer-cart-summary-note'), payment: shown('.customer-cart-payment-preview'), methods: document.querySelectorAll('.customer-cart-payment-preview li').length }; })()`);
+    check(state.scroll === 0 && state.bottom <= 672 && state.total && state.note && state.payment && state.methods === 2, `cart with ${cartCount} at 1280x680: ${JSON.stringify(state)}`);
+  }
+  await size(320, 568);
+  await evaluate('document.querySelector(".customer-checkout-open").click()');
+  await until('!!document.querySelector("dialog[open] .customer-checkout-confirm:not([disabled])")', 'order review');
+  for (const [back, place] of [['Back to cart', 'Place order '], ['Back to your cart', 'Place this order ']]) {
+    const buttons = await evaluate(`(() => [...document.querySelectorAll('.customer-checkout-actions button')].map((button, n) => {
+      const text = [...button.childNodes].find(node => node.nodeType === 3 && node.data.trim());
+      text.data = ${JSON.stringify([back, place])}[n];
+      let broken = 0;
+      for (const word of text.data.matchAll(/\\S+/g)) { const range = document.createRange(); range.setStart(text, word.index); range.setEnd(text, word.index + word[0].length); if (range.getClientRects().length > 1) broken++; }
+      const r = button.getBoundingClientRect();
+      return { broken, wide: button.scrollWidth - button.clientWidth, height: Math.round(r.height), inside: r.bottom <= innerHeight && r.right <= innerWidth, width: Math.round(r.width) };
+    }))()`);
+    check(buttons.every(b => !b.broken && b.wide <= 0 && b.inside && b.height >= 44 && b.height <= 70) && buttons[1].width >= 110, `"${place.trim()}" at 320x568: ${JSON.stringify(buttons)}`);
+  }
+}
+
 try {
   const pageUrl = await waitForDevToolsPage(profile);
   ws = new WebSocket(pageUrl);
@@ -213,6 +238,7 @@ try {
     document.querySelector('#identifier').closest('form').requestSubmit(); })()`);
   await until('!!document.querySelector("[aria-label=\\"Account menu\\"]")', 'signed in');
   await orderPage();
+  await checkoutButtons();
   assert.deepEqual(failures, []);
   assert.deepEqual(unexpected, []);
   assert.deepEqual(errors, []);
