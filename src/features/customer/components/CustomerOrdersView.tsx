@@ -3,7 +3,7 @@ import { customerStyle, progressStates, progressStep } from '../customerDesign';
 import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ArrowLeft, ArrowRight, Package, ShoppingBag } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
@@ -36,6 +36,17 @@ function OrderStatuses({ order }: { order: OrderSummary }) {
     <div><dt className={muted}>Order status</dt><dd className="font-semibold">{pickup ? 'Awaiting pickup' : statusLabel(order.fulfillmentStatus)}</dd></div>
     <div><dt className={muted}>Payment</dt><dd className="font-semibold">{transfer ? `SePay · ${statusLabel(order.paymentStatus)}` : pickup ? 'Pay at pickup' : statusLabel(order.paymentStatus)}</dd></div>
   </>;
+}
+
+type OrderStatus = Pick<OrderSummary, 'version' | 'paymentStatus' | 'fulfillmentStatus'>;
+
+/** Answers can arrive late. A payment answer has no order version, so an equal version may move on but never back to waiting. */
+function isNewerStatus(next: OrderStatus, saved?: OrderStatus) {
+  if (!saved || BigInt(next.version) > BigInt(saved.version)) return true;
+  if (next.version !== saved.version) return false;
+  const back = (next.paymentStatus === 'UNPAID' && saved.paymentStatus !== 'UNPAID')
+    || (next.fulfillmentStatus === 'PENDING_PAYMENT' && saved.fulfillmentStatus !== 'PENDING_PAYMENT');
+  return !back && (next.paymentStatus !== saved.paymentStatus || next.fulfillmentStatus !== saved.fulfillmentStatus);
 }
 
 function observeLocation(update: () => void) {
@@ -71,6 +82,20 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const orderId = rawId !== null ? customerOrderId(rawId) : wide ? history.data?.rows[0]?.orderId : null;
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
     ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
+  // What a detail showed last, so that its row keeps it when another order is selected.
+  // Status fields only, and for one shopper, Store and page.
+  const scope = useMemo(() => ({ shopper: navigation.user?.id, store, page }), [navigation.user?.id, store, page]);
+  const [updates, setUpdates] = useState(() => ({ scope, rows: new Map<string, OrderStatus>() }));
+  if (updates.scope !== scope) setUpdates({ scope, rows: new Map() });
+  const remember = useCallback(({ orderId, version, paymentStatus, fulfillmentStatus }: OrderSummary) => {
+    setUpdates(current => {
+      const next = { version, paymentStatus, fulfillmentStatus };
+      if (current.scope !== scope || !isNewerStatus(next, current.rows.get(orderId))) return current;
+      return { scope, rows: new Map(current.rows).set(orderId, next) };
+    });
+  }, [scope]);
+  useEffect(() => { if (order.data) remember(order.data); }, [order.data, remember]);
+
   const heading = useRef<HTMLHeadingElement>(null);
   const previous = useRef(rawId);
   useEffect(() => {
@@ -115,12 +140,13 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         </div>
       </section> : <div className="orders-workspace">
         {showList && (
-        history.loading ? <StoreMessage text="Loading orders…" />
+        history.loading && !history.data ? <StoreMessage text="Loading orders…" />
         : history.error ? <StoreMessage text={history.error.status === 404 ? 'Orders are unavailable for this store.' : 'Could not load your orders.'} retry={history.reload} />
         : history.data && <section className="customer-orders-history" aria-label="Order history">
           {history.data.rows.length ? <ul className="customer-orders-list">
             {history.data.rows.map(summary => {
-              const row = order.data?.orderId === summary.orderId ? order.data : summary;
+              const status = updates.rows.get(summary.orderId);
+              const row = status && BigInt(status.version) >= BigInt(summary.version) ? { ...summary, ...status } : summary;
               return <li className="customer-orders-row" key={row.orderId} aria-current={row.orderId === orderId ? 'true' : undefined}>
               <div className="customer-orders-row-id"><h2>Order #{row.orderId}</h2>
                 <time dateTime={row.createdAt}>{formatDateTime(row.createdAt, 'Asia/Ho_Chi_Minh')} ICT</time></div>
@@ -153,14 +179,14 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         !orderId ? <StoreMessage text="Order not found." /> : order.loading && !order.data ? <StoreMessage text="Loading order…" />
         : order.error ? <StoreMessage text={order.error.status === 404 ? 'Order not found.' : 'Could not load this order.'}
             retry={order.error.status === 404 ? undefined : order.reload} />
-        : order.data && <OrderDetails heading={heading} key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
+        : order.data && <OrderDetails remember={remember} heading={heading} key={`${store}:${orderId}`} order={order.data} store={store} reload={order.reload} />
         )}
       </div>}
     </main>
   </CustomerSurface>;
 }
 
-function OrderDetails({ order, store, reload, heading }: { heading: React.RefObject<HTMLHeadingElement | null>; order: OrderDetail; store: string; reload: () => void }) {
+function OrderDetails({ order, store, reload, heading, remember }: { remember: (order: OrderSummary) => void; heading: React.RefObject<HTMLHeadingElement | null>; order: OrderDetail; store: string; reload: () => void }) {
   const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
   const payment = useCustomerResource(useCallback(signal => transfer ? Promise.resolve(undefined)
     : customerApi.payment(store, order.orderId, signal), [store, order.orderId, transfer]));
@@ -174,6 +200,15 @@ function OrderDetails({ order, store, reload, heading }: { heading: React.RefObj
   const key = useRef('');
   const working = useRef(false);
   const visibleOrder = cancelled ?? order;
+  useEffect(() => {
+    // The payment is read more often than the order: show a paid or closed transfer in the list at once.
+    if (!transferPayment || cancelled || order.fulfillmentStatus !== 'PENDING_PAYMENT' ||
+        order.paymentStatus !== 'UNPAID') return;
+    const { paymentStatus, fulfillmentStatus } = transferPayment;
+    if (paymentStatus !== order.paymentStatus || (fulfillmentStatus && fulfillmentStatus !== order.fulfillmentStatus)) {
+      remember({ ...order, paymentStatus, fulfillmentStatus: fulfillmentStatus ?? order.fulfillmentStatus });
+    }
+  }, [transferPayment, cancelled, order, remember]);
   const amounts = amountsWithDiscount(order.totalAmount, order.savings);
   const eligible = !expires && canCancelOrder(visibleOrder)
     && (!transferPayment || (transferPayment.paymentStatus === 'UNPAID' && transferPayment.attemptStatus !== 'MANUAL_REVIEW'
@@ -201,6 +236,7 @@ function OrderDetails({ order, store, reload, heading }: { heading: React.RefObj
     try {
       key.current ||= crypto.randomUUID();
       const updated = await customerApi.cancelOrder(store, order.orderId, key.current);
+      remember(updated);
       setCancelled(updated);
       setUnknown(false);
       dialog.current?.close();

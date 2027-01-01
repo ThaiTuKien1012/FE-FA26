@@ -52,15 +52,16 @@ const bread = { productId: 11, name: 'Bread', description: null, imageUrl: null,
   category: { categoryId: 1, name: 'Food' }, availability: 'AVAILABLE' };
 const contact = { fullName: 'Pickup Person', phone: '+84 912 345 678', email: 'pickup@example.test', note: 'Ring the bell' };
 let quantity = 1, version = 1, unavailable = false, getDelay = 0, writeDelay = 0, dropBefore = 0, loseResponse = 0;
+let listGate; // While set, the order list waits for it.
 let signedIn = false, role = 'END_CUSTOMER';
 const quotes = new Map(), orders = new Map(), orderWrites = [], unexpected = [], errors = [];
 
 const line = () => ({ itemId: 1, productId: 11, name: 'Bread', imageUrl: null, unit: 'loaf', quantity, unitPrice: 42000,
   lineTotal: quantity * 42000, state: unavailable ? 'OUT_OF_STOCK' : 'AVAILABLE' });
 const cartView = () => ({ cartId: 1, store, version, currency: 'VND', updatedAt: null, items: quantity ? [line()] : [], subtotal: quantity * 42000 });
-const summary = order => ({ orderId: order.orderId, version: 1, paymentMethod: 'PAY_AT_PICKUP', fulfillmentStatus: 'PENDING_PAYMENT',
+const summary = order => ({ orderId: order.orderId, version: 1, paymentMethod: order.method ?? 'PAY_AT_PICKUP', fulfillmentStatus: 'PENDING_PAYMENT',
   paymentStatus: 'UNPAID', totalAmount: order.total, createdAt: '2026-12-30T03:00:00Z', expiresAt: new Date(Date.now() + 900_000).toISOString() });
-const detail = order => ({ ...summary(order), currency: 'VND', subtotal: order.total, savings: 0, paidAmount: 0, items: order.items, contact: order.contact });
+const detail = order => ({ ...summary(order), ...order.changed, currency: 'VND', subtotal: order.total, savings: 0, paidAmount: 0, items: order.items, contact: order.contact });
 const orderById = id => [...orders.values()].find(order => order.orderId === Number(id));
 
 async function respond({ requestId, request }) {
@@ -120,11 +121,19 @@ async function respond({ requestId, request }) {
       if (loseResponse) { loseResponse--; return page.call('Fetch.failRequest', { requestId, errorReason: 'ConnectionReset' }); }
       body = detail(order);
     }
-  } else if (storefront === '/checkout/orders') body = [...orders.values()].map(summary);
+  } else if (storefront === '/checkout/orders/19/cancel' && request.method === 'POST') {
+    const order = orderById(19);
+    order.changed = { version: 2, fulfillmentStatus: 'CANCELLED' };
+    body = detail(order);
+  } else if (storefront === '/checkout/orders') { await listGate; body = [...orders.values()].map(summary); }
   else if (/^\/checkout\/orders\/\d+$/.test(storefront ?? '')) body = detail(orderById(storefront.split('/').pop()));
   else if (/^\/checkout\/orders\/\d+\/payment$/.test(storefront ?? '')) {
     const order = orderById(storefront.split('/')[3]);
-    body = { orderId: order.orderId, paymentMethod: 'PAY_AT_PICKUP', paymentStatus: 'UNPAID', fulfillmentStatus: 'PENDING_PAYMENT', attemptStatus: null,
+    if (order.method) body = { orderId: order.orderId, paymentMethod: order.method, paymentStatus: order.paid ? 'PAID' : 'UNPAID',
+      fulfillmentStatus: order.paid ? 'CONFIRMED' : 'PENDING_PAYMENT', attemptStatus: order.paid ? 'PAID' : 'PENDING', qrUrl: null,
+      bankCode: 'MB', accountNumber: '0000000000', accountName: 'FICTIONAL TEST', amount: order.total, transferDescription: 'DEMO20',
+      transferReference: 'DEMO20', createdAt: null, expiresAt: new Date(Date.now() + 900_000).toISOString() };
+    else body = { orderId: order.orderId, paymentMethod: 'PAY_AT_PICKUP', paymentStatus: 'UNPAID', fulfillmentStatus: 'PENDING_PAYMENT', attemptStatus: null,
       qrUrl: null, bankCode: null, accountNumber: null, accountName: null, amount: order.total, transferDescription: null, transferReference: null,
       createdAt: null, expiresAt: null };
   } else if (path === '/api/store/profile') body = { storeId: 2, name: store.name, slug: store.storeSlug, status: 'ACTIVE', address: null, phone: null, iconUrl: null, bannerUrl: null, version: 1 };
@@ -345,8 +354,57 @@ async function orderDetails() {
   await until(selected(18), 'back to second order');
   await page.evaluate('history.forward()');
   await until(selected(19), 'forward to third order');
-  orders.delete('fixture-18');
-  orders.delete('fixture-19');
+  const rowStatus = index => `document.querySelectorAll('.customer-orders-row-status')[${index}].querySelector('dd').textContent`;
+  assert.equal(await page.evaluate(rowStatus(2)), 'Awaiting pickup');
+  await click(button('.customer-orders-details', 'Cancel order'));
+  await click(button('dialog[open]', 'Confirm cancellation'));
+  await until(rowStatus(2) + " === 'Cancelled'", 'cancellation reflected in history');
+  await page.evaluate('window.releaseOrder = null');
+  await choose(1);
+  await until("!!window.releaseOrder", 'different order delayed');
+  assert.equal(await page.evaluate(rowStatus(2)), 'Cancelled', 'history retains cancellation while another order loads');
+  await page.evaluate('window.releaseOrder()');
+  await until(selected(18), 'another detail loaded');
+  assert.equal(await page.evaluate(rowStatus(2)), 'Cancelled');
+  await page.evaluate('history.back()');
+  await until(selected(19), 'back to cancelled order');
+  assert.equal(await page.evaluate(rowStatus(2)), 'Cancelled');
+  await choose(1);
+  await until(selected(18), 'second order before refresh');
+  orderById(18).changed = { version: 2, fulfillmentStatus: 'EXPIRED' };
+  await click(button('.customer-orders-details', 'Refresh status'));
+  await until(rowStatus(1) + " === 'Expired'", 'refresh reflected in history');
+  await choose(0);
+  await until(selected(17), 'first order');
+  assert.equal(await page.evaluate(rowStatus(1)), 'Expired');
+  // Coming back to the tab reads the list again. It answers late, and with the old status of both orders.
+  await page.evaluate("window.list = document.querySelector('.customer-orders-list'); null");
+  let releaseList;
+  listGate = new Promise(resolve => { releaseList = resolve; });
+  await sleep(1100); // A refresh within a second of the last one is ignored.
+  await page.evaluate("window.dispatchEvent(new Event('focus'))");
+  await sleep(300);
+  assert.ok(await page.evaluate("window.list.isConnected && !document.body.innerText.includes('Loading orders')"), 'the list stays while it is read again');
+  releaseList();
+  listGate = undefined;
+  await sleep(300);
+  assert.deepEqual(await page.evaluate(`[${rowStatus(1)}, ${rowStatus(2)}]`), ['Expired', 'Cancelled'], 'an older list answer does not replace newer data');
+  // A transfer that becomes paid. The order itself still answers with the old status for a while.
+  orders.set('fixture-20', { ...orderById(17), orderId: 20, method: 'SEPAY_TRANSFER' });
+  await go('/orders?store=demo-a&order=20');
+  await until("document.body.innerText.includes('Waiting for payment')", 'transfer waits for payment');
+  assert.equal(await page.evaluate(rowStatus(3)), 'Pending payment');
+  orderById(20).paid = true;
+  await until("document.body.innerText.includes('Payment confirmed.')", 'transfer paid');
+  await until(rowStatus(3) + " === 'Confirmed'", 'paid transfer reflected in history');
+  await choose(0);
+  await until(selected(17), 'another order after the transfer');
+  assert.equal(await page.evaluate(rowStatus(3)), 'Confirmed', 'history retains the paid transfer');
+  // A changed status belongs to this page of this Store only: a fresh list starts from the server.
+  await go('/orders?store=demo-a');
+  await until("document.querySelectorAll('.customer-orders-row').length === 4", 'fresh list');
+  assert.equal(await page.evaluate(rowStatus(1)), 'Awaiting pickup');
+  for (const id of [18, 19, 20]) orders.delete('fixture-' + id);
   await signOut();
   await go('/login');
   await submitSignIn('staff@example.invalid');
