@@ -26,6 +26,9 @@ export function formatVnd(value: number): string {
 }
 export const formatScore = (value: number) => new Intl.NumberFormat('vi-VN', { maximumFractionDigits: 6 }).format(value);
 export const formatCount = (value: number) => new Intl.NumberFormat('vi-VN').format(value);
+export function validCount(count: number | null) {
+  return count !== null && Number.isSafeInteger(count) && count >= 0 ? count : null;
+}
 export function dashboardError(error: unknown): string {
   const detail = error as { status?: number; code?: string; message?: string };
   if (detail?.status === 403 && detail.code === 'STORE_INACTIVE') return 'Your Store is inactive. Please contact your administrator.';

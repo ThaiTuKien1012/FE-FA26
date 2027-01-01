@@ -34,6 +34,14 @@ const analytics: CampaignAnalytics = {
 
 afterEach(() => vi.restoreAllMocks());
 
+it('marks invalid campaign counts unavailable while retaining recorded zeroes', () => {
+  const html = renderToStaticMarkup(createElement(CampaignAnalyticsDetails, {
+    data: { ...analytics, completedPaidOrders: -1, totalClicks: 0 },
+  }));
+  expect(html).toContain('<dt>Completed Paid Orders</dt><dd class="f11-analytics-unavailable">Unavailable</dd>');
+  expect(html).toContain('<dt>Total Clicks</dt><dd>0</dd>');
+});
+
 describe('campaign analytics API', () => {
   it('uses the selected campaign and shared session transport without a Store override', async () => {
     vi.spyOn(authService, 'getCurrentUser').mockReturnValue({ id: 1, storeId: 2, role: 'Store Admin' } as never);

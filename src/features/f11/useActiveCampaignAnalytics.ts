@@ -2,6 +2,7 @@ import { useCallback } from 'react';
 import type { ActiveLayout } from '../f07f08/f07f08.api';
 import { useResource, type ActiveLayoutResource } from './dashboardResources';
 import { f11Api } from './f11.api';
+import { validCount } from './f11.model';
 import type { CampaignAnalytics } from './f11.types';
 
 export function activeCampaign(layout?: ActiveLayout) {
@@ -12,12 +13,11 @@ export function activeCampaign(layout?: ActiveLayout) {
 export function campaignMetrics(data: CampaignAnalytics) {
   const financial = data.revenueCoverage === 'COMPLETE';
   const clicksAvailable = data.interactionCoverage === 'COMPLETE' || data.interactionCoverage === 'PARTIAL';
-  const adds = data.totalAddToCartClicks;
   return {
-    addToCartClicks: clicksAvailable && adds !== null && Number.isSafeInteger(adds) && adds >= 0 ? adds : null,
+    addToCartClicks: clicksAvailable ? validCount(data.totalAddToCartClicks) : null,
     revenue: financial && Number.isFinite(data.storeRevenue) ? data.storeRevenue : null,
-    orders: financial && Number.isSafeInteger(data.completedPaidOrders) ? data.completedPaidOrders : null,
-    clicks: clicksAvailable && Number.isSafeInteger(data.totalClicks) ? data.totalClicks : null,
+    orders: financial ? validCount(data.completedPaidOrders) : null,
+    clicks: clicksAvailable ? validCount(data.totalClicks) : null,
     interactionCoverage: data.interactionCoverage,
   };
 }

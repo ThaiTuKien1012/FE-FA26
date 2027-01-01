@@ -1,4 +1,4 @@
-import { formatCount, formatVnd } from './f11.model';
+import { formatCount, formatVnd, validCount } from './f11.model';
 import type { AnalyticsCoverage, CampaignAnalytics } from './f11.types';
 
 const coverageLabel: Record<AnalyticsCoverage, string> = {
@@ -106,9 +106,10 @@ function InteractionBreakdown({ rows, coverage }: {
   </div>;
 }
 
-function Metric({ label, value, coverage, currency }: {
+function Metric({ label, value: rawValue, coverage, currency }: {
   label: string; value: number | null; coverage: AnalyticsCoverage; currency?: boolean;
 }) {
+  const value = currency ? rawValue : validCount(rawValue);
   return <div>
     <dt>{label}</dt>
     <dd className={value === null ? 'f11-analytics-unavailable' : undefined}>

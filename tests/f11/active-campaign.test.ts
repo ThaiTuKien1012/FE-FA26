@@ -23,6 +23,13 @@ it('preserves independent financial and interaction coverage', () => {
   expect(campaignMetrics({ ...data, storeRevenue: 0, interactionCoverage: 'UNAVAILABLE' })).toMatchObject({ revenue: 0, clicks: null });
 });
 
+it.each([null, -1, 0.5, Number.MAX_SAFE_INTEGER + 1])('keeps invalid counts (%s) unavailable independently', count => {
+  const data = { revenueCoverage: 'COMPLETE', interactionCoverage: 'COMPLETE',
+    storeRevenue: 0, completedPaidOrders: 0, totalClicks: 0, totalAddToCartClicks: 0 } as CampaignAnalytics;
+  expect(campaignMetrics({ ...data, completedPaidOrders: count })).toMatchObject({ orders: null, clicks: 0, revenue: 0 });
+  expect(campaignMetrics({ ...data, totalClicks: count })).toMatchObject({ orders: 0, clicks: null, addToCartClicks: 0 });
+});
+
 it('rejects a different campaign or an ended campaign', async () => {
   const mock = vi.spyOn(f11Api, 'campaignAnalytics');
   try {
