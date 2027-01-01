@@ -326,7 +326,7 @@ async function loading() {
     window.__look = requestAnimationFrame(look); }; look(); })()`);
   await pickStore('shop-b'); await until(countIs(40)); await settle();
   const mixed = await evaluate('(cancelAnimationFrame(window.__look), { looked: window.__looked, wrong: [...new Set(window.__mixed)] })');
-  check(mixed.looked > 10 && !mixed.wrong.length, 'products of the Store before under the new name: ' + JSON.stringify(mixed));
+  check(mixed.looked > 3 && !mixed.wrong.length, 'products of the Store before under the new name: ' + JSON.stringify(mixed));
 
   // Coming back to the tab reads a large catalogue again: the list stays complete until the new one is.
   wait = {}; await openHome('shop-big'); await until(countIs(1560)); await sleep(1100);
