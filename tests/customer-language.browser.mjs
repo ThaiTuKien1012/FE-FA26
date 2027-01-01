@@ -1,7 +1,7 @@
 // Run with Vite on port 3000 (or set PASPM_TEST_ORIGIN), CUSTOMER_TEST_CHROME set to Chrome's executable, and `node --import tsx`.
 // Opens every customer page in English and Vietnamese at five sizes: no word of the other language, no cut or overlapping text,
 // no sideways scroll. Then the switch itself: nothing reloads, nothing is asked from the server again, staff pages stay English.
-// `--guest`, `--customer` and `--switch` run one part. PASPM_LANGUAGE_PICTURES=<folder> also saves a picture of every view.
+// `--guest`, `--customer`, `--switch` and `--return` run one part. PASPM_LANGUAGE_PICTURES=<folder> also saves a picture of every view.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
@@ -450,12 +450,33 @@ async function theSwitch(page) {
   await page.evaluate(choose('vi')); await page.until(shows('directory.title', 'vi'), 'switch without storage');
 }
 
+/** Before anything is drawn, the document already has the saved language. And coming back to the tab reads the page again. */
+async function startAndReturn(page) {
+  await page.call('Page.addScriptToEvaluateOnNewDocument', { source: `{ const real = Element.prototype.appendChild;
+    Element.prototype.appendChild = function (child) { if (this.id === 'root' && !window.__first) window.__first = document.documentElement.lang + '|' + document.title; return real.call(this, child); }; }` });
+  await page.evaluate('localStorage.setItem("paspm.language", "vi")');
+  for (const path of ['/customer-home', '/login']) {
+    await page.go(path, '!!window.__first');
+    check(await page.evaluate('window.__first') === 'vi|' + text('title.app', 'vi'), `${path}: first drawn as ${await page.evaluate('window.__first')}`);
+  }
+  await page.evaluate('localStorage.setItem("paspm.language", "en")');
+  await page.size(1280, 680); await signIn(page);
+  for (const [path, ready, reads] of [['/cart?store=demo-a', shows('cart.summary'), ['home', 'checkout/payment-methods']], ['/orders?store=demo-a', has('.customer-orders-row'), ['checkout/orders', 'checkout/orders/40']], ['/product/12?store=demo-a', has('.customer-header'), ['products/12']]]) {
+    await page.go(path, ready); await sleep(1300);
+    const from = page.calls.length;
+    await page.evaluate('window.dispatchEvent(new Event("focus")); document.dispatchEvent(new Event("visibilitychange"))'); await sleep(400);
+    const again = page.calls.slice(from);
+    for (const one of reads) check(again.filter(call => call === 'GET /api/storefront/demo-a/' + one).length === 1, `${path}: coming back did not read ${one} once: ${again}`);
+  }
+}
+
 let page;
 try {
   page = await tab(await waitForDevToolsPage(profile));
   if (part('guest')) await guestPages(page);
   if (part('customer')) await customerPages(page);
   if (part('switch')) { await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await theSwitch(page); }
+  if (part('return')) { await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await startAndReturn(page); }
   assert.deepEqual([...failures], []);
   assert.deepEqual([...new Set(unexpected)], []);
   assert.deepEqual(errors, []);

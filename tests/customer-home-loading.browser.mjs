@@ -318,6 +318,27 @@ async function loading() {
   await until(`document.querySelector('#home-title').textContent === ${JSON.stringify(names['shop-c'])} && ${countIs(40)} && !!${section('EXPIRY')}`); await settle();
   assert.equal(await evaluate(`document.activeElement === document.querySelector('${inList}')`), true, 'the Store choice keeps the focus');
 
+  // Another Store: under its name, no product of the Store before, not even for one frame.
+  await openHome('shop-a'); await settle();
+  wait = { '/api/storefront/shop-b/home': 700, '/api/storefront/shop-b/products': 700 };
+  await evaluate(`(() => { window.__mixed = []; const title = document.querySelector('#home-title'); const look = () => {
+    if (title.textContent === ${JSON.stringify(names['shop-b'])}) { window.__looked = (window.__looked ?? 0) + 1; for (const card of document.querySelectorAll('#fm-main [data-product-id]')) if (card.dataset.productId[0] !== '2') window.__mixed.push(card.dataset.productId); }
+    window.__look = requestAnimationFrame(look); }; look(); })()`);
+  await pickStore('shop-b'); await until(countIs(40)); await settle();
+  const mixed = await evaluate('(cancelAnimationFrame(window.__look), { looked: window.__looked, wrong: [...new Set(window.__mixed)] })');
+  check(mixed.looked > 10 && !mixed.wrong.length, 'products of the Store before under the new name: ' + JSON.stringify(mixed));
+
+  // Coming back to the tab reads a large catalogue again: the list stays complete until the new one is.
+  wait = {}; await openHome('shop-big'); await until(countIs(1560)); await sleep(1100);
+  wait = { '/api/storefront/shop-big/products': 60 };
+  await evaluate(`(() => { window.__counts = []; const look = () => { window.__counts.push(document.querySelector('${count}')?.textContent ?? 'no count'); window.__look = requestAnimationFrame(look); }; look(); })()`);
+  from = calls.length;
+  await evaluate('window.dispatchEvent(new Event("focus"))');
+  for (let n = 0; n < 60 && calls.slice(from).filter(one => /products/.test(one)).length < 16; n++) await sleep(50);
+  await sleep(300);
+  assert.equal(calls.slice(from).filter(one => /products/.test(one)).length, 16);
+  check(JSON.stringify(await evaluate('(cancelAnimationFrame(window.__look), [...new Set(window.__counts)])')) === JSON.stringify([text('common.productCount', 'en', { count: 1560 })]), 'the list became shorter after coming back: ' + await evaluate('[...new Set(window.__counts)].join()'));
+
   // Movement while loading, with slow answers as in the check of Direction A.
   const shifts = {};
   await call('Page.addScriptToEvaluateOnNewDocument', { source: `(${() => {

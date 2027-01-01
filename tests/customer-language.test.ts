@@ -3,6 +3,7 @@ import test from 'node:test';
 import { messages } from '../src/i18n/messages';
 import { createLanguageStore, createSurfaceStore, firstSurface, LANGUAGE_KEY } from '../src/i18n/languageStore';
 import { serverText, translators } from '../src/i18n/translate';
+import { suggestionReason } from '../src/features/customer/customerShelves';
 
 const names = (entry: string | { one: string; other: string }) => {
   const text = typeof entry === 'string' ? entry : `${entry.one}${entry.other}{count}`;
@@ -127,4 +128,12 @@ test('the reason names another product of the same category in the words of the 
   assert.equal(translators.vi('reason.boughtTogetherCategory', params), 'Thường mua cùng Cà phê đen, cũng thuộc Cà phê');
   assert.equal(translators.vi('reason.storePickCategory', params), 'Cửa hàng gợi ý dùng kèm Cà phê đen, cũng thuộc Cà phê');
   assert.equal(translators.en('reason.storePickCategory', params), 'Picked by the store to go with Cà phê đen, another Cà phê product');
+});
+
+test('each kind of suggestion has its own sentence, with and without a category', () => {
+  const row = { reason: 'Server sentence', reasonName: 'Cà phê đen' } as const;
+  assert.equal(suggestionReason({ ...row, reasonType: 'STORE_PICK' }, translators.vi), 'Cửa hàng gợi ý dùng kèm Cà phê đen');
+  assert.equal(suggestionReason({ ...row, reasonType: 'STORE_PICK' }, translators.en), 'Picked by the store to go with Cà phê đen');
+  assert.equal(suggestionReason({ ...row, reasonType: 'BOUGHT_TOGETHER' }, translators.vi), 'Thường mua cùng Cà phê đen');
+  assert.equal(suggestionReason({ ...row, reasonType: 'STORE_PICK', reasonCategory: 'Cà phê' }, translators.vi), 'Cửa hàng gợi ý dùng kèm Cà phê đen, cũng thuộc Cà phê');
 });
