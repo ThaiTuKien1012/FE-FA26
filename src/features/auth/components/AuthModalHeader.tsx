@@ -1,4 +1,5 @@
 import { X } from 'lucide-react';
+import { LanguageSwitch } from '../../../i18n/LanguageSwitch';
 import { AppWordmark } from '../../../components/common/AppLogo';
 
 export function AuthModalHeader({ closeLabel, disabled, onClose }: {
@@ -11,5 +12,6 @@ export function AuthModalHeader({ closeLabel, disabled, onClose }: {
       <X size={21} aria-hidden="true" />
     </button>
     <div className="login-modal-brand"><AppWordmark /></div>
+    <LanguageSwitch />
   </div>;
 }

@@ -1,21 +1,21 @@
-import { authCopy, authRequestMessage, authResponseMessage } from '../authMessages';
 import { useAuthFields } from './AuthFormFeedback';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
-import { loginCopy, loginErrorFeedback, type LoginFeedback } from '../loginFeedback';
-import { APP_BRAND } from '../../../app/branding';
+import { loginErrorFeedback, type LoginFeedback } from '../loginFeedback';
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { PlainKey } from '../../../i18n/translate';
 import { AuthModalHeader } from './AuthModalHeader';
 import './LoginCard.css';
 import { AuthToast } from './AuthToast';
 import { useSessionToastHost } from './SessionBoundary';
 import {
   CheckCircle2,
-  AlertCircle,
   Mail,
   Lock,
   Eye,
   EyeOff,
   LoaderCircle
 } from 'lucide-react';
+import { SessionError } from '../../../services/authSession';
 import { authService, AuthUser } from '../../../services/authService';
 import { ActiveNavScreen } from '../../../types/mining';
 
@@ -40,6 +40,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   onNavigateForgotPassword,
   onNavigateActivate
 }) => {
+  const t = useTranslate();
   const dialog = useRef<HTMLDialogElement>(null);
   useSessionToastHost(dialog);
   useEffect(() => {
@@ -48,11 +49,11 @@ export const LoginView: React.FC<LoginViewProps> = ({
     dialog.current?.showModal();
     return () => { dialog.current?.close(); document.body.style.overflow = previous; };
   }, []);
-  const fields = useAuthFields({ identifier: { required: loginCopy.emailRequired }, passcode: { required: loginCopy.passwordRequired } });
+  const fields = useAuthFields({ identifier: { required: 'login.emailRequired' }, passcode: { required: 'login.passwordRequired' } });
   const [identifier, setIdentifier] = useState(registeredEmail ?? '');
   const [passcode, setPasscode] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [busy, setBusy] = useState<'email' | 'google' | 'otp' | null>(null);
+  const [busy, setBusy] = useState<'email' | 'google' | null>(null);
   const busyRef = useRef<typeof busy>(null);
   const mounted = useRef(true);
   const googlePhase = useRef<'prompt' | 'request' | null>(null);
@@ -61,19 +62,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
   const googleStartTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
   const [emailFeedback, setEmailFeedback] = useState<LoginFeedback | null>(null);
   const [googleFeedback, setGoogleFeedback] = useState<LoginFeedback | null>(null);
-  const [otpFeedback, setOtpFeedback] = useState<LoginFeedback | null>(null);
-  const [successNotice, setSuccessNotice] = useState<string | null>(registeredEmail ? 'Account created. Sign in to continue.' : null);
-  const [googlePending] = useState<{ token: string; email: string } | null>(null);
-  const [googleOtp, setGoogleOtp] = useState('');
-  const [forgotOpen, setForgotOpen] = useState(false);
-  const [forgotStep, setForgotStep] = useState<'email' | 'confirm'>('email');
-  const [forgotEmail, setForgotEmail] = useState('');
-  const [forgotOtp, setForgotOtp] = useState('');
-  const [forgotPassword, setForgotPassword] = useState('');
-  const [forgotConfirm, setForgotConfirm] = useState('');
-  const [forgotMessage, setForgotMessage] = useState<string | null>(null);
-  const [forgotError, setForgotError] = useState<string | null>(null);
-  const [forgotLoading, setForgotLoading] = useState(false);
+  const [successNotice, setSuccessNotice] = useState<PlainKey | null>(registeredEmail ? 'login.created' : null);
   const googleInitialized = useRef(false);
 
 
@@ -131,7 +120,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
     const start = () => {
       if (!mounted.current || busyRef.current !== 'google') return;
       if (!window.google?.accounts?.id) {
-        setGoogleFeedback(loginErrorFeedback(authCopy.googleUnavailable, 'google'));
+        setGoogleFeedback(loginErrorFeedback('auth.googleUnavailable', 'google'));
         finish();
         return;
       }
@@ -146,10 +135,10 @@ export const LoginView: React.FC<LoginViewProps> = ({
         setGoogleStage('request');
         try {
           const user = await authService.loginGoogle(response.credential);
-          setSuccessNotice('Signed in successfully.');
+          setSuccessNotice('login.success');
           onLoginSuccess(user, user.defaultScreen);
         } catch (error) {
-          if (mounted.current) setGoogleFeedback(loginErrorFeedback(error instanceof Error ? error.message : undefined, 'google'));
+          if (mounted.current) setGoogleFeedback(loginErrorFeedback(error instanceof SessionError ? error.code : undefined, 'google'));
         } finally { finish(); }
       };
       try {
@@ -160,7 +149,7 @@ export const LoginView: React.FC<LoginViewProps> = ({
         window.google.accounts.id.prompt((notification: any) => {
           if (!mounted.current || googlePhase.current !== 'prompt') return;
           if (notification.isNotDisplayed?.()) {
-            setGoogleFeedback(loginErrorFeedback(authCopy.googleUnavailable, 'google'));
+            setGoogleFeedback(loginErrorFeedback('auth.googleUnavailable', 'google'));
             finish();
           } else if (notification.isSkippedMoment?.() || notification.isDismissedMoment?.()) {
             finish();
@@ -174,35 +163,12 @@ export const LoginView: React.FC<LoginViewProps> = ({
     if (window.google?.accounts?.id) start(); else googleStartTimer.current = setTimeout(start, 500);
   };
 
-  const verifyGoogleRegistration = async (event: React.FormEvent) => {
-    event.preventDefault();
-    if (!googlePending || busyRef.current) return;
-    if (!/^\d{6}$/.test(googleOtp)) {
-      fields.setError('google-otp', authCopy.otpFormat);
-      document.getElementById('google-otp')?.focus();
-      return;
-    }
-    if (!begin('otp')) return;
-    setOtpFeedback(null);
-    try {
-      const verify = await fetch('/api/auth/otp/verify', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: googlePending.email, otp: googleOtp }) });
-      if (!verify.ok) {
-        setOtpFeedback({ kind: 'error', title: 'Unable to verify code', message: await authResponseMessage('verify', verify) });
-        return;
-      }
-      const user = await authService.loginGoogle(googlePending.token);
-      onLoginSuccess(user, user.defaultScreen);
-    } catch (error) {
-      setOtpFeedback(loginErrorFeedback(error instanceof TypeError ? authCopy.network : error instanceof Error ? error.message : undefined, 'google'));
-    } finally { finish(); }
-  };
-
   const handleSubmit = async (event: React.FormEvent) => {
     event.preventDefault();
     if (busyRef.current) return;
     if (!identifier.trim() || !passcode) {
-      if (!identifier.trim()) fields.setError('identifier', loginCopy.emailRequired);
-      if (!passcode) fields.setError('passcode', loginCopy.passwordRequired);
+      if (!identifier.trim()) fields.setError('identifier', 'login.emailRequired');
+      if (!passcode) fields.setError('passcode', 'login.passwordRequired');
       document.getElementById(!identifier.trim() ? 'identifier' : 'passcode')?.focus();
       return;
     }
@@ -212,13 +178,13 @@ export const LoginView: React.FC<LoginViewProps> = ({
     try {
       const response = await authService.login({ email: identifier.trim(), password: passcode });
       if (response.success && response.user) {
-        setSuccessNotice('Signed in successfully.');
+        setSuccessNotice('login.success');
         onLoginSuccess(response.user, response.user.defaultScreen);
       } else {
-        setEmailFeedback(loginErrorFeedback(response.error));
+        setEmailFeedback(loginErrorFeedback(response.code));
       }
     } catch {
-      setEmailFeedback(loginErrorFeedback(authCopy.network));
+      setEmailFeedback(loginErrorFeedback('auth.network'));
     } finally { finish(); }
   };
 
@@ -228,65 +194,47 @@ export const LoginView: React.FC<LoginViewProps> = ({
     setGoogleFeedback(null);
   }, []);
 
-  const requestPasswordReset = async (event: React.FormEvent) => {
-    event.preventDefault(); setForgotLoading(true); setForgotError(null); setForgotMessage(null);
-    const result = await authService.requestPasswordReset(forgotEmail.trim());
-    setForgotLoading(false);
-    if (!result.success) { setForgotError(result.message); return; }
-    setForgotStep('confirm'); setForgotMessage(authCopy.resetRequested);
-  };
-
-  const confirmPasswordReset = async (event: React.FormEvent) => {
-    event.preventDefault(); setForgotLoading(true); setForgotError(null); setForgotMessage(null);
-    if (forgotPassword !== forgotConfirm) { setForgotLoading(false); setForgotError('Passwords do not match.'); return; }
-    const result = await authService.confirmPasswordReset(forgotEmail.trim(), forgotOtp.trim(), forgotPassword);
-    setForgotLoading(false);
-    if (!result.success) { setForgotError(result.message); return; }
-    setForgotMessage('Password reset successfully. You can sign in now.'); setForgotStep('email'); setForgotOtp(''); setForgotPassword(''); setForgotConfirm('');
-  };
-
   return (
     <dialog ref={dialog} className="login-modal login-page" aria-labelledby="login-modal-title" onCancel={event => { event.preventDefault(); if (!busyRef.current) onNavigateHome?.(); }}>
       {toastFeedback && <AuthToast key={toastFeedback.kind + toastFeedback.title + toastFeedback.message}
-        {...toastFeedback} id={googleFeedback ? 'login-google-feedback' : 'login-email-feedback'} onDismiss={dismissLoginToast} />}
-      {forgotOpen && <div className="fixed inset-0 z-50 flex items-center justify-center bg-[#1E3A2F]/35 p-4"><div className="w-full max-w-lg rounded-3xl border border-[#E7E2D8] bg-[#FFFDFB] p-7 shadow-2xl"><div className="mb-6 flex items-start justify-between"><div><p className="text-xs font-bold uppercase tracking-[0.16em] text-[#707973]">Account recovery</p><h2 className="mt-1 text-2xl font-bold text-[#191C1B]">Reset your password</h2><p className="mt-1 text-sm text-[#707973]">Recover access securely in three simple steps.</p></div><button type="button" onClick={() => setForgotOpen(false)} className="text-xl text-[#707973]">✕</button></div><div className="mb-7 grid grid-cols-3 gap-2">{['Email', 'Verification code', 'New password'].map((label, index) => { const active = (forgotStep === 'email' && index === 0) || (forgotStep === 'confirm' && index > 0); return <div key={label} className="text-center"><div className={`mx-auto flex h-9 w-9 items-center justify-center rounded-full text-sm font-bold ${active ? 'bg-[#1E3A2F] text-white' : 'bg-[#E6EDF6] text-[#68809F]'}`}>{index + 1}</div><p className={`mt-2 text-[11px] font-semibold ${active ? 'text-[#1E3A2F]' : 'text-[#89938F]'}`}>{label}</p></div>; })}</div>{forgotError && <div role="alert" className="mb-4 rounded-xl border border-red-200 bg-red-50 p-3 text-sm text-red-700">{forgotError}</div>}{forgotMessage && <div className="mb-4 rounded-xl border border-emerald-200 bg-emerald-50 p-3 text-sm text-emerald-700">{forgotMessage}</div>}{forgotStep === 'email' ? <form onSubmit={requestPasswordReset} className="space-y-5"><p className="text-sm leading-6 text-[#707973]">Enter the email address linked to your account. If eligible, we will send a 6-digit verification code.</p><label className="block text-sm font-semibold">Email address<input required type="email" value={forgotEmail} onChange={e => setForgotEmail(e.target.value)} placeholder="yourname@example.com" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><button disabled={forgotLoading} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white disabled:opacity-60">{forgotLoading ? 'Sending…' : 'Send verification code →'}</button></form> : <form onSubmit={confirmPasswordReset} className="space-y-4"><p className="text-sm leading-6 text-[#707973]">Enter the code sent to <strong>{forgotEmail}</strong>, then create a new secure password.</p><label className="block text-sm font-semibold">Verification code<input required inputMode="numeric" pattern="[0-9]{6}" maxLength={6} value={forgotOtp} onChange={e => setForgotOtp(e.target.value)} placeholder="000000" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 tracking-[0.3em] outline-none focus:border-[#1E3A2F]" /></label><label className="block text-sm font-semibold">New password<input required minLength={12} type="password" value={forgotPassword} onChange={e => setForgotPassword(e.target.value)} placeholder="At least 12 characters" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><label className="block text-sm font-semibold">Confirm new password<input required minLength={12} type="password" value={forgotConfirm} onChange={e => setForgotConfirm(e.target.value)} placeholder="Re-enter your password" className="mt-2 w-full rounded-xl border border-[#E1D8D6] bg-white p-3 outline-none focus:border-[#1E3A2F]" /></label><button disabled={forgotLoading} className="w-full rounded-xl bg-[#1E3A2F] px-4 py-3.5 font-semibold text-white disabled:opacity-60">{forgotLoading ? 'Resetting…' : 'Reset password →'}</button><button type="button" onClick={() => setForgotStep('email')} className="w-full text-center text-sm font-semibold text-[#1E3A2F] hover:underline">Use a different email</button></form>}</div></div>}
+        kind={toastFeedback.kind} title={t(toastFeedback.title)} message={t(toastFeedback.message)} id={googleFeedback ? 'login-google-feedback' : 'login-email-feedback'} onDismiss={dismissLoginToast} />}
             <div className="login-card" data-purpose="login-card">
-              <AuthModalHeader closeLabel="Close sign in" disabled={Boolean(busy)} onClose={onNavigateHome} />
-              <h1 id="login-modal-title">Sign in to your account</h1>
-              <p className="login-subtitle">Enter your email and password to continue.</p>
+              <AuthModalHeader closeLabel={t('login.close')} disabled={Boolean(busy)} onClose={onNavigateHome} />
+              <h1 id="login-modal-title">{t('login.title')}</h1>
+              <p className="login-subtitle">{t('login.subtitle')}</p>
               <form {...fields.form} onSubmit={handleSubmit} aria-busy={busy === 'email'} data-login-email-form>
                 <div className="login-field">
-                  <label className="login-label" htmlFor="identifier">Email address</label>
+                  <label className="login-label" htmlFor="identifier">{t('auth.emailAddress')}</label>
                   <div className="login-input-wrap">
                     <Mail aria-hidden="true" className="login-input-icon" />
                     <input {...fields.input('identifier')} id="identifier" name="email" type="email" required autoComplete="username" autoCapitalize="none" spellCheck={false}
-                      placeholder="Enter your email address" className="login-input" disabled={Boolean(busy)} value={identifier}
+                      placeholder={t('login.emailPlaceholder')} className="login-input" disabled={Boolean(busy)} value={identifier}
                       onChange={event => setIdentifier(event.target.value)} />
                   </div>
                   {fields.message('identifier')}
                 </div>
                 <div className="login-field">
-                  <label className="login-label" htmlFor="passcode">Password</label>
+                  <label className="login-label" htmlFor="passcode">{t('login.password')}</label>
                   <div className="login-input-wrap">
                     <Lock aria-hidden="true" className="login-input-icon" />
                     <input {...fields.input('passcode')} id="passcode" name="password" type={showPassword ? 'text' : 'password'} required autoComplete="current-password"
-                      placeholder="Enter your password" className="login-input login-password" disabled={Boolean(busy)} value={passcode}
+                      placeholder={t('login.passwordPlaceholder')} className="login-input login-password" disabled={Boolean(busy)} value={passcode}
                       onChange={event => setPasscode(event.target.value)} />
                     <button type="button" id="toggle-password-btn" className="login-password-toggle" disabled={Boolean(busy)}
-                      aria-label={showPassword ? 'Hide password' : 'Show password'} aria-pressed={showPassword} aria-controls="passcode" onClick={() => setShowPassword(value => !value)}>
+                      aria-label={t(showPassword ? 'login.hidePassword' : 'login.showPassword')} aria-pressed={showPassword} aria-controls="passcode" onClick={() => setShowPassword(value => !value)}>
                       {showPassword ? <EyeOff aria-hidden="true" className="h-4 w-4" /> : <Eye aria-hidden="true" className="h-4 w-4" />}
                     </button>
                   </div>
                   {fields.message('passcode')}
                 </div>
-                <div className="login-forgot"><button type="button" disabled={Boolean(busy)} className="login-text-action" onClick={() => onNavigateForgotPassword ? onNavigateForgotPassword() : setForgotOpen(true)}>Forgot password?</button></div>
-                {successNotice && <div className="login-feedback login-feedback-success" role="status"><CheckCircle2 aria-hidden="true" /><p>{successNotice}</p></div>}
+                <div className="login-forgot"><button type="button" disabled={Boolean(busy)} className="login-text-action" onClick={() => onNavigateForgotPassword?.()}>{t('login.forgot')}</button></div>
+                {successNotice && <div className="login-feedback login-feedback-success" role="status"><CheckCircle2 aria-hidden="true" /><p>{t(successNotice)}</p></div>}
                 <button type="submit" className="login-button login-primary" disabled={Boolean(busy)}>
                   {busy === 'email' && <LoaderCircle aria-hidden="true" className="login-spinner animate-spin" />}
-                  {busy === 'email' ? 'Signing in...' : 'Sign in'}
+                  {t(busy === 'email' ? 'login.busy' : 'common.signIn')}
                 </button>
               </form>
-              <div className="login-divider">or continue with</div>
+              <div className="login-divider">{t('login.or')}</div>
               <button type="button" className="login-button login-google" disabled={Boolean(busy)} onClick={handleGoogleLogin} aria-busy={busy === 'google'}>
                 {busy === 'google' ? <LoaderCircle aria-hidden="true" className="login-spinner animate-spin" /> :
                   <svg aria-hidden="true" className="h-4 w-4 shrink-0" viewBox="0 0 24 24">
@@ -295,29 +243,14 @@ export const LoginView: React.FC<LoginViewProps> = ({
                     <path d="M5.28 14.27c-.25-.72-.38-1.49-.38-2.27s.13-1.55.38-2.27V6.58H1.25C.45 8.18 0 10.02 0 12s.45 3.82 1.25 5.42l4.03-3.15z" fill="#FBBC05" />
                     <path d="M12 4.75c1.77 0 3.35.61 4.6 1.8l3.42-3.42C17.95 1.19 15.24 0 12 0 7.33 0 3.26 2.64 1.25 6.58l4.03 3.15c.95-2.83 3.6-4.98 6.72-4.98z" fill="#EA4335" />
                   </svg>}
-                {busy === 'google' ? (googleStage === 'request' ? 'Signing in...' : 'Connecting to Google...') : 'Continue with Google'}
+                {t(busy !== 'google' ? 'login.google' : googleStage === 'request' ? 'login.busy' : 'login.googleBusy')}
               </button>
               {busy === 'google' && googleStage === 'prompt' && <div className="login-google-feedback">
-                {busy === 'google' && googleStage === 'prompt' && <button type="button" className="login-text-action" onClick={cancelGoogle}>Cancel Google sign-in</button>}
+                {busy === 'google' && googleStage === 'prompt' && <button type="button" className="login-text-action" onClick={cancelGoogle}>{t('login.googleCancel')}</button>}
               </div>}
-              {googlePending && <form {...fields.form} className="login-otp" onSubmit={verifyGoogleRegistration} aria-busy={busy === 'otp'}>
-                <p>Enter the verification code sent to your email.</p>
-                <label className="login-label" htmlFor="google-otp">Verification code</label>
-                <input {...fields.input('google-otp')} id="google-otp" className="login-input" value={googleOtp} onChange={event => { setGoogleOtp(event.target.value.replace(/\D/g, '').slice(0, 6)); setOtpFeedback(null); }} required pattern="[0-9]{6}" inputMode="numeric" autoComplete="one-time-code" maxLength={6} placeholder="6-digit code" disabled={Boolean(busy)} />
-                {fields.message('google-otp')}
-                {otpFeedback && <LoginFeedbackView feedback={otpFeedback} id="login-google-otp-feedback" />}
-                <button type="submit" className="login-button login-primary" disabled={Boolean(busy)}>{busy === 'otp' && <LoaderCircle aria-hidden="true" className="login-spinner animate-spin" />}{busy === 'otp' ? 'Verifying...' : 'Verify and continue'}</button>
-              </form>}
-              <p className="login-register">Don't have an account?{' '}<button type="button" className="login-text-action" disabled={Boolean(busy)} onClick={onNavigateRegister}>Create an account</button></p>
-              <div className="login-invitation"><p>Invited by an administrator?</p><button type="button" className="login-text-action" disabled={Boolean(busy)} onClick={onNavigateActivate}>Activate your account</button></div>
+              <p className="login-register">{t('login.noAccount')}{' '}<button type="button" className="login-text-action" disabled={Boolean(busy)} onClick={onNavigateRegister}>{t('login.create')}</button></p>
+              <div className="login-invitation"><p>{t('login.invited')}</p><button type="button" className="login-text-action" disabled={Boolean(busy)} onClick={onNavigateActivate}>{t('login.activate')}</button></div>
             </div>
     </dialog>
   );
 };
-
-function LoginFeedbackView({ feedback, id }: { feedback: LoginFeedback; id: string }) {
-  return <div id={id} className={'login-feedback login-feedback-' + feedback.kind} role="alert" aria-atomic="true">
-    <AlertCircle aria-hidden="true" />
-    <div><strong>{feedback.title}</strong><p>{feedback.message}</p></div>
-  </div>;
-}

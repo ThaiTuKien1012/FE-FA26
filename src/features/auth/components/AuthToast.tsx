@@ -1,5 +1,6 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { AlertCircle, CheckCircle2, X } from 'lucide-react';
+import { useTranslate } from '../../../i18n/LanguageProvider';
 import './AuthToast.css';
 
 interface AuthToastProps {
@@ -14,7 +15,8 @@ interface AuthToastProps {
   source?: 'login' | 'session-success' | 'session-warning';
 }
 
-export function AuthToast({ id, kind, title, message, onDismiss, dismissLabel = 'Dismiss login notification', duration = 6000, source = 'login' }: AuthToastProps) {
+export function AuthToast({ id, kind, title, message, onDismiss, dismissLabel, duration = 6000, source = 'login' }: AuthToastProps) {
+  const t = useTranslate();
   const progress = useRef<HTMLDivElement>(null);
   const animation = useRef<Animation | null>(null);
   const [hovered, setHovered] = useState(false);
@@ -43,7 +45,7 @@ export function AuthToast({ id, kind, title, message, onDismiss, dismissLabel = 
     onFocus={() => setFocused(true)} onBlur={event => { if (!event.currentTarget.contains(event.relatedTarget)) setFocused(false); }}>
     <Icon aria-hidden="true" className="login-toast-icon" />
     <div className="login-toast-copy">{title && <strong>{title}</strong>}{message && <p>{message}</p>}</div>
-    <button type="button" className="login-toast-close" aria-label={dismissLabel} onClick={onDismiss}><X aria-hidden="true" /></button>
+    <button type="button" className="login-toast-close" aria-label={dismissLabel ?? t('login.dismiss')} onClick={onDismiss}><X aria-hidden="true" /></button>
     {duration !== null && <div className="auth-toast-progress-track" aria-hidden="true"><div ref={progress} className="auth-toast-progress" /></div>}
   </div>;
 }

@@ -2,7 +2,8 @@
  * Credentials live only in memory. localStorage contains coordination metadata, never tokens.
  * Web Locks serialize cookie rotation; the channel transfers credentials to waiting/new tabs.
  */
-import { authCopy, authRequestMessage, authResponseMessage } from '../features/auth/authMessages';
+import { authRequestCode, authResponseCode } from '../features/auth/authMessages';
+import { english, isPlainKey, type PlainKey, type Text } from '../i18n/translate';
 
 export interface TokenCredentials {
   accessToken: string;
@@ -18,15 +19,16 @@ export interface SessionState<U> {
   expiresAt: number | null;
   attention: boolean;
   busy: boolean;
+  /** In English. The code says the same and is what the screen translates; an older tab sends only the text. */
   notice: string;
+  noticeCode: PlainKey | null;
   noticeKind: 'message' | 'success';
 }
 export class SessionError extends Error {
-  constructor(public status: number | null, message: string) { super(message); }
+  constructor(public status: number | null, public code: PlainKey, public text: Text = code) { super(english.of(text)); }
 }
-const STORE_INACTIVE_NOTICE = authCopy.storeInactive;
 class StoreInactiveError extends SessionError {
-  constructor() { super(403, STORE_INACTIVE_NOTICE); }
+  constructor() { super(403, 'auth.storeInactive'); }
 }
 async function isStoreInactive(response: Response) {
   return response.status === 403 && (await response.clone().json().catch(() => null))?.code === 'STORE_INACTIVE';
@@ -48,7 +50,7 @@ const cleanSessionNotice = (notice: string) => [
 
 export class AuthSession<U> {
   private credentials: Credentials | null = null;
-  private state: SessionState<U> = { status: 'recovering', user: null, expiresAt: null, attention: false, busy: false, notice: '', noticeKind: 'message' };
+  private state: SessionState<U> = { status: 'recovering', user: null, expiresAt: null, attention: false, busy: false, notice: '', noticeCode: null, noticeKind: 'message' };
   private listeners = new Set<() => void>();
   private refreshPromise: Promise<void> | null = null;
   private restorePromise: Promise<void> | null = null;
@@ -74,7 +76,7 @@ export class AuthSession<U> {
   getCurrentUser = (): U | null => this.state.user;
   isInactive = () => this.now() - this.lastActivity >= (DEV_TIMEOUT_TEST ? DEV_INACTIVITY_MS : INACTIVITY_MS);
   private update(patch: Partial<SessionState<U>>) {
-    this.state = { ...this.state, ...patch };
+    this.state = { ...this.state, ...(patch.notice === undefined ? {} : { noticeCode: null }), ...patch };
     // React may replace subscriptions during a synchronous render. Notify only
     // the current snapshot so newly registered listeners cannot extend this cycle.
     [...this.listeners].forEach(listener => listener());
@@ -89,7 +91,7 @@ export class AuthSession<U> {
   }
   private start() {
     if (this.channel || typeof window === 'undefined') return;
-    if (!navigator.locks || typeof BroadcastChannel === 'undefined') throw new SessionError(null, 'Session recovery is unavailable. Use an up-to-date browser and open the app on HTTPS or localhost.');
+    if (!navigator.locks || typeof BroadcastChannel === 'undefined') throw new SessionError(null, 'session.oldBrowser');
     this.channel = new BroadcastChannel(CHANNEL_NAME);
     this.epoch = this.meta().epoch;
     this.channel.onmessage = ({ data }) => {
@@ -114,7 +116,9 @@ export class AuthSession<U> {
         // current toast, or resurrect a confirmation that was already dismissed.
         if (this.state.status === 'anonymous' && (this.epoch === meta.epoch || (typeof data.notice === 'string' && !cleanSessionNotice(data.notice)))) return;
         this.epoch = meta.epoch;
-        this.clearLocal(typeof data.notice === 'string' ? data.notice : 'You have been signed out in another tab.', data.noticeKind === 'success' ? 'success' : 'message');
+        const kind = data.noticeKind === 'success' ? 'success' : 'message';
+        if (typeof data.notice !== 'string') this.clearLocal(english('session.otherTab'), kind, 'session.otherTab');
+        else this.clearLocal(data.notice, kind, isPlainKey(data.noticeCode) ? data.noticeCode : null);
       } else if (data.type === 'activity' && data.epoch === this.epoch) {
         this.lastActivity = Math.max(this.lastActivity, Math.min(this.now(), data.at));
         this.schedule();
@@ -123,7 +127,7 @@ export class AuthSession<U> {
   }
   private async lock<T>(work: () => Promise<T>): Promise<T> {
     this.start();
-    if (!globalThis.navigator?.locks) throw new SessionError(null, 'Secure session coordination is unavailable. Open this app on HTTPS or localhost in a supported browser.');
+    if (!globalThis.navigator?.locks) throw new SessionError(null, 'session.noLocks');
     // No expiring localStorage lease: suspended tabs could outlive one and reuse a token.
     return navigator.locks.request(LOCK_NAME, work);
   }
@@ -147,22 +151,22 @@ export class AuthSession<U> {
   }
   private async raw(path: string, init: RequestInit = {}) {
     try { return await fetch(path, { ...init, credentials: 'include', cache: 'no-store', signal: init.signal ?? AbortSignal.timeout(20000) }); }
-    catch { throw new SessionError(null, 'Could not reach the server. Check your connection and try again.'); }
+    catch { throw new SessionError(null, 'session.network'); }
   }
   private async tokenResponse(response: Response, startedAt: number): Promise<Credentials> {
     if (await isStoreInactive(response)) throw new StoreInactiveError();
     if (!response.ok) {
-      const messages: Record<number, string> = {
-        401: 'Your session has ended or your account access changed. Please sign in again.',
-        403: 'Session verification failed (CSRF). Please sign in again if retrying does not help.',
-        429: 'Too many session requests. Please wait before trying again.'
+      const codes: Record<number, PlainKey> = {
+        401: 'session.ended',
+        403: 'session.csrf',
+        429: 'session.limited'
       };
-      throw new SessionError(response.status, messages[response.status] || 'The session service is unavailable. Please try again.');
+      throw new SessionError(response.status, codes[response.status] || 'session.unavailable');
     }
     const data = await response.json().catch(() => null);
     if (!data || typeof data.accessToken !== 'string' || !data.accessToken || data.tokenType !== 'Bearer' ||
         !Number.isFinite(data.expiresIn) || data.expiresIn <= 0 || typeof data.csrfToken !== 'string' || !data.csrfToken) {
-      throw new SessionError(null, 'The server returned invalid session credentials. Please sign in again.');
+      throw new SessionError(null, 'session.invalidCredentials');
     }
     const ttl = data.expiresIn * 1000;
     // Request start is conservative: network latency cannot extend the server's lifetime.
@@ -172,13 +176,13 @@ export class AuthSession<U> {
   private async validate(credentials: Credentials): Promise<U> {
     const response = await this.raw('/api/auth/me', { headers: { Authorization: `Bearer ${credentials.accessToken}` } });
     if (await isStoreInactive(response)) throw new StoreInactiveError();
-    if (!response.ok) throw new SessionError(response.status, response.status === 401 || response.status === 403 ? 'Your account session is no longer available. Please sign in again.' : 'Could not verify your account. Please try again.');
+    if (!response.ok) throw new SessionError(response.status, response.status === 401 || response.status === 403 ? 'session.gone' : 'session.accountFailed');
     return this.mapUser(await response.json());
   }
   // This hook runs only in the tab completing an interactive login, never during sync or refresh.
   protected onDirectSignIn(_user: U) {}
   private accept(credentials: Credentials, user: U, epoch: string, direct = false) {
-    if (this.meta().signedOut || this.meta().epoch !== epoch) throw new SessionError(401, 'Your session changed. Please sign in again.');
+    if (this.meta().signedOut || this.meta().epoch !== epoch) throw new SessionError(401, 'session.changed');
     this.credentials = credentials;
     this.epoch = epoch;
     if (direct) this.onDirectSignIn(user);
@@ -192,26 +196,26 @@ export class AuthSession<U> {
       const before = this.meta().epoch;
       const startedAt = this.now();
       const response = await this.raw(path, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
-        .catch(() => { throw new SessionError(null, authCopy.network); });
+        .catch(() => { throw new SessionError(null, 'auth.network'); });
       if (await isStoreInactive(response)) {
-        if (this.meta().epoch === before) this.endLocal(STORE_INACTIVE_NOTICE);
+        if (this.meta().epoch === before) this.endWith('auth.storeInactive');
         throw new StoreInactiveError();
       }
       if (!response.ok) {
-        throw new SessionError(response.status, await authResponseMessage(path === '/api/auth/google' ? 'google' : 'login', response));
+        throw new SessionError(response.status, await authResponseCode(path === '/api/auth/google' ? 'google' : 'login', response));
       }
       const credentials = await this.tokenResponse(response, startedAt);
       const user = await this.validate(credentials).catch(error => {
         if (error instanceof StoreInactiveError) {
-          if (this.meta().epoch === before) this.endLocal(error.message);
+          if (this.meta().epoch === before) this.endWith(error.code);
           throw error;
         }
         if (error instanceof SessionError) {
-          throw new SessionError(error.status, authRequestMessage('login', error.status));
+          throw new SessionError(error.status, authRequestCode('login', error.status));
         }
-        throw new SessionError(null, authCopy.server);
+        throw new SessionError(null, 'auth.server');
       });
-      if (this.meta().epoch !== before) throw new SessionError(401, 'Sign-in was cancelled because the session changed.');
+      if (this.meta().epoch !== before) throw new SessionError(401, 'session.cancelled');
       const epoch = freshEpoch();
       this.writeMeta({ epoch, signedOut: false });
       this.lastActivity = this.now();
@@ -225,7 +229,7 @@ export class AuthSession<U> {
     let attemptEpoch = this.meta().epoch;
     this.restorePromise = this.lock(async () => {
       const meta = this.meta();
-      if (meta.signedOut) { this.clearLocal(this.state.notice, this.state.noticeKind); return; }
+      if (meta.signedOut) { this.clearLocal(this.state.notice, this.state.noticeKind, this.state.noticeCode); return; }
       if (!meta.epoch) this.writeMeta({ epoch: freshEpoch(), signedOut: false });
       this.epoch = this.meta().epoch;
       attemptEpoch = this.epoch;
@@ -238,16 +242,20 @@ export class AuthSession<U> {
       } else this.clearLocal('');
     }).catch(error => {
       if (this.meta().epoch !== attemptEpoch || this.meta().signedOut) return;
-      if (error instanceof SessionError && (error.status === 401 || error.status === 403)) this.endLocal(error.message);
-      else this.update({ status: 'offline', user: null, notice: this.message(error) });
+      if (error instanceof SessionError && (error.status === 401 || error.status === 403)) this.endWith(error.code);
+      else this.update({ status: 'offline', user: null, ...this.failure(error) });
     }).finally(() => { this.restorePromise = null; });
     return this.restorePromise;
   };
-  private message(error: unknown) { return error instanceof Error ? error.message : 'Unable to verify the session. Please try again.'; }
+  private failure(error: unknown): { notice: string; noticeCode: PlainKey | null } {
+    if (error instanceof Error && !(error instanceof SessionError)) return { notice: error.message, noticeCode: null };
+    const noticeCode = error instanceof SessionError ? error.code : 'session.verifyFailed';
+    return { notice: english(noticeCode), noticeCode };
+  }
   private async rotate(epoch: string) {
     const meta = this.meta();
-    if (meta.signedOut || meta.epoch !== epoch) throw new SessionError(401, 'Your session changed. Please sign in again.');
-    if ((meta.retryAt || 0) > this.now()) throw new SessionError(429, 'Please wait before retrying session recovery.');
+    if (meta.signedOut || meta.epoch !== epoch) throw new SessionError(401, 'session.changed');
+    if ((meta.retryAt || 0) > this.now()) throw new SessionError(429, 'session.waitRetry');
     const startedAt = this.now();
     try {
       const response = await this.raw('/api/auth/refresh', { method: 'POST', headers: { 'X-CSRF-Token': this.csrf() } });
@@ -261,13 +269,13 @@ export class AuthSession<U> {
   }
   refresh = (explicit = false, rejectedToken?: string): Promise<void> => {
     if (this.refreshPromise) return this.refreshPromise;
-    if (!explicit && this.state.attention) return Promise.reject(new SessionError(401, 'Confirm Stay signed in to continue.'));
+    if (!explicit && this.state.attention) return Promise.reject(new SessionError(401, 'session.confirmStay'));
     const epoch = this.epoch;
     const originalToken = rejectedToken ?? this.getToken();
     if (explicit) this.lastActivity = this.now();
     this.update({ busy: true });
     this.refreshPromise = this.lock(async () => {
-      if (this.meta().signedOut || this.meta().epoch !== epoch) throw new SessionError(401, 'Your session changed.');
+      if (this.meta().signedOut || this.meta().epoch !== epoch) throw new SessionError(401, 'session.changedShort');
       await this.syncPeers();
       if (this.getToken() !== originalToken && this.credentials && this.credentials.refreshAt > this.now()) {
         const user = await this.validate(this.credentials);
@@ -276,18 +284,18 @@ export class AuthSession<U> {
       if (explicit) this.lastActivity = this.now();
     }).catch(error => {
       if (this.meta().epoch === epoch && !this.meta().signedOut) {
-        if ((error instanceof StoreInactiveError || (error instanceof SessionError && error.status === 401))) this.endLocal(error.message);
-        else this.update({ attention: true, notice: this.message(error) });
+        if ((error instanceof StoreInactiveError || (error instanceof SessionError && error.status === 401))) this.endWith((error as SessionError).code);
+        else this.update({ attention: true, ...this.failure(error) });
       }
       throw error;
     }).finally(() => { this.refreshPromise = null; this.update({ busy: false }); this.schedule(); });
     return this.refreshPromise;
   };
-  private clearLocal(notice: string, noticeKind: SessionState<U>['noticeKind'] = 'message') {
+  private clearLocal(notice: string, noticeKind: SessionState<U>['noticeKind'] = 'message', noticeCode: PlainKey | null = null) {
     notice = cleanSessionNotice(notice);
     this.credentials = null;
     clearTimeout(this.timer);
-    this.update({ status: 'anonymous', user: null, expiresAt: null, attention: false, busy: false, notice, noticeKind });
+    this.update({ status: 'anonymous', user: null, expiresAt: null, attention: false, busy: false, notice, noticeCode: notice ? noticeCode : null, noticeKind });
   }
   dismissSuccessNotice = () => {
     if (this.state.noticeKind === 'success') this.update({ notice: '', noticeKind: 'message' });
@@ -295,13 +303,15 @@ export class AuthSession<U> {
   dismissWarningNotice = () => {
     if (this.state.status === 'anonymous' && this.state.noticeKind === 'message' && this.state.notice) this.update({ notice: '' });
   };
-  endLocal = (notice = '', noticeKind: SessionState<U>['noticeKind'] = 'message') => {
+  endLocal = (notice = '', noticeKind: SessionState<U>['noticeKind'] = 'message', noticeCode: PlainKey | null = null) => {
     notice = cleanSessionNotice(notice);
     this.epoch = freshEpoch();
     try { this.writeMeta({ epoch: this.epoch, signedOut: true }); } catch { /* Still clear memory. */ }
-    this.clearLocal(notice, noticeKind);
-    this.channel?.postMessage({ type: 'signed-out', epoch: this.epoch, notice, noticeKind });
+    this.clearLocal(notice, noticeKind, noticeCode);
+    this.channel?.postMessage({ type: 'signed-out', epoch: this.epoch, notice, noticeCode, noticeKind });
   };
+  /** Ends the session here with one of our own texts. */
+  endWith(code: PlainKey, kind: SessionState<U>['noticeKind'] = 'message') { this.endLocal(english(code), kind, code); }
   logout = (all = false): Promise<{ confirmed: boolean }> => {
     if (this.logoutPromise) return this.logoutPromise;
     let credentials = this.credentials;
@@ -309,7 +319,7 @@ export class AuthSession<U> {
     this.endLocal();
     const epoch = this.epoch;
     this.logoutPromise = this.lock(async () => {
-      if (!credentials) throw new SessionError(401, 'No access credentials are available.');
+      if (!credentials) throw new SessionError(401, 'session.noCredentials');
       // Logout is never intercepted/replayed. Renew beforehand only if its Bearer has expired.
       if (credentials.expiresAt <= this.now()) {
         const startedAt = this.now();
@@ -318,11 +328,11 @@ export class AuthSession<U> {
       const response = await this.raw(all ? '/api/auth/logout-all' : '/api/auth/logout', {
         method: 'POST', headers: { Authorization: `Bearer ${credentials.accessToken}`, 'X-CSRF-Token': this.csrf() || credentials.csrfToken }
       });
-      if (!response.ok) throw new SessionError(response.status, 'Server revocation was not confirmed.');
-      if (this.meta().epoch === epoch) this.endLocal(all ? 'Signed out from all devices.' : 'Signed out successfully.', 'success');
+      if (!response.ok) throw new SessionError(response.status, 'session.notRevoked');
+      if (this.meta().epoch === epoch) this.endWith(all ? 'session.signedOutAll' : 'session.signedOut', 'success');
       return { confirmed: true };
     }).catch(() => {
-      if (this.meta().epoch === epoch) this.endLocal('Signed out locally. Server-side revocation was not confirmed; the server session may remain active until revoked or expired.');
+      if (this.meta().epoch === epoch) this.endWith('session.signedOutLocally');
       return { confirmed: false };
     }).finally(() => { this.logoutPromise = null; });
     return this.logoutPromise;
@@ -352,7 +362,7 @@ export class AuthSession<U> {
     signal?.throwIfAborted();
     const response = await fetch(input, options);
     if (await isStoreInactive(response)) {
-      if (epoch === this.epoch) this.endLocal(STORE_INACTIVE_NOTICE);
+      if (epoch === this.epoch) this.endWith('auth.storeInactive');
       return response;
     }
     const method = (init.method ?? (input instanceof Request ? input.method : 'GET')).toUpperCase();
@@ -370,8 +380,8 @@ export class AuthSession<U> {
     const retried = await fetch(input, { ...options, headers });
     const inactiveStore = await isStoreInactive(retried);
     if (epoch === this.epoch) {
-      if (inactiveStore) this.endLocal(STORE_INACTIVE_NOTICE);
-      else if (retried.status === 401) this.endLocal('Your account session is no longer available. Please sign in again.');
+      if (inactiveStore) this.endWith('auth.storeInactive');
+      else if (retried.status === 401) this.endWith('session.gone');
     }
     return retried;
   };
@@ -414,7 +424,7 @@ export class AuthSession<U> {
       // The storage fence can arrive before the logout result broadcast. Clear
       // access silently; the eventual result owns its success/error notification.
       if (meta.signedOut) { this.clearLocal(''); return; }
-      if (meta.epoch !== this.epoch) { this.clearLocal('Your session changed in another tab. Please sign in again.'); return; }
+      if (meta.epoch !== this.epoch) { this.clearLocal(english('session.otherTabChanged'), 'message', 'session.otherTabChanged'); return; }
       this.checkActivity(); this.schedule();
     };
     const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'];

@@ -4,6 +4,9 @@ import { SessionDialog, sessionPrimary, sessionSecondary } from '../../../compon
 import { AccountAvatar, useAvatarUpdate } from '../../../components/common/AccountAvatar';
 import { storesApi } from '../../storeManagement/storeManagement.api';
 import { authService, type AuthUser } from '../../../services/authService';
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { PlainKey, Text } from '../../../i18n/translate';
+import { SessionError } from '../../../services/authSession';
 import './ProfileView.css';
 
 interface ProfileViewProps {
@@ -22,18 +25,18 @@ interface MeData {
   emailVerified: boolean;
 }
 
-const roleLabels: Record<string, string> = {
-  SYSTEM_ADMIN: 'System Administrator',
-  STORE_ADMIN: 'Store Administrator',
-  MERCHANDISER: 'Merchandiser',
-  END_CUSTOMER: 'Customer',
+const roleLabels: Record<string, PlainKey | undefined> = {
+  SYSTEM_ADMIN: 'role.SYSTEM_ADMIN',
+  STORE_ADMIN: 'role.STORE_ADMIN',
+  MERCHANDISER: 'role.MERCHANDISER',
+  END_CUSTOMER: 'role.END_CUSTOMER',
 };
 
-const accountStatuses: Record<string, string> = {
-  ACTIVE: 'Active',
-  INACTIVE: 'Inactive',
-  PENDING_ACTIVATION: 'Pending activation',
-  PENDING_VERIFICATION: 'Pending verification',
+const accountStatuses: Record<string, PlainKey | undefined> = {
+  ACTIVE: 'accountStatus.ACTIVE',
+  INACTIVE: 'accountStatus.INACTIVE',
+  PENDING_ACTIVATION: 'accountStatus.PENDING_ACTIVATION',
+  PENDING_VERIFICATION: 'accountStatus.PENDING_VERIFICATION',
 };
 
 function AccountDetail({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
@@ -46,56 +49,59 @@ function AccountDetail({ icon: Icon, label, children }: { icon: LucideIcon; labe
 const passwordEncoder = new TextEncoder();
 const fitsPasswordLimit = (password: string) => passwordEncoder.encode(password).length <= 72;
 
-function ProfileError({ message }: { message: string }) {
-  return <p className="profile-error" role="alert"><AlertCircle size={16} aria-hidden="true" /> {message}</p>;
+function ProfileError({ message }: { message: Text }) {
+  const t = useTranslate();
+  return <p className="profile-error" role="alert"><AlertCircle size={16} aria-hidden="true" /> {t.of(message)}</p>;
 }
 
-const passwordLimitMessage = 'This password is too long. Try a shorter password. Accented letters and emoji can reach the limit sooner.';
-
-function PasswordField({ id, label, placeholder, value, onChange, disabled, autoComplete = 'new-password', error, requirements }: {
+function PasswordField({ id, label, show, hide, placeholder, value, onChange, disabled, autoComplete = 'new-password', error, requirements }: {
   id: string;
-  label: string;
-  placeholder: string;
+  label: PlainKey;
+  show: PlainKey;
+  hide: PlainKey;
+  placeholder: PlainKey;
   value: string;
   onChange: (value: string) => void;
   disabled: boolean;
   autoComplete?: 'current-password' | 'new-password';
-  error?: string;
+  error?: PlainKey;
   requirements?: string;
 }) {
+  const t = useTranslate();
   const [visible, setVisible] = useState(false);
   return <div className="profile-field">
-    <label htmlFor={id}>{label}</label>
+    <label htmlFor={id}>{t(label)}</label>
     <div className="profile-password-input">
       <input id={id} required minLength={autoComplete === 'new-password' ? 12 : undefined}
-        type={visible ? 'text' : 'password'} autoComplete={autoComplete} placeholder={placeholder}
+        type={visible ? 'text' : 'password'} autoComplete={autoComplete} placeholder={t(placeholder)}
         value={value} disabled={disabled} aria-invalid={Boolean(error)}
         aria-describedby={[error && id + '-error', requirements].filter(Boolean).join(' ') || undefined}
         onChange={event => onChange(event.target.value)} />
-      <button type="button" aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`} aria-controls={id}
+      <button type="button" aria-label={t(visible ? hide : show)} aria-controls={id}
         onClick={() => setVisible(previous => !previous)}>
         {visible ? <EyeOff size={16} aria-hidden="true" /> : <Eye size={16} aria-hidden="true" />}
       </button>
     </div>
-    {error && <p id={id + '-error'} className="profile-field-error" role="status">{error}</p>}
+    {error && <p id={id + '-error'} className="profile-field-error" role="status">{t(error)}</p>}
   </div>;
 }
 
 export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewProps) {
+  const t = useTranslate();
   const [me, setMe] = useState<MeData | null>(null);
   const [storeName, setStoreName] = useState<string | null>(null);
   const avatarUpdated = useAvatarUpdate();
   const [isLoading, setIsLoading] = useState(true);
-  const [accountError, setAccountError] = useState<string | null>(null);
-  const [avatarError, setAvatarError] = useState<string | null>(null);
+  const [accountError, setAccountError] = useState<PlainKey | null>(null);
+  const [avatarError, setAvatarError] = useState<Text | null>(null);
   const [isUploading, setIsUploading] = useState(false);
   const [googleLinked, setGoogleLinked] = useState(false);
   const [isLinkingGoogle, setIsLinkingGoogle] = useState(false);
-  const [googleError, setGoogleError] = useState<string | null>(null);
+  const [googleError, setGoogleError] = useState<Text | null>(null);
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [passwordError, setPasswordError] = useState<string | null>(null);
+  const [passwordError, setPasswordError] = useState<Text | null>(null);
   const [isChangingPassword, setIsChangingPassword] = useState(false);
   const [confirmLogoutAll, setConfirmLogoutAll] = useState(false);
   const [signingOutAll, setSigningOutAll] = useState(false);
@@ -103,21 +109,20 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
   const request = useRef<AbortController | null>(null);
   const mounted = useRef(false);
   const googleTimer = useRef<number | undefined>(undefined);
-  const passwordRules = [
-    { label: 'At least 12 characters', met: newPassword.length >= 12 },
-    { label: 'Uppercase letter', met: /[A-Z]/.test(newPassword) },
-    { label: 'Lowercase letter', met: /[a-z]/.test(newPassword) },
-    { label: 'Number', met: /[0-9]/.test(newPassword) },
+  const passwordRules: { label: PlainKey; met: boolean }[] = [
+    { label: 'auth.min12', met: newPassword.length >= 12 },
+    { label: 'profile.ruleUpper', met: /[A-Z]/.test(newPassword) },
+    { label: 'profile.ruleLower', met: /[a-z]/.test(newPassword) },
+    { label: 'profile.ruleNumber', met: /[0-9]/.test(newPassword) },
   ];
   const newPasswordTooLong = !fitsPasswordLimit(newPassword);
   const currentPasswordTooLong = !fitsPasswordLimit(currentPassword);
   const passwordsMatch = confirmPassword.length > 0 && newPassword === confirmPassword;
   const canChangePassword = !!currentPassword && !currentPasswordTooLong && !newPasswordTooLong &&
     passwordsMatch && passwordRules.every(rule => rule.met);
-  const currentPasswordError = currentPasswordTooLong ? passwordLimitMessage :
-    passwordError === 'Current password is incorrect' || passwordError === 'Current password is incorrect.' ? 'Current password is incorrect.' : undefined;
-  const newPasswordError = newPasswordTooLong ? passwordLimitMessage :
-    passwordError === 'New password must differ from current password' ? 'Choose a password different from your current password.' : undefined;
+  const passwordProblem = typeof passwordError === 'object' ? passwordError?.key : passwordError;
+  const currentPasswordError = currentPasswordTooLong ? 'profile.passwordTooLong' : passwordProblem === 'profile.passwordWrong' ? passwordProblem : undefined;
+  const newPasswordError = newPasswordTooLong ? 'profile.passwordTooLong' : passwordProblem === 'profile.passwordSame' ? passwordProblem : undefined;
 
   const fetchProfile = useCallback(async () => {
     request.current?.abort();
@@ -144,7 +149,7 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
     } catch {
       if (signal.aborted) return;
       setMe(null);
-      setAccountError('We couldn’t load your personal information.');
+      setAccountError('profile.failed');
     } finally {
       if (!signal.aborted) setIsLoading(false);
     }
@@ -179,7 +184,7 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
       const data = await authService.uploadAvatar(file);
       if (authService.getSessionId() === sessionId && typeof data.avatarUrl === 'string') avatarUpdated(data.avatarUrl);
     } catch (error) {
-      if (mounted.current) setAvatarError(error instanceof Error ? error.message : 'Unable to upload photo.');
+      if (mounted.current) setAvatarError(error instanceof SessionError ? error.text : 'profile.photoFailed');
     } finally {
       if (mounted.current) setIsUploading(false);
     }
@@ -197,7 +202,7 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
       const identity = window.google?.accounts?.id;
       if (!identity) {
         setIsLinkingGoogle(false);
-        setGoogleError('Google sign-in could not be loaded. Please try again.');
+        setGoogleError('profile.googleNotLoaded');
         return;
       }
       const callback = async ({ credential }: { credential?: string }) => {
@@ -208,18 +213,11 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
         }
         setIsLinkingGoogle(true);
         try {
-          const response = await authService.request('/api/auth/google/link', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ idToken: credential }),
-          });
-          if (!response.ok) {
-            const data = await response.json().catch(() => null);
-            throw new Error(data?.error || 'Could not link Google account.');
-          }
-          if (isCurrent()) setGoogleLinked(true);
-        } catch (error) {
-          if (isCurrent()) setGoogleError(error instanceof Error ? error.message : 'Could not link Google account.');
+          const problem = await authService.linkGoogle(credential);
+          if (!isCurrent()) return;
+          if (problem) setGoogleError(problem); else setGoogleLinked(true);
+        } catch {
+          if (isCurrent()) setGoogleError('profile.googleFailed');
         } finally {
           if (isCurrent()) setIsLinkingGoogle(false);
         }
@@ -233,7 +231,7 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
         });
       } catch {
         setIsLinkingGoogle(false);
-        setGoogleError('Google sign-in could not be started. Please try again.');
+        setGoogleError('profile.googleNotStarted');
       }
     };
     if (window.google?.accounts?.id) start();
@@ -250,10 +248,10 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
     try {
       const result = await authService.changePassword(currentPassword, newPassword);
       if (authService.getSessionId() !== sessionId) return;
-      if (result.success) authService.endLocal('Password changed. Please sign in again.');
-      else if (mounted.current) setPasswordError(result.message);
+      if (result.success === true) authService.endWith(result.code);
+      else if (mounted.current) setPasswordError(result.text);
     } catch {
-      if (mounted.current) setPasswordError('Unable to change password. Please try again.');
+      if (mounted.current) setPasswordError('profile.passwordFailedRetry');
     } finally {
       if (mounted.current) setIsChangingPassword(false);
     }
@@ -264,39 +262,39 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
   return (
     <div className="profile-page">
       {confirmLogoutAll && (
-        <SessionDialog title="Sign out all devices?" onCancel={signingOutAll ? undefined : () => setConfirmLogoutAll(false)}>
-          <p>You’ll be signed out on all devices, including this one.</p>
+        <SessionDialog title={t('profile.signOutAllQuestion')} onCancel={signingOutAll ? undefined : () => setConfirmLogoutAll(false)}>
+          <p>{t('profile.signOutAllHint')}</p>
           <div className="mt-6 flex flex-col gap-3 sm:flex-row-reverse">
             <button disabled={signingOutAll} className={sessionPrimary} onClick={() => {
               setSigningOutAll(true);
               onLogoutAll();
-            }}>{signingOutAll ? 'Signing out…' : 'Sign out all devices'}</button>
-            <button autoFocus disabled={signingOutAll} className={sessionSecondary} onClick={() => setConfirmLogoutAll(false)}>Cancel</button>
+            }}>{t(signingOutAll ? 'profile.signingOut' : 'profile.signOutAll')}</button>
+            <button autoFocus disabled={signingOutAll} className={sessionSecondary} onClick={() => setConfirmLogoutAll(false)}>{t('common.cancel')}</button>
           </div>
         </SessionDialog>
       )}
 
       <header className="profile-header">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Profile &amp; Security</h1>
-          <p className="mt-2 text-sm leading-relaxed text-[#6D7974]">Manage your personal information and sign-in settings.</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">{t('profile.title')}</h1>
+          <p className="mt-2 text-sm leading-relaxed text-[#6D7974]">{t('profile.subtitle')}</p>
         </div>
         <div className="profile-header-actions">
           <button type="button" className="profile-button" onClick={() => void fetchProfile()} disabled={isLoading || isUploading}>
-            <RefreshCw size={16} aria-hidden="true" className={isLoading ? 'motion-safe:animate-spin' : undefined} /> Refresh
+            <RefreshCw size={16} aria-hidden="true" className={isLoading ? 'motion-safe:animate-spin' : undefined} /> {t('common.refresh')}
           </button>
           <button type="button" className="profile-button profile-danger" onClick={onLogout}>
-            <LogOut size={16} aria-hidden="true" /> Sign out
+            <LogOut size={16} aria-hidden="true" /> {t('common.signOut')}
           </button>
         </div>
       </header>
 
-      <section className="profile-card profile-account" aria-label="Account information" aria-busy={isLoading}>
+      <section className="profile-card profile-account" aria-label={t('profile.account')} aria-busy={isLoading}>
         {(isLoading || accountError) && <div className="profile-account-feedback">
-          {isLoading && <p className="profile-muted" role="status">Loading your information…</p>}
+          {isLoading && <p className="profile-muted" role="status">{t('profile.loading')}</p>}
           {accountError && <>
             <ProfileError message={accountError} />
-            <button type="button" className="profile-button mt-3" onClick={() => void fetchProfile()}>Retry</button>
+            <button type="button" className="profile-button mt-3" onClick={() => void fetchProfile()}>{t('common.retry')}</button>
           </>}
         </div>}
         {!isLoading && me && <div className="profile-account-layout">
@@ -307,36 +305,36 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
               </div>
             </div>
             <div className="profile-identity-text">
-              <p className="profile-name">{me.name || 'Name not provided'}</p>
+              <p className="profile-name">{me.name || t('profile.noName')}</p>
               <div className="profile-photo-action">
                 <input ref={fileInput} type="file" accept="image/jpeg,image/png" onChange={uploadAvatar} hidden />
                 <button type="button" className="profile-photo-button" aria-describedby="profile-photo-format" disabled={isUploading} onClick={() => fileInput.current?.click()}>
-                  <Camera size={16} aria-hidden="true" /> {isUploading ? 'Uploading…' : 'Change photo'}
+                  <Camera size={16} aria-hidden="true" /> {t(isUploading ? 'profile.uploading' : 'profile.changePhoto')}
                 </button>
-                <span id="profile-photo-format" className="profile-muted text-xs">JPG or PNG, up to 5 MB</span>
+                <span id="profile-photo-format" className="profile-muted text-xs">{t('profile.photoFormat')}</span>
               </div>
             </div>
             {avatarError && <ProfileError message={avatarError} />}
           </div>
           <div className="profile-account-details">
             <dl className="profile-personal-details">
-              <AccountDetail icon={Mail} label="Email address">
+              <AccountDetail icon={Mail} label={t('auth.emailAddress')}>
                 <div className="profile-email">
                   <span>{me.email}</span>
                   {me.emailVerified ? (
                     <span className="profile-verified">
-                      <Check size={14} aria-hidden="true" /> Verified email
+                      <Check size={14} aria-hidden="true" /> {t('profile.verified')}
                     </span>
-                  ) : <span className="profile-field-error">Email not verified</span>}
+                  ) : <span className="profile-field-error">{t('profile.notVerified')}</span>}
                 </div>
               </AccountDetail>
-              <AccountDetail icon={UserRound} label="Account type">{roleLabels[me.roleCode] || 'Account type unavailable'}</AccountDetail>
-              <AccountDetail icon={ShieldCheck} label="Account status">
-                {me.status === 'ACTIVE' ? <span className="profile-active-status">Active</span> :
-                  <span className="profile-danger" role="status">{accountStatuses[me.status] || 'Status unavailable'}</span>}
+              <AccountDetail icon={UserRound} label={t('profile.type')}>{t(roleLabels[me.roleCode] ?? 'profile.typeUnavailable')}</AccountDetail>
+              <AccountDetail icon={ShieldCheck} label={t('profile.accountStatus')}>
+                {me.status === 'ACTIVE' ? <span className="profile-active-status">{t('accountStatus.ACTIVE')}</span> :
+                  <span className="profile-danger" role="status">{t(accountStatuses[me.status] ?? 'profile.statusUnavailable')}</span>}
               </AccountDetail>
-              {hasAssignedStore && <AccountDetail icon={Store} label="Your store">
-                <span className="profile-facts">{storeName || <>Store name unavailable <button type="button" className="profile-button ml-2" onClick={() => void fetchProfile()}>Retry</button></>}</span>
+              {hasAssignedStore && <AccountDetail icon={Store} label={t('profile.yourStore')}>
+                <span className="profile-facts">{storeName || <>{t('profile.storeUnavailable')} <button type="button" className="profile-button ml-2" onClick={() => void fetchProfile()}>{t('common.retry')}</button></>}</span>
               </AccountDetail>}
             </dl>
           </div>
@@ -345,46 +343,46 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
 
       <div className="profile-settings">
         <section className="profile-card" aria-labelledby="profile-password">
-          <h2 id="profile-password"><KeyRound size={19} aria-hidden="true" /> Change password</h2>
+          <h2 id="profile-password"><KeyRound size={19} aria-hidden="true" /> {t('profile.changePassword')}</h2>
           <form className="profile-password-form" onSubmit={changePassword} aria-busy={isChangingPassword}>
-            <PasswordField id="profile-current-password" label="Current password" placeholder="Enter your current password"
+            <PasswordField id="profile-current-password" label="profile.current" show="profile.showCurrent" hide="profile.hideCurrent" placeholder="profile.currentPlaceholder"
               autoComplete="current-password" value={currentPassword} disabled={isChangingPassword} error={currentPasswordError}
               onChange={value => { setCurrentPassword(value); setPasswordError(null); }} />
             <div className="profile-new-passwords">
-              <PasswordField id="profile-new-password" label="New password" placeholder="Enter a new password"
+              <PasswordField id="profile-new-password" label="auth.newPassword" show="profile.showNew" hide="profile.hideNew" placeholder="profile.newPlaceholder"
                 value={newPassword} disabled={isChangingPassword} error={newPasswordError} requirements="profile-password-requirements"
                 onChange={value => { setNewPassword(value); setPasswordError(null); }} />
-              <PasswordField id="profile-confirm-password" label="Confirm password" placeholder="Re-enter your new password"
-                value={confirmPassword} disabled={isChangingPassword} error={confirmPassword && !passwordsMatch ? 'Passwords do not match.' : undefined}
+              <PasswordField id="profile-confirm-password" label="auth.confirmPassword" show="profile.showConfirm" hide="profile.hideConfirm" placeholder="profile.confirmPlaceholder"
+                value={confirmPassword} disabled={isChangingPassword} error={confirmPassword && !passwordsMatch ? 'auth.passwordMismatch' : undefined}
                 onChange={setConfirmPassword} />
             </div>
             <div id="profile-password-requirements" className="profile-password-rules">
-              <p>Include these in your new password</p>
+              <p>{t('profile.rulesTitle')}</p>
               <ul>
                 {passwordRules.map(({ label, met }) => <li key={label} data-met={met}>
                   {met ? <Check size={15} aria-hidden="true" /> : <Circle size={12} aria-hidden="true" />}
-                  <span className="sr-only">{met ? 'Met: ' : 'Not met: '}</span>{label}
+                  <span className="sr-only">{t(met ? 'profile.met' : 'profile.notMet')}</span>{t(label)}
                 </li>)}
               </ul>
             </div>
             {passwordError && !currentPasswordError && !newPasswordError && <ProfileError message={passwordError} />}
             <div className="profile-password-footer">
-              <p className="profile-muted">You’ll sign in again after changing your password.</p>
+              <p className="profile-muted">{t('profile.signInAgain')}</p>
               <button type="submit" className="profile-button profile-primary"
                 disabled={isChangingPassword || !canChangePassword}>
-                {isChangingPassword ? 'Changing…' : 'Change password'}
+                {t(isChangingPassword ? 'profile.changing' : 'profile.changePassword')}
               </button>
             </div>
           </form>
         </section>
 
         <section className="profile-card profile-security" aria-labelledby="profile-security">
-          <h2 id="profile-security"><ShieldCheck size={19} aria-hidden="true" /> Sign-in &amp; Security</h2>
+          <h2 id="profile-security"><ShieldCheck size={19} aria-hidden="true" /> {t('profile.security')}</h2>
           <div className="profile-security-row">
             <span className="profile-security-icon"><Mail size={18} aria-hidden="true" /></span>
             <div>
-              <h3>Email and password</h3>
-              <p className="profile-muted">Sign in with your email address and password.</p>
+              <h3>{t('profile.emailPassword')}</h3>
+              <p className="profile-muted">{t('profile.emailPasswordHint')}</p>
             </div>
           </div>
           <div className="profile-security-row">
@@ -397,22 +395,22 @@ export function ProfileView({ currentUser, onLogout, onLogoutAll }: ProfileViewP
               </svg>
             </span>
             <div>
-              <h3>Google account</h3>
-              {googleLinked ? <p className="profile-positive" role="status"><Check size={15} aria-hidden="true" /> Linked</p> :
-                <p className="profile-muted">Link your Google account for easier sign-in.</p>}
+              <h3>{t('profile.google')}</h3>
+              {googleLinked ? <p className="profile-positive" role="status"><Check size={15} aria-hidden="true" /> {t('profile.googleLinked')}</p> :
+                <p className="profile-muted">{t('profile.googleHint')}</p>}
               {googleError && <ProfileError message={googleError} />}
             </div>
             {!googleLinked && <button type="button" className="profile-button profile-security-action" disabled={isLinkingGoogle} onClick={linkGoogle}>
-              {isLinkingGoogle ? 'Connecting…' : 'Link account'}
+              {t(isLinkingGoogle ? 'profile.googleBusy' : 'profile.googleLink')}
             </button>}
           </div>
           <div className="profile-security-row">
             <span className="profile-security-icon"><Monitor size={18} aria-hidden="true" /></span>
             <div>
-              <h3>Device sessions</h3>
-              <p className="profile-muted">Sign out of your account on all devices.</p>
+              <h3>{t('profile.devices')}</h3>
+              <p className="profile-muted">{t('profile.devicesHint')}</p>
             </div>
-            <button type="button" className="profile-button profile-danger profile-security-action" onClick={() => setConfirmLogoutAll(true)}>Sign out all devices</button>
+            <button type="button" className="profile-button profile-danger profile-security-action" onClick={() => setConfirmLogoutAll(true)}>{t('profile.signOutAll')}</button>
           </div>
         </section>
       </div>
