@@ -31,7 +31,7 @@ npx vite --port=3000 --host=127.0.0.1
 | `F05_TEST_CHROME` | `f05` |
 | `F06_TEST_CHROME` | `f06.browser`, `f06.browse`, `f06.complete`, `f06.expiry` |
 | `F07_TEST_CHROME` | `f07` |
-| `CUSTOMER_TEST_CHROME` | `customer-resume`, `customer-home`, `customer-product-image`, `customer-highlights`, `customer-cart-stability`, `store-directory`, `customer-integration` |
+| `CUSTOMER_TEST_CHROME` | `customer-resume`, `customer-home`, `customer-product-image`, `customer-highlights`, `customer-cart-stability`, `store-directory`, `customer-integration`, `customer-language` |
 | `LEGACY_TEST_CHROME` | `legacy-route` |
 
 **Origin.** The default is `http://127.0.0.1:3000`, except `f11`, which defaults to `3011`. Set `PASPM_TEST_ORIGIN=http://127.0.0.1:3000`
@@ -70,6 +70,8 @@ Each test prints a JSON result (`PASS …` or `FAIL` with `error`, `unexpected` 
 - A new browser test that renders a guest or customer screen must call `storefrontFixture(path, method)` in its fixture handler.
 - The F02 product form always sends `imageUrl` and `description` (`null` when empty); the tests assert both keys.
 - Product images: an uploaded image has a **relative** URL (`/api/public/products/{id}/images/{file}`); the F02 form keeps it apart from the "Image URL" link field and sends it back unchanged on save. Tests that upload a file build a real PNG with `makePng()` from [`tests/image-fixtures.mjs`](../tests/image-fixtures.mjs) (Chrome's `createImageBitmap` rejects some hand-minimised PNGs that `<img>` still shows). `customer-product-image.browser.mjs` checks the storefront screens (home, Store list, product, cart) with relative, missing, external and absent images.
+
+- `customer-language.browser.mjs` opens every customer page in English and Vietnamese at 1280, 1440, 768, 390 and 320 px. It reports words of the other language, cut or overlapping text and sideways scroll. Then it checks the switch itself. Run it with `node --import tsx`; `--guest`, `--customer` and `--switch` run one part, and `PASPM_LANGUAGE_PICTURES=<folder>` saves a picture of every view. It reads the real DM Sans from Google Fonts when there is a network, and says which font it measured. All texts are in [`src/i18n/messages.ts`](../src/i18n/messages.ts).
 
 ## Test stability notes
 
