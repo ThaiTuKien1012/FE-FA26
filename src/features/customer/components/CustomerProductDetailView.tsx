@@ -170,7 +170,7 @@ function ProductDescription({ blocks }: { blocks: ReturnType<typeof descriptionB
     return () => observer.disconnect();
   }, []);
   return <div>
-    <div id="description-copy" className={expanded ? '' : 'description-fold'}>
+    <div id="description-copy" className={expanded ? '' : `description-fold${long ? ' is-long' : ''}`}>
       <div ref={content}>
         {blocks.map((block, i) => block.kind === 'paragraph' ? <p key={i}>{block.text}</p>
           : <ul key={i}>{block.items.map((item, j) => <li key={j}>{item}</li>)}</ul>)}

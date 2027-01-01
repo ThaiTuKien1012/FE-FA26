@@ -138,6 +138,24 @@ async function comboHeading() {
   }
 }
 
+async function description() {
+  for (const width of [390, 1280]) {
+    await size(width, 844);
+    const fold = () => evaluate(`(() => { const box = document.querySelector('#description-copy'), style = getComputedStyle(box);
+      return { faded: (style.maskImage || style.webkitMaskImage) !== 'none', cut: box.scrollHeight > box.clientHeight + 1, more: box.nextElementSibling?.innerText ?? '' }; })()`);
+    await go('/product/11?store=demo-a', '!!document.querySelector("#description-copy + button")');
+    assert.deepEqual({ ...await fold(), faded: null }, { faded: null, cut: true, more: 'Show more' });
+    check((await fold()).faded, `long description fades out at ${width}`);
+    await evaluate('document.querySelector("#description-copy + button").click()');
+    await sleep(100);
+    const open = await fold();
+    check(!open.faded && !open.cut && open.more === 'Show less', `unfolded description at ${width}: ${JSON.stringify(open)}`);
+    await go('/product/12?store=demo-a', 'document.querySelector("#description-copy")?.innerText.includes("Keep dry.")');
+    const short = await fold();
+    check(!short.faded && !short.cut && !short.more, `short description at ${width}: ${JSON.stringify(short)}`);
+  }
+}
+
 async function orderPage() {
   const list = `[...document.querySelectorAll('.customer-orders-list, .customer-orders-history')].find(box => box.scrollHeight > box.clientHeight + 1)`;
   for (const [width, height] of [[900, 680], [1024, 680], [1280, 680], [1440, 780]]) {
@@ -187,6 +205,7 @@ try {
   await homeWithoutStore();
   await homeContrast();
   await comboHeading();
+  await description();
   await size(1280, 680);
   await go('/login?returnStore=demo-a&returnHome=1', '!!document.querySelector("#identifier")');
   await evaluate(`(() => { for (const [id, value] of [['identifier', 'fixture@example.invalid'], ['passcode', 'Fixture-password-2026!']]) { const input = document.getElementById(id);
