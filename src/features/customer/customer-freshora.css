@@ -14,8 +14,8 @@
 .freshora-home .freshora-nav-links{gap:clamp(22px,3vw,42px)}
 .freshora-home .freshora-nav-links>a,.freshora-home .freshora-store-menu-wrap>button{min-height:50px;display:inline-flex;align-items:center;padding:0;color:#225c5f;font-size:14px;font-weight:500;white-space:nowrap}
 .freshora-home .freshora-nav-links>a:hover,.freshora-home .freshora-store-menu-wrap>button:hover,.freshora-home .freshora-store-menu-wrap>button.is-active{color:#008760}
-.freshora-home .freshora-nav-links>a.freshora-hot-sale-link{color:#e45b45;font-weight:650}
-.freshora-home .freshora-nav-links>a.freshora-hot-sale-link:hover{color:#c83f2e}
+.freshora-home .freshora-nav-links>a.freshora-hot-sale-link{color:#a32732;font-weight:650}
+.freshora-home .freshora-nav-links>a.freshora-hot-sale-link:hover{color:#861d28}
 .freshora-home .freshora-nav-links>a:focus-visible,.freshora-home .freshora-store-menu-wrap>button:focus-visible{outline:2px solid #008760;outline-offset:4px}
 @media(max-width:800px){.freshora-home .customer-navigation{min-height:52px}.freshora-home .freshora-nav-links{gap:18px}.freshora-home .freshora-nav-links>a,.freshora-home .freshora-store-menu-wrap>button{min-height:46px;font-size:13px}}
 .freshora-store-menu{position:absolute;z-index:60;top:calc(100% + 17px);left:0;width:340px;padding:18px;border:1px solid #dfe9e4;border-radius:16px;background:#fff;box-shadow:0 18px 45px rgba(20,65,51,.16)}

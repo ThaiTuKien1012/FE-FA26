@@ -79,6 +79,15 @@ async function until(expression, label) {
 }
 const size = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
 const go = async (path, ready) => { await call('Page.navigate', { url: origin + path }); await until(ready, path); await sleep(150); };
+// WCAG contrast of the text colour on the nearest filled background.
+const contrast = element => evaluate(`((element) => {
+  const parts = color => { const c = document.createElement('canvas').getContext('2d', { willReadFrequently: true }); c.fillStyle = color; c.fillRect(0, 0, 1, 1); return [...c.getImageData(0, 0, 1, 1).data]; };
+  const light = color => { const [r, g, b] = parts(color).map(v => { v /= 255; return v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b + 0.05; };
+  let back = element;
+  while (back && parts(getComputedStyle(back).backgroundColor)[3] === 0) back = back.parentElement;
+  const a = light(getComputedStyle(element).color), b = back ? light(getComputedStyle(back).backgroundColor) : 1.05;
+  return Math.round(Math.max(a, b) / Math.min(a, b) * 100) / 100;
+})(${element})`);
 const firstCard = '!!document.querySelector("#fm-products .fm-product")';
 
 /** The Stores cannot be loaded, or the Store does not exist: one small state, without empty space. */
@@ -102,6 +111,18 @@ async function homeWithoutStore() {
     const gone = await shape();
     check(gone.title === 'Store not found' && !gone.hero && gone.height <= 360, `home of an unknown Store at ${width}: ${JSON.stringify(gone)}`);
   }
+}
+
+async function homeContrast() {
+  await size(1280, 680);
+  await go('/customer-home?store=demo-a', '!!document.querySelector("#fm-bundles .customer-reco-note")');
+  for (const [industry, tint] of Object.entries({ FOOD_BEVERAGE: '#e6f4d7', COSMETICS: '#f9e6ec', FASHION: '#ebe7f5', ELECTRONICS: '#e2eef8', HOUSEHOLD: '#f8ecd9', OTHER: '#e6f1ef' })) {
+    await evaluate(`document.querySelector('.customer-home').style.setProperty('--shop-tint', '${tint}')`);
+    const ratio = await contrast('document.querySelector("#fm-bundles .customer-reco-note")');
+    check(ratio >= 4.5, `stock note on ${industry}: ${ratio}`);
+  }
+  const ratio = await contrast(`(() => { const link = document.querySelector('.freshora-nav-links > a').cloneNode(true); link.className = 'freshora-hot-sale-link'; document.querySelector('.freshora-nav-links').append(link); return link; })()`);
+  check(ratio >= 4.5, `Hot Deals: ${ratio}`);
 }
 
 async function comboHeading() {
@@ -130,6 +151,7 @@ try {
   await call('Page.enable'); await call('Runtime.enable');
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await homeWithoutStore();
+  await homeContrast();
   await comboHeading();
   await size(1280, 680);
   await go('/login?returnStore=demo-a&returnHome=1', '!!document.querySelector("#identifier")');
