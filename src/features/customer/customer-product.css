@@ -58,3 +58,7 @@
 }
 .customer-product-description dt{flex-shrink:0;max-width:45%}
 .customer-product-description dd{min-width:0}
+
+.customer-product-breadcrumb button{text-align:left}
+.product-preview{margin-top:14px}
+.customer-product-description :is(p,li){font-size:14px;line-height:1.85;color:#435b52}
