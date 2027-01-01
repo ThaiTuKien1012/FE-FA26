@@ -41,15 +41,15 @@ function Row({ title, action, products, className = '', cards }: {
     const group = heading.current?.closest('.customer-other-shelves');
     const button = document.activeElement;
     if (!await cards.onAdd(product)) return;
-    requestAnimationFrame(() => {
-      if (document.activeElement !== button && document.activeElement !== document.body) return;
-      if (button instanceof HTMLButtonElement && button.isConnected) {
-        button.focus({ preventScroll: true });
-        return;
-      }
-      const target = heading.current ?? group?.querySelector('h2');
-      target?.focus({ preventScroll: true });
-    });
+    // The cart publishes its new snapshot synchronously before onAdd resolves.
+    // Restore focus now so the next keyboard event cannot land on the document.
+    if (document.activeElement !== button && document.activeElement !== document.body) return;
+    if (button instanceof HTMLButtonElement && button.isConnected) {
+      button.focus({ preventScroll: true });
+      return;
+    }
+    const target = heading.current ?? group?.querySelector('h2');
+    target?.focus({ preventScroll: true });
   };
   return <section className={`customer-shelf ${className}`} data-category-shelf="" aria-label={title}>
     <CustomerProductRow title={title} count={products.length} heading={<><h2 ref={heading} tabIndex={-1}>{title}</h2>{action}</>}>
