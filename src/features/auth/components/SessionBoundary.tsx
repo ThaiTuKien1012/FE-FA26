@@ -37,8 +37,8 @@ function Boundary({ t, children }: { t: Translate; children: React.ReactNode }) 
   const inLogin = toastHost?.classList.contains('login-page') && !toastHost.classList.contains('auth-flow-page');
   const provider = inLogin && window.history.state?.loginFeedbackProvider === 'google' ? 'google' : 'email';
   const accountSessionEnded = state.noticeCode === 'session.gone';
-  // An older tab sends only its English sentence, without a code.
-  const notice = state.noticeCode ? t(state.noticeCode) : state.notice;
+  // Without a code it is the browser's own message, or a sentence from an older tab.
+  const notice = state.noticeCode ? t(state.noticeCode) : state.status === 'offline' && t.language !== 'en' ? t('session.verifyFailed') : state.notice;
   const noticeKey = authService.getSessionId() + (state.noticeCode ?? state.notice);
   const inactive = loginErrorFeedback('auth.storeInactive');
   const feedback = storeInactive ? { kind: inactive.kind, title: t(inactive.title), message: t(inactive.message) } : {

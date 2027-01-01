@@ -177,8 +177,11 @@
   flex-shrink: 0;
 }
 
+.login-modal-header .language-switch { order: 1; }
+
 .login-modal-header .login-modal-brand {
-  margin: 0;
+  order: 2;
+  margin: 0 auto 0 0;
   transform: scale(0.88);
   transform-origin: left center;
 }
@@ -200,3 +203,8 @@
 .login-modal.login-page .login-card .login-text-action { min-height:44px; }
 .login-modal.login-page .login-card { --login-muted:#51655e; }
 .login-modal.login-page .login-modal-close { width:44px; height:44px; }
+
+/* No room for the name next to the language and Close: the mark alone. */
+@media (max-width: 359px) {
+  .login-modal-header [data-brand-variant] > span:last-child { display: none; }
+}
