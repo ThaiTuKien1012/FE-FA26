@@ -4,8 +4,10 @@ import {
   Bell, CalendarClock, ChartNoAxesCombined, Check, CheckCheck, ChevronLeft, ChevronRight,
   CircleAlert, CreditCard, Database, Inbox, Megaphone, ShoppingBag, SlidersHorizontal, X,
 } from 'lucide-react';
+import { useTranslate } from '../../i18n/LanguageProvider';
 import { authService, type AuthUser } from '../../services/authService';
 import { badgeText, notificationMessageParts, notificationTime, notificationTooltip, pageSize, type NotificationItem } from './inbox';
+import { notificationText } from './notificationText';
 import { InboxController } from './inboxController';
 import { eventRule, notificationPath, openNotification } from './notificationNavigation';
 
@@ -25,6 +27,8 @@ const button = 'inline-flex shrink-0 items-center justify-center gap-1 rounded-l
 function Row({ row, user, controller, busy }: {
   row: NotificationItem; user: AuthUser; controller: InboxController; busy: boolean;
 }) {
+  const t = useTranslate();
+  const { title, message, lang } = notificationText(row, t);
   const [Icon, style] = icons[eventRule(row.type)?.group ?? 'default'];
   const linked = !!notificationPath(row, user);
   function follow(current: NotificationItem) {
@@ -44,18 +48,18 @@ function Row({ row, user, controller, busy }: {
       <span className={`grid size-9 shrink-0 place-items-center rounded-full ${style}`}><Icon size={18} aria-hidden="true" /></span>
       <span className="min-w-0 flex-1 whitespace-pre-wrap [overflow-wrap:anywhere]">
         <span className={`block text-sm leading-5 text-[#192e26] ${row.isRead ? 'font-medium' : 'font-bold'}`}>
-          {!row.isRead && <span className="sr-only">Unread. </span>}{row.title}
+          {!row.isRead && <span className="sr-only">{t('notice.unreadMark')}</span>}<span lang={lang}>{title}</span>
         </span>
-        <span className="mt-1 block text-[13px] leading-5 text-[#465750]">
-          {notificationMessageParts(row.message).map(part => part.date
+        <span lang={lang} className="mt-1 block text-[13px] leading-5 text-[#465750]">
+          {notificationMessageParts(message, t.language).map(part => part.date
             ? <span key={part.key} className="whitespace-nowrap">{part.text}</span>
             : part.text)}
         </span>
         <time className="mt-1.5 block text-xs text-[#5d6d66]" dateTime={row.createdAt}
-          title={notificationTooltip(row.createdAt)}>{notificationTime(row.createdAt)}</time>
+          title={notificationTooltip(row.createdAt, t.language)}>{notificationTime(row.createdAt, undefined, t.language)}</time>
       </span>
     </button>
-    {!row.isRead ? <button type="button" disabled={busy} aria-label={`Mark as read: ${row.title}`} title="Mark as read"
+    {!row.isRead ? <button type="button" disabled={busy} aria-label={t('notice.markNamed', { title })} title={t('notice.mark')}
       className={`${button} group mt-1.5 size-10`} onClick={() => void controller.mark(row)}>
       <span className="size-2 rounded-full bg-[#2476b0] group-hover:hidden group-focus-visible:hidden" />
       <Check aria-hidden="true" size={17} className="hidden group-hover:block group-focus-visible:block" />
@@ -66,6 +70,7 @@ function Row({ row, user, controller, busy }: {
 export function InboxPanel({ controller, user, id, trigger }: {
   controller: InboxController; user: AuthUser; id: string; trigger: RefObject<HTMLButtonElement | null>;
 }) {
+  const t = useTranslate();
   const state = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot);
   const { unreadOnly, count, page, data, writing, loadError, writeError } = state;
   const pages = Math.ceil((data?.totalElements ?? 0) / pageSize);
@@ -109,51 +114,52 @@ export function InboxPanel({ controller, user, id, trigger }: {
     };
   }, [trigger, controller]);
 
-  return <section ref={panel} id={id} role="dialog" aria-label="Notifications" lang="en"
+  return <section ref={panel} id={id} role="dialog" aria-label={t('notice.title')} lang={t.language}
     className="fixed z-[1000] flex w-[min(408px,calc(100vw-24px))] flex-col overflow-hidden rounded-2xl border border-[#dfe5df] bg-white font-sans text-[#1e3a2f] shadow-[0_12px_48px_rgba(21,47,38,.17)]">
     <div className="shrink-0 border-b border-[#e4e8e4] px-4 pt-3">
       <div className="flex items-center justify-between">
-        <h2 className="text-lg font-bold tracking-tight">Notifications</h2>
-        <button className={`${button} -mr-2 size-10`} ref={close} type="button" aria-label="Close notifications"
+        <h2 className="text-lg font-bold tracking-tight">{t('notice.title')}</h2>
+        <button className={`${button} -mr-2 size-10`} ref={close} type="button" aria-label={t('notice.close')}
           onClick={() => { controller.close(); trigger.current?.focus(); }}><X size={19} /></button>
       </div>
       <div className="flex items-center justify-between gap-1">
-        <div className="flex gap-3" role="group" aria-label="Filter notifications">
-          {['All', 'Unread'].map((label, index) => {
+        <div className="flex gap-3" role="group" aria-label={t('notice.filter')}>
+          {(['notice.all', 'notice.unread'] as const).map((label, index) => {
             const active = unreadOnly === Boolean(index);
             return <button type="button" key={label} aria-pressed={active} disabled={writing}
               onClick={() => { if (!active) controller.show(!unreadOnly); }}
-              className={`h-11 min-w-9 border-b-2 text-sm font-semibold focus-visible:outline-2 ${active ? 'border-[#286349] text-[#20513e]' : 'border-transparent text-[#63736c] hover:text-[#20513e]'}`}>{label}</button>;
+              className={`h-11 min-w-9 border-b-2 text-sm font-semibold focus-visible:outline-2 ${active ? 'border-[#286349] text-[#20513e]' : 'border-transparent text-[#63736c] hover:text-[#20513e]'}`}>{t(label)}</button>;
           })}
         </div>
         <button type="button" className={`${button} -mr-1 min-h-10 px-1`} disabled={writing || count === 0 || count === null}
-          onClick={() => void controller.mark()}><CheckCheck size={16} aria-hidden="true" />Mark all as read</button>
+          onClick={() => void controller.mark()}><CheckCheck size={16} aria-hidden="true" />{t('notice.markAll')}</button>
       </div>
     </div>
-    {writeError && <p role="alert" className="bg-rose-50 px-4 py-3 text-sm text-rose-800">Unable to mark as read. Please try again.</p>}
+    {writeError && <p role="alert" className="bg-rose-50 px-4 py-3 text-sm text-rose-800">{t('notice.markFailed')}</p>}
     {loadError && <div role="alert" className="flex flex-wrap items-center justify-between gap-1 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-      Unable to load notifications<button type="button" className={`${button} min-h-10 px-2 underline`} disabled={writing}
-        onClick={() => void controller.refresh()}>Try again</button>
+      {t('notice.failed')}<button type="button" className={`${button} min-h-10 px-2 underline`} disabled={writing}
+        onClick={() => void controller.refresh()}>{t('common.tryAgain')}</button>
     </div>}
     <div key={`${page}:${unreadOnly}`} className="min-h-0 overflow-y-auto overscroll-contain" aria-busy={writing || (!data && !loadError)}>
-      {!data ? !loadError && <div role="status" aria-label="Loading notifications" className="space-y-6 p-5 motion-safe:animate-pulse">
+      {!data ? !loadError && <div role="status" aria-label={t('notice.loading')} className="space-y-6 p-5 motion-safe:animate-pulse">
         {[1, 2, 3].map(n => <div key={n} className="flex gap-3"><div className="size-9 rounded-full bg-stone-100" />
           <div className="flex-1 space-y-2"><div className="h-3 w-2/3 rounded bg-stone-200" /><div className="h-3 rounded bg-stone-100" /><div className="h-3 w-1/3 rounded bg-stone-100" /></div></div>)}
       </div> : !data.items.length ? <div role="status" className="grid justify-items-center gap-3 py-16 text-sm font-medium text-[#56685f]">
-        {unreadOnly ? <CheckCheck size={30} /> : <Inbox size={30} />}{unreadOnly ? "You're all caught up" : 'No notifications yet'}
+        {unreadOnly ? <CheckCheck size={30} /> : <Inbox size={30} />}{t(unreadOnly ? 'notice.allRead' : 'notice.empty')}
       </div> : <ul className="divide-y divide-[#e5ebe7]">
         {data.items.map(row => <Row key={row.notificationId} row={row} controller={controller} user={user} busy={writing} />)}
       </ul>}
     </div>
-    {pages > 1 && <nav className="flex shrink-0 items-center justify-between border-t border-[#e4e8e4] px-3 py-1" aria-label="Notification pages">
-      <button type="button" className={`${button} h-10 px-1`} disabled={writing || !page} onClick={() => controller.show(unreadOnly, page - 1)}><ChevronLeft size={16} />Previous</button>
+    {pages > 1 && <nav className="flex shrink-0 items-center justify-between border-t border-[#e4e8e4] px-3 py-1" aria-label={t('notice.pages')}>
+      <button type="button" className={`${button} h-10 px-1`} disabled={writing || !page} onClick={() => controller.show(unreadOnly, page - 1)}><ChevronLeft size={16} />{t('common.previous')}</button>
       <span className="text-xs tabular-nums">{page + 1} / {pages}</span>
-      <button type="button" className={`${button} h-10 px-1`} disabled={writing || page + 1 >= pages} onClick={() => controller.show(unreadOnly, page + 1)}>Next<ChevronRight size={16} /></button>
+      <button type="button" className={`${button} h-10 px-1`} disabled={writing || page + 1 >= pages} onClick={() => controller.show(unreadOnly, page + 1)}>{t('common.next')}<ChevronRight size={16} /></button>
     </nav>}
   </section>;
 }
 
 function ScopedBell({ user }: { user: AuthUser }) {
+  const t = useTranslate();
   const [controller] = useState(() => new InboxController());
   const { open, count } = useSyncExternalStore(controller.subscribe, controller.snapshot, controller.snapshot);
   const trigger = useRef<HTMLButtonElement>(null);
@@ -168,7 +174,7 @@ function ScopedBell({ user }: { user: AuthUser }) {
 
   return <>
     <button ref={trigger} type="button" aria-haspopup="dialog" aria-expanded={open} aria-controls={open ? id : undefined}
-      aria-label={count === null ? 'Notifications' : `Notifications, ${count} unread`}
+      aria-label={count === null ? t('notice.title') : t('notice.titleUnread', { amount: count })}
       className={`${button} relative size-10 rounded-full ${open ? 'bg-[#e3efe8]' : ''}`}
       onClick={() => open ? controller.close() : controller.show()}>
       <Bell size={21} aria-hidden="true" />

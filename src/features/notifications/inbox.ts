@@ -1,4 +1,5 @@
 import { authService } from '../../services/authService';
+import { translators, type Language } from '../../i18n/translate';
 import { readInt64Json } from '../customer/customer.api';
 
 export interface NotificationItem {
@@ -104,21 +105,24 @@ function calendarDay(date: Date) {
   return `${parts.year}-${parts.month}-${parts.day}`;
 }
 
-export function notificationDate(date: Date) {
+/** Staff pages and English write 25-12-2026; Vietnamese customer pages write 25/12/2026, as their other dates. */
+const dateOf = (day: string, month: string, year: string, language: Language) => [day, month, year].join(language === 'vi' ? '/' : '-');
+
+export function notificationDate(date: Date, language: Language = 'en') {
   const parts = formattedParts(dateParts, date);
-  return `${parts.day}-${parts.month}-${parts.year}`;
+  return dateOf(parts.day, parts.month, parts.year, language);
 }
 
-export function notificationTooltip(createdAt: string) {
+export function notificationTooltip(createdAt: string, language: Language = 'en') {
   const date = new Date(createdAt);
   if (!Number.isFinite(date.getTime())) return createdAt;
   const parts = formattedParts(tooltipParts, date);
-  return `${parts.day}-${parts.month}-${parts.year} ${parts.hour}:${parts.minute}`;
+  return `${dateOf(parts.day, parts.month, parts.year, language)} ${parts.hour}:${parts.minute}`;
 }
 
 const dateToken = /\b(\d{4})-(\d{2})-(\d{2})\b/g;
 
-export function notificationMessageParts(message: string): { text: string; date: boolean; key: number }[] {
+export function notificationMessageParts(message: string, language: Language = 'en'): { text: string; date: boolean; key: number }[] {
   const matches = [...message.matchAll(dateToken)];
   if (!matches.length) return [{ text: message, date: false, key: 0 }];
   const parts: { text: string; date: boolean; key: number }[] = [];
@@ -131,7 +135,7 @@ export function notificationMessageParts(message: string): { text: string; date:
     const valid = parsed.getUTCFullYear() === Number(year)
       && parsed.getUTCMonth() === Number(month) - 1 && parsed.getUTCDate() === Number(day);
     parts.push({
-      text: valid ? `${day}-${month}-${year}` : match[0],
+      text: valid ? dateOf(day, month, year, language) : match[0],
       date: valid,
       key: parts.length,
     });
@@ -141,16 +145,16 @@ export function notificationMessageParts(message: string): { text: string; date:
   return parts;
 }
 
-export function notificationTime(createdAt: string, now = new Date()) {
+export function notificationTime(createdAt: string, now = new Date(), language: Language = 'en') {
   const date = new Date(createdAt);
   if (!Number.isFinite(date.getTime())) return createdAt;
   const minutes = Math.floor((now.getTime() - date.getTime()) / 60000);
-  if (minutes < 1) return 'Just now';
+  if (minutes < 1) return translators[language]('notice.justNow');
   const today = calendarDay(now);
   const previousDay = calendarDay(new Date(now.getTime() - dayMilliseconds));
   const createdDay = calendarDay(date);
-  if (createdDay === previousDay) return 'Yesterday';
-  if (createdDay !== today) return notificationDate(date);
-  const relative = new Intl.RelativeTimeFormat('en');
+  if (createdDay === previousDay) return translators[language]('notice.yesterday');
+  if (createdDay !== today) return notificationDate(date, language);
+  const relative = new Intl.RelativeTimeFormat(language);
   return minutes < 60 ? relative.format(-minutes, 'minute') : relative.format(-Math.floor(minutes / 60), 'hour');
 }
