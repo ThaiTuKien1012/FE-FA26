@@ -446,13 +446,13 @@ try {
   await openHome();
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
   assert.equal(await page.evaluate("document.body.innerText.includes('Store picks')"), false);
-  const titles = ['Priority to sell today', 'In season', 'New arrivals'];
+  const titles = ['Enjoy soon', 'In season', 'New arrivals'];
   const section = key => `[...document.querySelectorAll('#fm-highlights [data-highlight="${key}"] h3 button')].map(a => a.textContent)`;
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);
   assert.deepEqual(await page.evaluate(section('PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
   assert.deepEqual(await page.evaluate(section('SEASONAL')), ['Mật ong nguyên chất']);
   assert.deepEqual(await page.evaluate(section('NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
-  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights');
+  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before catalogue');
   assert.equal(/giảm giá|khuyến mãi|discount|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');

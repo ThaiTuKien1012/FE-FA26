@@ -3,9 +3,9 @@
 // anchorProductId (BE DEC-20261130-05; an older backend omits the field):
 //   The Store's home (/storefront?store= now redirects to it): "Featured products" (BANNER) and "Combos"
 //   (BUNDLE cards, whole-bundle add, link to combo detail);
-//   Product page: "Frequently Bought Together" (FBT, one add per item, no add-all), "You May Also Like" (anchor first,
+//   Product page: "Frequently bought together" (FBT, one add per item, no add-all), "You may also like" (anchor first,
 //   containment fallback), "Related Bundles";
-//   Cart: "You May Also Need" (cross-sell of cart products) and one compact FBT suggestion, after the summary on mobile.
+//   Cart: "You may also need" (cross-sell of cart products) and one compact FBT suggestion, after the summary on mobile.
 // All API traffic is intercepted with fixtures; any other request fails the test. Optional PASPM_PLACEMENT_EVIDENCE=<dir> saves screenshots.
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -422,7 +422,7 @@ try {
   await until('!!document.querySelector("[data-module=CART_SUGGESTIONS] [data-product-id]")', 'cart suggestions');
   const railIds = () => page.evaluate('[...document.querySelectorAll(".customer-suggestion-rail [data-product-id]")].map(e=>Number(e.dataset.productId))');
   assert.deepEqual(await railIds(), [P.honey, P.eggs], 'cart cross-sell: anchored on a cart product, not in the cart');
-  assert.equal(await page.evaluate('document.querySelector("#cart-fbt-title").textContent'), `Frequently Bought Together with ${name(P.milk)}`);
+  assert.equal(await page.evaluate('document.querySelector("#cart-fbt-title").textContent'), `Frequently bought together with ${name(P.milk)}`);
   assert.deepEqual(await page.evaluate('[...document.querySelectorAll(".customer-cart-fbt [data-product-id]")].map(e=>Number(e.dataset.productId))'), [P.kiwi], 'one compact FBT suggestion');
   for (const width of [390, 1440]) {
     await viewport(width);
@@ -528,7 +528,7 @@ try {
   await until(`!!(${buttonByLabel(`Add ${name(P.honey)} to cart`)})`, 'cart usable after rejected mutation');
 
   const beforeUntracked = interactions.length;
-  for (const section of ['Enjoy soon', 'In season', 'Product Promotions']) {
+  for (const section of ['Enjoy soon', 'In season', 'On sale']) {
     await go(homePath);
     await click(`section[aria-label="${section}"] .fm-view-product, section[aria-label="${section}"] .fm-picture-button`);
     await until(`location.pathname === "/product/${P.apple}"`, section);

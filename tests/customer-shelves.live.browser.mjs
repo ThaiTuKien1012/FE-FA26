@@ -90,11 +90,11 @@ try {
       await route.fulfill({ json: { ...await response.json(), campaignName: 'Fixture', fallbackType: null, zones: [] } });
     });
     await page.reload({ waitUntil: 'networkidle' });
-    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You May Also Like', 'More in ' + expected[0].name]);
+    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You may also like', 'More in ' + expected[0].name]);
     assert.equal(await rows.getByRole('button', { name: 'View ' + other.name, exact: true }).count(), 1);
     await page.route('**/category-shelf*', route => route.fulfill({ status: 503, json: {} }));
     await page.reload({ waitUntil: 'networkidle' });
-    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You May Also Like']);
+    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You may also like']);
     await page.unroute('**/category-shelf*');
     await page.unroute(api + '/home');
     await page.route(api + '/category-shelves', route => route.fulfill({ status: 503, json: {} }));

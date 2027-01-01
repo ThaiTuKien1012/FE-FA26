@@ -168,7 +168,7 @@ async function homeContrast() {
     check(ratio >= 4.5, `stock note on ${industry}: ${ratio}`);
   }
   const ratio = await contrast(`(() => { const link = document.querySelector('.freshora-nav-links > a').cloneNode(true); link.className = 'freshora-hot-sale-link'; document.querySelector('.freshora-nav-links').append(link); return link; })()`);
-  check(ratio >= 4.5, `Hot Deals: ${ratio}`);
+  check(ratio >= 4.5, `On sale: ${ratio}`);
 }
 
 async function comboHeading() {

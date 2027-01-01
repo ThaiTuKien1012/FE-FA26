@@ -182,7 +182,7 @@ try {
     const screenshot = await page.call('Page.captureScreenshot', { format: 'png' });
     writeFileSync(join(process.env.PASPM_PLACEMENT_EVIDENCE, name + '.png'), Buffer.from(screenshot.data, 'base64'));
   };
-  const titles = ['Priority to sell today', 'In season', 'New arrivals'];
+  const titles = ['Enjoy soon', 'In season', 'New arrivals'];
 
   // 1a. The Store home.
   state.highlights = true;
@@ -192,14 +192,14 @@ try {
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'SEASONAL')), ['Mật ong nguyên chất']);
   assert.deepEqual(await page.evaluate(names('#fm-highlights', 'NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
-  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights');
+  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before catalogue');
   assert.equal(/giảm giá|khuyến mãi|discount|sale|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');
   await shot('homepage-highlights');
   await page.evaluate('document.querySelector("#fm-highlights [data-highlight=SEASONAL] h3 button").click()');
   await until(`location.pathname + location.search === "/product/511?store=${STOREFRONT_SLUG}"`, 'a highlight card opens the product in its Store');
-  checks.push('Home: three highlight sections after the catalogue, first-section deduplication, no discount labels, a card opens its product');
+  checks.push('Home: three highlight sections before the catalogue, first-section deduplication, no discount labels, a card opens its product');
 
   // 1b. The old Store address now opens the Store's home, which shows the same three sections.
   const storeHome = `/customer-home?store=${STOREFRONT_SLUG}`;
@@ -207,7 +207,7 @@ try {
   await until(`location.pathname + location.search === ${JSON.stringify(storeHome)}`, 'the Store address opens the Store home');
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the Store home');
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);
-  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights on the Store home');
+  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before catalogue on the Store home');
   assert.equal(await page.evaluate("document.querySelectorAll('#fm-highlights .fm-product').length"), 5, 'five distinct products in the three sections');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'Store highlight images decoded');
