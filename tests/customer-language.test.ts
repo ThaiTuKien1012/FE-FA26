@@ -117,3 +117,10 @@ test('the words of the server stay in English and get our text in Vietnamese', (
   assert.equal(translators.vi.of(text), translators.vi('contact.noteError'));
   for (const nothing of [undefined, null, '', 5]) assert.equal(serverText(nothing, 'contact.noteError'), 'contact.noteError');
 });
+
+test('the reason names another product of the same category in the words of the PO', () => {
+  const params = { name: 'Cà phê đen', category: 'Cà phê' };
+  assert.equal(translators.vi('reason.boughtTogetherCategory', params), 'Thường mua cùng Cà phê đen, cũng thuộc Cà phê');
+  assert.equal(translators.vi('reason.storePickCategory', params), 'Cửa hàng gợi ý dùng kèm Cà phê đen, cũng thuộc Cà phê');
+  assert.equal(translators.en('reason.storePickCategory', params), 'Picked by the store to go with Cà phê đen, another Cà phê product');
+});

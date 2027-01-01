@@ -182,9 +182,9 @@ export const messages = {
   'row.back': ['Scroll {title} back', 'Cuộn {title} về trước'],
   'row.forward': ['Scroll {title} forward', 'Cuộn {title} tiếp theo'],
   'reason.boughtTogether': ['Bought together with {name}', 'Thường mua cùng {name}'],
-  'reason.boughtTogetherCategory': ['Bought together with {name}, another {category} product', 'Thường mua cùng {name}, một sản phẩm khác của {category}'],
+  'reason.boughtTogetherCategory': ['Bought together with {name}, another {category} product', 'Thường mua cùng {name}, cũng thuộc {category}'],
   'reason.storePick': ['Picked by the store to go with {name}', 'Cửa hàng gợi ý dùng kèm {name}'],
-  'reason.storePickCategory': ['Picked by the store to go with {name}, another {category} product', 'Cửa hàng gợi ý dùng kèm {name}, một sản phẩm khác của {category}'],
+  'reason.storePickCategory': ['Picked by the store to go with {name}, another {category} product', 'Cửa hàng gợi ý dùng kèm {name}, cũng thuộc {category}'],
   'reason.sameCategory': ['Also in {name}', 'Cùng danh mục {name}'],
   'reason.boughtBefore': [{ one: 'Bought {count} time', other: 'Bought {count} times' }, 'Đã mua {count} lần'],
 
