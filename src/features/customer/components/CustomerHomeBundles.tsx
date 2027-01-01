@@ -1,12 +1,15 @@
 import { useTranslate } from '../../../i18n/LanguageProvider';
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import type { AuthUser } from '../../../services/authService';
 import type { StoreData } from '../customerHomeModel';
 import { isCombo } from '../customerRecommendationPlacements';
 import type { InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
 import { useCustomerCart } from '../hooks/useCustomerCart';
+import { containerClass } from './CustomerCommerce';
 import { CustomerBundleResult, CustomerComboCard } from './CustomerPlacementModules';
+import { ShowAllButton, useShowAll } from './CustomerShowAll';
+import { COMBO_LIMIT } from '../customerHomeModel';
 
 type BundleNavigation = {
   user: AuthUser | null | undefined;
@@ -28,6 +31,23 @@ export function CustomerHomeBundles({ bundles, ...navigation }: BundleNavigation
   return <div className="customer-combo-list customer-home-bundle-grid">
     {bundles.map(({ store, home }) => <StoreBundles key={store.storeSlug} {...navigation} store={store} placements={homeBundlePlacements(home)} />)}
   </div>;
+}
+
+/** The combos on the home of a Store, in the order of the layout: the first four, and all of them after "View all". */
+export function CustomerHomeCombos({ store, home, ...navigation }: BundleNavigation & StoreData) {
+  const t = useTranslate();
+  const id = useId();
+  const placements = homeBundlePlacements(home);
+  const { shown, button } = useShowAll(placements.length, COMBO_LIMIT);
+  if (!placements.length) return null;
+  return <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
+    <div className="freshora-section-heading"><h2 id="fm-bundles-title">{t('home.combos')}</h2><ShowAllButton button={button} title={t('home.combos')} controls={id} /></div>
+    <div className="freshora-combo-content">
+      <div id={id} className="customer-combo-list customer-home-bundle-grid">
+        <StoreBundles {...navigation} store={store} placements={placements.slice(0, shown)} />
+      </div>
+    </div>
+  </div></section>;
 }
 
 function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, onProduct, loading, storeCart }: BundleNavigation & {

@@ -11,7 +11,7 @@ import { APP_BRAND } from '../../../app/branding';
 import { placementInteractionSource, recordCustomerInteraction, type InteractionSource } from '../customerInteractions';
 import type { Placement } from '../customer.types';
 import { defaultStoreImage } from '../data/customerBanners';
-import { homeCategories, homePrioritySections, matchingProductNames, type HomeProduct } from '../customerHomeModel';
+import { homePrioritySections, matchingProductNames, SECTION_LIMIT, type HomeProduct } from '../customerHomeModel';
 import { homeHighlightSections } from '../customerHighlights';
 import { useCustomerHome } from '../hooks/useCustomerHome';
 import { useCustomerCart } from '../hooks/useCustomerCart';
@@ -21,7 +21,7 @@ import { CustomerProductFilters } from './CustomerProductFilters';
 import { CustomerHighlights } from './CustomerHighlights';
 import { CustomerPagination } from './CustomerPagination';
 import { CustomerProductRow } from './CustomerProductRow';
-import { CustomerHomeBundles, homeBundlePlacements } from './CustomerHomeBundles';
+import { CustomerHomeCombos, homeBundlePlacements } from './CustomerHomeBundles';
 import { CustomerAddNotice } from './CustomerAddNotice';
 import { CustomerCartDialog } from './CustomerCartDialog';
 import { ProductImage, StoreImage } from './CustomerMedia';
@@ -206,7 +206,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
   const [problemDismissed, setProblemDismissed] = useState(false);
   useEffect(() => { if (!cartProblem) setProblemDismissed(false); }, [cartProblem]);
   const banners = (model?.featured ?? []).filter(product => product.storeSlug === selectedStoreSlug);
-  const bundles = model?.storefronts.filter(item => item.store.storeSlug === selectedStoreSlug && homeBundlePlacements(item.home).length > 0) ?? [];
+  const hasCombos = homeBundlePlacements(selectedHome?.home).length > 0;
   const homeCard = (product: HomeProduct) => <div className="freshora-catalog-product" key={`${product.storeSlug}/${product.productId}`}>
     <ProductCard product={product}
       quantity={cart.cart?.items.find(item => item.productId === product.productId)?.quantity ?? 0}
@@ -264,7 +264,7 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           </div>}
         </div>
         {prioritySections.some(section => section.type === 'PROMOTION') && <a className="freshora-hot-sale-link" href="#fm-promotions" onClick={() => { setMenuOpen(false); setCategoryMenuOpen(false); }}>{t('home.hotDeals')}</a>}
-        {bundles.length > 0 && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setCategoryMenuOpen(false); }}>{t('home.combos')}</a>}
+        {hasCombos && <a href="#fm-bundles" onClick={() => { setMenuOpen(false); setCategoryMenuOpen(false); }}>{t('home.combos')}</a>}
         <a href="/customer-home" onClick={event => { if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return; event.preventDefault(); setMenuOpen(false); onHome(); }}>{t('home.stores')}</a>
       </div>
     </nav></div>
@@ -301,17 +301,12 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">{t('home.sectionsFailed')} <button type="button" disabled={home.loading} onClick={home.reload}>{t('common.tryAgain')}</button></div>}
         {suggestionSection(t('row.forYou'), 'FOR_YOU', suggestions.data?.forYou)}
         {prioritySections.map(section => <section key={section.type} id={section.type === 'PROMOTION' ? 'fm-promotions' : undefined} className={`${containerClass} freshora-shell freshora-products`} aria-label={section.title} data-module={section.type}>
-          <CustomerProductRow key={selectedStoreSlug} title={section.title} heading={<h2>{section.title}</h2>} count={section.products.length}>{section.products.map(homeCard)}</CustomerProductRow>
+          <CustomerProductRow key={selectedStoreSlug} title={section.title} heading={<h2>{section.title}</h2>} count={section.products.length} limit={SECTION_LIMIT}>{section.products.map(homeCard)}</CustomerProductRow>
         </section>)}
         {banners.length > 0 && <section id="fm-banner" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-banner-title" data-module="BANNER">
-          <CustomerProductRow key={selectedStoreSlug} title={t('row.featured')} heading={<h2 id="fm-banner-title">{t('row.featured')}</h2>} count={banners.length}>{banners.map(hotCard)}</CustomerProductRow>
+          <CustomerProductRow key={selectedStoreSlug} title={t('row.featured')} heading={<h2 id="fm-banner-title">{t('row.featured')}</h2>} count={banners.length} limit={SECTION_LIMIT}>{banners.map(hotCard)}</CustomerProductRow>
         </section>}
-        {bundles.length > 0 && <section id="fm-bundles" className="freshora-combos" aria-labelledby="fm-bundles-title" data-module="BUNDLE"><div className={`${containerClass} freshora-shell`}>
-          <div className="freshora-section-heading"><div><h2 id="fm-bundles-title">{t('home.combos')}</h2></div></div>
-          <div className="freshora-combo-content">
-            <CustomerHomeBundles bundles={bundles} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />
-          </div>
-        </div></section>}
+        {selectedHome && <CustomerHomeCombos key={`combos/${selectedStoreSlug}`} {...selectedHome} storeCart={cart} user={user} loading={home.loading} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
         {suggestionSection(t('row.buyAgain'), 'BUY_AGAIN', suggestions.data?.buyAgain)}
         {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelfRows}
           className={`${containerClass} freshora-shell freshora-products`} onView={showCategory}

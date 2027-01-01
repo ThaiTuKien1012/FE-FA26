@@ -7,6 +7,10 @@ import { placementProducts } from './customerPlacements';
 export const HOME_LOAD_CONCURRENCY = 3;
 export const HOME_PRODUCTS_PER_STORE = 100;
 
+/** What a home section shows before "View all". The layout itself is never cut. */
+export const SECTION_LIMIT = 8;
+export const COMBO_LIMIT = 4;
+
 export type HomeProduct = StoreProduct & { storeSlug: string; storeName: string };
 export type HomeStore = StoreSummary & { productCount: number | null };
 export type HomeModel = {

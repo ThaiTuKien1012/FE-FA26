@@ -352,9 +352,16 @@ try {
     zoneProducts('BANNER').flatMap(p => p.products.map(item => item.productId)), 'Every banner product follows server order');
   // A combo needs an issued key or two public products, so block 4 (one product, no key) is not one.
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles .customer-combo-card')].map(block=>({no:Number(block.dataset.placement),disabled:block.querySelector('.customer-combo-card-actions button').disabled}))`),
-    [1, 2, 3, 5, 6].map(no => ({ no, disabled: no === 2 || no === 3 })), 'Combos in server order; out-of-stock and empty blocks stay visible with disabled actions; no four-bundle cutoff');
+    [1, 2, 3, 5].map(no => ({ no, disabled: no === 2 || no === 3 })), 'The first four combos in server order; out-of-stock and empty blocks stay visible with disabled actions');
+  await page.evaluate(`document.querySelector('#fm-bundles .customer-show-all').click()`);
+  await until(`document.querySelectorAll('#fm-bundles .customer-combo-card').length === 5`, 'View all opens the other combos');
+  assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('#fm-bundles .customer-combo-card')].map(block=>Number(block.dataset.placement))`),
+    [1, 2, 3, 5, 6], 'Every combo of the layout stays reachable, in server order');
   assert.equal(await page.evaluate(`[...document.querySelectorAll('.customer-combo-card [data-product-id], #fm-bundles li')].some(node => /Fixture product (901|902|905|906)/.test(node.textContent))`), false, 'FBT/CROSS_SELL never use the whole-bundle card');
   const assertLayout = async () => {
+    // The layout has five combos and the home shows four at first.
+    await page.evaluate(`document.querySelector('#fm-bundles .customer-show-all[aria-expanded=false]')?.click()`);
+    await until(`document.querySelectorAll('#fm-bundles .customer-combo-card').length === 5`, 'all combos opened');
     const expected = allZoneFixtures().filter(zone => !['FBT', 'CROSS_SELL', 'STOCK'].includes(zone.name)).map(zone => ({
       name: zone.name,
       blocks: zone.name === 'BUNDLE' ? zone.placements.filter(block => block.bundleKey || block.products.length >= 2)

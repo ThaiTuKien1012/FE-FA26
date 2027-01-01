@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { pageItems } from '../../src/features/customer/customerHomeModel';
+import { COMBO_LIMIT, pageItems, SECTION_LIMIT } from '../../src/features/customer/customerHomeModel';
 
-describe('page numbers', () => {
+describe('limits and page numbers', () => {
+  it('has the limits of the PO', () => expect([SECTION_LIMIT, COMBO_LIMIT]).toEqual([8, 4]));
+
   it.each([
     [1, 1, '1'], [2, 2, '1 2'], [4, 7, '1 2 3 4 5 6 7'],
     [1, 130, '1 2 3 … 130'], [3, 130, '1 2 3 4 … 130'], [4, 130, '1 2 3 4 5 … 130'], [5, 130, '1 … 4 5 6 … 130'],
