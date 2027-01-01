@@ -104,6 +104,7 @@ function answer(path, method, url) {
   if (rest === '/suggestions') return [200, suggestions(role === 'END_CUSTOMER')];
   if (rest === '/interactions') return [202, {}];
   if (/^\/products\/\d+$/.test(rest)) { const item = products.find(row => rest.endsWith('/' + row.productId)); return item ? [200, item] : [404, { error: 'x' }]; }
+  if (rest.startsWith('/cart/bundle')) return [200, { cart: cart(one), components: [{ productId: 11, requested: 1, added: 1 }, { productId: 12, requested: 1, added: 1 }] }];
   if (rest.startsWith('/cart') && method !== 'GET') return [200, cart(one)];
   if (rest === '/cart') return [200, cart(one)];
   if (rest === '/checkout/payment-methods') return [200, ['PAY_AT_PICKUP', 'SEPAY_TRANSFER']];
@@ -155,7 +156,7 @@ async function tab(url) {
     for (const end = Date.now() + 12000; Date.now() < end; await sleep(40)) if (await evaluate(expression).catch(() => false)) return;
     throw new Error(`UI timeout: ${label} ${JSON.stringify({ unexpected, at: await evaluate('location.href'), text: await evaluate('document.body.innerText.slice(0, 600)') })}`);
   }
-  await call('Page.enable'); await call('Runtime.enable');
+  await call('Page.enable'); await call('Runtime.enable'); await call('Emulation.setFocusEmulationEnabled', { enabled: true });
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   const size = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
   const go = async (path, ready) => { await evaluate('window.__old = 1'); await call('Page.navigate', { url: origin + path }); await until(`!window.__old && document.readyState === 'complete' && (${ready})`, path); };
@@ -258,6 +259,12 @@ async function guestPages(page) {
   await look(page, 'stores');
   await page.go('/customer-home?q=c%C3%A0', has('.customer-header')); await look(page, 'stores-search');
   await page.go('/customer-home?store=demo-a', productCard); await page.until(shows('row.forYou')); await sleep(300); await look(page, 'home');
+  await page.evaluate(press('filter.title')); await sleep(200); await look(page, 'home-filters', { full: false });
+  await page.go('/customer-home?store=demo-a', productCard); await page.evaluate(press('home.categories')); await sleep(100); await look(page, 'home-categories', { full: false });
+  for (const [name, query] of [['search-results', 'cà phê'], ['search-nothing', 'zzz']]) {
+    await page.go('/customer-home?store=demo-a', productCard); await page.evaluate('document.querySelector(".fm-search input").focus()'); await page.evaluate(fill({ '.fm-search input': query })); await page.until(has('.customer-search-results')); await look(page, name, { full: false });
+  }
+  await page.evaluate('document.querySelector(".fm-search input").closest("form").requestSubmit()'); await sleep(300); await look(page, 'home-nothing-found');
   await page.go('/customer-home?store=demo-b', productCard); await page.until(shows('row.NEW_ARRIVALS')); await look(page, 'home-highlights');
   await page.go('/customer-home?store=gone', shows('home.notFound')); await look(page, 'home-not-found');
   broken = { '/api/storefront/stores': [503, {}] };
@@ -300,6 +307,12 @@ async function customerPages(page) {
   lines = [line(coffee, 2), line(bread, 1, 'AVAILABLE', { addedFromBundle: true })];
   broken = { '/api/storefront/demo-a/cart': [503, {}] }; await page.go('/cart?store=demo-a', shows('error.server')); await look(page, 'cart-error'); broken = {};
   await page.go('/cart?store=demo-a', shows('cart.summary')); await page.until(shows('row.likeCart')); await look(page, 'cart');
+  await page.evaluate(press('cart.clear')); await page.until(shows('cart.clearQuestion')); await look(page, 'cart-clear');
+  await page.go('/storefront?store=demo-a&bundle=1', shows('combo.contents')); await sleep(400);
+  await page.evaluate(press('combo.add')); await page.until(shows('combo.addedTitle')); await look(page, 'combo-added', { full: false });
+  broken = { '/api/storefront/demo-a/cart/bundles': [409, { code: 'BUNDLE_ADD_REJECTED', components: [] }] };
+  await page.go('/storefront?store=demo-a&bundle=1', shows('combo.contents')); await sleep(400); await page.evaluate(press('combo.add')); await sleep(700); await look(page, 'combo-not-added', { full: false }); broken = {};
+  await page.go('/cart?store=demo-a', shows('cart.summary')); await page.until('!document.querySelector(".customer-checkout-open").disabled');
   await page.evaluate(press('checkout.open')); await page.until(has('.customer-checkout-dialog[open]')); await look(page, 'checkout');
   await page.evaluate(press('checkout.place', 'document.querySelector("dialog[open]")')); await sleep(150); await look(page, 'checkout-field-errors');
   const contactFields = { '[name=fullName]': contact.fullName, '[name=phone]': contact.phone, '[name=email]': contact.email };
@@ -322,6 +335,8 @@ async function customerPages(page) {
   await page.go('/orders?store=demo-a&order=32', shows('order.cancel')); await page.evaluate(press('order.cancel')); await sleep(200); await look(page, 'order-cancel', { full: false });
   await page.go('/orders?store=demo-a&order=77', shows('order.notFound')); await look(page, 'order-not-found');
   await page.go('/profile', shows('account.profile')).catch(() => page.until(has('.profile-security'))); await sleep(300); await look(page, 'profile');
+  broken = { '/api/auth/refresh': [503, {}] };
+  await page.go('/customer-home', shows('session.offlineTitle')); await look(page, 'session-offline'); broken = {};
 }
 
 /** The switch: what must stay, what must not be asked again, and where it has no effect. */
