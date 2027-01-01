@@ -270,3 +270,6 @@
 }
 .freshora-hero[aria-busy=true]::after{content:"";display:block;height:66px}
 .freshora-home:has(.freshora-hero[aria-busy=true])>.customer-footer{display:none}
+/* The home without its Store: one small state instead of the introduction. */
+.freshora-home #fm-main>.customer-empty-state{margin-block:20px}
+.freshora-home #fm-main>.customer-empty-state h1{color:#06494d;font-size:22px;font-weight:700}

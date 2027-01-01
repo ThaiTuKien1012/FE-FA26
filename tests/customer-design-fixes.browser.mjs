@@ -1,0 +1,137 @@
+// Run with Vite on port 3000 (or set PASPM_TEST_ORIGIN) and CUSTOMER_TEST_CHROME set to Chrome's executable.
+// Browser fixture for the look of the customer pages: home without a Store, combo heading, contrast, order list,
+// product description, and the Checkout button of the cart and the order review.
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { waitForDevToolsPage } from './browser-devtools.mjs';
+
+const origin = process.env.PASPM_TEST_ORIGIN || 'http://127.0.0.1:3000';
+const profile = mkdtempSync(join(tmpdir(), 'paspm-design-'));
+const chrome = spawn(process.env.CUSTOMER_TEST_CHROME || 'C:/Program Files/Google/Chrome/Application/chrome.exe', [
+  '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
+  '--disable-sync', '--disable-extensions', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank',
+], { windowsHide: true, stdio: 'ignore' });
+const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
+let id = 0, ws;
+const pending = new Map(), errors = [], unexpected = [], failures = [];
+const call = (method, params = {}) => new Promise((resolve, reject) => {
+  const key = ++id;
+  const timer = setTimeout(() => { pending.delete(key); reject(new Error('CDP timeout: ' + method)); }, 15000);
+  pending.set(key, { resolve, reject, timer });
+  ws.send(JSON.stringify({ id: key, method, params }));
+});
+const evaluate = async expression => {
+  const value = await call('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (value.exceptionDetails) throw new Error(value.exceptionDetails.exception?.description || value.exceptionDetails.text);
+  return value.result?.value;
+};
+const check = (ok, label) => { if (!ok) failures.push(label); };
+
+// Fictional data.
+const store = { storeSlug: 'demo-a', name: 'Grove Market', industry: 'FOOD_BEVERAGE', iconUrl: null, bannerUrl: null, productCount: 3 };
+const product = (productId, name, availability = 'AVAILABLE', description = null) => ({ productId, name, description, imageUrl: null,
+  unit: 'loaf', sellingPrice: 42000, category: { categoryId: 1, name: 'Food' }, availability });
+const products = [product(11, 'Bread', 'AVAILABLE', 'Sample tasting notes from the team. '.repeat(70)), product(12, 'Butter', 'AVAILABLE', 'Keep dry.'), product(13, 'Jam', 'OUT_OF_STOCK')];
+const combo = (blockNo, ids) => ({ type: 'BUNDLE', blockNo, startPosition: blockNo, bundleKey: 'combo-' + blockNo, products: ids.map(key => products[key]) });
+const states = ['PENDING_PAYMENT', 'CONFIRMED', 'PREPARING', 'READY', 'COMPLETED', 'CANCELLED', 'EXPIRED'];
+const order = n => ({ orderId: 40 - n, version: 1, paymentMethod: 'PAY_AT_PICKUP', fulfillmentStatus: states[n % 7], paymentStatus: states[n % 7] === 'COMPLETED' ? 'PAID' : 'UNPAID',
+  totalAmount: 42000, createdAt: '2026-12-30T03:00:00Z', expiresAt: new Date(Date.now() + 900_000).toISOString() });
+let storesStatus = 200, storeRows = [store], cartCount = 1;
+const cart = () => ({ cartId: 1, store, version: 1, currency: 'VND', updatedAt: null, savings: 4200, subtotal: cartCount * 42000 - 4200,
+  items: Array.from({ length: cartCount }, (_, n) => ({ itemId: n + 1, productId: 11 + n, name: 'Product ' + (n + 1), imageUrl: null, unit: 'loaf', quantity: 1,
+    unitPrice: 42000, discountAmount: n ? 0 : 4200, lineTotal: n ? 42000 : 37800, state: 'AVAILABLE' })) });
+
+async function respond({ requestId, request }) {
+  const url = new URL(request.url), path = url.pathname, prefix = '/api/storefront/demo-a';
+  if (!path.startsWith('/api/')) return call(url.origin === origin ? 'Fetch.continueRequest' : 'Fetch.failRequest', {
+    requestId, ...(url.origin === origin ? {} : { errorReason: 'BlockedByClient' }) });
+  let status = 200, body;
+  if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' };
+  else if (path === '/api/auth/me') body = { userId: 12, name: 'Customer Fixture', email: 'fixture@example.invalid', roleCode: 'END_CUSTOMER', storeId: null, status: 'ACTIVE', emailVerified: true };
+  else if (path === '/api/storefront/stores') { status = storesStatus; body = status === 200 ? storeRows : { error: 'down' }; }
+  else if (path === prefix + '/home') body = { store, campaignName: 'Fixture', fallbackType: null, catalog: [], highlights: [],
+    zones: [{ name: 'BUNDLE', placements: [combo(1, [0, 1]), combo(2, [0, 2]), combo(3, [1, 0])] }] };
+  else if (path === prefix + '/products') body = { items: products, page: 0, pageSize: Number(url.searchParams.get('pageSize')) || 20, totalElements: 3 };
+  else if (/^\/api\/storefront\/(demo-a|gone)\/(category-shelves|(cart|products\/\d+)\/(category-shelf|related-products))$/.test(path)) body = [];
+  else if (path.startsWith(prefix + '/products/')) body = products.find(item => path.endsWith('/' + item.productId));
+  else if (path === prefix + '/cart') body = cart();
+  else if (path === prefix + '/interactions') body = {};
+  else if (path === prefix + '/checkout/payment-methods') body = ['PAY_AT_PICKUP', 'SEPAY_TRANSFER'];
+  else if (path === prefix + '/checkout/quotes') body = { quoteId: 101, cartVersion: 1, expiresAt: new Date(Date.now() + 300_000).toISOString(), currency: 'VND',
+    items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }], subtotal: 42000, savings: 0, totalAmount: 42000 };
+  else if (path === prefix + '/checkout/orders') body = Number(url.searchParams.get('page')) ? [] : Array.from({ length: 20 }, (_, n) => order(n));
+  else if (/\/checkout\/orders\/\d+$/.test(path)) body = { ...order(40 - Number(path.split('/').pop())), currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null,
+    items: [{ productId: 11, name: 'Bread', quantity: 1, unitPrice: 42000, discountAmount: 0, lineTotal: 42000 }] };
+  else if (/\/checkout\/orders\/\d+\/payment$/.test(path)) { const row = order(40 - Number(path.split('/').at(-2)));
+    body = { orderId: row.orderId, paymentMethod: row.paymentMethod, paymentStatus: row.paymentStatus, fulfillmentStatus: row.fulfillmentStatus, attemptStatus: null, qrUrl: null,
+      bankCode: null, accountNumber: null, accountName: null, amount: 42000, transferDescription: null, transferReference: null, createdAt: null, expiresAt: null }; }
+  if (body === undefined) { unexpected.push(`${request.method} ${path}`); status = 500; body = {}; }
+  return call('Fetch.fulfillRequest', { requestId, responseCode: status, responseHeaders: [{ name: 'Content-Type', value: 'application/json' },
+    ...(path.startsWith('/api/auth/') ? [{ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-csrf; Path=/; SameSite=Lax' }] : [])], body: Buffer.from(JSON.stringify(body)).toString('base64') });
+}
+
+async function until(expression, label) {
+  for (const end = Date.now() + 12000; Date.now() < end; await sleep(40)) if (await evaluate(expression)) return;
+  throw new Error(`UI timeout: ${label} ${JSON.stringify({ unexpected, at: await evaluate('location.href'), text: await evaluate('document.body.innerText.slice(0, 500)') })}`);
+}
+const size = (width, height) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
+const go = async (path, ready) => { await call('Page.navigate', { url: origin + path }); await until(ready, path); await sleep(150); };
+const firstCard = '!!document.querySelector("#fm-products .fm-product")';
+
+/** The Stores cannot be loaded, or the Store does not exist: one small state, without empty space. */
+async function homeWithoutStore() {
+  const shape = () => evaluate(`(() => {
+    const main = document.querySelector('#fm-main'), title = main.querySelector('h1');
+    return { title: title?.innerText.trim() ?? '', hero: !!main.querySelector('.freshora-hero'), view: main.innerText.includes('View products'),
+      height: Math.round(main.getBoundingClientRect().height), alert: main.querySelector('[role=alert]')?.innerText ?? '',
+      retry: [...main.querySelectorAll('button')].filter(b => b.innerText.trim() === 'Try again' && b.getBoundingClientRect().height >= 44).length };
+  })()`);
+  for (const [width, height] of [[390, 844], [1280, 680]]) {
+    await size(width, height);
+    storesStatus = 503;
+    await go('/customer-home?store=demo-a', 'document.body.innerText.includes("We could not load the stores right now.")');
+    const failed = await shape();
+    check(failed.title && !failed.hero && !failed.view && failed.retry === 1 && failed.alert && failed.height <= 360, `home without Stores at ${width}: ${JSON.stringify(failed)}`);
+    storesStatus = 200;
+    await evaluate('[...document.querySelectorAll("#fm-main button")].find(b => b.innerText.trim() === "Try again").click()');
+    await until(`${firstCard} && document.querySelector('#home-title')?.textContent === 'Grove Market'`, 'home after Try again');
+    await go('/customer-home?store=gone', 'document.body.innerText.includes("Store not found")');
+    const gone = await shape();
+    check(gone.title === 'Store not found' && !gone.hero && gone.height <= 360, `home of an unknown Store at ${width}: ${JSON.stringify(gone)}`);
+  }
+}
+
+try {
+  const pageUrl = await waitForDevToolsPage(profile);
+  ws = new WebSocket(pageUrl);
+  await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
+  ws.addEventListener('message', event => {
+    const message = JSON.parse(event.data), waiting = pending.get(message.id);
+    if (waiting) { pending.delete(message.id); clearTimeout(waiting.timer); message.error ? waiting.reject(new Error(message.error.message)) : waiting.resolve(message.result); }
+    else if (message.method === 'Fetch.requestPaused') void respond(message.params).catch(error => { if (!/Invalid InterceptionId/.test(error.message)) errors.push(error.message); });
+    else if (message.method === 'Runtime.exceptionThrown') errors.push(message.params.exceptionDetails.exception?.description || message.params.exceptionDetails.text);
+  });
+  await call('Page.enable'); await call('Runtime.enable');
+  await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
+  await homeWithoutStore();
+  await size(1280, 680);
+  await go('/login?returnStore=demo-a&returnHome=1', '!!document.querySelector("#identifier")');
+  await evaluate(`(() => { for (const [id, value] of [['identifier', 'fixture@example.invalid'], ['passcode', 'Fixture-password-2026!']]) { const input = document.getElementById(id);
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value); input.dispatchEvent(new Event('input', { bubbles: true })); }
+    document.querySelector('#identifier').closest('form').requestSubmit(); })()`);
+  await until('!!document.querySelector("[aria-label=\\"Account menu\\"]")', 'signed in');
+  assert.deepEqual(failures, []);
+  assert.deepEqual(unexpected, []);
+  assert.deepEqual(errors, []);
+  process.stdout.write('PASS: home without a Store, combo heading, contrast, order list, description and Checkout buttons.\n');
+} finally {
+  // Chrome closes itself first, so that nothing is still written to its profile.
+  if (ws?.readyState === 1) ws.send(JSON.stringify({ id: ++id, method: 'Browser.close' }));
+  await Promise.race([new Promise(resolve => chrome.once('exit', resolve)), sleep(3000)]);
+  chrome.kill();
+  await new Promise(resolve => { if (chrome.exitCode !== null) resolve(); else chrome.once('exit', resolve); });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+}

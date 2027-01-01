@@ -228,6 +228,11 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
     key: `${product.storeSlug}/${product.productId}`, label: product.name, detail: product.storeName, imageUrl: product.imageUrl,
   }));
 
+  const storeNotFound = <div className={`${containerClass} freshora-shell customer-empty-state`}>
+    <h1>Store not found</h1><p>This store is not available.</p>
+    <button type="button" className="customer-button" onClick={onHome}>See all stores</button>
+  </div>;
+
   return <CustomerSurface industry={selectedStore?.industry} className="customer-shopping customer-home freshora-home">
     {cartProblem && !problemDismissed && <div className="customer-cart-problem" role="alert">
       <p>{cartProblem}</p>
@@ -262,11 +267,12 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
       </div>
     </nav></div>
     <main id="fm-main">
-      {unknownStore ? <div className={`${containerClass} freshora-shell customer-empty-state`}>
-        <h1>Store not found</h1><p>This store is not available.</p>
-        <button type="button" className="customer-button" onClick={onHome}>See all stores</button>
+      {unknownStore ? storeNotFound : home.error ? <div className={`${containerClass} freshora-shell customer-empty-state`} role="alert">
+        <h1>Could not load this store</h1><p>We could not load the stores right now.</p>
+        <button type="button" className="customer-button" onClick={home.reload}>Try again</button>
       </div> : <>
-      <section className={`${containerClass} freshora-shell freshora-hero`} aria-busy={home.loading && !model} aria-labelledby="home-title">
+      {/* While the Store loads, the introduction keeps its final place without a guessed name. */}
+      {model && !selectedStore ? storeNotFound : <section className={`${containerClass} freshora-shell freshora-hero`} aria-busy={!model} aria-labelledby="home-title">
         <div className="freshora-hero-store">
           <div className="freshora-hero-copy">
             {selectedStore?.industry && <span className="freshora-hero-eyebrow">{industries[selectedStore.industry]}</span>}
@@ -287,9 +293,8 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
           {home.categories.map(({ name }) => <button key={name} aria-pressed={filter.category === name}
             onClick={() => { home.setCategory(name); scrollTo('fm-products'); }}>{name}</button>)}
         </div>}
-      </section>
+      </section>}
       {home.loading && <div className={`${containerClass} freshora-shell customer-loading`} role="status">Finding fresh picks for you…</div>}
-      {home.error && <div className={`${containerClass} freshora-shell customer-notice`} role="alert">We could not load the stores right now. <button onClick={home.reload}>Try again</button></div>}
       {model && <>
         {sectionsFailed && <div className={`${containerClass} freshora-shell customer-notice customer-load-failed`} role="alert">We could not load this store’s offers and picks. <button type="button" disabled={home.loading} onClick={home.reload}>Try again</button></div>}
         {suggestionSection('For you', 'FOR_YOU', suggestions.data?.forYou)}
