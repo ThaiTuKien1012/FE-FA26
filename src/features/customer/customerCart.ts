@@ -1,4 +1,5 @@
-import { CustomerApiError, customerErrorMessage, type createCustomerApi } from './customer.api';
+import type { PlainKey } from '../../i18n/translate';
+import { CustomerApiError, type createCustomerApi } from './customer.api';
 import type { BundleComponent, CartView } from './customer.types';
 
 export type CartMutation =
@@ -12,11 +13,12 @@ type CartSnapshot = {
   cart: CartView | null;
   pending: boolean;
   needsReload: boolean;
-  message: string;
+  /** The outcome of the last request as a code, `cart.updated` after a saved change. */
+  notice?: PlainKey;
   signInRequired?: boolean;
   components?: BundleComponent[];
 };
-const INITIAL: CartSnapshot = { cart: null, pending: false, needsReload: false, message: '' };
+const INITIAL: CartSnapshot = { cart: null, pending: false, needsReload: false };
 
 export function createCustomerCart(api: ReturnType<typeof createCustomerApi>, slug: string) {
   let snapshot = INITIAL;
@@ -34,7 +36,7 @@ export function createCustomerCart(api: ReturnType<typeof createCustomerApi>, sl
   };
   const begin = () => {
     operation = new AbortController();
-    update({ pending: true, message: '', components: undefined, signInRequired: false });
+    update({ pending: true, notice: undefined, components: undefined, signInRequired: false });
     return operation;
   };
   const finish = (current: AbortController) => {
@@ -50,8 +52,8 @@ export function createCustomerCart(api: ReturnType<typeof createCustomerApi>, sl
       const cart = await api.getCart(slug, current.signal);
       if (operation === current) accept(cart);
     } catch (error) {
-      if (operation === current) update({ needsReload: true, signInRequired: error instanceof CustomerApiError && error.status === 401, message: error instanceof CustomerApiError
-        ? error.message : customerErrorMessage({ status: null }) });
+      if (operation === current) update({ needsReload: true, signInRequired: error instanceof CustomerApiError && error.status === 401, notice: error instanceof CustomerApiError
+        ? error.text : 'error.network' });
     } finally {
       finish(current);
     }
@@ -68,21 +70,21 @@ export function createCustomerCart(api: ReturnType<typeof createCustomerApi>, sl
         const result = await api.addBundle(slug, version, mutation.bundleKey, signal);
         if (operation !== current) return;
         accept(result.cart);
-        update({ message: 'Cart updated.', components: result.components });
+        update({ notice: 'cart.updated', components: result.components });
       } else {
         const next = mutation.kind === 'add' ? await api.addItem(slug, version, mutation.productId, mutation.quantity, signal)
           : mutation.kind === 'quantity' ? await api.changeQuantity(slug, version, mutation.itemId, mutation.quantity, signal)
           : mutation.kind === 'clear' ? await api.clearCart(slug, version, signal)
           : await api.removeItem(slug, version, mutation.itemId, signal);
-        if (operation === current) { accept(next); update({ message: 'Cart updated.' }); }
+        if (operation === current) { accept(next); update({ notice: 'cart.updated' }); }
       }
     } catch (error) {
       if (operation !== current) return;
       const problem = error instanceof CustomerApiError ? error : new CustomerApiError(502);
       const uncertain = problem.status === null || problem.status >= 500;
       const shouldReload = problem.code === 'CART_VERSION_CONFLICT' || uncertain;
-      const message = uncertain ? 'The update could not be confirmed. Review your cart before trying again.' : problem.message;
-      update({ message, components: problem.components, signInRequired: problem.status === 401, needsReload: shouldReload || problem.status === 401 });
+      const notice = uncertain ? 'error.unconfirmed' : problem.text;
+      update({ notice, components: problem.components, signInRequired: problem.status === 401, needsReload: shouldReload || problem.status === 401 });
       if (shouldReload) {
         try {
           const fresh = await api.getCart(slug, signal);

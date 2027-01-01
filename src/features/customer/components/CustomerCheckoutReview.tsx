@@ -1,12 +1,14 @@
-import { PickupContactFields, contactErrors, type ContactErrors } from './PickupContactFields';
+import { useTranslate } from '../../../i18n/LanguageProvider';
+import type { Text } from '../../../i18n/translate';
+import { PickupContactFields, contactErrors, serverContactErrors, type ContactErrors } from './PickupContactFields';
 import { CustomerAmountRows } from './CustomerAmountRows';
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AlertCircle, ArrowLeft, ArrowRight, X } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError } from '../customer.api';
-import { checkoutPaymentLabels, isQuoteExpired } from '../customerCheckout';
-import { formatCustomerMoney as money } from '../customerMoney';
+import { isQuoteExpired } from '../customerCheckout';
+import { useCustomerMoney } from '../customerMoney';
 import { customerOrdersPath } from '../customerRoutes';
 import type { CheckoutQuote, PaymentMethod, PickupContact } from '../customer.types';
 import { useHeld } from '../hooks/useHeld';
@@ -19,6 +21,8 @@ const cartFailure = (cause: unknown): cause is CustomerApiError => cause instanc
 export function CustomerCheckoutReview({ account, store, available, busy = false, cartVersion, blockerId, onCartChanged }: {
   account: { name: string; email: string }; store: string; available: boolean; busy?: boolean; cartVersion?: string; blockerId?: string; onCartChanged: () => Promise<unknown>;
 }) {
+  const t = useTranslate();
+  const money = useCustomerMoney();
   // While the cart is being updated the button keeps its look and ignores clicks.
   const openable = useHeld(available, busy);
   const [contact, setContact] = useState<PickupContact>(() => ({
@@ -31,7 +35,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
   const [explicitMethod, setExplicitMethod] = useState(true);
   const [expired, setExpired] = useState(false);
   const [pending, setPending] = useState(false);
-  const [error, setError] = useState('');
+  const [error, setError] = useState<Text | null>(null);
   const [uncertain, setUncertain] = useState(false);
   const working = useRef(false);
   const submission = useRef<{ quoteId: string; contact: PickupContact; method?: PaymentMethod; key: string } | null>(null);
@@ -78,7 +82,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
     if (working.current) return;
     working.current = true;
     setPending(true);
-    setError('');
+    setError(null);
     try {
       const next = await customerApi.quote(store);
       if (next.totalAmount <= 0) throw new CustomerApiError(409, 'ZERO_TOTAL_NOT_PAYABLE');
@@ -93,7 +97,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
       setExpired(isQuoteExpired(next.expiresAt));
       setQuote(next);
     } catch (cause) {
-      setError(cause instanceof CustomerApiError ? cause.message : 'Could not load the checkout quote.');
+      setError(cause instanceof CustomerApiError ? cause.text : 'checkout.quoteFailed');
       if (cartFailure(cause)) {
         dialog.current?.close();
         setQuote(null);
@@ -116,7 +120,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
     if (Object.keys(invalid).length) { focusError.current = true; return; }
     working.current = true;
     setPending(true);
-    setError('');
+    setError(null);
     try {
       const request = submission.current ?? { contact, quoteId: quote.quoteId, method: explicitMethod ? method : undefined, key: crypto.randomUUID() };
       submission.current = request;
@@ -130,28 +134,30 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
         working.current = false;
         await loadQuote();
         setError(previous => previous
-          ? `The previous quote changed or expired. ${previous}`
-          : 'The previous quote changed or expired. Review and confirm the new quote.');
+          ? { key: 'checkout.staleAnd', problem: previous }
+          : 'checkout.stale');
       } else if (cartFailure(cause)) {
         submission.current = null;
         setUncertain(false);
         dialog.current?.close();
         setQuote(null);
-        setError(cause.message + ' Review your cart before trying again.');
+        setError({ key: 'checkout.reviewCart', problem: cause.text });
         await onCartChanged();
       } else if (cause instanceof CustomerApiError && cause.code === 'SEPAY_DISABLED') {
         submission.current = null;
         setUncertain(false);
         setMethods(previous => previous.filter(value => value !== transfer));
-        setError(cause.message + ' Refresh payment methods to choose again.');
+        setError({ key: 'checkout.chooseAgain', problem: cause.text });
       } else if (!(cause instanceof CustomerApiError) || cause.status === null || cause.status >= 500) {
         setUncertain(true);
-        setError('The order result is unknown. Check My Orders or retry the same confirmation.');
+        setError('checkout.unknown');
       } else {
         submission.current = null;
         setUncertain(false);
-        if (cause.fieldErrors) { focusError.current = true; setErrors(cause.fieldErrors); }
-        else setError(cause.message);
+        if (cause.fieldErrors) {
+          focusError.current = true;
+          setErrors(serverContactErrors(cause.fieldErrors));
+        } else setError(cause.text);
       }
     } finally {
       working.current = false;
@@ -165,12 +171,12 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
         if (busy) return;
         if (quote && (uncertain || quote.cartVersion === cartVersion)) dialog.current?.showModal();
         else void loadQuote();
-      }}>{pending && !quote ? 'Preparing order…' : 'Checkout'} <ArrowRight size={18} aria-hidden="true" /></button>
+      }}>{t(pending && !quote ? 'checkout.preparing' : 'checkout.open')} <ArrowRight size={18} aria-hidden="true" /></button>
     {error && !quote && createPortal(
       <div className="fixed right-4 top-4 z-[1100] flex w-[min(480px,calc(100%-2rem))] items-start gap-2.5 rounded-xl border border-[#E8D0D0] bg-[#F8EEEE] p-3.5 text-sm leading-5 text-[#A63D40] shadow-lg">
         <AlertCircle size={20} aria-hidden="true" className="shrink-0" />
-        <p role="alert" className="min-w-0 flex-1">{error}</p>
-        <button type="button" aria-label="Dismiss checkout notification" onClick={() => setError('')} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-black/5 focus-visible:outline-2">
+        <p role="alert" className="min-w-0 flex-1">{t.of(error)}</p>
+        <button type="button" aria-label={t('checkout.dismiss')} onClick={() => setError(null)} className="grid h-11 w-11 shrink-0 place-items-center rounded-lg hover:bg-black/5 focus-visible:outline-2">
           <X size={16} aria-hidden="true" />
         </button>
       </div>,
@@ -178,9 +184,9 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
     )}
     <dialog ref={dialog} className="customer-checkout-dialog" aria-labelledby="checkout-heading">
       {quote && <>
-        <header className="customer-checkout-heading"><div><span>CHECK YOUR ORDER</span><h2 id="checkout-heading" ref={heading} tabIndex={-1}>Review your order</h2>
-          <p>{method === transfer ? 'Transfer after placing your order.' : 'Pay at the store when you collect your order.'}</p></div>
-          <button type="button" aria-label="Close order review" onClick={() => dialog.current?.close()}><X size={22} /></button></header>
+        <header className="customer-checkout-heading"><div><span>{t('checkout.eyebrow')}</span><h2 id="checkout-heading" ref={heading} tabIndex={-1}>{t('checkout.title')}</h2>
+          <p>{t(method === transfer ? 'checkout.transferHint' : 'checkout.pickupHint')}</p></div>
+          <button type="button" aria-label={t('checkout.close')} onClick={() => dialog.current?.close()}><X size={22} /></button></header>
         <div className="customer-checkout-body" tabIndex={0}>
           <div className="checkout-form">
             <PickupContactFields value={contact} errors={errors} locked={pending || uncertain}
@@ -189,35 +195,35 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
                 if (errors[name]) setErrors(previous => ({ ...previous, [name]: undefined }));
               }} />
             {methods.includes(transfer) && <fieldset className="customer-checkout-methods">
-              <legend>Payment method</legend>
+              <legend>{t('checkout.method')}</legend>
               {methods.map(value => <label key={value}>
                 <input type="radio" name="checkout-payment-method" checked={method === value} disabled={pending || uncertain}
-                  onChange={() => { submission.current = null; setMethod(value); setError(''); }} />
-                {checkoutPaymentLabels[value]}
+                  onChange={() => { submission.current = null; setMethod(value); setError(null); }} />
+                {t(`method.${value}`)}
               </label>)}
             </fieldset>}
           </div>
-          <section aria-label="Items in this order"><h3>Your items <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
+          <section aria-label={t('checkout.items')}><h3>{t('checkout.yourItems')} <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
               <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
-                {item.discountAmount > 0 && <span>Discount −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
+                {item.discountAmount > 0 && <span>{t('common.discount')} −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
         </div>
         <div className="customer-checkout-summary">
-          <section className="customer-checkout-totals" aria-label="Order total">
+          <section className="customer-checkout-totals" aria-label={t('common.orderTotal')}>
             <CustomerAmountRows subtotal={quote.totalAmount} savings={quote.savings} />
-            <div className="customer-checkout-grand-total"><span>Order total</span><strong>{money(quote.totalAmount)}</strong></div>
+            <div className="customer-checkout-grand-total"><span>{t('common.orderTotal')}</span><strong>{money(quote.totalAmount)}</strong></div>
           </section>
-          <p className="customer-checkout-expiry">Confirm by <time dateTime={quote.expiresAt}>{formatDateTime(quote.expiresAt, 'Asia/Ho_Chi_Minh')} ICT</time>.</p>
-          {expired && !uncertain && <p role="status" className="customer-checkout-error">This price has expired. Refresh it to continue.</p>}
-          {error && <p role="alert" className="customer-checkout-error">{error}</p>}
-          {uncertain && <a className="customer-checkout-orders-link" href={customerOrdersPath(store)}>Check My Orders</a>}
+          <p className="customer-checkout-expiry">{t.rich('checkout.confirmBy', { time: <time dateTime={quote.expiresAt}>{t('common.vietnamTime', { time: formatDateTime(quote.expiresAt, 'Asia/Ho_Chi_Minh') })}</time> })}</p>
+          {expired && !uncertain && <p role="status" className="customer-checkout-error">{t('checkout.expired')}</p>}
+          {error && <p role="alert" className="customer-checkout-error">{t.of(error)}</p>}
+          {uncertain && <a className="customer-checkout-orders-link" href={customerOrdersPath(store)}>{t('checkout.checkOrders')}</a>}
         </div>
-        <footer className="customer-checkout-actions"><button type="button" onClick={() => dialog.current?.close()}><ArrowLeft size={17} />Back to cart</button>
+        <footer className="customer-checkout-actions"><button type="button" onClick={() => dialog.current?.close()}><ArrowLeft size={17} />{t('checkout.back')}</button>
           {(expired || !methods.includes(method)) && !uncertain ? <button type="button" className="customer-checkout-confirm" onClick={() => void loadQuote()}
-            disabled={pending || !available}>{expired ? 'Refresh price' : 'Refresh payment methods'}</button> :
+            disabled={pending || !available}>{t(expired ? 'checkout.refreshPrice' : 'checkout.refreshMethods')}</button> :
             <button type="button" className="customer-checkout-confirm" onClick={() => void confirm()}
-              disabled={pending || !methods.includes(method) || quote.totalAmount <= 0}>{pending ? 'Placing order…' : uncertain ? 'Retry placing order' : 'Place order'} <ArrowRight size={17} /></button>}</footer>
+              disabled={pending || !methods.includes(method) || quote.totalAmount <= 0}>{t(pending ? 'checkout.placing' : uncertain ? 'checkout.retry' : 'checkout.place')} <ArrowRight size={17} /></button>}</footer>
       </>}
     </dialog>
   </div>;

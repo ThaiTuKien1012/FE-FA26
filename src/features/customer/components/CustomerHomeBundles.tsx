@@ -1,3 +1,4 @@
+import { useTranslate } from '../../../i18n/LanguageProvider';
 import { useState } from 'react';
 import type { AuthUser } from '../../../services/authService';
 import type { StoreData } from '../customerHomeModel';
@@ -33,6 +34,7 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
   store: StoreData['store'];
   placements: Placement[];
 }) {
+  const t = useTranslate();
   const slug = store.storeSlug;
   const ownCart = useCustomerCart(storeCart ? '' : slug, user);
   const cart = storeCart ?? ownCart;
@@ -52,12 +54,12 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
   return <>{placements.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={slug}
     placement={placement} user={user} blocked={cart.blocked || loading} onAdd={addBundle}
     onOpen={(blockNo, source) => onBundle(slug, blockNo, source)} onProduct={(productId, source) => onProduct(slug, productId, source)}
-    feedback={placement.blockNo === feedbackBlock && (cart.message || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">
-      {cart.pending && !cart.message ? <p>Adding combo…</p> : <>
-        <p>{cart.message}</p>
+    feedback={placement.blockNo === feedbackBlock && (cart.notice || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">
+      {cart.pending && !cart.notice ? <p>{t('combo.adding')}</p> : <>
+        <p>{cart.notice && t(cart.notice)}</p>
         {cart.components && selected && <CustomerBundleResult components={cart.components} products={selected.products} />}
-        {cart.signInRequired && <button type="button" onClick={onLogin}>Sign in</button>}
-        {cart.needsReload && !cart.signInRequired && !cart.pending && <button type="button" onClick={() => void cart.load()}>Reload cart</button>}
+        {cart.signInRequired && <button type="button" onClick={onLogin}>{t('common.signIn')}</button>}
+        {cart.needsReload && !cart.signInRequired && !cart.pending && <button type="button" onClick={() => void cart.load()}>{t('home.reloadCart')}</button>}
       </>}
     </div> : null} />)}</>;
 }

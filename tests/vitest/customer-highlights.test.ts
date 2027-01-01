@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { highlightSections, homeHighlightSections, HIGHLIGHT_LIMIT, HIGHLIGHT_TITLES } from '../../src/features/customer/customerHighlights';
+import { highlightSections, homeHighlightSections, HIGHLIGHT_LIMIT, HIGHLIGHT_ORDER } from '../../src/features/customer/customerHighlights';
+import { english } from '../../src/i18n/translate';
 import type { StoreHome, StoreProduct } from '../../src/features/customer/customer.types';
 import { STOREFRONT_PRODUCT, STOREFRONT_STORE } from '../storefront.fixtures';
 
@@ -9,6 +10,8 @@ const fallback = (highlights?: unknown, store = STOREFRONT_STORE): StoreHome => 
   store, campaignName: null, fallbackType: 'DEFAULT_CATALOG', zones: [], catalog: [], ...(highlights === undefined ? {} : { highlights }),
 }) as StoreHome;
 const ids = (sections: { products: { productId: number }[] }[]) => sections.map(item => item.products.map(p => p.productId));
+
+const HIGHLIGHT_TITLES = Object.fromEntries(HIGHLIGHT_ORDER.map(key => [key, english(`row.${key}`)]));
 
 describe('cold-start highlight sections of one Store', () => {
   it('uses the Vietnamese titles in the fixed order, whatever order the response has', () => {

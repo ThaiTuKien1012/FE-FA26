@@ -1,3 +1,4 @@
+import { english, type Translate } from '../../i18n/translate';
 import type { Placement, StoreHome, StoreProduct, StoreProductPage, StoreSummary } from './customer.types';
 import { placementProducts } from './customerPlacements';
 
@@ -21,15 +22,11 @@ export type HomeModel = {
   truncated: boolean;
 };
 /** Home sections for the products a Store placed in its Expiry, Seasonal and Promotion zones. Empty ones are left out. */
-const PRIORITY_SECTIONS = [
-  { type: 'EXPIRY', title: 'Enjoy soon' },
-  { type: 'SEASONAL', title: 'In season' },
-  { type: 'PROMOTION', title: 'Product Promotions' },
-] as const;
-export function homePrioritySections(selected: StoreData | undefined) {
+const PRIORITY_SECTIONS = ['EXPIRY', 'SEASONAL', 'PROMOTION'] as const;
+export function homePrioritySections(selected: StoreData | undefined, t: Translate = english) {
   if (!selected) return [];
   const { store, home } = selected;
-  return PRIORITY_SECTIONS.map(section => ({ ...section, products: placementProducts(home, section.type)
+  return PRIORITY_SECTIONS.map(type => ({ type, title: t(`row.${type}`), products: placementProducts(home, type)
     .map(({ product }): HomeProduct => ({ ...product, storeSlug: store.storeSlug, storeName: store.name })) }))
     .filter(section => section.products.length > 0);
 }

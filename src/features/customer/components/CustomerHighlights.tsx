@@ -1,3 +1,4 @@
+import { useTranslate } from '../../../i18n/LanguageProvider';
 import { Fragment, type ReactNode } from 'react';
 import type { HighlightKey, StoreProduct } from '../customer.types';
 import { containerClass } from './CustomerCommerce';
@@ -9,8 +10,9 @@ export function CustomerHighlights<T extends StoreProduct>({ id, sections, card 
   sections: { key: HighlightKey; title: string; products: T[] }[];
   card: (product: T) => ReactNode;
 }) {
+  const t = useTranslate();
   if (!sections.length) return null;
-  return <section id={id} className="customer-highlights freshora-highlights" aria-label="Picks for today">
+  return <section id={id} className="customer-highlights freshora-highlights" aria-label={t('home.picks')}>
     {sections.map(section => <div key={section.key} data-highlight={section.key} className={`${containerClass} freshora-shell freshora-products`}>
       <CustomerProductRow key={(section.products[0] as { storeSlug?: string } | undefined)?.storeSlug ?? ''} title={section.title}
         heading={<h2 id={`${id}-${section.key}`}>{section.title}</h2>} count={section.products.length}>

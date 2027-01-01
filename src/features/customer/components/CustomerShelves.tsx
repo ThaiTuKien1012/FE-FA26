@@ -1,3 +1,4 @@
+import { useTranslate } from '../../../i18n/LanguageProvider';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { customerApi } from '../customer.api';
 import type { CategoryShelf, StoreProduct } from '../customer.types';
@@ -54,7 +55,7 @@ function Row({ title, action, products, className = '', cards }: {
   return <section className={`customer-shelf ${className}`} data-category-shelf="" aria-label={title}>
     <CustomerProductRow title={title} count={products.length} heading={<><h2 ref={heading} tabIndex={-1}>{title}</h2>{action}</>}>
       {products.map(product => <div key={product.productId} className="freshora-catalog-product">
-        <ProductCard product={product} english iconOnlyAdd keepFocusable showQuantityBadge={false} blocked={cards.blocked}
+        <ProductCard product={product} iconOnlyAdd keepFocusable showQuantityBadge={false} blocked={cards.blocked}
           quantity={cards.items.find(item => item.productId === product.productId)?.quantity ?? 0}
           productHref={customerPath(cards.slug, String(product.productId))} onOpen={() => cards.onProduct(product.productId)}
           onAdd={() => void add(product)} />
@@ -90,10 +91,11 @@ export function useHomeShelves(slug: string | null) {
 export function HomeShelves({ rows, className, onView, ...cards }: Cards & {
   rows: CategoryShelf[]; className: string; onView: (name: string) => void;
 }) {
+  const t = useTranslate();
   return rows.map(row => {
     const name = row.name;
-    return name && <Row key={row.categoryId} className={className} title={shelfTitle(row)} products={row.products}
-      cards={cards} action={<button className="shelf-all" onClick={() => onView(name)} aria-label={`View all ${name}`}>View all</button>} />;
+    return name && <Row key={row.categoryId} className={className} title={shelfTitle(row, t)} products={row.products}
+      cards={cards} action={<button className="shelf-all" onClick={() => onView(name)} aria-label={t('row.viewAllOf', { name })}>{t('row.viewAll')}</button>} />;
   });
 }
 
@@ -103,6 +105,7 @@ type Props = Cards & {
 };
 
 export function OtherShelves(props: Props) {
+  const t = useTranslate();
   const { slug, page, signedIn, version, loading, loaded, active, placed, comboMembers = [], items } = props;
   const mode = shelfMode(loaded, active, placed.length);
   const waiting = loading && !loaded;
@@ -135,9 +138,9 @@ export function OtherShelves(props: Props) {
   const extra = mode === 'fallback' ? related.filter(p => !excluded.has(p.productId) && !items.some(i => i.productId === p.productId)) : [];
   extra.forEach(p => excluded.add(p.productId));
   return <div className="freshora-home customer-other-shelves">
-    <Row title={cart ? 'You May Also Need' : 'You May Also Like'} products={extra} cards={props} />
-    {category && <Row title={shelfTitle(category)} cards={props} products={category.products.filter(p => !excluded.has(p.productId))}
+    <Row title={t(cart ? 'row.alsoNeed' : 'row.alsoLike')} products={extra} cards={props} />
+    {category && <Row title={shelfTitle(category, t)} cards={props} products={category.products.filter(p => !excluded.has(p.productId))}
       action={!cart && category.categoryId && <a className="shelf-all" href={customerHomePath(slug) + '&categoryId=' + category.categoryId}
-        aria-label={`View all ${category.name}`}>View all</a>} />}
+        aria-label={t('row.viewAllOf', { name: category.name ?? '' })}>{t('row.viewAll')}</a>} />}
   </div>;
 }

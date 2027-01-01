@@ -1,3 +1,4 @@
+import { useTranslate } from '../../../i18n/LanguageProvider';
 import type { AuthUser } from '../../../services/authService';
 import type { Placement, StoreSummary } from '../customer.types';
 import type { OpenCustomerBundle, OpenCustomerProduct } from '../customerInteractions';
@@ -16,11 +17,12 @@ export function CustomerRelatedCombos({ combos, store, storeCart, user, loading,
   onBundle: OpenCustomerBundle;
   onProduct: OpenCustomerProduct;
 }) {
+  const t = useTranslate();
   if (!combos.length) return null;
   return <section className="customer-product-related customer-related-combos" aria-labelledby="product-combos-title" data-module="BUNDLE">
     <div className="customer-product-related-heading">
-      <h2 id="product-combos-title">More to enjoy together</h2>
-      <p>Explore products paired with this item.</p>
+      <h2 id="product-combos-title">{t('combo.related')}</h2>
+      <p>{t('combo.relatedHint')}</p>
     </div>
     <CustomerHomeBundles storeCart={storeCart} user={user} loading={loading} onLogin={onLogin} onReload={onReload}
       bundles={[{ store, home: { store, campaignName: null, fallbackType: null, catalog: [], zones: [{ name: 'BUNDLE', placements: combos }] } }]}

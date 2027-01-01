@@ -1,3 +1,4 @@
+import { english, type PlainKey } from '../../i18n/translate';
 import { authService } from '../../services/authService';
 import type { CategoryShelf, BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, PickupContact, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
@@ -5,34 +6,39 @@ import type { CategoryShelf, BundleAddResult, BundleComponent, CartView, Checkou
 type Transport = (url: string, init?: RequestInit) => Promise<Response>;
 
 export class CustomerApiError extends Error {
+  /** What to tell the customer; the screen writes it in its own language. */
+  readonly text: PlainKey;
   constructor(readonly status: number | null, readonly code?: string, readonly components?: BundleComponent[],
+    /** The server's own English words about single fields. */
     readonly fieldErrors?: Partial<Record<keyof PickupContact, string>>) {
-    super(customerErrorMessage({ status, code }));
+    const text = customerErrorText({ status, code });
+    super(english(text));
+    this.text = text;
   }
 }
 
-export function customerErrorMessage({ status, code }: { status: number | null; code?: string }): string {
-  if (status === 503 && code === 'SEPAY_DISABLED') return 'Bank transfer is unavailable for this store.';
+export function customerErrorText({ status, code }: { status: number | null; code?: string }): PlainKey {
+  if (status === 503 && code === 'SEPAY_DISABLED') return 'error.transferUnavailable';
   if (status === 409) {
     switch (code) {
-      case 'CHECKOUT_QUOTE_STALE': return 'The quote changed or expired. Review and confirm the new quote.';
-      case 'ZERO_TOTAL_NOT_PAYABLE': return 'An order must have a payable total.';
-      case 'ORDER_VERSION_CONFLICT': return 'The order changed. Review the latest status before retrying.';
-      case 'ORDER_NOT_CANCELLABLE': return 'This order is no longer eligible for cancellation.';
-      case 'CART_VERSION_CONFLICT': return 'The cart changed. Review it before trying again.';
-      case 'CART_QUANTITY_LIMIT': return 'The limit is 99 units per product. Your cart is unchanged.';
-      case 'INSUFFICIENT_SELLABLE_STOCK': return 'The requested quantity is unavailable. Your cart is unchanged.';
-      case 'BUNDLE_ADD_REJECTED': return 'No combo products could be added. Your cart is unchanged.';
-      case 'BUNDLE_UNAVAILABLE': return 'The combo changed. Check the current selection before trying again.';
+      case 'CHECKOUT_QUOTE_STALE': return 'error.quoteStale';
+      case 'ZERO_TOTAL_NOT_PAYABLE': return 'error.noTotal';
+      case 'ORDER_VERSION_CONFLICT': return 'error.orderChanged';
+      case 'ORDER_NOT_CANCELLABLE': return 'error.notCancellable';
+      case 'CART_VERSION_CONFLICT': return 'error.cartChanged';
+      case 'CART_QUANTITY_LIMIT': return 'error.quantityLimit';
+      case 'INSUFFICIENT_SELLABLE_STOCK': return 'error.stock';
+      case 'BUNDLE_ADD_REJECTED': return 'error.comboRejected';
+      case 'BUNDLE_UNAVAILABLE': return 'error.comboChanged';
     }
   }
   switch (status) {
-    case 400: return 'The request is invalid.';
-    case 401: return 'Sign in to use your cart.';
-    case 403: return 'This account cannot use the shopping cart.';
-    case 404: return 'The requested content could not be found.';
-    case null: return 'Could not connect. Please try again.';
-    default: return 'The service is temporarily unavailable. Please try again.';
+    case 400: return 'error.invalid';
+    case 401: return 'error.signIn';
+    case 403: return 'error.forbidden';
+    case 404: return 'error.notFound';
+    case null: return 'error.network';
+    default: return 'error.server';
   }
 }
 
@@ -78,8 +84,9 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, p
     const details = payload as { code?: unknown; components?: unknown; fieldErrors?: Record<string, unknown> } | null;
     throw new CustomerApiError(response.status,
       typeof details?.code === 'string' ? details.code : undefined, componentsOf(details?.components),
-      response.status === 400 && details?.fieldErrors ? Object.fromEntries(Object.entries(details.fieldErrors)
-        .filter(([name, message]) => ['fullName', 'phone', 'email', 'note'].includes(name) && typeof message === 'string')) : undefined);
+      response.status === 400 && details?.fieldErrors
+        ? Object.fromEntries(Object.entries(details.fieldErrors)
+          .filter(([name, text]) => ['fullName', 'phone', 'email', 'note'].includes(name) && typeof text === 'string')) : undefined);
   }
   return payload as T;
 }

@@ -266,7 +266,7 @@ async function olderAnswer() {
   let version = 3;
   const answer = status => ({ ...order(0), orderId: 40, version, fulfillmentStatus: status, currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null, items: [] });
   detail = { orderId: 40, answer: async payment => payment ? { orderId: 40, paymentMethod: 'PAY_AT_PICKUP', paymentStatus: 'UNPAID', fulfillmentStatus: null, attemptStatus: null } : answer(version === 3 ? 'READY' : 'CONFIRMED') };
-  const first = '[...document.querySelectorAll(".customer-orders-row")].find(row => row.innerText.includes("#40")).querySelector("dd").innerText';
+  const first = '[...document.querySelectorAll(".customer-orders-row")].find(row => row.innerText.includes("#40"))?.querySelector("dd").innerText';
   await go('/orders?store=demo-a&order=40', `!!document.querySelector(".customer-orders-details") && ${first} === "Ready"`);
   version = 2;
   await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');

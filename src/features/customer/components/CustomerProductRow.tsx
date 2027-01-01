@@ -1,3 +1,4 @@
+import { useTranslate } from '../../../i18n/LanguageProvider';
 import { compactRow } from '../customerDesign';
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowLeft, ArrowRight } from 'lucide-react';
@@ -7,6 +8,7 @@ import { ArrowLeft, ArrowRight } from 'lucide-react';
  * more than fit in one row scroll sideways with arrow buttons and the keyboard. Styles: customer-freshora.css.
  */
 export function CustomerProductRow({ title, heading, count, children }: { title: string; heading: ReactNode; count: number; children: ReactNode }) {
+  const t = useTranslate();
   const row = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ back: false, forward: false });
 
@@ -39,8 +41,8 @@ export function CustomerProductRow({ title, heading, count, children }: { title:
   return <>
     <div className="freshora-section-heading">{heading}
       {scrolls && <div className="customer-row-arrows">
-        <button type="button" aria-label={`Scroll ${title} back`} disabled={!edge.back} onClick={() => page(-1)}><ArrowLeft size={18} aria-hidden="true" /></button>
-        <button type="button" aria-label={`Scroll ${title} forward`} disabled={!edge.forward} onClick={() => page(1)}><ArrowRight size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label={t('row.back', { title })} disabled={!edge.back} onClick={() => page(-1)}><ArrowLeft size={18} aria-hidden="true" /></button>
+        <button type="button" aria-label={t('row.forward', { title })} disabled={!edge.forward} onClick={() => page(1)}><ArrowRight size={18} aria-hidden="true" /></button>
       </div>}
     </div>
     <div ref={row} className={`fm-products-grid customer-product-grid freshora-products-grid customer-row${compactRow(count) ? ' is-compact' : ''}${count === 1 ? ' is-single' : ''}`}

@@ -1,11 +1,13 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCustomerApi, customerErrorMessage } from '../../src/features/customer/customer.api';
+import { createCustomerApi, customerErrorText } from '../../src/features/customer/customer.api';
+import { english } from '../../src/i18n/translate';
 import { createCustomerCart } from '../../src/features/customer/customerCart';
 import { formatCustomerMoney } from '../../src/features/customer/customerMoney';
 import { money } from '../../src/features/store/f02.forms';
 import { STOREFRONT_STORE, STOREFRONT_WITH_BROKEN_IMAGES, STOREFRONT_WITH_IMAGES, storefrontFixture } from '../storefront.fixtures';
 import type { CartView } from '../../src/features/customer/customer.types';
 
+const shown = (error: Parameters<typeof customerErrorText>[0]) => english(customerErrorText(error));
 const empty: CartView = {
   cartId: null, store: { ...STOREFRONT_STORE, storeSlug: 'qa-store-b', name: 'Store B' }, version: '0',
   currency: 'VND', updatedAt: null, items: [], subtotal: 0,
@@ -99,9 +101,9 @@ describe('F09/F10 API adapter', () => {
     await expect(api.addBundle('qa-store-b', '0', 'key')).rejects.toMatchObject({
       status: 409, code: 'BUNDLE_ADD_REJECTED', components,
     });
-    expect(customerErrorMessage({ status: 409, code: 'BUNDLE_ADD_REJECTED' })).toMatch(/No combo products could be added/);
-    expect(customerErrorMessage({ status: 404 })).toMatch(/could not be found/);
-    expect(customerErrorMessage({ status: 503 })).toMatch(/temporarily unavailable/);
+    expect(shown({ status: 409, code: 'BUNDLE_ADD_REJECTED' })).toMatch(/No combo products could be added/);
+    expect(shown({ status: 404 })).toMatch(/could not be found/);
+    expect(shown({ status: 503 })).toMatch(/temporarily unavailable/);
   });
 
   it('preserves zero and uses HALF_UP whole đồng formatting', () => {
@@ -145,7 +147,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'quantity', itemId: '11', quantity: 3 });
     expect(request.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'PATCH', 'GET']);
     expect(state.getSnapshot().cart?.version).toBe('4');
-    expect(state.getSnapshot().message).toMatch(/cart changed/);
+    expect(english(state.getSnapshot().notice!)).toMatch(/cart changed/);
   });
 
   it.each(['CART_QUANTITY_LIMIT', 'INSUFFICIENT_SELLABLE_STOCK'])('keeps the last quantity after %s', async code => {
@@ -155,7 +157,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'quantity', itemId: '11', quantity: 100 });
     expect(state.getSnapshot().cart?.items[0].quantity).toBe(2);
     expect(request).toHaveBeenCalledTimes(2);
-    expect(state.getSnapshot().message).toMatch(code === 'CART_QUANTITY_LIMIT' ? /99/ : /quantity is unavailable/);
+    expect(english(state.getSnapshot().notice!)).toMatch(code === 'CART_QUANTITY_LIMIT' ? /99/ : /quantity is unavailable/);
   });
 
   it('reports partial bundle results, then removes one ordinary line only', async () => {
@@ -178,7 +180,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'bundle', bundleKey: 'key' });
     expect(state.getSnapshot().cart).toEqual(cart);
     expect(state.getSnapshot().components).toEqual([components[1]]);
-    expect(state.getSnapshot().message).toMatch(/No combo products could be added/);
+    expect(english(state.getSnapshot().notice!)).toMatch(/No combo products could be added/);
   });
 
   it('blocks double clicks and ignores responses after the Store/session scope ends', async () => {
@@ -202,7 +204,7 @@ describe('server-backed cart state', () => {
     await state.mutate({ kind: 'remove', itemId: '11' });
     expect(request.mock.calls.map(([, init]) => init?.method ?? 'GET')).toEqual(['GET', 'DELETE', 'GET']);
     expect(state.getSnapshot().cart?.version).toBe('1');
-    expect(state.getSnapshot().message).toMatch(/could not be confirmed/);
+    expect(english(state.getSnapshot().notice!)).toMatch(/could not be confirmed/);
   });
 });
 

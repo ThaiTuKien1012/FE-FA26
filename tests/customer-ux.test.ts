@@ -25,7 +25,7 @@ test('only a safe internal combo return is accepted', () => {
 const cartMarkup = (signInRequired: boolean) => renderToStaticMarkup(createElement(CustomerCartContents, {
   onLogin: () => {}, compact: true,
   state: { cart: { store: { storeSlug: 'green-market' }, items: [], subtotal: 0 }, pending: false, needsReload: signInRequired, signInRequired,
-    message: '', components: undefined, count: 0, blocked: signInRequired, load: async () => {}, mutate: async () => undefined } as never,
+    components: undefined, count: 0, blocked: signInRequired, load: async () => {}, mutate: async () => undefined } as never,
 }));
 
 test('a signed-out cart asks to sign in and is not called empty', () => {
