@@ -59,6 +59,9 @@ async function fixture({ requestId, request }) {
   else if (path === '/api/auth/me') data = { userId: 1, storeId: state.role === 'STORE_ADMIN' ? 2 : null, name: 'Fixture Staff', email: 'staff@example.invalid', status: 'ACTIVE', roleCode: state.role, emailVerified: true };
   else if (path === '/api/storefront/stores') data = state.role === 'END_CUSTOMER'
     ? [{ storeSlug: 'qa-shop', name: 'Fixture Shop', iconUrl: null, bannerUrl: null }] : [];
+  // The customer header also shows the number of products in the cart.
+  else if (path === '/api/storefront/qa-shop/cart') data = { store: { storeSlug: 'qa-shop', name: 'Fixture Shop', iconUrl: null, bannerUrl: null },
+    cartId: null, currency: 'VND', version: 0, totalQuantity: 0, items: [], subtotal: 0, savings: 0 };
   else if (path === '/api/storefront/qa-shop/products') data = { items: [], page: 0, pageSize: 20, totalElements: 0 };
   else if (path === '/api/storefront/qa-shop/home') data = {
     store: { storeSlug: 'qa-shop', name: 'Fixture Shop', iconUrl: null, bannerUrl: null },
