@@ -97,7 +97,10 @@ try {
       await guest.goto(`${origin}/storefront?store=${slug}&bundle=${combo}`, { waitUntil: 'networkidle' });
       expectPrice(await read(guest.locator('.customer-combo-info [data-combo-price]')), combo, 'detail', t.detail);
       const price = guest.locator('.customer-combo-info [data-combo-price] span + strong');
-      if (await price.count()) assert(await price.evaluate(el => el.getBoundingClientRect().height < 1.9 * parseFloat(getComputedStyle(el).fontSize)), `price of combo ${combo} on one line`);
+      if (await price.count()) {
+        assert(await price.evaluate(el => el.getBoundingClientRect().height < 1.9 * parseFloat(getComputedStyle(el).fontSize)), `price of combo ${combo} on one line`);
+        assert(await price.evaluate(el => el.scrollWidth <= el.clientWidth + 1 || getComputedStyle(el).display === 'inline'), `price of combo ${combo} inside its card`);
+      }
       for (const other of await cards(guest.locator('.customer-combo-more'), 'more combos')) inDetail.add(other);
       assert.equal(await guest.evaluate(() => document.documentElement.scrollWidth), width);
       if (pictures && ['2', '3', '5'].includes(combo)) await guest.locator('.customer-combo-info').screenshot({ path: `${pictures}/combo-${combo}-${language}-${width}.png` });
