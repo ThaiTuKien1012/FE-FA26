@@ -39,6 +39,7 @@
 .customer-combo-card-sum .customer-card-was{justify-content:flex-end}
 .customer-combo-card-total{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:4px 10px;margin:0;color:#426053;font-size:14px}
 .customer-combo-card-total strong{color:#06494d;font-size:20px;white-space:nowrap}
+.customer-combo-card-total span + strong{margin-left:auto}
 .customer-combo-card-actions{display:grid;gap:6px;padding-top:10px}
 .customer-combo-card .customer-reco-feedback{margin:8px 0 0}
 .customer-reco-primary{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:0 16px;border:0;border-radius:10px;background:#bdf078;color:#06494d;font-size:14px;font-weight:700}
