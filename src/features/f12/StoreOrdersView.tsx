@@ -118,7 +118,15 @@ function LoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
 
 type Follow = (event: MouseEvent<HTMLAnchorElement>) => void;
 
-function StoreOrderList({ page, status, follow }: { page: number; status?: StoreOrderStatus; follow: Follow }) {
+const statusFilters = [undefined, ...storeOrderStatuses].map(status => ({
+  status,
+  path: storeOrdersPath(0, null, status),
+  label: status === 'PENDING_PAYMENT' ? 'Pending payment' : status ? fulfillment[status].label : 'All orders',
+}));
+
+function StoreOrderList({ page, status, follow, navigate }: {
+  page: number; status?: StoreOrderStatus; follow: Follow; navigate: (path: string) => void;
+}) {
   const resource = useOrderResource(useCallback(async (signal: AbortSignal) => {
     const rows = await storeOrdersApi.list(page, storeOrderPageSize, signal, status);
     const hasNext = rows.length === storeOrderPageSize
@@ -136,12 +144,13 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
         className={`inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#e1e2db] bg-white text-[#1e3a2f] hover:bg-[#f2f6f1] disabled:opacity-40 ${focus}`}
         disabled={resource.loading} onClick={resource.reload}><RefreshCw aria-hidden="true" className="size-4"/></button>
     </header>
-    <nav aria-label="Filter orders by status" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl border border-[#e1e2db] bg-white p-1.5 shadow-sm sm:grid-cols-4 lg:grid-cols-8">
-      {[undefined, ...storeOrderStatuses].map(option => <a key={option ?? 'all'} href={storeOrdersPath(0, null, option)}
-        onClick={follow} aria-current={status === option ? 'page' : undefined}
-        className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2.5 text-center text-sm font-semibold text-[#6d7974] hover:bg-[#faf8f5] aria-[current=page]:bg-[#1e3a2f] aria-[current=page]:text-white ${focus}`}>
-        {option ? fulfillment[option].label : 'All orders'}
-      </a>)}
+    <nav aria-label="Filter orders by status" className="f12-status-filters">
+      <select aria-label="Order status" value={storeOrdersPath(0, null, status)}
+        onChange={event => navigate(event.currentTarget.value)}>
+        {statusFilters.map(filter => <option key={filter.path} value={filter.path}>{filter.label}</option>)}
+      </select>
+      {statusFilters.map(filter => <a key={filter.path} href={filter.path} onClick={follow}
+        aria-current={filter.status === status ? 'page' : undefined}>{filter.label}</a>)}
     </nav>
     <section className="min-w-0 space-y-3" aria-label="Store order list" aria-busy={resource.loading}>
       {resource.loading && <p className="rounded-xl border border-[#e1e2db] bg-white p-4 text-sm text-[#6d7974] shadow-sm sm:p-5" role="status">Loading Store orders...</p>}
@@ -393,18 +402,33 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
 
 export function StoreOrdersView({ role }: { role: SystemRole }) {
   const [{ page, orderId, status }, setLocation] = useState(() => storeOrdersLocation(window.location.search));
+  const filterFocus = useRef<'select' | 'a[aria-current="page"]' | null>(null);
+  useEffect(() => {
+    if (filterFocus.current) {
+      document.querySelector<HTMLElement>(`.f12-status-filters ${filterFocus.current}`)?.focus({ preventScroll: true });
+      filterFocus.current = null;
+    }
+  }, [page, status]);
   useEffect(() => {
     const onPopState = () => setLocation(storeOrdersLocation(window.location.search));
     window.addEventListener('popstate', onPopState);
     return () => window.removeEventListener('popstate', onPopState);
   }, []);
-  const follow: Follow = event => {
-    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
-    event.preventDefault();
-    const { pathname, search } = new URL(event.currentTarget.href);
+  const navigate = (path: string) => {
+    const { pathname, search } = new URL(path, window.location.href);
+    // Changing the filter remounts the list to reset its resource state.
+    const focused = document.activeElement;
+    if (search !== window.location.search && focused?.closest('.f12-status-filters')) {
+      filterFocus.current = focused.tagName === 'SELECT' ? 'select' : 'a[aria-current="page"]';
+    }
     window.history.pushState({ screen: 'store-orders' }, '', pathname + search);
     setLocation(storeOrdersLocation(search));
     window.scrollTo(0, 0);
+  };
+  const follow: Follow = event => {
+    if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    navigate(event.currentTarget.href);
   };
   return <div className="f02-wide-table-view min-w-0 space-y-4 text-[#191c1b]">
     {orderId
@@ -413,6 +437,6 @@ export function StoreOrdersView({ role }: { role: SystemRole }) {
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0"/>Store Orders
         </a>
         <StoreOrderDetail key={orderId} orderId={orderId} role={role} /></>
-      : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} />}
+      : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} navigate={navigate} />}
   </div>;
 }

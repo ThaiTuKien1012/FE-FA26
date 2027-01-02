@@ -1,3 +1,65 @@
+.f12-status-filters {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 6px;
+  padding: 5px;
+  border: 1px solid #e1e2db;
+  border-radius: 12px;
+  background: white;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+
+.f12-status-filters a {
+  display: grid;
+  min-height: 42px;
+  place-items: center;
+  padding: 8px 2px;
+  border-bottom: 3px solid transparent;
+  color: #56625d;
+  text-align: center;
+  overflow-wrap: anywhere;
+}
+
+.f12-status-filters a:hover {
+  background: #edf5f0;
+}
+
+.f12-status-filters a[aria-current="page"] {
+  border-color: #356b54;
+  background: #f2f7f3;
+  color: #28543f;
+}
+
+.f12-status-filters :focus-visible {
+  outline: 2px solid #356b54;
+  outline-offset: 2px;
+}
+
+.f12-status-filters select {
+  display: none;
+}
+
+@media (width < 64rem) {
+  .f12-status-filters {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .f12-status-filters a {
+    display: none;
+  }
+
+  .f12-status-filters select {
+    display: block;
+    width: 100%;
+    min-height: 44px;
+    padding-inline: 12px;
+    border-radius: 8px;
+    background-color: #f2f7f3;
+    color: #28543f;
+  }
+}
+
 main:has(.f12-order-list) {
   background-color: #f9f8f5;
 }
