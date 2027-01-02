@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { ArrowLeft, Check, ChevronRight, Clock, ClockAlert, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Clock, ClockAlert, RefreshCw, Search } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
+import { customerOrderId } from '../customer/customerRoutes';
 import { F02TableEmpty } from '../store/components/F02Table';
 import { returnToListIfMissing } from '../notifications/notificationNavigation';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
@@ -148,6 +149,9 @@ const statusFilters = [undefined, ...storeOrderStatuses].map(status => ({
 function StoreOrderList({ page, status, follow, navigate }: {
   page: number; status?: StoreOrderStatus; follow: Follow; navigate: (path: string) => void;
 }) {
+  const [invalidId, setInvalidId] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const errorId = useId();
   const resource = useOrderResource(useCallback(async (signal: AbortSignal) => {
     const rows = await storeOrdersApi.list(page, storeOrderPageSize, signal, status);
     const hasNext = rows.length === storeOrderPageSize
@@ -174,10 +178,31 @@ function StoreOrderList({ page, status, follow, navigate }: {
         aria-current={filter.status === status ? 'page' : undefined}>{filter.label}</a>)}
     </nav>
     <section className="min-w-0 space-y-3" aria-label="Store order list" aria-busy={resource.loading}>
-      {resource.loading && <p className="rounded-xl border border-[#e1e2db] bg-white p-4 text-sm text-[#6d7974] shadow-sm sm:p-5" role="status">Loading Store orders...</p>}
-      {!!resource.error && <LoadFailure error={resource.error} retry={resource.reload} />}
-      {resource.data && <>
-        <div className="f02-table-scroll" role="region" aria-label="Store orders table" tabIndex={0}>
+      <div className="f12-orders-card">
+        <form role="search" aria-label="Find order by ID" className="p-4" onSubmit={event => {
+          event.preventDefault();
+          const id = customerOrderId(inputRef.current?.value.trim().replace(/^#/, '') ?? null);
+          if (id) navigate(storeOrdersPath(page, id, status));
+          else {
+            setInvalidId(true);
+            inputRef.current?.focus();
+          }
+        }}>
+          <div className="flex flex-wrap items-center gap-2">
+            <label className="relative w-[260px] max-w-full">
+              <span className="sr-only">Order ID</span>
+              <Search aria-hidden="true" className="pointer-events-none absolute top-3 left-3 size-4 text-[#626e68]"/>
+              <input ref={inputRef} type="text" placeholder="Enter order ID" aria-invalid={invalidId}
+                aria-describedby={invalidId ? errorId : undefined} onChange={() => setInvalidId(false)}
+                className={`h-10 w-full rounded-[9px] border border-[#e1e2db] pr-3 pl-9 text-sm aria-invalid:border-red-700 ${focus}`}/>
+            </label>
+            <button type="submit" className={`h-10 rounded-[9px] bg-[#356b54] px-4 text-sm font-semibold text-white hover:bg-[#28543f] ${focus}`}>Find order</button>
+          </div>
+          {invalidId && <p id={errorId} role="alert" className="mt-2 text-sm text-red-800">Enter a valid order ID.</p>}
+        </form>
+        {resource.loading && <p className="p-4 text-sm text-[#6d7974]" role="status">Loading Store orders...</p>}
+        {!!resource.error && <div className="p-4"><LoadFailure error={resource.error} retry={resource.reload} /></div>}
+        {resource.data && <div className="f02-table-scroll" role="region" aria-label="Store orders table" tabIndex={0}>
           <table role="table" aria-label="Store orders" className="f02-data-table f12-orders-table">
             <colgroup><col className="w-[16%]"/><col className="w-[20%]"/><col className="w-[16%]"/><col className="w-[17%]"/><col className="w-[15%]"/><col className="w-[16%]"/></colgroup>
             <thead className="sr-only lg:not-sr-only lg:table-header-group"><tr>
@@ -198,7 +223,9 @@ function StoreOrderList({ page, status, follow, navigate }: {
               <F02TableEmpty columns={6} message={emptyMessage} />
             </tbody>
           </table>
-        </div>
+        </div>}
+      </div>
+      {resource.data &&
         <div className="f02-pagination f12-orders-pagination">
           {rows.length > 0 && <span className="f02-page-range">Showing {page * storeOrderPageSize + 1}–{page * storeOrderPageSize + rows.length} orders</span>}
           <nav aria-label="Store orders pages">
@@ -208,8 +235,7 @@ function StoreOrderList({ page, status, follow, navigate }: {
             {resource.data.hasNext ? <a className="f02-page-step" href={storeOrdersPath(page + 1, null, status)} onClick={follow}>Next page</a>
               : <button type="button" className="f02-page-step" disabled>Next page</button>}
           </nav>
-        </div>
-      </>}
+        </div>}
     </section>
   </div>;
 }

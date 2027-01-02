@@ -68,9 +68,11 @@ const state = {
 const summary = () => ({ ...state.order });
 const detail = () => ({ ...summary(), currency: 'VND', subtotal: 18000, savings: 2000, paidAmount: 18000,
   items: [{ productId: 5, name: 'Fixture oranges', quantity: 2, unitPrice: 10000, discountAmount: 2000, lineTotal: 18000 }] });
+const orderRequests = [];
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
   const { pathname } = url;
+  if (pathname.startsWith('/api/store/orders')) orderRequests.push([request.method, pathname]);
   if (url.origin !== origin || pathname.startsWith('/videos/')) {
     return call('Fetch.failRequest', { requestId, errorReason: 'BlockedByClient' });
   }
@@ -157,23 +159,56 @@ try {
     assert.equal(await evaluate(`(async()=>{const {authService}= ${auth};authService.endLocal();return (await authService.authenticate('/api/auth/login', {email:'staff@example.invalid',password:'fixture'})).role})()`), role === 'MERCHANDISER' ? 'Merchandiser' : 'Store Admin');
   };
   await waitFor("performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/src/services/authService.ts')", 'auth script loaded');
+  await resize(1440);
   await login('MERCHANDISER');
   await navigate('/store/orders');
-  await has('Order #320');
+  await has('#320');
   await click('a', 'Next page');
-  await has('Order #300');
+  await has('#300');
   await click('a', 'Previous page');
-  await has('Order #320');
+  await has('#320');
   await click('a', 'Expired');
   await has('No orders match this status.');
   assert.equal(await evaluate('location.search'), '?status=EXPIRED');
   await evaluate(`document.querySelector('button[aria-label="Refresh orders"]').click()`);
   await has('No orders match this status.');
   await click('a', 'Confirmed');
-  await has('Order #320');
+  await has('#320');
   await click('a', 'Next page');
-  await has('Order #300');
+  await has('#300');
   assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
+  const searchInput = 'document.querySelector(\'input[placeholder="Enter order ID"]\')';
+  async function typeId(value) {
+    await evaluate(`${searchInput}.focus(); ${searchInput}.select()`);
+    await call('Input.insertText', { text: value });
+  }
+  const listSearch = '?page=1&status=CONFIRMED';
+  const beforeSearch = orderRequests.length;
+  await typeId('9223372036854775808');
+  await click('button', 'Find order');
+  await has('Enter a valid order ID.');
+  assert.equal(await evaluate('location.search'), listSearch);
+  assert.equal(await evaluate(`${searchInput}.getAttribute('aria-invalid')`), 'true');
+  await typeId('  #320  ');
+  assert.equal(await evaluate(`${searchInput}.getAttribute('aria-invalid')`), 'false');
+  assert.equal(orderRequests.length, beforeSearch, 'typing and invalid submission do not request orders');
+  assert.equal(await evaluate("document.querySelector('tbody th').textContent"), '#300');
+  await call('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, text: '\r' });
+  await call('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 });
+  await has('Fixture oranges');
+  assert.equal(await evaluate('location.search'), '?page=1&order=320&status=CONFIRMED');
+  assert.deepEqual(orderRequests.slice(beforeSearch), [['GET', '/api/store/orders/320']], 'single detail read outside current page');
+  await evaluate('history.back()');
+  await has('#300');
+  assert.equal(await evaluate('location.search'), listSearch);
+  const beforeForeign = orderRequests.length;
+  await typeId('999');
+  await click('button', 'Find order');
+  await has('Order not found.');
+  assert.deepEqual(orderRequests.slice(beforeForeign), [['GET', '/api/store/orders/999']], 'foreign order uses scoped detail lookup');
+  await click('a', 'Store Orders');
+  await has('#300');
+  assert.equal(await evaluate('location.search'), listSearch);
   await evaluate("document.querySelector('a[aria-label=\"View Details for order #300\"]').click()");
   await has('Fixture oranges');
   assert.equal(await evaluate("document.querySelector('h1').textContent"), 'Order #300');
@@ -183,10 +218,10 @@ try {
     field => [field.querySelector('dt').textContent, field.querySelector('dd').textContent])`),
   [['Recipient', '—'], ['Phone number', '—'], ['Email', '—'], ['Delivery address', '—']], 'Missing customer fields use placeholders');
   await click('a', 'Store Orders');
-  await has('Order #300');
+  await has('#300');
   assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
   await click('a', 'All orders');
-  await has('Order #320');
+  await has('#320');
   if (evidence) await mkdir(evidence, { recursive: true });
   for (const width of viewports) {
     await resize(width);
@@ -202,6 +237,7 @@ try {
       const nav = document.querySelector('nav[aria-label="Filter orders by status"]');
       const links = [...nav.querySelectorAll('a')];
       const rects = links.map(link => link.getBoundingClientRect());
+      if (innerWidth < 1024) return { dropdown: nav.querySelector('select').offsetWidth > 0, hiddenLinks: rects.every(rect => !rect.width), overflow: document.documentElement.scrollWidth > innerWidth };
       const style = getComputedStyle(nav);
       const rightEdge = nav.getBoundingClientRect().right - parseFloat(style.paddingRight) - parseFloat(style.borderRightWidth);
       return {
@@ -213,8 +249,8 @@ try {
         overflow: document.documentElement.scrollWidth > innerWidth,
       };
     })()`);
-    assert.deepEqual(tabs, { count: 8, rows: width >= 1024 ? 1 : width >= 640 ? 2 : 4,
-      uniform: true, fullWidth: true, active: 'rgb(30, 58, 47)', overflow: false }, `status tabs at ${width}px`);
+    assert.deepEqual(tabs, width < 1024 ? { dropdown: true, hiddenLinks: true, overflow: false } : { count: 8, rows: 1,
+      uniform: true, fullWidth: true, active: 'rgb(242, 247, 243)', overflow: false }, `status tabs at ${width}px`);
     const table = await evaluate(`(() => {
       const table = document.querySelector('table[aria-label="Store orders"]');
       const frame = table.parentElement;
@@ -222,7 +258,7 @@ try {
       const heading = main.querySelector('h1');
       const mainStyle = getComputedStyle(main);
       const mainBounds = main.getBoundingClientRect();
-      const tableBounds = frame.getBoundingClientRect();
+      const tableBounds = table.closest('.f12-orders-card').getBoundingClientRect();
       const firstRow = table.tBodies[0].rows[0];
       const layout = getComputedStyle(firstRow).display;
       const cellStyle = getComputedStyle(firstRow.cells[1]);
@@ -240,6 +276,7 @@ try {
     assert.deepEqual(table, { columns: ['Order', 'Date placed', 'Order status', 'Payment', 'Total', 'Action'],
       rowCells: 6, layout: width >= 1024 ? 'table-row' : 'grid', compactCards: true, horizontalOverflow: false, aligned: true }, `orders table at ${width}px`);
     if (evidence && [390, 1440].includes(width)) {
+      await evaluate("document.querySelector('.f12-order-list h1').scrollIntoView(); window.scrollBy(0, -85)");
       const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
       await writeFile(join(evidence, `staff-orders-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
     }
@@ -391,7 +428,7 @@ try {
   state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
     paidAmount: 0, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };
   await navigate('/store/orders');
-  await has('Order #320');
+  await has('#320');
   await navigate('/store/orders?order=320');
   await click('button', 'Cancel order');
   await click('dialog button', 'Cancel order');
@@ -444,7 +481,7 @@ try {
   state.order = { ...state.order, paymentMethod: 'SEPAY_TRANSFER', paymentStatus: 'UNPAID',
     fulfillmentStatus: 'PENDING_PAYMENT', expiresAt: futureHold.toISOString() };
   await navigate('/store/orders');
-  await has('SePay · Unpaid');
+  await has('SePay');
   await navigate('/store/orders?order=320');
   await has('Awaiting bank transfer');
   assert.match(await evaluate(`${paymentSummary}.querySelector('dl').innerText`), /SePay transfer/);

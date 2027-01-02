@@ -64,8 +64,18 @@ main:has(.f12-order-list) {
   background-color: #f9f8f5;
 }
 
-.f12-order-list .f02-table-scroll {
-  border-color: #e1e2db;
+.f12-orders-card {
+  border: 1px solid #e1e2db;
+  border-radius: 12px;
+  background: white;
+  box-shadow: 0 1px 2px #191c1b0d;
+}
+
+.f12-orders-card .f02-table-scroll {
+  border: 0;
+  border-top: 1px solid #e1e2db;
+  border-radius: 0 0 12px 12px;
+  box-shadow: none;
 }
 
 .f12-orders-table {
@@ -130,6 +140,7 @@ main:has(.f12-order-list) {
 
 @media (width < 64rem) {
   .f12-order-list .f02-table-scroll:has(tr:not(.f02-table-empty) > th[scope="row"]) {
+    padding: 0 12px 12px;
     border: 0;
     background: transparent;
     box-shadow: none;
