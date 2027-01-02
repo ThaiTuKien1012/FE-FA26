@@ -1,3 +1,4 @@
+import { kilometres } from '../customer/delivery';
 import { PickupDetails } from '../customer/components/PickupContactFields';
 import { StoreImage } from '../customer/components/CustomerMedia';
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
@@ -418,7 +419,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           : <><PickupDetails delivery={order.method==='DELIVERY'} contact={order.contact} />
             {order.deliveryAddress && <div className="mt-3 wrap-anywhere">
               <h4 className="font-semibold">Delivery address</h4>
-              <p>{order.deliveryAddress} · {order.distanceKm} km</p>
+              <p>{order.deliveryAddress} · {kilometres(order.distanceKm,'en')}</p>
               <a className="underline" target="_blank" rel="noreferrer"
                 href={'https://www.google.com/maps/search/?api=1&query='+encodeURIComponent(order.deliveryAddress)}>Open in Google Maps</a>
             </div>}</>}

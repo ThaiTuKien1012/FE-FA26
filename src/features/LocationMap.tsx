@@ -1,16 +1,18 @@
 import {useEffect, useRef, useState} from 'react';
-import {maps, type Maps} from './maps';
+import {canRetryMaps, maps, onMapsRefused, type Maps} from './maps';
 import type {Point} from './customer/delivery';
 
-export function LocationMap({point, onPick, unavailable, title, locked=false}: {
-  point?:Point; onPick:(p:Point)=>void; unavailable:string; title:string; locked?:boolean;
+export function LocationMap({point, onPick, unavailable, retry, title, locked=false}: {
+  point?:Point; onPick:(p:Point)=>void; unavailable:string; retry:string; title:string; locked?:boolean;
 }) {
   const node = useRef<HTMLDivElement>(null);
   const callback = useRef(onPick);
   const [failed,setFailed] = useState(false);
+  const [attempt,setAttempt] = useState(0);
   const [api,setApi] = useState<Maps>();
   const instance = useRef<InstanceType<Maps['Map']> | null>(null);
   useEffect(() => {callback.current = onPick;},[onPick]);
+  useEffect(() => onMapsRefused(() => setFailed(true)),[]);
   useEffect(() => {
     let live = true;
     maps().then(m => {
@@ -19,7 +21,7 @@ export function LocationMap({point, onPick, unavailable, title, locked=false}: {
       setApi(m);
     }).catch(()=>{if (live) setFailed(true);});
     return () => {live=false;instance.current=null;};
-  },[]);
+  },[attempt]);
   const lat=point?.lat, lng=point?.lng;
   useEffect(()=>{
     const map = instance.current;
@@ -34,5 +36,10 @@ export function LocationMap({point, onPick, unavailable, title, locked=false}: {
     });
     return ()=>{if(select) select.remove();drag?.remove();if(pin)pin.map=null;};
   },[api,lat,lng,title,locked]);
-  return failed ? <p role="status">{unavailable}</p> : <div aria-label={title} className="h-56 w-full rounded-xl" ref={node}/>;
+  if (failed) return <div role="status" className="grid justify-items-start gap-1">
+    <p>{unavailable}</p>
+    {canRetryMaps() && <button type="button" className="min-h-11 font-semibold underline"
+      onClick={()=>{setApi(undefined);setFailed(false);setAttempt(attempt+1);}}>{retry}</button>}
+  </div>;
+  return <div aria-label={title} className="h-56 w-full rounded-xl" ref={node}/>;
 }

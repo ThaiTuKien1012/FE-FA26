@@ -1,5 +1,5 @@
 import {DeliveryFields} from './DeliveryFields';
-import {destination,type Address} from '../delivery';
+import {destination,kilometres,type Address} from '../delivery';
 import { useTranslate } from '../../../i18n/LanguageProvider';
 import type { Text } from '../../../i18n/translate';
 import { PickupContactFields, contactErrors, serverContactErrors, type ContactErrors } from './PickupContactFields';
@@ -238,7 +238,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
             <CustomerAmountRows subtotal={quote.subtotal} savings={quote.savings} />
             {delivery && priced && <div role="status" className="break-words">
               <p>{quote.deliveryAddress}</p>
-              <p>{t('delivery.fee')} · {quote.distanceKm} km · {money(quote.shippingFee ?? 0)}</p>
+              <p>{t('delivery.fee')} · {kilometres(quote.distanceKm,t.language)} · {money(quote.shippingFee ?? 0)}</p>
             </div>}
             {priced && <div className="customer-checkout-grand-total"><span>{t('common.orderTotal')}</span><strong>{money(quote.totalAmount)}</strong></div>}
           </section>

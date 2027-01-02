@@ -1,4 +1,5 @@
 import { useTranslate } from '../../../i18n/LanguageProvider';
+import { kilometres } from '../delivery';
 import type { PlainKey } from '../../../i18n/translate';
 import { PickupLocationView } from './PickupLocationView';
 import { IndustryIcon, ItemPicture, StoreImage } from './CustomerMedia';
@@ -369,7 +370,7 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
       {delivery ? <section className="my-3 grid gap-1 wrap-anywhere">
         <h3 className="font-semibold">{t('delivery.address')}</h3>
         <p>{order.deliveryAddress}</p>
-        <p>{t('delivery.fee')} · {order.distanceKm} km · {money(order.shippingFee ?? 0)}</p>
+        <p>{t('delivery.fee')} · {kilometres(order.distanceKm,t.language)} · {money(order.shippingFee ?? 0)}</p>
         {order.pickup?.phone && <a className="underline" href={'tel:'+order.pickup.phone.replace(/[^+0-9]/g,'')}>{order.pickup.phone}</a>}
       </section> : <PickupLocationView pickup={order.pickup} />}
       {step >= 0 && <ol className="order-progress" style={{ gridTemplateColumns: `repeat(${steps.length},minmax(0,1fr))` }} aria-label={t('order.progress')}>

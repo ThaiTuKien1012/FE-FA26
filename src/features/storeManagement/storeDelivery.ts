@@ -5,9 +5,12 @@ export type DeliveryDraft = {
   street: string;
   latitude: string;
   longitude: string;
+  /** The address of a new pin is still being looked up. Never sent. */
+  resolving?: boolean;
 };
 
-export function deliveryInput(draft: DeliveryDraft) {
+export function deliveryInput({resolving, ...draft}: DeliveryDraft) {
+  if (resolving) return null;
   const coordinate = (text: string) => text.trim() ? Number(text) : null;
   const latitude = coordinate(draft.latitude);
   const longitude = coordinate(draft.longitude);

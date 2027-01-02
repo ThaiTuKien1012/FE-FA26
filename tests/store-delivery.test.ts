@@ -9,3 +9,9 @@ test('store delivery requires a complete location, including a zero coordinate',
     assert.equal(deliveryInput({...original,...change}), null);
   assert.equal(deliveryInput({...original,enabled:false,latitude:'',longitude:''})?.enabled,false);
 });
+
+test('store delivery waits for the address of a new pin and never sends that state', () => {
+  const draft = { enabled: true, provinceCode: '01', wardCode: '00004', street: 'Demo', latitude: '21', longitude: '105' };
+  assert.equal(deliveryInput({...draft, resolving: true}), null);
+  assert.deepEqual(Object.keys(deliveryInput({...draft, resolving: false})!).sort(), Object.keys(draft).sort());
+});

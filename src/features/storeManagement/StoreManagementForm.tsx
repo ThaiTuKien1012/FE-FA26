@@ -81,7 +81,7 @@ export function StoreManagementForm({store,identity,busy,serverError,onSubmit,on
    {serverError&&!duplicate&&<ErrorNotice message={serverError}/>}
   </div>
   <footer className={'flex shrink-0 flex-wrap items-center justify-end gap-3 border-t border-[#E7EADF] bg-[#FAFCF7] '+(dialog?'px-5 py-4 sm:px-6':'rounded-b-xl px-4 py-3')}>
-   <div className="flex w-full items-center justify-end gap-3 sm:w-auto"><button type="button" className={secondary} disabled={busy} onClick={onCancel}>Cancel</button><button type="submit" className={primary} disabled={busy||blocked||(creating&&requiredInvalid)||(!creating&&!dirty)}>{busy?'Saving...':creating?'Create Store':'Save changes'}</button></div>
+   <div className="flex w-full items-center justify-end gap-3 sm:w-auto"><button type="button" className={secondary} disabled={busy} onClick={onCancel}>Cancel</button><button type="submit" className={primary} disabled={busy||blocked||location.resolving||(creating&&requiredInvalid)||(!creating&&!dirty)}>{busy?'Saving...':creating?'Create Store':'Save changes'}</button></div>
   </footer>
  </form>;
 }
