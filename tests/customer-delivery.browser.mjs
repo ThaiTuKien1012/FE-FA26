@@ -294,6 +294,12 @@ try {
     assert.ok(!await evaluate(`!!document.querySelector('.customer-checkout-grand-total')`)); const before = quotes.length; await click(t('delivery.calculate')); await until(shows('90 Đường Thử, Phường Ngọc Hà')); assert.equal(quotes.length, before + 1);
     await evaluate(`document.querySelectorAll('[name=fulfillment]')[0].click()`); await click(t('checkout.refreshPrice')); await until(`!!${button(t('checkout.place'))}`); assert.equal(quotes.at(-1), null, 'pickup sends no address');
   });
+  await check('a new price keeps the chosen payment method', async () => {
+    const chosen = `[...document.querySelectorAll('[name=checkout-payment-method]')].findIndex(e => e.checked)`;
+    await open(); await deliver(); await suggestions('thu'); await evaluate(`document.querySelectorAll('[role=option]')[1].click()`); await filled(HN, ...far);
+    assert.equal(await evaluate(chosen), 0); await evaluate(`document.querySelectorAll('[name=checkout-payment-method]')[1].click()`);
+    await click(t('delivery.calculate')); await until(shows('6.7 km')); assert.equal(await evaluate(chosen), 1, 'bank transfer is still chosen');
+  });
   await check('after one failed load the customer tries again without a reload', async () => {
     googleAnswers = false; await open(); await deliver(); await until(shows(t('delivery.maps'))); await evaluate('window.__same = 1');
     googleAnswers = true; await click(t('common.tryAgain')); await pinned(); assert.equal(await evaluate('window.__same'), 1); assert.ok(!await evaluate(shows(t('delivery.maps'))));

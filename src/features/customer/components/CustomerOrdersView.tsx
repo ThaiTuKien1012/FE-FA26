@@ -371,7 +371,7 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
         <h3 className="font-semibold">{t('delivery.address')}</h3>
         <p>{order.deliveryAddress}</p>
         <p>{t('delivery.fee')} · {kilometres(order.distanceKm,t.language)} · {money(order.shippingFee ?? 0)}</p>
-        {order.pickup?.phone && <a className="underline" href={'tel:'+order.pickup.phone.replace(/[^+0-9]/g,'')}>{order.pickup.phone}</a>}
+        {order.pickup?.phone && <p>{t('delivery.storePhone')} · <a className="underline" href={'tel:'+order.pickup.phone.replace(/[^+0-9]/g,'')}>{order.pickup.phone}</a></p>}
       </section> : <PickupLocationView pickup={order.pickup} />}
       {step >= 0 && <ol className="order-progress" style={{ gridTemplateColumns: `repeat(${steps.length},minmax(0,1fr))` }} aria-label={t('order.progress')}>
         {steps.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}

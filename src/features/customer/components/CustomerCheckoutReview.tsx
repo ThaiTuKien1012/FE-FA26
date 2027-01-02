@@ -102,7 +102,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
       submission.current = null;
       setExplicitMethod(choices !== null);
       setMethods(choices ?? [pickup]);
-      setMethod(choices?.includes(pickup) ? pickup : choices?.[0] ?? pickup);
+      setMethod(previous => choices?.includes(previous) ? previous : choices?.includes(pickup) ? pickup : choices?.[0] ?? pickup);
       setExpired(isQuoteExpired(next.expiresAt));
       setQuoted(target ? address : undefined);
       if (!next.deliveryEnabled) setDelivery(false);

@@ -32,6 +32,7 @@ export const messages = {
   'delivery.street': ['Street and house number','Số nhà và tên đường'],
   'delivery.pickup': ['Pickup at store','Nhận tại cửa hàng'],
   'delivery.home': ['Home delivery','Giao tận nhà'],
+  'delivery.storePhone': ['Store phone','Số điện thoại cửa hàng'],
   'delivery.calculate': ['Check shipping fee','Tính phí giao hàng'],
   'delivery.fee': ['Shipping fee','Phí giao hàng'],
   'delivery.pay': ['Pay on delivery','Trả tiền khi nhận hàng'],
