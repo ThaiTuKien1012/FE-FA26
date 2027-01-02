@@ -12,8 +12,7 @@ import { canCancelOrder, nextOrderStatus, statusUpdate, storeOrderPageSize, stor
 import '../store/components/F02Table.css';
 import './StoreOrdersView.css';
 
-const panel = 'min-w-0 rounded-xl border border-[#e7e2d8] bg-white p-4 shadow-sm sm:p-5';
-const pageTitle = 'text-3xl font-semibold tracking-tight text-[#191c1b]';
+const panel = 'f12-detail-card';
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54]';
 const action = `inline-flex min-h-11 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white px-4 text-sm font-semibold text-[#1e3a2f] hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`;
 const primary = `min-h-11 rounded-lg bg-[#1e3a2f] px-4 text-sm font-semibold text-white hover:bg-[#356b54] disabled:opacity-40 ${focus}`;
@@ -78,11 +77,6 @@ const paymentLabels: Record<string, string> = {
   PARTIALLY_REFUNDED: 'Partially refunded',
   REFUNDED: 'Refunded',
 };
-
-function FulfillmentBadge({ status }: { status: string }) {
-  const item = fulfillment[status as StoreOrderStatus];
-  return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{item?.label ?? status.replaceAll('_', ' ')}</span>;
-}
 
 function ListStatusBadge({ status }: { status: string }) {
   const label = status === 'PENDING_PAYMENT' ? 'Pending payment'
@@ -250,7 +244,7 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
     ['Order total', amounts.toPay],
     ['Paid', order.paidAmount],
   ] as const;
-  return <div className="grid min-w-0 items-start gap-4 lg:grid-cols-[minmax(0,13fr)_minmax(0,7fr)]">
+  return <div className="grid min-w-0 items-start gap-[18px] lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
     <section className={panel}><h3 className="mb-2.5 text-lg font-semibold tracking-tight">Order Items</h3>
     <ul aria-label="Recorded order items" className="divide-y divide-[#e7e2d8] border-t border-[#e7e2d8]">
       {order.items.map(item => <li key={item.productId} className="grid gap-2 py-3 last:pb-0 xl:grid-cols-[minmax(8rem,1fr)_2fr] xl:items-center xl:gap-4">
@@ -394,7 +388,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
       setPending(false);
     }
   }
-  return <section className="space-y-4" aria-label="Store order detail">
+  return <section className="space-y-[18px]" aria-label="Store order detail">
     {feedback.error && !confirmation && <p role="alert" className="text-red-800">{feedback.error}</p>}
     {feedback.success && <p role="status" className="text-[#1e3a2f]">{feedback.success}</p>}
     {loading && !order && <p role="status">Loading order…</p>}
@@ -402,9 +396,9 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
     {order && <>
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
-          <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className={`${pageTitle} wrap-anywhere`}>Order #{order.orderId}</h1><FulfillmentBadge status={order.fulfillmentStatus}/></div>
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className="wrap-anywhere text-2xl font-semibold tracking-tight sm:text-3xl">Order #{order.orderId}</h1><ListStatusBadge status={order.fulfillmentStatus}/></div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums">
-            <time className="text-[#6d7974]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
+            <p className="text-[#626e68]">Placed on <time dateTime={order.createdAt}>{localDateTime(order.createdAt).replaceAll('/', '-').replace(' ', ' · ')}</time></p>
             {(newOrder || reservationExpired) && <p role="status" className={`flex items-center gap-1.5 font-medium ${reservationExpired ? 'text-red-700' : 'text-orange-800'}`}>
               {reservationExpired ? <><ClockAlert aria-hidden="true" className="size-4 shrink-0"/>Reservation expired</>
                 : <><Clock aria-hidden="true" className="size-4 shrink-0"/><span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span></>}
@@ -427,11 +421,13 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           </button>
         </div>
       </header>
-      <div className="space-y-3 rounded-xl border border-[#e7e2d8] bg-white px-3 py-2.5 shadow-sm sm:px-5 sm:py-3">
+      <section className={panel} aria-label="Order Progress">
+        <h2 className="mb-4 text-lg font-semibold tracking-tight">Order Progress</h2>
         <OrderProgress status={order.fulfillmentStatus}/>
-      </div>
+      </section>
       {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
+      <OrderAmounts order={order} />
       <section className={panel} aria-label="Customer Information">
         <h3 className="mb-2.5 text-lg font-semibold tracking-tight">Customer Information</h3>
         <dl className="grid grid-cols-3 gap-x-2 gap-y-3 sm:gap-x-5">
@@ -443,7 +439,6 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           </div>)}
         </dl>
       </section>
-      <OrderAmounts order={order} />
     </>}
   </section>;
 }
@@ -480,11 +475,11 @@ export function StoreOrdersView({ role }: { role: SystemRole }) {
   };
   return <div className="f02-wide-table-view min-w-0 space-y-4 text-[#191c1b]">
     {orderId
-      ? <><a href={storeOrdersPath(page, null, status)} onClick={follow} aria-label="Back to Store Orders"
+      ? <div className="f12-order-detail mx-auto max-w-7xl space-y-4"><a href={storeOrdersPath(page, null, status)} onClick={follow}
           className={`flex w-fit items-center gap-2 rounded text-sm font-medium text-[#356b54] hover:underline ${focus}`}>
-          <ArrowLeft aria-hidden="true" className="size-4 shrink-0"/>Store Orders
+          <ArrowLeft aria-hidden="true" className="size-4 shrink-0"/>Back to orders
         </a>
-        <StoreOrderDetail key={orderId} orderId={orderId} role={role} /></>
+        <StoreOrderDetail key={orderId} orderId={orderId} role={role} /></div>
       : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} navigate={navigate} />}
   </div>;
 }

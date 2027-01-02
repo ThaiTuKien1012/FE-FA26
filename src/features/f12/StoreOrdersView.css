@@ -60,8 +60,17 @@
   }
 }
 
-main:has(.f12-order-list) {
+main:has(.f12-order-list, .f12-order-detail) {
   background-color: #f9f8f5;
+}
+
+.f12-detail-card {
+  min-width: 0;
+  padding: 23px;
+  border: 1px solid #e1e2db;
+  border-radius: 13px;
+  background: white;
+  box-shadow: 0 1px 2px #191c1b0d;
 }
 
 .f12-orders-card {
