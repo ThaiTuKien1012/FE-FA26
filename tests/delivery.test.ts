@@ -51,3 +51,10 @@ test('an address that is still being looked up cannot be priced', () => {
   assert.equal(destination({...address, resolving: true}), undefined);
   assert.deepEqual(destination(address), {method: 'DELIVERY', street: '12 Demo', provinceCode: '01', wardCode: '00004', latitude: 21, longitude: 105});
 });
+
+test('an old district prevents automatic ward selection and preserves both names', async () => {
+  const {legacyDistrict} = await import('../src/features/customer/delivery');
+  const old = [{types: [], parts: [part('Phường An Phú','administrative_area_level_3'), part('Quận 2','administrative_area_level_2')]}];
+  assert.deepEqual(legacyDistrict(old), {ward: 'Phường An Phú', district: 'Quận 2'});
+  assert.equal(legacyDistrict([{types: [], parts: [part('Phường An Phú','administrative_area_level_3')]}]), undefined);
+});

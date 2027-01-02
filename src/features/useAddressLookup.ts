@@ -1,9 +1,9 @@
 import {useCallback, useEffect, useRef, useState} from 'react';
 import {addressesAt, addressOfPlace, type PlacePrediction} from './maps';
-import {addressOf, oneWard, type Address, type AddressResult, type Point} from './customer/delivery';
+import {addressOf, legacyDistrict, oneWard, type Address, type AddressResult, type Point} from './customer/delivery';
 import type {AddressUnit} from './useAddressDirectory';
 
-export type LookupMessage = 'delivery.wardHelp' | 'delivery.noAddress' | 'delivery.searchFailed' | 'delivery.denied';
+export type LookupMessage = {key: 'delivery.oldWard'; params: {ward: string; district: string}} | 'delivery.checkWard' | 'delivery.wardHelp' | 'delivery.noAddress' | 'delivery.searchFailed' | 'delivery.denied';
 
 /** Fills in the address of a position for the checkout and the Store profile. Any newer choice or edit makes an older answer void. */
 export function useAddressLookup({address, provinces, wards, locked=false, change, say}: {
@@ -31,6 +31,12 @@ export function useAddressLookup({address, provinces, wards, locked=false, chang
 
   const fill = useCallback((results: AddressResult[], point: Point) => {
     const {wards: names, ...found} = addressOf(results,latest.current.provinces);
+    const legacy = legacyDistrict(results);
+    if (legacy) {
+      latest.current.change({...found, wardCode: '', point});
+      latest.current.say({key: 'delivery.oldWard', params: legacy});
+      return;
+    }
     latest.current.change({...found, wardCode: '', point});
     if (found.provinceCode) setWanted({provinceCode: found.provinceCode, names, street: found.street});
     else latest.current.say('delivery.wardHelp');
@@ -40,7 +46,7 @@ export function useAddressLookup({address, provinces, wards, locked=false, chang
     if (!wanted || locked || !wards.length || wanted.provinceCode !== address.provinceCode) return;
     const wardCode = oneWard(wanted.names,wards);
     setWanted(undefined);
-    say(wardCode && wanted.street ? undefined : 'delivery.wardHelp');
+    say(wardCode && wanted.street ? 'delivery.checkWard' : 'delivery.wardHelp');
     change({...address,wardCode});
   },[address,change,locked,say,wanted,wards]);
 

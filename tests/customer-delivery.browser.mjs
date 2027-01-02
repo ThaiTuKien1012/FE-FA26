@@ -253,14 +253,14 @@ try {
   const HN = 'Thành phố Hà Nội', far = ['Phường Ngọc Hà', '88 Đường Thử'];
 
   await check('typing a new search keeps the chosen position', async () => {
-    await open(); await deliver(); await suggestions('pho'); await evaluate(`document.querySelectorAll('[role=option]')[0].click()`); await filled(HN, 'Phường Ba Đình', '12 Phố Mẫu');
+    await open(); await deliver(); await suggestions('pho'); await evaluate(`document.querySelectorAll('[role=option]')[0].click()`); await filled(HN, 'Phường Ba Đình', '12 Phố Mẫu'); await until(shows(t('delivery.checkWard')));
     await type(search, 'another street'); await sleep(500); await filled(HN, 'Phường Ba Đình', '12 Phố Mẫu');
     await press('Escape', 27); assert.ok(await evaluate(`!!document.querySelector('.customer-checkout-dialog[open]')`), 'Escape closes the list, not the checkout');
     assert.equal(await evaluate(`${price()}.disabled`), false);
   });
   await check('no clear ward is left empty and asked for', async () => {
     await open(); await deliver(); await suggestions('ngo cu'); await evaluate(`document.querySelectorAll('[role=option]')[2].click()`);
-    await filled(HN, '', '5 Ngõ Cũ'); await until(shows(t('delivery.wardHelp'))); assert.equal(await evaluate(`${price()}.disabled`), true);
+    await filled(HN, '', '5 Ngõ Cũ'); await until(shows('Phường Cống Vị, Ba Đình'));  assert.equal(await evaluate(`${price()}.disabled`), true);
     await pick('Ward', '00004'); await filled(HN, 'Phường Ba Đình', '5 Ngõ Cũ'); assert.equal(await evaluate(`${price()}.disabled`), false);
   });
   await check('another province removes the position', async () => {

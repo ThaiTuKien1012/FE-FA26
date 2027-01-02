@@ -23,6 +23,17 @@ export function oneWard(names: string[], list: AddressUnit[]) {
   return codes.length === 1 ? codes[0] : '';
 }
 
+/** A district in a Google result identifies an address that needs manual ward selection. */
+export function legacyDistrict(results: AddressResult[]) {
+  for (const result of results.filter(item => !item.types.includes('plus_code'))) {
+    const district = result.parts.find(part => part.types.includes('administrative_area_level_2'))?.longText;
+    if (district && !/^(phuong|xa|dac khu) /.test(plain(district))) {
+      const ward = result.parts.find(part => part.types.includes('administrative_area_level_3') || part.types.includes('sublocality_level_1'))?.longText ?? '';
+      return {ward, district};
+    }
+  }
+}
+
 /** The street is from the nearest result only, so that two places are never mixed into one address. */
 export function addressOf(results: AddressResult[], provinces: AddressUnit[]) {
   const places = results.filter(result => !result.types.includes('plus_code'));

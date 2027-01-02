@@ -72,7 +72,7 @@ export function DeliveryFields({address, change, locked}:{
     <LocationMap point={address.point} locked={locked} onPick={point=>void lookup.place(point)} title={t('delivery.pin')}
       unavailable={t('delivery.maps')} retry={t('common.tryAgain')}/>
     {(address.resolving || !address.point) && <p role="status">{t(address.resolving?'delivery.finding':'delivery.position')}</p>}
-    {message && <p role="alert">{t(message)}</p>}
+    {message && <p role="alert">{t.of(message)}</p>}
     {failed && <div role="alert"><p>{t('delivery.directory')}</p>
       <button type="button" className="min-h-11 font-semibold underline" onClick={retry}>{t('common.tryAgain')}</button></div>}
     <label>{t('delivery.province')}<select className={field} value={address.provinceCode} autoComplete="address-level1"

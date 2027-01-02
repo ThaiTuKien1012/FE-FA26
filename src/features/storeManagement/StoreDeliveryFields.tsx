@@ -46,7 +46,7 @@ export function StoreDeliveryFields({draft, change, field}: {
       unavailable="Map unavailable. Enter latitude and longitude below."
       retry={t('common.tryAgain')} point={address.point} onPick={point => void lookup.place(point)}/>
       {draft.resolving && <p role="status" className="mt-2">{t('delivery.finding')}</p>}
-      {message && <p role="alert" className="mt-2">{t(message)}</p>}</div>
+      {message && <p role="alert" className="mt-2">{t.of(message)}</p>}</div>
     {(['latitude', 'longitude'] as const).map(key => {
       const bound = key === 'latitude' ? 90 : 180;
       return <label key={key}>{key === 'latitude' ? 'Latitude' : 'Longitude'}
