@@ -211,9 +211,9 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     cancelOrder: (slug: string, orderId: string, key: string) =>
       read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/cancel`,
         { method: 'POST', headers: { 'Idempotency-Key': key } }, true),
-    async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal): Promise<OrderSummary[]> {
+    async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal, filter = "ALL"): Promise<OrderSummary[]> {
       const rows = await read<OrderSummary[]>(cartRequest, `${storePath(slug)}/checkout/orders?${new URLSearchParams({
-        page: String(page), pageSize: String(pageSize),
+        page: String(page), pageSize: String(pageSize), ...(filter === "ALL" ? {} : { filter }),
       })}`, { signal }, true);
       if (!Array.isArray(rows)) throw new CustomerApiError(502);
       return rows;

@@ -9,6 +9,8 @@ import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError } from '../customer.api';
 import { isQuoteExpired } from '../customerCheckout';
 import { useCustomerMoney } from '../customerMoney';
+import { PickupLocationView } from './PickupLocationView';
+import { StoreImage } from './CustomerMedia';
 import { customerOrdersPath } from '../customerRoutes';
 import type { CheckoutQuote, PaymentMethod, PickupContact } from '../customer.types';
 import { useHeld } from '../hooks/useHeld';
@@ -125,7 +127,9 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
       const request = submission.current ?? { contact, quoteId: quote.quoteId, method: explicitMethod ? method : undefined, key: crypto.randomUUID() };
       submission.current = request;
       const order = await customerApi.confirmOrder(store, request.quoteId, request.key, request.contact, request.method);
-      window.location.assign(customerOrdersPath(store, order.orderId));
+      const destination = customerOrdersPath(store, order.orderId);
+      try { sessionStorage.setItem('paspm.placed', destination); } catch { /* Storage may be disabled. */ }
+      window.location.assign(destination);
     } catch (cause) {
       if (cause instanceof CustomerApiError && cause.status === 409 && cause.code === 'CHECKOUT_QUOTE_STALE') {
         setUncertain(false);
@@ -189,6 +193,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
           <button type="button" aria-label={t('checkout.close')} onClick={() => dialog.current?.close()}><X size={22} /></button></header>
         <div className="customer-checkout-body" tabIndex={0}>
           <div className="checkout-form">
+            <PickupLocationView pickup={quote.pickup} />
             <PickupContactFields value={contact} errors={errors} locked={pending || uncertain}
               change={(name, text) => {
                 setContact(previous => ({ ...previous, [name]: text }));
@@ -205,7 +210,7 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
           </div>
           <section aria-label={t('checkout.items')}><h3>{t('checkout.yourItems')} <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
-              <div><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
+              <div><StoreImage src={item.imageUrl ?? null} alt="" className="float-left mr-2 size-12 object-contain" /><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
                 {item.discountAmount > 0 && <span>{t('common.discount')} −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
         </div>

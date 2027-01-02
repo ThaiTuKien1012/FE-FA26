@@ -59,10 +59,12 @@ export function canCancelOrder(role: SystemRole, status: string, paymentStatus?:
   return orderActions(role, status, paymentStatus, method).includes('CANCELLED');
 }
 
-export type StatusUpdate = { orderId: string; version: string; status: NextStatus; key: string };
+export type Cancellation = { reason?: string; note?: string };
+export type StatusUpdate = Cancellation & { orderId: string; version: string; status: NextStatus; key: string };
 
 export function statusUpdate(previous: StatusUpdate | null, orderId: string, version: string, status: NextStatus,
-    generateKey: () => string = () => crypto.randomUUID()): StatusUpdate {
-  if (previous?.orderId === orderId && previous.version === version && previous.status === status) return previous;
-  return { orderId, version, status, key: generateKey() };
+    generateKey: () => string = () => crypto.randomUUID(), cancellation: Cancellation = {}): StatusUpdate {
+  if (previous?.orderId === orderId && previous.version === version && previous.status === status
+    && previous.reason === cancellation.reason && previous.note === cancellation.note) return previous;
+  return { orderId, version, status, key: generateKey(), ...cancellation };
 }

@@ -1,7 +1,7 @@
 import type { Translate } from '../../i18n/translate';
 import type { NotificationItem } from './inbox';
 
-const customerTypes = ['ORDER_CREATED', 'ORDER_PREPARING', 'ORDER_READY', 'ORDER_COMPLETED', 'ORDER_CANCELLED',
+const customerTypes = ['ORDER_CREATED', 'ORDER_PREPARING', 'ORDER_READY', 'ORDER_COMPLETED', 'ORDER_CANCELLED', 'ORDER_EXPIRED',
   'PAYMENT_REQUIRED', 'ORDER_PAYMENT_SUCCEEDED'] as const;
 
 /**

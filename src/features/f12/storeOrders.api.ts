@@ -32,13 +32,13 @@ export function createStoreOrdersApi(request: (url: string, init?: RequestInit) 
     async detail(orderId: string, signal?: AbortSignal) {
       return readOrderResponse<OrderDetail>(await request(ordersPath + '/' + encodeURIComponent(orderId), { signal }));
     },
-    async advance({ orderId, version, status, key }: StatusUpdate) {
+    async advance({ orderId, version, status, key, reason, note }: StatusUpdate) {
       if (version !== '0' && !customerOrderId(version)) throw new StoreOrderError(400);
       return readOrderResponse<OrderDetail>(await request(ordersPath + '/' + encodeURIComponent(orderId) + '/status', {
         method: 'PATCH',
         headers: { 'Content-Type': 'application/json', 'Idempotency-Key': key },
         // Keep a JSON number as required by the Backend, without rounding Java Long values.
-        body: `{"expectedVersion":${version},"status":${JSON.stringify(status)}}`,
+        body: `{"expectedVersion":${version},${JSON.stringify({ status, reason, note }).slice(1)}`,
       }));
     },
   };

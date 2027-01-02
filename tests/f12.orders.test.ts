@@ -34,3 +34,11 @@ test('Orders deep links retain their Store and order through sign-in without acc
   assert.deepEqual(customerRoutes.customerLoginTarget('/login', '?returnOrders=1&returnStore=../x&returnOrder=0'),
     { slug: null, productId: null, orders: true, orderId: null });
 });
+
+test('filter follows the customer page and detail link', async () => {
+  assert.equal(customerRoutes.customerOrdersPath('demo','12',2,'CANCELLED'), '/orders?store=demo&order=12&page=2&filter=CANCELLED');
+  const calls: string[] = [];
+  const api = createCustomerApi(async () => assert.fail(), async path => { calls.push(path); return new Response('[]'); });
+  await api.orders('demo',2,10,undefined,'IN_PROGRESS');
+  assert.equal(calls[0], '/api/storefront/demo/checkout/orders?page=2&pageSize=10&filter=IN_PROGRESS');
+});

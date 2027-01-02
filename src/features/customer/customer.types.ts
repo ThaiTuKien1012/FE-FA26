@@ -92,7 +92,14 @@ export type BundleAddResult = { cart: CartView; components: BundleComponent[] };
 
 export type PaymentMethod = 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER';
 
+export type PickupLocation = { name: string; address?: string | null; phone?: string | null };
+export type OrderEvent = { status: string; time: string; actor: 'CUSTOMER' | 'STORE' | 'SYSTEM';
+  reason?: 'OUT_OF_STOCK' | 'CUSTOMER_REQUEST' | 'NOT_COLLECTED' | 'OTHER' | null; note?: string | null };
 export type OrderSummary = {
+  firstProductName?: string;
+  firstImageUrl?: string | null;
+  productCount?: number;
+  itemCount?: number;
   paymentMethod?: PaymentMethod;
   orderId: string;
   fulfillmentStatus: string;
@@ -104,6 +111,7 @@ export type OrderSummary = {
 };
 
 export type CheckoutLine = {
+  imageUrl?: string | null;
   productId: number;
   name: string;
   quantity: number;
@@ -112,6 +120,7 @@ export type CheckoutLine = {
   lineTotal: number;
 };
 export type CheckoutQuote = {
+  pickup?: PickupLocation;
   quoteId: string;
   cartVersion: string;
   currency: 'VND';
@@ -127,6 +136,8 @@ export type PickupContact = { fullName: string; phone: string; email: string; no
 
 export type OrderDetail = OrderSummary & {
   contact?: PickupContact | null;
+  pickup?: PickupLocation;
+  history?: OrderEvent[];
   currency: 'VND';
   subtotal: number;
   savings: number;

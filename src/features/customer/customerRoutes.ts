@@ -37,11 +37,12 @@ export function customerOrderId(value: string | null): string | null {
   return value && /^[1-9]\d{0,18}$/.test(value) && BigInt(value) <= 9223372036854775807n ? value : null;
 }
 
-export function customerOrdersPath(slug: string | null, orderId: string | null = null, page = 0): string {
+export function customerOrdersPath(slug: string | null, orderId: string | null = null, page = 0, filter = "ALL"): string {
   if (!isStoreSlug(slug)) return '/orders';
   const params = new URLSearchParams({ store: slug });
   if (orderId) params.set('order', orderId);
   if (page > 0) params.set('page', String(page));
+  if (filter !== 'ALL') params.set('filter', filter);
   return '/orders?' + params;
 }
 

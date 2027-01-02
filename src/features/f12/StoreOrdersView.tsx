@@ -119,7 +119,7 @@ function LoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
 
 type Follow = (event: MouseEvent<HTMLAnchorElement>) => void;
 
-function StoreOrderList({ page, status, follow }: { page: number; status?: StoreOrderStatus; follow: Follow }) {
+function StoreOrderList({ page, status, follow, admin }: { admin: boolean; page: number; status?: StoreOrderStatus; follow: Follow }) {
   const resource = useOrderResource(useCallback(async (signal: AbortSignal) => {
     const rows = await storeOrdersApi.list(page, storeOrderPageSize, signal, status);
     const hasNext = rows.length === storeOrderPageSize
@@ -162,7 +162,9 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
               {rows.map(order => <tr role="row" key={order.orderId}>
                 <th scope="row" role="rowheader" className="wrap-anywhere font-semibold text-[#1e3a2f]">Order #{order.orderId}</th>
                 <td role="cell" data-label="Date placed" className="text-[#6d7974] tabular-nums"><time dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time></td>
-                <td role="cell" data-label="Order status"><FulfillmentBadge status={order.fulfillmentStatus}/></td>
+                <td role="cell" data-label="Order status"><FulfillmentBadge status={order.fulfillmentStatus}/>
+                  {admin && order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentMethod !== 'SEPAY_TRANSFER' &&
+                    <p className="text-sm">Accept before <time dateTime={order.expiresAt}>{localDateTime(order.expiresAt)}</time></p>}</td>
                 <td role="cell" data-label="Payment"><PaymentStatus order={order}/></td>
                 <td role="cell" data-label="Total" className="f02-numeric wrap-anywhere font-semibold">{formatWholeVnd(order.totalAmount)}</td>
                 <td role="cell" className="text-right"><a href={storeOrdersPath(page, order.orderId, status)}
@@ -201,7 +203,7 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
     <section className={panel}><h3 className="mb-2.5 text-lg font-semibold tracking-tight">Order Items</h3>
     <ul aria-label="Recorded order items" className="divide-y divide-[#e7e2d8] border-t border-[#e7e2d8]">
       {order.items.map(item => <li key={item.productId} className="grid gap-2 py-3 last:pb-0 xl:grid-cols-[minmax(8rem,1fr)_2fr] xl:items-center xl:gap-4">
-        <p className="wrap-anywhere font-semibold">{item.name}</p>
+        <p className="wrap-anywhere font-semibold">{item.imageUrl && <img src={item.imageUrl} className="size-12 object-contain" alt="" />}{item.name}</p>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums sm:grid-cols-4">
           <div><dt className="text-[#6d7974]">Quantity</dt><dd className="font-semibold">{item.quantity}</dd></div>
           <div><dt className="text-[#6d7974]">Unit price</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.unitPrice)}</dd></div>
@@ -228,9 +230,11 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
 }
 
 function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConfirm }: {
-  order: OrderDetail; cancelOrder: boolean; pending: boolean; error?: string; onClose: () => void; onConfirm: () => void;
+  order: OrderDetail; cancelOrder: boolean; pending: boolean; error?: string; onClose: () => void; onConfirm: (reason?: string, note?: string) => void;
 }) {
   const dialog = useRef<HTMLDialogElement>(null);
+  const [reason, setReason] = useState('');
+  const [note, setNote] = useState('');
   const title = useId();
   const description = useId();
   useEffect(() => {
@@ -251,13 +255,28 @@ function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConf
     <div className="space-y-3 p-5 sm:p-6">
       <h2 id={title} className="text-xl font-semibold">{cancelOrder ? `Cancel order #${order.orderId}?` : 'Confirm payment at pickup'}</h2>
       {!cancelOrder && <div className="rounded-xl bg-[#EDF5F0] px-4 py-3 text-[#1E3A2F]"><p className="text-sm">Amount to collect</p><p className="text-2xl font-semibold tabular-nums">{formatWholeVnd(order.totalAmount)}</p></div>}
+      {cancelOrder && <fieldset disabled={pending} className="grid gap-3">
+        <label>Reason for cancellation
+          <select className="block w-full rounded-lg border p-3" required value={reason} onChange={event => setReason(event.target.value)}>
+            <option value="">Choose a reason</option>
+            <option value="OUT_OF_STOCK">Out of stock</option>
+            <option value="CUSTOMER_REQUEST">Customer request</option>
+            <option value="NOT_COLLECTED">Not collected</option>
+            <option value="OTHER">Other</option>
+          </select>
+        </label>
+        <label>Note for the customer {reason === 'OTHER' ? '(required)' : '(optional)'}
+          <textarea className="block w-full rounded-lg border p-2" maxLength={200} required={reason === 'OTHER'}
+            value={note} onChange={event => setNote(event.target.value)} />
+        </label>
+      </fieldset>}
       <p id={description} className="text-sm text-[#57534e]">{cancelOrder ? 'The reserved items will be released. This cannot be undone.' : 'Confirm you received the payment and handed over the order.'}</p>
       {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
     </div>
     <footer className="flex flex-wrap justify-end gap-2 border-t border-[#e7e2d8] bg-[#F4F7F4] px-5 py-4 sm:px-6">
       <button type="button" autoFocus disabled={pending} className={action} onClick={onClose}>{cancelOrder ? 'Keep order' : 'Not yet'}</button>
-      <button type="button" disabled={pending} className={cancelOrder ? danger.replace('bg-white', 'bg-red-700').replace('text-[#9b211a]', 'text-white').replace('hover:bg-[#fbf1ef]', 'hover:bg-red-800') : primary}
-        onClick={onConfirm}>{pending ? (cancelOrder ? 'Cancelling...' : 'Confirming...') : (cancelOrder ? 'Cancel order' : 'Confirm payment and complete')}</button>
+      <button type="button" disabled={pending || (cancelOrder && (!reason || (reason === 'OTHER' && !note.trim())))} className={cancelOrder ? danger.replace('bg-white', 'bg-red-700').replace('text-[#9b211a]', 'text-white').replace('hover:bg-[#fbf1ef]', 'hover:bg-red-800') : primary}
+        onClick={() => onConfirm(reason || undefined, note || undefined)}>{pending ? (cancelOrder ? 'Cancelling...' : 'Confirming...') : (cancelOrder ? 'Cancel order' : 'Confirm payment and complete')}</button>
     </footer>
   </dialog>;
 }
@@ -310,17 +329,18 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
   const canConfirm = confirming === 'COMPLETED' && collectsPayment || confirming === 'CANCELLED' && cancellable;
   const confirmation = canConfirm && (!holdExpired || pending) ? confirming : null;
 
-  async function apply(status: NextStatus) {
+  async function apply(status: NextStatus, reason?: string, note?: string) {
     if (!order || inFlight.current || loading || (newOrder && !(deadline > Date.now()))) return;
     inFlight.current = true;
     setPending(true);
     setFeedback({});
     try {
-      const update = statusUpdate(lastUpdate.current, orderId, order.version, status);
+      const update = statusUpdate(lastUpdate.current, orderId, order.version, status, undefined, { reason, note });
       lastUpdate.current = update;
       const updated = await storeOrdersApi.advance(update);
       lastUpdate.current = null;
       resource.update({ ...updated, contact: order.contact });
+      if (order.history) resource.reload();
       setConfirming(null);
       setFeedback({ success: status === 'CANCELLED' ? 'Order cancelled. Reserved items were released.'
         : collectsPayment ? 'Payment and pickup confirmed. Stock has been updated.'
@@ -354,7 +374,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
             <time className="text-[#6d7974]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
             {(newOrder || reservationExpired) && <p role="status" className={`flex items-center gap-1.5 font-medium ${reservationExpired ? 'text-red-700' : 'text-orange-800'}`}>
               {reservationExpired ? <><ClockAlert aria-hidden="true" className="size-4 shrink-0"/>Reservation expired</>
-                : <><Clock aria-hidden="true" className="size-4 shrink-0"/><span>Reserved until <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span></>}
+                : <><Clock aria-hidden="true" className="size-4 shrink-0"/><span>{!transfer && !readOnly ? 'Accept before' : 'Reserved until'} <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span></>}
             </p>}
           </div>
           {transfer && newOrder && !holdExpired && <p className="mt-1 text-sm text-[#6d7974]">Awaiting bank transfer. Preparation starts after payment is confirmed.</p>}
@@ -378,13 +398,19 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
         <OrderProgress status={order.fulfillmentStatus}/>
       </div>
       {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
-        error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
+        error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={(reason, note) => void apply(confirmation, reason, note)}/>}
       <section className={panel} aria-label="Customer Information">
         <h3 className="mb-2.5 text-lg font-semibold tracking-tight">Customer Information</h3>
         {/* DEC-20261230-02: "—" means an old order without contact, so a role without access gets its own line. */}
         {readOnly ? <p className="text-sm text-[#6d7974]">Contact details are visible to the Store Admin only.</p>
           : <PickupDetails contact={order.contact} />}
       </section>
+      {order.history && <section className={panel}><h3 className="font-semibold">Order history</h3>
+        <ol>{order.history.map((event, i) => <li className="wrap-anywhere py-1" key={i}>
+          {new Date(event.time).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} · {event.status} · {event.actor}
+          {event.reason && <p>{event.reason.replaceAll('_', ' ')} {event.note}</p>}
+        </li>)}</ol>
+      </section>}
       <OrderAmounts order={order} />
     </>}
   </section>;
@@ -412,6 +438,6 @@ export function StoreOrdersView({ role }: { role: SystemRole }) {
           <ArrowLeft aria-hidden="true" className="size-4 shrink-0"/>Store Orders
         </a>
         <StoreOrderDetail key={`${role}:${orderId}`} orderId={orderId} role={role} /></>
-      : <StoreOrderList key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} />}
+      : <StoreOrderList admin={role === 'Store Admin'} key={`${status ?? 'all'}:${page}`} page={page} status={status} follow={follow} />}
   </div>;
 }

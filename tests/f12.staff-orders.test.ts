@@ -121,3 +121,10 @@ test('pending SePay orders may be cancelled but cannot start preparation before 
   assert.equal(nextOrderStatus('Store Admin', 'READY', 'PAID', 'SEPAY_TRANSFER'), 'COMPLETED');
   assert.deepEqual(orderActions('Merchandiser', 'CONFIRMED', 'PAID', 'SEPAY_TRANSFER'), []);
 });
+
+test('cancel retries bind the reason and note', () => {
+  const first = statusUpdate(null,'12','0','CANCELLED',() => 'a',{reason:'OTHER',note:'Demo'});
+  assert.equal(first.note, 'Demo');
+  assert.equal(statusUpdate(first,'12','0','CANCELLED',() => 'b',{reason:'OTHER',note:'Demo'}).key, 'a');
+  assert.equal(statusUpdate(first,'12','0','CANCELLED',() => 'c',{reason:'OTHER',note:'Changed'}).key, 'c');
+});

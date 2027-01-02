@@ -21,6 +21,7 @@ import { comboTitle } from './CustomerPlacementModules';
 import { containerClass } from './CustomerCommerce';
 import '../customer-shopping.css';
 import '../customer-combo.css';
+import { firstOfferEnd } from '../customerCheckout';
 
 type Props = CustomerNavigation & { storeSlug: string; blockNo: number; interactionSource?: InteractionSource; onProduct: OpenCustomerProduct; onBundle: OpenCustomerBundle };
 
@@ -44,7 +45,24 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
     void cart.load();
     if (!cartDialog.current?.open) cartDialog.current?.showModal();
   };
-  const placement = home.data?.zones.find(zone => zone.name === 'BUNDLE')?.placements.find(item => item.blockNo === blockNo && isCombo(item));
+  const deadline = firstOfferEnd(home.data?.zones.filter(zone => zone.name === 'BUNDLE').flatMap(zone => zone.placements.flatMap(item =>
+    [item.promotion, ...item.products.map(product => product.promotion)])) ?? []);
+  const reload = home.reload;
+  useEffect(() => {
+    if (!Number.isFinite(deadline) || home.loading || home.error) return;
+    let timer: number;
+    const check = () => {
+      const remaining = deadline - Date.now();
+      if (remaining <= 0) reload();
+      else timer = window.setTimeout(check, Math.min(remaining, 2147483647));
+    };
+    // A stale response or a skewed clock must not create a reload loop.
+    const remaining = deadline - Date.now();
+    timer = window.setTimeout(check, remaining > 0 ? Math.min(remaining, 2147483647) : 30000);
+    return () => window.clearTimeout(timer);
+  }, [deadline, reload, home.loading, home.error]);
+  const expired = deadline <= Date.now();
+  const placement = expired ? undefined : home.data?.zones.find(zone => zone.name === 'BUNDLE')?.placements.find(item => item.blockNo === blockNo && isCombo(item));
   const otherBundles = home.data?.zones.flatMap(zone => zone.name === 'BUNDLE' ? zone.placements.filter(item => item.blockNo !== blockNo && isCombo(item)) : []) ?? [];
   const products = placement?.products ?? [];
   const available = products.filter(product => product.availability === 'AVAILABLE').length;
@@ -77,9 +95,9 @@ export function CustomerComboDetailView({ storeSlug, blockNo, interactionSource,
       user={user} onProfile={onProfile} onLogout={onLogout} />
     <main id="combo-main" className={`${containerClass} customer-combo-main`}>
       <button className="customer-combo-back" onClick={() => onStore(storeSlug)}><ArrowLeft size={17} /> {t('combo.backTo', { store: home.data?.store.name ?? t('common.store') })}</button>
-      {home.loading && <p role="status" className="customer-loading">{t('combo.loading')}</p>}
+      {(home.loading || (expired && !home.error)) && <p role="status" className="customer-loading">{t('combo.loading')}</p>}
       {home.error && <div className="customer-notice" role="alert">{t('combo.failed')} <button onClick={home.reload}>{t('common.tryAgain')}</button></div>}
-      {!home.loading && !home.error && !placement && <div className="customer-combo-unavailable"><PackageOpen size={35} /><h1>{t('combo.gone')}</h1><p>{t('combo.goneHint')}</p><button onClick={() => onStore(storeSlug)}>{t('combo.exploreStore')} <ArrowRight size={17} /></button></div>}
+      {!home.loading && !home.error && !expired && !placement && <div className="customer-combo-unavailable"><PackageOpen size={35} /><h1>{t('combo.gone')}</h1><p>{t('combo.goneHint')}</p><button onClick={() => onStore(storeSlug)}>{t('combo.exploreStore')} <ArrowRight size={17} /></button></div>}
       {placement && <>
         <div className="customer-combo-heading"><span>{t('combo.eyebrow', { store: home.data?.store.name ?? '' })}</span><h1>{title}</h1><p>{t('combo.picked', { amount: products.length })}</p></div>
         <div className="customer-combo-layout">

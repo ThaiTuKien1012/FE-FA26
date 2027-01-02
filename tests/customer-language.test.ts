@@ -146,3 +146,9 @@ test('customer shelf labels use sentence case and describe the offer', () => {
   assert.equal(messages['row.alsoLike'][0], 'You may also like');
   assert.equal(messages['row.alsoNeed'][0], 'You may also need');
 });
+
+test('pickup progress does not promise that an order is ready at creation', () => {
+  assert.deepEqual(messages['status.AWAITING_PICKUP'], ['Order placed', 'Đã đặt hàng']);
+  assert.deepEqual(messages['status.READY'], ['Ready for pickup', 'Sẵn sàng nhận hàng']);
+  assert.equal(messages['method.PAY_AT_PICKUP'][1], 'Trả tiền tại cửa hàng');
+});

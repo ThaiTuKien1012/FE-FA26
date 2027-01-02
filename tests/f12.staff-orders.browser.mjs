@@ -102,7 +102,8 @@ async function fixture({ requestId, request }) {
     const update = JSON.parse(request.postData);
     const key = Object.entries(request.headers).find(([key]) => key.toLowerCase() === 'idempotency-key')?.[1];
     assert.match(key, /^[a-f0-9-]{36}$/);
-    assert.deepEqual(Object.keys(update).sort(), ['expectedVersion', 'status']);
+    assert.deepEqual(Object.keys(update).sort(), update.status === 'CANCELLED' ? ['expectedVersion', 'reason', 'status'] : ['expectedVersion', 'status']);
+    if (update.status === 'CANCELLED') assert.equal(update.reason, 'OUT_OF_STOCK');
     assert.equal(update.expectedVersion, state.order.version);
     state.writes.push({ ...update, key });
     if (state.nextWrite === 'conflict') {
@@ -345,10 +346,11 @@ try {
   assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), false);
   await login('STORE_ADMIN');
   await navigate('/store/orders');
+  await has('Accept before');
   await navigate('/store/orders?order=320');
-  await has('Reserved until 18:34');
+  await has('Accept before 18:34');
   const holdTime = `document.querySelector('time[datetime="${futureHold.toISOString()}"]')`;
-  assert.equal(await evaluate(`${holdTime}.closest('p').textContent`), 'Reserved until 18:34');
+  assert.equal(await evaluate(`${holdTime}.closest('p').textContent`), 'Accept before 18:34');
   assert.equal(await evaluate(`Boolean(${holdTime}.closest('p').querySelector('svg.lucide-clock'))`), true);
   for (const width of [320, 390, 1440]) {
     await resize(width);
@@ -437,6 +439,8 @@ try {
   await has('Order #320');
   await navigate('/store/orders?order=320');
   await click('button', 'Cancel order');
+  assert.equal(await evaluate(`${el('dialog button', 'Cancel order')}.disabled`), true);
+  await evaluate(`(() => { const select = document.querySelector('dialog select'); select.value = 'OUT_OF_STOCK'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await click('dialog button', 'Cancel order');
   await has('Order cancelled. Reserved items were released.');
   await assertProgress('Cancelled', 1);
@@ -446,7 +450,7 @@ try {
   state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', expiresAt: new Date(Date.now() + 3500).toISOString() };
   await navigate('/store/orders');
   await navigate('/store/orders?order=320');
-  await has('Reserved until');
+  await has('Accept before');
   const refreshOrder = `document.querySelector('header button[aria-label="Refresh order"]')`;
   const releaseRead = Promise.withResolvers();
   state.readGate = releaseRead.promise;
@@ -467,7 +471,7 @@ try {
   await assertProgress('New order', 0);
   assert.equal(await evaluate("document.querySelector('header h1').nextElementSibling.textContent"), 'New order');
   assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')}) || Boolean(${el('button', 'Start preparing')})`), false);
-  assert.equal(await evaluate("document.querySelector('[aria-label=\"Store order detail\"]').innerText.includes('Reserved until')"), false);
+  assert.equal(await evaluate("document.querySelector('[aria-label=\"Store order detail\"]').innerText.includes('Accept before')"), false);
   assert.equal(await evaluate("document.querySelector('[aria-label=\"Store order detail\"]').innerText.includes(\"This order's hold has expired\")"), false);
   state.readGate = undefined;
   releaseRead.resolve();
