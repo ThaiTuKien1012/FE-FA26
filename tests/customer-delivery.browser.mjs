@@ -263,8 +263,15 @@ try {
     await filled(HN, '', '5 Ngõ Cũ'); await until(shows('Phường Cống Vị, Ba Đình'));  assert.equal(await evaluate(`${price()}.disabled`), true);
     await pick('Ward', '00004'); await filled(HN, 'Phường Ba Đình', '5 Ngõ Cũ'); assert.equal(await evaluate(`${price()}.disabled`), false);
   });
+  await check('a manual ward change asks for a pin check until the pin moves', async () => {
+    await pick('Ward', '00008');
+    await until(shows('The delivery fee uses the map pin. Please check the pin matches the address.'));
+    await evaluate('fake.maps.at(-1).tap(21.05, 105.83)');
+    await filled(HN, 'Phường Ngọc Hà', '88 Đường Thử');
+    assert.ok(!await evaluate(shows('The delivery fee uses the map pin. Please check the pin matches the address.')));
+  });
   await check('another province removes the position', async () => {
-    await pick('Province', '79'); await filled('Thành phố Hồ Chí Minh', '', '5 Ngõ Cũ', false); await until(shows(t('delivery.position')));
+    await pick('Province', '79'); await filled('Thành phố Hồ Chí Minh', '', '88 Đường Thử', false); await until(shows(t('delivery.position')));
   });
   await check('a slow answer never replaces a newer choice or typed text', async () => {
     await open(); await deliver(); await pinned();

@@ -15,6 +15,13 @@ export function DeliveryFields({address, change, locked}:{
   const [results,setResults]=useState<PlacePrediction[]>([]);
   const [active,setActive]=useState(-1);
   const [message,setMessage]=useState<LookupMessage>();
+  const [checkPin,setCheckPin]=useState(false);
+  const lastPin=useRef(address.point);
+  useEffect(()=>{
+    const previous=lastPin.current;
+    if (previous && address.point && (previous.lat !== address.point.lat || previous.lng !== address.point.lng)) setCheckPin(false);
+    lastPin.current=address.point;
+  },[address.point]);
   const say=useCallback((next?:LookupMessage)=>setMessage(next),[]);
   const lookup=useAddressLookup({address,provinces,wards,locked,change,say});
   const token=useRef<object | null>(null);
@@ -45,6 +52,7 @@ export function DeliveryFields({address, change, locked}:{
   function choose(prediction:PlacePrediction) {
     close();
     token.current=null;
+    setCheckPin(false);
     void lookup.choose(prediction);
   }
   const field='mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-base';
@@ -69,18 +77,19 @@ export function DeliveryFields({address, change, locked}:{
     </ul>
     {results.length>0 && <small>Google Maps</small>}
     <button type="button" className="min-h-11 text-left font-semibold underline" onClick={lookup.locate}>{t('delivery.locate')}</button>
-    <LocationMap point={address.point} locked={locked} onPick={point=>void lookup.place(point)} title={t('delivery.pin')}
+    <LocationMap point={address.point} locked={locked} onPick={point=>{setCheckPin(false);void lookup.place(point);}} title={t('delivery.pin')}
       unavailable={t('delivery.maps')} retry={t('common.tryAgain')}/>
+    {checkPin && <p role="status">{t('delivery.checkPin')}</p>}
     {(address.resolving || !address.point) && <p role="status">{t(address.resolving?'delivery.finding':'delivery.position')}</p>}
     {message && <p role="alert">{t.of(message)}</p>}
     {failed && <div role="alert"><p>{t('delivery.directory')}</p>
       <button type="button" className="min-h-11 font-semibold underline" onClick={retry}>{t('common.tryAgain')}</button></div>}
     <label>{t('delivery.province')}<select className={field} value={address.provinceCode} autoComplete="address-level1"
-      onChange={e=>edit({provinceCode:e.target.value,wardCode:'',point:undefined})}>
+      onChange={e=>{setCheckPin(false);edit({provinceCode:e.target.value,wardCode:'',point:undefined});}}>
       <option value="">—</option>{provinces.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}
     </select></label>
     <label>{t('delivery.ward')}<select className={field} value={address.wardCode} autoComplete="address-level2"
-      onChange={e=>edit({wardCode:e.target.value})}>
+      onChange={e=>{setCheckPin(Boolean(address.point) && e.target.value !== address.wardCode);edit({wardCode:e.target.value});}}>
       <option value="">—</option>{wards.map(p=><option key={p.code} value={p.code}>{p.name}</option>)}
     </select></label>
     <label>{t('delivery.street')}<input className={field} autoComplete="address-line1" maxLength={160}

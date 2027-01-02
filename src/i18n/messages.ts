@@ -25,6 +25,7 @@ export const messages = {
   'delivery.noAddress': ['The position is kept, but its address was not found. Please type the address.','Vị trí vẫn được giữ nhưng chưa tìm được địa chỉ. Vui lòng nhập địa chỉ.'],
   'delivery.searchFailed': ['Address search is not available. Please try again in a moment.','Chưa tìm được địa chỉ. Vui lòng thử lại sau ít phút.'],
   'delivery.oldWard': ['Google gave an old address: {ward}, {district}. Please choose the new ward or commune.', 'Google ghi địa chỉ cũ: {ward}, {district}. Vui lòng chọn phường, xã mới.'],
+  'delivery.checkPin': ['The delivery fee uses the map pin. Please check the pin matches the address.', 'Phí giao hàng tính theo ghim trên bản đồ. Vui lòng kiểm tra ghim khớp với địa chỉ.'],
   'delivery.checkWard': ['Please check the ward or commune selected from Google.', 'Vui lòng kiểm tra phường, xã được chọn từ Google.'],
   'delivery.wardHelp': ['Part of the address is missing. Please check the province, ward and street.','Địa chỉ còn thiếu. Vui lòng kiểm tra tỉnh, phường hoặc xã và tên đường.'],
   'delivery.denied': ['Location unavailable. Choose a pin on the map.','Không lấy được vị trí. Hãy chọn điểm trên bản đồ.'],
