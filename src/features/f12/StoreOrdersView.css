@@ -1,3 +1,46 @@
+.f12-action {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  padding-inline: 14px;
+  border: 1px solid #e1e2db;
+  border-radius: 9px;
+  background: white;
+  color: #214c39;
+  font-size: 0.875rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.f12-action svg { flex-shrink: 0; }
+.f12-action:hover:enabled { background: #edf5f0; }
+.f12-action:focus-visible { outline: 2px solid #356b54; outline-offset: 2px; }
+.f12-action:disabled { opacity: 0.5; cursor: default; }
+.f12-action-primary { background: #356b54; border-color: #356b54; color: white; }
+.f12-action-primary:hover:enabled { background: #28543f; }
+.f12-action-cancel { border-color: #bb6762; color: #9b211a; }
+.f12-action-cancel:hover:enabled { background: #fbf1ef; }
+.f12-action-destructive { background: #ad2922; border-color: #ad2922; color: white; }
+.f12-action-destructive:hover:enabled { background: #91201a; }
+
+.f12-confirmation {
+  position: fixed;
+  inset: 0;
+  width: min(28rem, calc(100% - 2rem));
+  max-height: calc(100dvh - 2rem);
+  margin: auto;
+  overflow-y: auto;
+  border: 1px solid #e1e2db;
+  border-radius: 16px;
+  background: white;
+  color: #191c1b;
+  box-shadow: 0 16px 48px #14251b29;
+}
+
+.f12-confirmation::backdrop { background: rgb(20 37 27 / 38%); }
+
 .f12-items-table {
   table-layout: fixed;
   width: 100%;

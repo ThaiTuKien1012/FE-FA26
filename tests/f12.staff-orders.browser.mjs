@@ -53,6 +53,26 @@ const navigate = path => evaluate(`history.pushState({}, '', ${JSON.stringify(pa
 
 const viewports = [320, 390, 768, 1024, 1280, 1440];
 const resize = width => call('Emulation.setDeviceMetricsOverride', { width, height: 900, deviceScaleFactor: 1, mobile: width < 640 });
+async function checkDialogLayout(name) {
+  for (const width of [1440, 390]) {
+    await resize(width);
+    assert(await evaluate(`(() => {
+      const dialog = document.querySelector('dialog:modal');
+      const bounds = dialog.getBoundingClientRect();
+      return bounds.left >= 0 && bounds.right <= innerWidth && dialog.scrollWidth <= dialog.clientWidth;
+    })()`), `${name} dialog fits at ${width}px`);
+    if (evidence) {
+      const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
+      await writeFile(join(evidence, `${name}-${width}.png`), Buffer.from(screenshot.data, 'base64'));
+    }
+  }
+}
+
+async function pressEscape() {
+  for (const type of ['keyDown', 'keyUp']) {
+    await call('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+  }
+}
 const progress = 'ol[aria-label="Order progress"]';
 async function assertProgress(label, completed) {
   const current = `document.querySelector('${progress} [aria-current="step"] > span:last-child')?.textContent.trim()`;
@@ -112,6 +132,7 @@ async function fixture({ requestId, request }) {
     assert.deepEqual(Object.keys(update).sort(), ['expectedVersion', 'status']);
     assert.equal(update.expectedVersion, state.order.version);
     state.writes.push({ ...update, key });
+    await state.writeGate;
     if (state.nextWrite === 'conflict') {
       state.nextWrite = 'normal';
       state.order.version += 1;
@@ -375,9 +396,19 @@ try {
     return cancel.nextElementSibling === primary && cancel.offsetTop === primary.offsetTop && cancel.offsetLeft < primary.offsetLeft;
   })()`), true);
   const pickupWrites = state.writes.length;
+  await evaluate(`${el('button', 'Cancel order')}.focus()`);
   await click('button', 'Cancel order');
   await has('Cancel order #320?');
   assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), true);
+  await has('This action cannot be undone.');
+  await checkDialogLayout('cancel-order');
+  assert.equal(await evaluate('document.activeElement.textContent'), 'Keep order');
+  assert.equal(await evaluate('document.body.style.overflow'), 'hidden');
+  await pressEscape();
+  await waitFor("!document.querySelector('dialog[open]')", 'Escape dismisses cancellation');
+  assert.equal(await evaluate('document.activeElement.textContent'), 'Cancel order');
+  assert.notEqual(await evaluate('document.body.style.overflow'), 'hidden');
+  await click('button', 'Cancel order');
   await click('button', 'Keep order');
   assert.equal(state.writes.length, pickupWrites);
   await click('button', 'Start preparing');
@@ -387,12 +418,24 @@ try {
   await has('Order updated to READY.');
   await click('button', 'Collect payment & complete');
   await has('Amount to collect');
+  assert(await evaluate("document.querySelector('dialog').innerText.includes('18.000 VND')"));
+  await checkDialogLayout('confirm-pickup');
   assert.equal(await evaluate('!!document.querySelector("dialog[open]")'), true);
   assert.equal(state.writes.length, pickupWrites + 2, 'opening the confirmation must not update the order');
   await click('button', 'Not yet');
   assert.equal(state.writes.length, pickupWrites + 2, 'canceling the confirmation must not update the order');
   await click('button', 'Collect payment & complete');
-  await click('button', 'Confirm payment and complete');
+  const releaseWrite = Promise.withResolvers();
+  state.writeGate = releaseWrite.promise;
+  await evaluate(`{ const button = ${el('dialog button', 'Payment received · Complete order')}; button.click(); button.click(); }`);
+  await waitFor("document.querySelector('dialog')?.getAttribute('aria-busy') === 'true'", 'pickup confirmation pending');
+  await pressEscape();
+  assert.deepEqual(await evaluate(`(() => {
+    const dialog = document.querySelector('.f12-confirmation');
+    return [dialog?.matches(':modal'), ...Array.from(dialog?.querySelectorAll('button') ?? [], button => button.disabled)];
+  })()`), [true, true, true]);
+  releaseWrite.resolve();
+  state.writeGate = undefined;
   await has('Payment and pickup confirmed.');
   assert.equal(state.writes.length, pickupWrites + 3);
   assert.equal(state.writes.at(-1).expectedVersion, 2);
@@ -450,6 +493,13 @@ try {
   await has('#320');
   await navigate('/store/orders?order=320');
   await click('button', 'Cancel order');
+  const beforeConflict = state.writes.length;
+  state.nextWrite = 'conflict';
+  await click('dialog button', 'Cancel order');
+  await has('This order changed.');
+  await waitFor(`Boolean(${el('button', 'Cancel order')}) && !document.querySelector('dialog')`, 'conflict requires a new confirmation');
+  assert.equal(state.writes.length, beforeConflict + 1);
+  await click('button', 'Cancel order');
   await click('dialog button', 'Cancel order');
   await has('Order cancelled. Reserved items were released.');
   await assertProgressStatus('Order cancelled');
@@ -460,10 +510,15 @@ try {
   await navigate('/store/orders');
   await navigate('/store/orders?order=320');
   await has('Reserved until');
+  const writesBeforeExpiry = state.writes.length;
+  await click('button', 'Cancel order');
+  await has('Cancel order #320?');
   const refreshOrder = `document.querySelector('header button[aria-label="Refresh order"]')`;
   const releaseRead = Promise.withResolvers();
   state.readGate = releaseRead.promise;
   await has('Reservation expired');
+  assert.equal(await evaluate("!!document.querySelector('dialog:modal')"), false);
+  assert.equal(state.writes.length, writesBeforeExpiry);
   await waitFor(`${refreshOrder}?.disabled && ${refreshOrder}.getAttribute('aria-busy') === 'true'`, 'auto-refresh loading state');
   assert.equal(await evaluate(`${refreshOrder}.title`), 'Refreshing order');
   assert.equal(await evaluate("document.querySelector('header [role=status]').querySelector('svg.lucide-clock-alert') !== null"), true);

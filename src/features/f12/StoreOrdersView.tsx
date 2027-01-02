@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ChevronRight, Clock, ClockAlert, RefreshCw, Search } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
-import { formatWholeVnd } from '../../utils/money';
+import { OrderActions } from './OrderActions';
+import { OrderConfirmationDialog, type ConfirmationAction } from './OrderConfirmationDialog';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { OrderItems } from './OrderItems';
@@ -19,9 +20,6 @@ import './StoreOrdersView.css';
 const panel = 'f12-detail-card';
 const focus = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#356b54]';
 const action = `inline-flex min-h-11 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white px-4 text-sm font-semibold text-[#1e3a2f] hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`;
-const primary = `min-h-11 rounded-lg bg-[#1e3a2f] px-4 text-sm font-semibold text-white hover:bg-[#356b54] disabled:opacity-40 ${focus}`;
-const actionLabels = { PREPARING: 'Start preparing', READY: 'Mark ready', COMPLETED: 'Complete order', CANCELLED: 'Cancel order' };
-const danger = 'min-h-11 rounded-lg border border-[#e3b6b0] bg-white px-4 text-sm font-semibold text-[#9b211a] hover:bg-[#fbf1ef] disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2';
 const badge = 'inline-flex max-w-full items-center rounded-full px-2.5 py-1 text-xs font-semibold leading-4';
 const neutralBadge = 'bg-[#f1f2ef] text-[#575f58]';
 const storeTimeZone = 'Asia/Ho_Chi_Minh';
@@ -212,48 +210,13 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
   );
 }
 
-function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConfirm }: {
-  order: OrderDetail; cancelOrder: boolean; pending: boolean; error?: string; onClose: () => void; onConfirm: () => void;
-}) {
-  const dialog = useRef<HTMLDialogElement>(null);
-  const title = useId();
-  const description = useId();
-  useEffect(() => {
-    const node = dialog.current;
-    const previous = document.activeElement;
-    const overflow = document.body.style.overflow;
-    node?.showModal();
-    document.body.style.overflow = 'hidden';
-    return () => {
-      node?.close();
-      document.body.style.overflow = overflow;
-      if (previous instanceof HTMLElement && previous.isConnected) previous.focus();
-    };
-  }, []);
-  return <dialog ref={dialog} aria-labelledby={title} aria-describedby={description} aria-busy={pending}
-    onCancel={event => { event.preventDefault(); if (!pending) onClose(); }}
-    className="fixed inset-0 m-auto max-h-[calc(100dvh-2rem)] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-2xl border border-[#e7e2d8] bg-white p-0 text-[#191c1b] shadow-xl backdrop:bg-[#14251B]/40 backdrop:backdrop-blur-sm">
-    <div className="space-y-3 p-5 sm:p-6">
-      <h2 id={title} className="text-xl font-semibold">{cancelOrder ? `Cancel order #${order.orderId}?` : 'Confirm payment at pickup'}</h2>
-      {!cancelOrder && <div className="rounded-xl bg-[#EDF5F0] px-4 py-3 text-[#1E3A2F]"><p className="text-sm">Amount to collect</p><p className="text-2xl font-semibold tabular-nums">{formatWholeVnd(order.totalAmount)}</p></div>}
-      <p id={description} className="text-sm text-[#57534e]">{cancelOrder ? 'The reserved items will be released. This cannot be undone.' : 'Confirm you received the payment and handed over the order.'}</p>
-      {error && <p role="alert" className="text-sm text-red-800">{error}</p>}
-    </div>
-    <footer className="flex flex-wrap justify-end gap-2 border-t border-[#e7e2d8] bg-[#F4F7F4] px-5 py-4 sm:px-6">
-      <button type="button" autoFocus disabled={pending} className={action} onClick={onClose}>{cancelOrder ? 'Keep order' : 'Not yet'}</button>
-      <button type="button" disabled={pending} className={cancelOrder ? danger.replace('bg-white', 'bg-red-700').replace('text-[#9b211a]', 'text-white').replace('hover:bg-[#fbf1ef]', 'hover:bg-red-800') : primary}
-        onClick={onConfirm}>{pending ? (cancelOrder ? 'Cancelling...' : 'Confirming...') : (cancelOrder ? 'Cancel order' : 'Confirm payment and complete')}</button>
-    </footer>
-  </dialog>;
-}
-
 function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole }) {
   const resource = useOrderResource(useCallback((signal: AbortSignal) => storeOrdersApi.detail(orderId, signal), [orderId]));
   useEffect(() => {
     if (resource.error) returnToListIfMissing(resource.error, storeOrdersPath(0));
   }, [resource.error]);
   const [pending, setPending] = useState(false);
-  const [confirming, setConfirming] = useState<NextStatus | null>(null);
+  const [confirming, setConfirming] = useState<ConfirmationAction | null>(null);
   const [forbidden, setForbidden] = useState(false);
   const [feedback, setFeedback] = useState<{ error?: string; success?: string }>({});
   const [elapsedDeadline, setElapsedDeadline] = useState<number>();
@@ -345,26 +308,40 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           {transfer && newOrder && !holdExpired && <p className="mt-1 text-sm text-[#6d7974]">Awaiting bank transfer. Preparation starts after payment is confirmed.</p>}
           {readOnly && <p className="mt-1 text-sm text-[#6d7974]">View only. A Store Admin updates the order status.</p>}
         </div>
-        <div className="ml-auto flex flex-wrap justify-end gap-2">
-          {!holdExpired && cancellable && <button type="button" disabled={pending || loading} className={danger}
-            onClick={() => { setFeedback({}); setConfirming('CANCELLED'); }}>Cancel order</button>}
-          {!holdExpired && next && <button type="button" disabled={pending || loading} className={primary}
-            onClick={() => { if (collectsPayment) { setFeedback({}); setConfirming('COMPLETED'); } else void apply(next); }}>
-            {pending ? 'Updating order…' : collectsPayment ? 'Collect payment & complete' : actionLabels[next]}
-          </button>}
-          <button type="button" aria-label="Refresh order" title={loading ? 'Refreshing order' : 'Refresh order'}
-            aria-busy={loading} disabled={pending || loading} onClick={refresh}
-            className={`inline-flex size-11 shrink-0 items-center justify-center rounded-lg border border-[#e7e2d8] bg-white text-[#1e3a2f] shadow-sm hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`}>
-            <RefreshCw aria-hidden="true" className={`size-4 ${loading ? 'motion-safe:animate-spin' : ''}`}/>
-          </button>
-        </div>
+        <OrderActions
+          next={holdExpired ? null : next}
+          cancellable={!holdExpired && cancellable}
+          collectsPayment={collectsPayment}
+          loading={loading}
+          pending={pending}
+          onRefresh={refresh}
+          onAction={status => {
+            if (status === 'CANCELLED' || (status === 'COMPLETED' && collectsPayment)) {
+              setFeedback({});
+              setConfirming(status);
+            } else {
+              void apply(status);
+            }
+          }}
+        />
       </header>
       <section className={panel} aria-label="Order Progress">
         <h2 className="mb-4 text-lg font-semibold tracking-tight">Order Progress</h2>
         <OrderProgress order={order} />
       </section>
-      {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
-        error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
+      {confirmation && (
+        <OrderConfirmationDialog
+          order={order}
+          action={confirmation}
+          pending={pending}
+          error={feedback.error}
+          onClose={() => {
+            setConfirming(null);
+            setFeedback({});
+          }}
+          onConfirm={() => void apply(confirmation)}
+        />
+      )}
       <OrderAmounts order={order} />
       <section className={panel} aria-label="Customer Information">
         <h3 className="mb-2.5 text-lg font-semibold tracking-tight">Customer Information</h3>
