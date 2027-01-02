@@ -187,10 +187,17 @@ try {
   assert.equal(await evaluate('location.search'), '?page=1&status=CONFIRMED');
   await click('a', 'All orders');
   await has('Order #320');
-  await has('Manage and track orders for your store.');
   if (evidence) await mkdir(evidence, { recursive: true });
   for (const width of viewports) {
     await resize(width);
+    const header = await evaluate(`(() => {
+      const button = document.querySelector('button[aria-label="Refresh orders"]');
+      const header = button.closest('header');
+      const bounds = button.getBoundingClientRect();
+      return [header.innerText.trim(), bounds.width, bounds.height,
+        Math.abs(bounds.right - header.getBoundingClientRect().right) < 1];
+    })()`);
+    assert.deepEqual(header, ['Store Orders', 40, 40, true], `order list header at ${width}px`);
     const tabs = await evaluate(`(() => {
       const nav = document.querySelector('nav[aria-label="Filter orders by status"]');
       const links = [...nav.querySelectorAll('a')];

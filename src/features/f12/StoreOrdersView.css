@@ -1,3 +1,11 @@
+main:has(.f12-order-list) {
+  background-color: #f9f8f5;
+}
+
+.f12-order-list .f02-table-scroll {
+  border-color: #e1e2db;
+}
+
 .f12-orders-table {
   --f02-row-height: 64px;
 }

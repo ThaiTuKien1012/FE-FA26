@@ -129,17 +129,14 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
   const rows = resource.data?.rows ?? [];
   const emptyMessage = !resource.data || rows.length ? undefined
     : page > 0 ? 'No orders on this page.' : status ? 'No orders match this status.' : 'This Store has no orders yet.';
-  return <>
+  return <div className="f12-order-list mx-auto min-w-0 max-w-7xl space-y-4">
     <header className="flex items-center justify-between gap-3">
-      <div>
-        <h1 className={pageTitle}>Store Orders</h1>
-        <p className="mt-1 text-[#6d7974]">Manage and track orders for your store.</p>
-      </div>
+      <h1 className="min-w-0 text-2xl font-semibold tracking-tight sm:text-3xl">Store Orders</h1>
       <button type="button" aria-label="Refresh orders" title="Refresh orders"
-        className={`shrink-0 rounded-lg border border-[#e7e2d8] bg-white p-3 text-[#1e3a2f] shadow-sm hover:bg-[#f0f6f1] disabled:opacity-40 ${focus}`}
+        className={`inline-flex size-10 shrink-0 items-center justify-center rounded-lg border border-[#e1e2db] bg-white text-[#1e3a2f] hover:bg-[#f2f6f1] disabled:opacity-40 ${focus}`}
         disabled={resource.loading} onClick={resource.reload}><RefreshCw aria-hidden="true" className="size-4"/></button>
     </header>
-    <nav aria-label="Filter orders by status" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl border border-[#e7e2d8] bg-white p-1.5 shadow-sm sm:grid-cols-4 lg:grid-cols-8">
+    <nav aria-label="Filter orders by status" className="grid auto-rows-fr grid-cols-2 gap-1 rounded-xl border border-[#e1e2db] bg-white p-1.5 shadow-sm sm:grid-cols-4 lg:grid-cols-8">
       {[undefined, ...storeOrderStatuses].map(option => <a key={option ?? 'all'} href={storeOrdersPath(0, null, option)}
         onClick={follow} aria-current={status === option ? 'page' : undefined}
         className={`flex min-h-11 min-w-0 items-center justify-center rounded-lg px-1 py-2.5 text-center text-sm font-semibold text-[#6d7974] hover:bg-[#faf8f5] aria-[current=page]:bg-[#1e3a2f] aria-[current=page]:text-white ${focus}`}>
@@ -147,7 +144,7 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
       </a>)}
     </nav>
     <section className="min-w-0 space-y-3" aria-label="Store order list" aria-busy={resource.loading}>
-      {resource.loading && <p className={`${panel} text-sm text-[#6d7974]`} role="status">Loading Store orders...</p>}
+      {resource.loading && <p className="rounded-xl border border-[#e1e2db] bg-white p-4 text-sm text-[#6d7974] shadow-sm sm:p-5" role="status">Loading Store orders...</p>}
       {!!resource.error && <LoadFailure error={resource.error} retry={resource.reload} />}
       {resource.data && <>
         <div className="f02-table-scroll" role="region" aria-label="Store orders table" tabIndex={0}>
@@ -183,7 +180,7 @@ function StoreOrderList({ page, status, follow }: { page: number; status?: Store
         </div>
       </>}
     </section>
-  </>;
+  </div>;
 }
 
 function OrderAmounts({ order }: { order: OrderDetail }) {
