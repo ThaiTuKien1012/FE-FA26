@@ -161,7 +161,8 @@ try {
   await new Promise((resolve, reject) => { ws.addEventListener('open', resolve, { once: true }); ws.addEventListener('error', reject, { once: true }); });
   page = new CDP(ws);
   const errors = [];
-  page.on('Fetch.requestPaused', data => respond(data).catch(error => errors.push(error.message)));
+  // A navigation drops the delayed requests of the page it leaves; answering those fails and does not matter.
+  page.on('Fetch.requestPaused', data => respond(data).catch(error => { if (!/Invalid InterceptionId/.test(error.message)) errors.push(error.message); }));
   page.on('Runtime.exceptionThrown', data => errors.push(data.exceptionDetails.exception?.description || data.exceptionDetails.text));
   await page.call('Page.enable'); await page.call('Runtime.enable'); await page.call('Network.enable');
   await page.call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
@@ -339,5 +340,5 @@ try {
 } finally {
   chrome.kill();
   await new Promise(resolve => { if (chrome.exitCode !== null) resolve(); else chrome.once('exit', resolve); });
-  rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
+  rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 });
 }

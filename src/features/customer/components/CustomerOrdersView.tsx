@@ -1,7 +1,7 @@
 import { useTranslate } from '../../../i18n/LanguageProvider';
 import type { PlainKey } from '../../../i18n/translate';
 import { PickupLocationView } from './PickupLocationView';
-import { IndustryIcon } from './CustomerMedia';
+import { IndustryIcon, ItemPicture, StoreImage } from './CustomerMedia';
 import { customerStyle, progressStates } from '../customerDesign';
 import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
@@ -10,7 +10,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ArrowLeft, ArrowRight, Check, Package, ShoppingBag } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
-import { canCancelOrder, statusText, transferState } from '../customerCheckout';
+import { canCancelOrder, cancellationOf, statusText, transferState } from '../customerCheckout';
 import { useCustomerMoney } from '../customerMoney';
 import { customerHomePath, customerOrderId, customerOrdersPath } from '../customerRoutes';
 import { returnToListIfMissing } from '../../notifications/notificationNavigation';
@@ -20,7 +20,6 @@ import { containerClass } from './CustomerCommerce';
 import { CustomerTransferPayment } from './CustomerTransferPayment';
 import { CustomerHeader } from './CustomerHeader';
 import { useCustomerCart } from '../hooks/useCustomerCart';
-import { StoreImage } from './CustomerMedia';
 import type { CustomerNavigation } from '../customerNavigation';
 import '../customer-orders.css';
 
@@ -212,11 +211,13 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
               return <li className="customer-orders-row" key={row.orderId} aria-current={row.orderId === orderId ? 'true' : undefined}>
               <div className="customer-orders-row-id"><h2>{t('order.number', { id: row.orderId })}</h2>
                 <time dateTime={row.createdAt}>{when(row.createdAt)}</time></div>
-              {row.firstProductName && <p className="col-span-full row-start-4 my-1 min-w-0 wrap-anywhere text-sm">
-                <StoreImage src={row.firstImageUrl ?? null} alt="" className="float-left mr-2 size-11 object-contain" />
-                {row.firstProductName} {(row.productCount ?? 0) > 1 && t('order.moreProducts', { amount: (row.productCount ?? 0) - 1 })}
-                <span className="block">{t('order.units', { amount: row.itemCount ?? 0 })}</span>
-              </p>}
+              {row.firstProductName && <div className="col-span-full row-start-4 my-1 flex min-w-0 items-center gap-3 text-sm">
+                <ItemPicture src={row.firstImageUrl} />
+                <p className="min-w-0 wrap-anywhere">
+                  {row.firstProductName} {(row.productCount ?? 0) > 1 && t('order.moreProducts', { amount: (row.productCount ?? 0) - 1 })}
+                  <span className="block">{t('order.units', { amount: row.itemCount ?? 0 })}</span>
+                </p>
+              </div>}
               <strong className="customer-orders-row-total">{money(row.totalAmount)}</strong>
               <dl className="customer-orders-row-status"><OrderStatuses order={row} /></dl>
               <a href={customerOrdersPath(store, row.orderId, page, filter)} onClick={event => {
@@ -336,6 +337,7 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
 
   const steps = ['PENDING_PAYMENT', ...(transfer ? progressStates : progressStates.slice(1))];
   const step = steps.indexOf(visibleOrder.fulfillmentStatus);
+  const cancellation = visibleOrder.fulfillmentStatus === 'CANCELLED' ? cancellationOf(order.history) : null;
   const label = (state: string) => state === 'PENDING_PAYMENT' && !transfer ? t('status.AWAITING_PICKUP') : statusText(t, state);
   return <div className="customer-orders-details">
     <section className={`${panel} customer-orders-detail-summary`} aria-label={t('order.summary')}>
@@ -351,6 +353,11 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
       {visibleOrder.fulfillmentStatus === 'EXPIRED' && <div className="my-3">
         <p>{t(transfer ? 'order.closedTransfer' : 'order.closedPickup')}</p>
         <a className={link} href={customerHomePath(store)}>{t('order.returnStore')}</a>
+      </div>}
+      {cancellation && <div className="my-3">
+        <strong>{statusText(t, 'CANCELLED')}</strong>
+        <p>{t('order.reason', { reason: t(`reason.${cancellation.reason}`) })}</p>
+        {cancellation.note && <p className="wrap-anywhere">{cancellation.note}</p>}
       </div>}
       <PickupLocationView pickup={order.pickup} />
       {step >= 0 && <ol className="order-progress" style={{ gridTemplateColumns: `repeat(${steps.length},minmax(0,1fr))` }} aria-label={t('order.progress')}>
@@ -416,14 +423,16 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
       <h3 className="font-semibold">{t('order.timeline')}</h3>
       <ol>{order.history.map((event, index) => <li key={index} className="my-2 wrap-anywhere">
         <strong>{label(event.status)}</strong> · {t(`actor.${event.actor}`)} · <time dateTime={event.time}>{when(event.time)}</time>
-        {event.reason && <p>{t(`reason.${event.reason}`)} {event.note}</p>}
+        {event.reason && <p>{t('order.reason', { reason: t(`reason.${event.reason}`) })}</p>}
+        {event.note?.trim() && <p>{event.note}</p>}
       </li>)}</ol>
     </section> : null}
     <section className={`${panel} customer-orders-detail-items`} aria-label={t('order.itemsSection')}>
       <h2 className="mb-4 text-lg font-semibold">{t('order.items')}</h2>
       <ul className="divide-y divide-[#e2ebe5]">
         {order.items.map((item, index) => <li key={`${item.productId}:${item.unitPrice}:${index}`} className="grid min-w-0 gap-2 py-3 md:grid-cols-[minmax(11rem,1fr)_2fr] md:py-4">
-          <h3 className="min-w-0 break-words font-semibold"><StoreImage src={item.imageUrl ?? null} alt="" className="float-left mr-2 size-12 object-contain" />{item.name}</h3>
+          <div className="flex min-w-0 items-center gap-3"><ItemPicture src={item.imageUrl} />
+            <h3 className="min-w-0 break-words font-semibold">{item.name}</h3></div>
           <dl className="customer-orders-item grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div><dt className={muted}>{t('common.quantity')}</dt><dd>{item.quantity}</dd></div>
             <div className="customer-orders-item-price"><dt className={muted}>{t('order.unitPrice')}</dt><dd>{money(item.unitPrice)}</dd></div>

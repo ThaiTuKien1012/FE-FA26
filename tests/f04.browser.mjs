@@ -126,6 +126,8 @@ async function fixture({ requestId, request }) {
   } else if (path === '/api/products') body = { content: [], page: 0, pageSize: 20, totalElements: 0, totalPages: 0 };
   else if (path === '/api/categories' || path === '/api/system/stores') body = [];
   else if (path === '/api/utility/config') body = { config: { enableStock: true, enableExpiry: true, enableSeason: true, alpha: 1, beta: 1, gamma: 1, lambda: .1, expiryWindowDays: null, version: 1, scoringVersion: 'v1.2' }, lambdaPolicy: { lambdaMin: 0, lambdaMax: .5, version: 1 }, lambdaValid: true };
+  // The staff app opens My Store right after sign-in, before the test moves on.
+  else if (path === '/api/store/profile') body = { storeId: state.storeId, name: 'Fixture', slug: 'fixture', status: 'ACTIVE', version: 0 };
   else if (front = storefrontFixture(path, request.method)) { responseCode = front.status; body = front.body; } else { unexpected.push(path); responseCode = 500; body = { error: 'Unexpected fixture endpoint' }; }
   const responseHeaders = [{ name: 'Content-Type', value: 'application/json' }];
   if (path === '/api/auth/login' || path === '/api/auth/refresh') responseHeaders.push({ name: 'Set-Cookie', value: 'PASPM-CSRF=fixture-only-csrf; Path=/; SameSite=Lax' });
