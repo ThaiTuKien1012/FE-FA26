@@ -15,6 +15,7 @@ export function useCustomerCart(storeSlug: string, user: AuthUser | null | undef
     ...state,
     count: state.cart?.items.reduce((sum, line) => sum + line.quantity, 0) ?? 0,
     blocked: Boolean(shopperId) && (!state.cart || state.pending || state.needsReload),
+    getSnapshot: controller.getSnapshot,
     load: controller.load,
     mutate: controller.mutate,
   };

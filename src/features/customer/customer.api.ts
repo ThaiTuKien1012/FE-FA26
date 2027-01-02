@@ -201,8 +201,10 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
       if (!Array.isArray(values)) throw new CustomerApiError(502);
       return [...new Set(values.filter((method): method is PaymentMethod => method === 'PAY_AT_PICKUP' || method === 'SEPAY_TRANSFER'))];
     },
-    quote: (slug: string) =>
-      read<CheckoutQuote>(cartRequest, `${storePath(slug)}/checkout/quotes`, { method: 'POST' }, true),
+    quote: (slug: string, destination?: import('./delivery').Destination) =>
+      read<CheckoutQuote>(cartRequest, `${storePath(slug)}/checkout/quotes`, {
+        method: 'POST', ...(destination && {headers: {'Content-Type':'application/json'}, body:JSON.stringify(destination)}),
+      }, true),
     async confirmOrder(slug: string, quoteId: string, key: string, contact: PickupContact, method?: PaymentMethod) {
       if (!/^[1-9]\d{0,18}$/.test(quoteId) || BigInt(quoteId) > 9223372036854775807n) throw new CustomerApiError(400);
       return read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders`, {

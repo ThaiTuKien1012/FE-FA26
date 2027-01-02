@@ -118,13 +118,13 @@ const routes: [keyof typeof events, AuthUser['role'], string, string | null][] =
   ['CAMPAIGN_ACTIVATED','Store Admin','CAMPAIGN','/store/dashboard?campaignId=17'],
   ['STORE_ORDER_CREATED','Store Admin','ORDER','/store/orders?order=17'],
   ['STORE_ORDER_PAID','Store Admin','ORDER','/store/orders?order=17'],
-  ...(['ORDER_CREATED','ORDER_PREPARING','ORDER_READY','PAYMENT_REQUIRED','ORDER_PAYMENT_SUCCEEDED','ORDER_COMPLETED','ORDER_CANCELLED','ORDER_EXPIRED'] as const)
+  ...(['ORDER_OUT_FOR_DELIVERY','ORDER_DELIVERED','ORDER_PAID_CANCELLED','ORDER_CREATED','ORDER_PREPARING','ORDER_READY','PAYMENT_REQUIRED','ORDER_PAYMENT_SUCCEEDED','ORDER_COMPLETED','ORDER_CANCELLED','ORDER_EXPIRED'] as const)
     .map(type => [type,'End-Customer','ORDER','/orders?store=fixture-store&order=17'] as [typeof type, 'End-Customer', string, string]),
 ];
 
-test('all 20 events respect recipient, entity, store, feature flag and allowedScreens', () => {
-  assert.equal(Object.keys(events).length, 20);
-  assert.equal(new Set(routes.map(([type]) => type)).size, 20);
+test('all 23 events respect recipient, entity, store, feature flag and allowedScreens', () => {
+  assert.equal(Object.keys(events).length, 23);
+  assert.equal(new Set(routes.map(([type]) => type )).size, 23);
   for (const [type, role, entityType, path] of routes) {
     const user = account(role);
     const notice = { ...row, type, entityType, entityId: '17' };

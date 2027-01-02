@@ -10,7 +10,7 @@ export const storeOrderLabels: Record<StoreOrderStatus, string> = {
   COMPLETED: 'Completed', CANCELLED: 'Cancelled', EXPIRED: 'Expired',
 };
 export const cancellationReasons: Record<string, string> = {
-  OUT_OF_STOCK: 'Out of stock', CUSTOMER_REQUEST: 'Customer request', NOT_COLLECTED: 'Not collected', OTHER: 'Other',
+  PROBLEM: 'A problem at the store', OUT_OF_STOCK: 'Out of stock', CUSTOMER_REQUEST: 'Customer request', NOT_COLLECTED: 'Not collected', OTHER: 'Other',
 };
 const actors: Record<string, string> = { CUSTOMER: 'Customer', STORE: 'Store', SYSTEM: 'System' };
 const inWords = (code: string) => code.toLowerCase().replaceAll('_', ' ').replace(/^./, letter => letter.toUpperCase());
@@ -54,9 +54,9 @@ const unpaidActions: Record<string, NextStatus[]> = {
   READY: ['COMPLETED', 'CANCELLED'],
 };
 const paidActions: Record<string, NextStatus[]> = {
-  CONFIRMED: ['PREPARING'],
-  PREPARING: ['READY'],
-  READY: ['COMPLETED'],
+  CONFIRMED: ['PREPARING', 'CANCELLED'],
+  PREPARING: ['READY', 'CANCELLED'],
+  READY: ['COMPLETED', 'CANCELLED'],
 };
 
 /** The valid Store Admin actions for the order's current state, the forward step first. */
