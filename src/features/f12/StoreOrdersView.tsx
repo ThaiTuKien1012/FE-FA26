@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { ArrowLeft, Check, ChevronRight, Clock, ClockAlert, RefreshCw, Search } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Clock, ClockAlert, RefreshCw, Search } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
+import { OrderProgress } from './OrderProgress';
 import { customerOrderId } from '../customer/customerRoutes';
 import { F02TableEmpty } from '../store/components/F02Table';
 import { returnToListIfMissing } from '../notifications/notificationNavigation';
@@ -96,33 +97,6 @@ function PaymentStatus({ order }: { order: OrderSummary }) {
 function DatePlaced({ value }: { value: string }) {
   const [date, time] = localDateTime(value).split(' ');
   return <time dateTime={value}>{date.replaceAll('/', '-')}{time && <span className="f12-cell-secondary">{time}</span>}</time>;
-}
-
-function OrderProgress({ status }: { status: string }) {
-  const first = status === 'CONFIRMED' ? 'CONFIRMED' : 'PENDING_PAYMENT';
-  const terminal = status === 'CANCELLED' || status === 'EXPIRED';
-  const steps: StoreOrderStatus[] = terminal ? [first, status] : [first, 'PREPARING', 'READY', 'COMPLETED'] as const;
-  const active = steps.findIndex(step => step === status);
-  if (active < 0) return null;
-  return <ol aria-label="Order progress" className="flex">
-    {steps.map((step, index) => {
-      const completed = index < active;
-      const current = index === active;
-      const marker = current
-        ? terminal ? 'border-[#9b211a] bg-[#9b211a] text-white ring-red-100' : 'border-[#1e3a2f] bg-[#1e3a2f] text-white ring-[#edf5f0]'
-        : completed ? 'border-[#356b54] bg-[#356b54] text-white' : 'border-[#e7e2d8] bg-white text-[#57534e]';
-      return <li key={step} aria-current={current ? 'step' : undefined}
-        className={`relative flex min-w-0 flex-1 flex-col items-center gap-2 px-0.5 text-center text-xs sm:px-1 ${index <= active ? 'font-semibold text-[#1e3a2f]' : 'text-[#57534e]'}`}>
-        {index > 0 && <span aria-hidden="true" className={`absolute -left-1/2 top-4 h-0.5 w-full -translate-y-1/2 ${index <= active ? 'bg-[#356b54]' : 'bg-[#e7e2d8]'}`}/>}
-        <span aria-hidden="true" className={`relative z-10 grid size-8 shrink-0 place-items-center rounded-full border ${marker} ${current ? 'ring-4' : ''}`}>
-          {completed || (step === 'COMPLETED' && current) ? <Check className="size-4"/> : index + 1}
-        </span>
-        <span className="max-w-full wrap-break-word">{step === 'PENDING_PAYMENT' && status !== step ? 'Order placed' : fulfillment[step].label}
-          {completed && <span className="sr-only"> (completed)</span>}
-        </span>
-      </li>;
-    })}
-  </ol>;
 }
 
 function LoadFailure({ error, retry }: { error: unknown; retry: () => void }) {
@@ -423,7 +397,7 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
       </header>
       <section className={panel} aria-label="Order Progress">
         <h2 className="mb-4 text-lg font-semibold tracking-tight">Order Progress</h2>
-        <OrderProgress status={order.fulfillmentStatus}/>
+        <OrderProgress order={order} />
       </section>
       {confirmation && <OrderConfirmation order={order} cancelOrder={confirmation === 'CANCELLED'} pending={pending}
         error={feedback.error} onClose={() => { setConfirming(null); setFeedback({}); }} onConfirm={() => void apply(confirmation)}/>}
