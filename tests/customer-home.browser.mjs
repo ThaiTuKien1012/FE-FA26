@@ -276,7 +276,7 @@ try {
   await until(`location.pathname + location.search === "${storeHome}"`, 'picking a Store opens its home');
   await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading');
   await clickText('Categories');
-  await until(`document.querySelector('#fm-products').innerText.includes('Fixture rice')`, 'the other category is present before filtering');
+  await until(`document.querySelector('#fm-products')?.innerText.includes('Fixture rice')`, 'the other category is present before filtering');
   await clickText('Dairy');
   await until(`document.querySelectorAll('${card}').length === 1`, 'only the Dairy product remains');
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('${card}')].map(node => Number(node.dataset.productId))`), [STOREFRONT_PRODUCT_ID]);
