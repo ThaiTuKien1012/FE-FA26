@@ -94,8 +94,6 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
     try {
       const target = delivery && quote ? destination(address) : undefined;
       const next = await customerApi.quote(store,target);
-      setQuoted(target ? address : undefined);
-      if (!next.deliveryEnabled) setDelivery(false);
       if (next.totalAmount <= 0) throw new CustomerApiError(409, 'ZERO_TOTAL_NOT_PAYABLE');
       const choices = await customerApi.paymentMethods(store).catch(cause => {
         if (cause instanceof CustomerApiError && cause.status === 404) return null;
@@ -106,6 +104,8 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
       setMethods(choices ?? [pickup]);
       setMethod(choices?.includes(pickup) ? pickup : choices?.[0] ?? pickup);
       setExpired(isQuoteExpired(next.expiresAt));
+      setQuoted(target ? address : undefined);
+      if (!next.deliveryEnabled) setDelivery(false);
       setQuote(next);
     } catch (cause) {
       setError(cause instanceof CustomerApiError ? cause.text : 'checkout.quoteFailed');

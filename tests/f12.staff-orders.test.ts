@@ -36,11 +36,11 @@ test('F12 staff orders offers Store Admin only the next valid action for each st
   assert.deepEqual(orderActions('Store Admin', 'PENDING_PAYMENT', 'UNPAID'), ['PREPARING', 'CANCELLED']);
   assert.deepEqual(orderActions('Store Admin', 'PREPARING', 'UNPAID'), ['READY', 'CANCELLED']);
   assert.deepEqual(orderActions('Store Admin', 'READY', 'UNPAID'), ['COMPLETED', 'CANCELLED']);
-  assert.deepEqual(orderActions('Store Admin', 'CONFIRMED', 'PAID'), ['PREPARING']);
-  assert.deepEqual(orderActions('Store Admin', 'PREPARING', 'PAID'), ['READY']);
-  assert.deepEqual(orderActions('Store Admin', 'READY', 'PAID'), ['COMPLETED']);
+  assert.deepEqual(orderActions('Store Admin', 'CONFIRMED', 'PAID'), ['PREPARING', 'CANCELLED']);
+  assert.deepEqual(orderActions('Store Admin', 'PREPARING', 'PAID'), ['READY', 'CANCELLED']);
+  assert.deepEqual(orderActions('Store Admin', 'READY', 'PAID'), ['COMPLETED', 'CANCELLED']);
   assert.equal(nextOrderStatus('Store Admin', 'PENDING_PAYMENT', 'UNPAID'), 'PREPARING');
-  assert.equal(canCancelOrder('Store Admin', 'CONFIRMED', 'PAID'), false);
+  assert.equal(canCancelOrder('Store Admin', 'CONFIRMED', 'PAID'), true);
   for (const status of ['COMPLETED', 'CANCELLED', 'EXPIRED']) {
     for (const payment of ['UNPAID', 'PAID', 'REFUNDED']) assert.deepEqual(orderActions('Store Admin', status, payment), []);
   }

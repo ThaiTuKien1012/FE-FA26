@@ -30,11 +30,13 @@ const muted = 'text-sm text-[#52695c]';
 
 function OrderStatuses({ order }: { order: OrderSummary }) {
   const t = useTranslate();
+  const delivery = order.method === 'DELIVERY';
   const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
   const pickup = !transfer && order.fulfillmentStatus === 'PENDING_PAYMENT' && order.paymentStatus === 'UNPAID';
   return <>
-    <div><dt className={muted}>{t('order.status')}</dt><dd className="font-semibold" data-order-status={order.fulfillmentStatus}>{pickup ? t('status.AWAITING_PICKUP') : statusText(t, order.fulfillmentStatus)}</dd></div>
-    <div><dt className={muted}>{t('order.payment')}</dt><dd className="font-semibold">{transfer ? `SePay · ${statusText(t, order.paymentStatus)}` : pickup ? t('method.PAY_AT_PICKUP') : statusText(t, order.paymentStatus)}</dd></div>
+    <div><dt className={muted}>{t('order.status')}</dt><dd className="font-semibold" data-order-status={order.fulfillmentStatus}>{pickup ? t('status.AWAITING_PICKUP') : delivery && order.fulfillmentStatus === 'READY' ? t('notice.ORDER_OUT_FOR_DELIVERY')
+      : delivery && order.fulfillmentStatus === 'COMPLETED' ? t('notice.ORDER_DELIVERED') : statusText(t, order.fulfillmentStatus)}</dd></div>
+    <div><dt className={muted}>{t('order.payment')}</dt><dd className="font-semibold">{transfer ? `SePay · ${statusText(t, order.paymentStatus)}` : delivery && order.paymentStatus==='UNPAID' && ['PENDING_PAYMENT','PREPARING','READY'].includes(order.fulfillmentStatus) ? t('delivery.pay') : pickup ? t('method.PAY_AT_PICKUP') : statusText(t, order.paymentStatus)}</dd></div>
   </>;
 }
 
@@ -258,6 +260,7 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
   const t = useTranslate();
   const money = useCustomerMoney();
   const when = (instant: string) => t('common.vietnamTime', { time: formatDateTime(instant, 'Asia/Ho_Chi_Minh') });
+  const delivery = order.method === 'DELIVERY';
   const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
   const payment = useCustomerResource(useCallback(signal => transfer ? Promise.resolve(undefined)
     : customerApi.payment(store, order.orderId, signal), [store, order.orderId, transfer]));
@@ -287,7 +290,7 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
       remember({ ...order, paymentStatus, fulfillmentStatus: fulfillmentStatus ?? order.fulfillmentStatus });
     }
   }, [transferPayment, cancelled, order, remember]);
-  const amounts = amountsWithDiscount(order.totalAmount, order.savings);
+  const amounts = amountsWithDiscount(order.subtotal ?? order.totalAmount, order.savings);
   const eligible = !expires && canCancelOrder(visibleOrder)
     && (!transferPayment || (transferPayment.paymentStatus === 'UNPAID' && transferPayment.attemptStatus !== 'MANUAL_REVIEW'
       && (!transferPayment.fulfillmentStatus || transferPayment.fulfillmentStatus === 'PENDING_PAYMENT')));
@@ -338,16 +341,18 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
   const steps = ['PENDING_PAYMENT', ...(transfer ? progressStates : progressStates.slice(1))];
   const step = steps.indexOf(visibleOrder.fulfillmentStatus);
   const cancellation = visibleOrder.fulfillmentStatus === 'CANCELLED' ? cancellationOf(order.history) : null;
-  const label = (state: string) => state === 'PENDING_PAYMENT' && !transfer ? t('status.AWAITING_PICKUP') : statusText(t, state);
+  const label = (state: string) => delivery && state === 'READY' ? t('notice.ORDER_OUT_FOR_DELIVERY')
+    : delivery && state === 'COMPLETED' ? t('notice.ORDER_DELIVERED')
+    : state === 'PENDING_PAYMENT' && !transfer ? t('status.AWAITING_PICKUP') : statusText(t, state);
   return <div className="customer-orders-details">
     <section className={`${panel} customer-orders-detail-summary`} aria-label={t('order.summary')}>
       <h2 ref={heading} tabIndex={-1} aria-live="polite" className="break-all text-xl font-semibold">{t('order.number', { id: order.orderId })}</h2>
       <time className={muted} dateTime={order.createdAt}>{when(order.createdAt)}</time>
       {placed && step === 0 && <div role="status" className="mt-3 rounded-xl bg-[#edf7f1] p-4">
         <strong>{t('status.AWAITING_PICKUP')} · {t('order.number', { id: order.orderId })}</strong>
-        <p>{t(transfer ? 'method.SEPAY_TRANSFER' : 'method.PAY_AT_PICKUP')} · {money(order.totalAmount)}</p>
+        <p>{t(transfer ? 'method.SEPAY_TRANSFER' : delivery?'delivery.pay':'method.PAY_AT_PICKUP')} · {money(order.totalAmount)}</p>
         {transfer ? <><p>{t('order.holdUntil', { time: when(order.expiresAt) })}</p>
-          <p>{t('order.nextTransfer')}</p></> : <p>{t('order.collectBefore', { time: when(order.expiresAt) })}</p>}
+          <p>{t('order.nextTransfer')}</p></> : <p>{t(delivery?'delivery.wait':'order.collectBefore', { time: when(order.expiresAt) })}</p>}
       </div>}
       {['PREPARING','READY'].includes(visibleOrder.fulfillmentStatus) && <p className="mt-3">{t('order.cannotCancel')}</p>}
       {visibleOrder.fulfillmentStatus === 'EXPIRED' && <div className="my-3">
@@ -356,10 +361,17 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
       </div>}
       {cancellation && <div className="my-3">
         <strong>{statusText(t, 'CANCELLED')}</strong>
-        <p>{t('order.reason', { reason: t(`reason.${cancellation.reason}`) })}</p>
+        <p>{t('order.reason', { reason: delivery && cancellation.reason==='NOT_COLLECTED'?t('delivery.missed'):t(`reason.${cancellation.reason}`) })}</p>
         {cancellation.note && <p className="wrap-anywhere">{cancellation.note}</p>}
       </div>}
-      <PickupLocationView pickup={order.pickup} />
+      {visibleOrder.fulfillmentStatus==='CANCELLED' && visibleOrder.paymentStatus==='PAID' &&
+        <p className="my-3 font-semibold">{t('delivery.cancelPaid')}</p>}
+      {delivery ? <section className="my-3 grid gap-1 wrap-anywhere">
+        <h3 className="font-semibold">{t('delivery.address')}</h3>
+        <p>{order.deliveryAddress}</p>
+        <p>{t('delivery.fee')} · {order.distanceKm} km · {money(order.shippingFee ?? 0)}</p>
+        {order.pickup?.phone && <a className="underline" href={'tel:'+order.pickup.phone.replace(/[^+0-9]/g,'')}>{order.pickup.phone}</a>}
+      </section> : <PickupLocationView pickup={order.pickup} />}
       {step >= 0 && <ol className="order-progress" style={{ gridTemplateColumns: `repeat(${steps.length},minmax(0,1fr))` }} aria-label={t('order.progress')}>
         {steps.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}
           className={index <= step ? 'reached' : undefined}>
@@ -394,7 +406,7 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
       </div>}
       {waiting && <dl className="customer-orders-detail-stats">{discountRows}{totalRow}</dl>}
       {transfer && <p className="mt-3 text-sm">{t.rich('order.paidAmount', { amount: <strong>{money(order.paidAmount)}</strong> })}</p>}
-      {eligible && !placed && !transfer && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">{t('order.collectBefore', { time: when(order.expiresAt) })}</p>}
+      {eligible && !placed && !transfer && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">{t(delivery?'delivery.wait':'order.collectBefore', { time: when(order.expiresAt) })}</p>}
       {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>{t('order.cancel')}</button>}
       {cancelled && <p role="status" className="mt-3 text-sm text-[#06494d]">{t('order.cancelled')}</p>}
       {failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{t(failure)}</p>}
@@ -417,13 +429,13 @@ function OrderDetails({ order, store, reload, heading, remember, placed }: { pla
     </section>
     <section className={panel} aria-label={t('common.contactInformation')}>
       <h2 className="mb-4 text-lg font-semibold">{t('common.contactInformation')}</h2>
-      <PickupDetails contact={order.contact} />
+      <PickupDetails delivery={delivery} contact={order.contact} />
     </section>
     {order.history?.length ? <section className={panel}>
       <h3 className="font-semibold">{t('order.timeline')}</h3>
       <ol>{order.history.map((event, index) => <li key={index} className="my-2 wrap-anywhere">
         <strong>{label(event.status)}</strong> · {t(`actor.${event.actor}`)} · <time dateTime={event.time}>{when(event.time)}</time>
-        {event.reason && <p>{t('order.reason', { reason: t(`reason.${event.reason}`) })}</p>}
+        {event.reason && <p>{t('order.reason', { reason: delivery && event.reason==='NOT_COLLECTED'?t('delivery.missed'):t(`reason.${event.reason}`) })}</p>}
         {event.note?.trim() && <p>{event.note}</p>}
       </li>)}</ol>
     </section> : null}

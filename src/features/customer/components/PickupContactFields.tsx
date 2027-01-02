@@ -54,13 +54,13 @@ export function PickupContactFields({ delivery, value, errors, locked, change }:
   </fieldset>;
 }
 
-export function PickupDetails({ contact }: { contact?: PickupContact | null }) {
+export function PickupDetails({ contact, delivery }: { delivery?:boolean; contact?: PickupContact | null }) {
   const t = useTranslate();
   return <dl className="grid grid-cols-3 gap-x-2 gap-y-3 sm:gap-x-5">
     {([
       ['contact.recipient', contact?.fullName], ['contact.phone', contact?.phone], ['contact.email', contact?.email],
       ['contact.note', contact?.note], ['contact.pickup', contact ? t('contact.inStore') : null],
-    ] as const).map(([label, text], index) => <div key={label} className={index >= 3 ? 'col-span-3 border-t border-[#e7e2d8] pt-3' : 'min-w-0'}>
+    ] as const).filter(([label])=>!delivery || label !== 'contact.pickup').map(([label, text], index) => <div key={label} className={index >= 3 ? 'col-span-3 border-t border-[#e7e2d8] pt-3' : 'min-w-0'}>
       <dt className="text-xs font-medium text-[#6d7974]">{t(label)}</dt>
       <dd className="mt-1 whitespace-pre-wrap text-sm font-semibold [overflow-wrap:anywhere]">{text || '—'}</dd>
     </div>)}

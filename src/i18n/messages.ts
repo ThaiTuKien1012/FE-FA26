@@ -6,6 +6,16 @@
  * - Store data (product, category, store and combo names, descriptions, notes, bank data) never belongs here.
  */
 export const messages = {
+  'reason.PROBLEM': ['A problem at the store', 'Cửa hàng gặp sự cố'],
+  'delivery.missed': ['Could not deliver', 'Không giao được hàng'],
+  'delivery.address': ['Delivery address', 'Địa chỉ giao hàng'],
+  'delivery.directions': ['Directions', 'Chỉ đường'],
+  'delivery.wait': ['The store needs to accept your order before {time}. Pay when your order arrives.', 'Cửa hàng cần xác nhận đơn trước {time}. Bạn trả tiền khi nhận hàng.'],
+  'delivery.cancelPaid': ['The store cancelled this order. The store will contact you about the money you transferred.', 'Cửa hàng đã hủy đơn này. Cửa hàng sẽ liên hệ với bạn về khoản tiền đã chuyển.'],
+  'notice.ORDER_OUT_FOR_DELIVERY': ['Out for delivery', 'Đang giao hàng'],
+  'notice.ORDER_OUT_FOR_DELIVERY.text': ['Order #{id} is out for delivery.', 'Đơn hàng #{id} đang được giao.'],
+  'notice.ORDER_DELIVERED': ['Delivered', 'Đã giao hàng'],
+  'notice.ORDER_DELIVERED.text': ['Order #{id} has been delivered.', 'Đơn hàng #{id} đã được giao.'],
   'delivery.search': ['Search Google Maps','Tìm trên Google Maps'],
   'delivery.locate': ['Use my location','Dùng vị trí của tôi'],
   'delivery.maps': ['Map unavailable. You can still pick up at the store.','Không mở được bản đồ. Bạn vẫn có thể nhận tại cửa hàng.'],

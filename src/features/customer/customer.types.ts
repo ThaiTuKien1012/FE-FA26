@@ -94,8 +94,10 @@ export type PaymentMethod = 'PAY_AT_PICKUP' | 'SEPAY_TRANSFER';
 
 export type PickupLocation = { name: string; address?: string | null; phone?: string | null };
 export type OrderEvent = { status: string; time: string; actor: 'CUSTOMER' | 'STORE' | 'SYSTEM';
-  reason?: 'OUT_OF_STOCK' | 'CUSTOMER_REQUEST' | 'NOT_COLLECTED' | 'OTHER' | null; note?: string | null };
+  reason?: 'OUT_OF_STOCK' | 'CUSTOMER_REQUEST' | 'NOT_COLLECTED' | 'PROBLEM' | 'OTHER' | null; note?: string | null };
 export type OrderSummary = {
+  method?: 'PICKUP' | 'DELIVERY';
+  shippingFee?: number;
   firstProductName?: string;
   firstImageUrl?: string | null;
   productCount?: number;
@@ -140,6 +142,8 @@ export type CheckoutQuote = {
 export type PickupContact = { fullName: string; phone: string; email: string; note?: string | null };
 
 export type OrderDetail = OrderSummary & {
+  deliveryAddress?: string | null;
+  distanceKm?: number | null;
   contact?: PickupContact | null;
   pickup?: PickupLocation;
   history?: OrderEvent[];
