@@ -564,6 +564,7 @@ try {
   assert.equal(attempts.length, 1);
   await click('button', 'Refresh status');
   await has('Waiting for payment');
+  await waitFor('!!' + qr, 'transfer QR after the retry completes');
   assert.ok(await evaluate('!!' + qr));
   assert.equal(attempts.length, 2);
   assert.deepEqual(attempts[1], attempts[0]);
@@ -576,6 +577,7 @@ try {
   await navigate('/orders?store=fixture-store&order=18');
   await has('Order #18');
   await has('Waiting for payment');
+  await waitFor('!!' + qr, 'transfer QR for order 18');
   assert.equal(attempts[2]?.orderId, 18);
   assert.notEqual(attempts[2].key, attempts[0].key);
   normalOrder = undefined;

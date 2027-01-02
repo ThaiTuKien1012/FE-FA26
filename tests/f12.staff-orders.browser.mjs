@@ -439,7 +439,9 @@ try {
   await has('Order #320');
   await navigate('/store/orders?order=320');
   await click('button', 'Cancel order');
-  assert.equal(await evaluate(`${el('dialog button', 'Cancel order')}.disabled`), true);
+  await has('Cancel order #320?');
+  assert.equal(await evaluate(`[...document.querySelectorAll('dialog[open] button')]
+    .find(button => button.getClientRects().length && button.textContent.trim() === 'Cancel order')?.disabled`), true);
   await evaluate(`(() => { const select = document.querySelector('dialog select'); select.value = 'OUT_OF_STOCK'; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
   await click('dialog button', 'Cancel order');
   await has('Order cancelled. Reserved items were released.');

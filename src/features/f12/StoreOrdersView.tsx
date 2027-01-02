@@ -370,9 +370,9 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
       <header className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1"><h1 className={`${pageTitle} wrap-anywhere`}>Order #{order.orderId}</h1><FulfillmentBadge status={order.fulfillmentStatus}/></div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm tabular-nums">
+          <div className="mt-1 flex items-start gap-x-2 text-sm tabular-nums sm:gap-x-3">
             <time className="text-[#6d7974]" dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time>
-            {(newOrder || reservationExpired) && <p role="status" className={`flex items-center gap-1.5 font-medium ${reservationExpired ? 'text-red-700' : 'text-orange-800'}`}>
+            {(newOrder || reservationExpired) && <p role="status" className={`flex items-start gap-1.5 font-medium [&>svg]:mt-0.5 ${reservationExpired ? 'text-red-700' : 'text-orange-800'}`}>
               {reservationExpired ? <><ClockAlert aria-hidden="true" className="size-4 shrink-0"/>Reservation expired</>
                 : <><Clock aria-hidden="true" className="size-4 shrink-0"/><span>{!transfer && !readOnly ? 'Accept before' : 'Reserved until'} <time dateTime={order.expiresAt}>{localTime.format(new Date(order.expiresAt))}</time></span></>}
             </p>}

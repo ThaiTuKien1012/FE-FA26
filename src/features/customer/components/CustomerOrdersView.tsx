@@ -172,13 +172,17 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
       {store && !showList && <div className="customer-orders-context">
         <a href={customerOrdersPath(store, null, page, filter)}><ArrowLeft size={17} aria-hidden="true" />{t('order.allOrders')}</a>
       </div>}
-      <h1 className="customer-orders-title">{t(showList ? 'order.title' : 'order.details')}</h1>
-      {selectedStore && <p className="orders-store-name">{selectedStore.name}</p>}
-      {showList && store && customer && <nav className="mb-3 flex flex-wrap gap-1" aria-label={t('order.status')}>
-        {(['ALL','IN_PROGRESS','COMPLETED','CANCELLED'] as const).map(value =>
-          <a key={value} className={value === filter ? 'rounded-xl bg-[#06494d] p-3 text-white' : 'rounded-xl p-3 underline'}
-            aria-current={value === filter ? 'page' : undefined} href={customerOrdersPath(store, null, 0, value)}>{t(`filter.${value}`)}</a>)}
-      </nav>}
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <div className="min-w-0">
+          <h1 className="customer-orders-title">{t(showList ? 'order.title' : 'order.details')}</h1>
+          {selectedStore && <p className="orders-store-name">{selectedStore.name}</p>}
+        </div>
+        {showList && store && customer && <nav className="mb-3 flex flex-wrap gap-1" aria-label={t('order.status')}>
+          {(['ALL','IN_PROGRESS','COMPLETED','CANCELLED'] as const).map(value =>
+            <a key={value} className={value === filter ? 'rounded-xl bg-[#06494d] p-3 text-white' : 'rounded-xl p-3 underline'}
+              aria-current={value === filter ? 'page' : undefined} href={customerOrdersPath(store, null, 0, value)}>{t(`filter.${value}`)}</a>)}
+        </nav>}
+      </div>
       {!customer ? <section className={`${panel} grid justify-items-center gap-4 py-12 text-center`}>
         <Package size={36} className="text-[#06494d]" aria-hidden="true" />
         <h2 className="text-xl font-semibold">{t('order.signIn')}</h2>
