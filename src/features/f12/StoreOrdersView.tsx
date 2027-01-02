@@ -1,9 +1,12 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
 import { ArrowLeft, ChevronRight, Clock, ClockAlert, RefreshCw, Search } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
-import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
+import { formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
 import type { OrderDetail, OrderSummary } from '../customer/customer.types';
+import { OrderItems } from './OrderItems';
+import { OrderPaymentSummary } from './OrderPaymentSummary';
+import { orderMoney, paymentStatusLabel } from './orderAmounts.format';
 import { OrderProgress } from './OrderProgress';
 import { customerOrderId } from '../customer/customerRoutes';
 import { F02TableEmpty } from '../store/components/F02Table';
@@ -71,14 +74,6 @@ const listBadgeTone: Record<StoreOrderStatus, string> = {
   CANCELLED: 'bg-red-100 text-red-800',
   EXPIRED: neutralBadge,
 };
-const paymentLabels: Record<string, string> = {
-  UNPAID: 'Unpaid',
-  PAID: 'Paid',
-  REVIEW_REQUIRED: 'Review required',
-  PARTIALLY_REFUNDED: 'Partially refunded',
-  REFUNDED: 'Refunded',
-};
-
 function ListStatusBadge({ status }: { status: string }) {
   const label = status === 'PENDING_PAYMENT' ? 'Pending payment'
     : fulfillment[status as StoreOrderStatus]?.label ?? status.replaceAll('_', ' ');
@@ -91,7 +86,7 @@ function ListStatusBadge({ status }: { status: string }) {
 function PaymentStatus({ order }: { order: OrderSummary }) {
   const method = order.paymentMethod === 'PAY_AT_PICKUP' ? 'Pay at pickup'
     : order.paymentMethod === 'SEPAY_TRANSFER' ? 'SePay' : '—';
-  return <>{method}<span className="f12-cell-secondary">{paymentLabels[order.paymentStatus] ?? order.paymentStatus}</span></>;
+  return <>{method}<span className="f12-cell-secondary">{paymentStatusLabel(order.paymentStatus)}</span></>;
 }
 
 function DatePlaced({ value }: { value: string }) {
@@ -183,7 +178,7 @@ function StoreOrderList({ page, status, follow, navigate }: {
                 <td role="cell" data-label="Date placed" className="tabular-nums"><DatePlaced value={order.createdAt}/></td>
                 <td role="cell" data-label="Order status"><ListStatusBadge status={order.fulfillmentStatus}/></td>
                 <td role="cell" data-label="Payment"><PaymentStatus order={order}/></td>
-                <td role="cell" data-label="Total" className="f02-numeric wrap-anywhere font-semibold">{formatWholeVnd(order.totalAmount).replace('₫', 'VND')}</td>
+                <td role="cell" data-label="Total" className="f02-numeric wrap-anywhere font-semibold">{orderMoney(order.totalAmount)}</td>
                 <td role="cell" className="text-right"><a href={storeOrdersPath(page, order.orderId, status)}
                   className={`inline-flex min-h-10 items-center justify-end gap-1 rounded text-sm font-semibold text-[#356b54] hover:underline ${focus}`}
                   onClick={follow} aria-label={`View Details for order #${order.orderId}`}>View details<ChevronRight aria-hidden="true" className="size-4 shrink-0"/></a></td>
@@ -209,43 +204,12 @@ function StoreOrderList({ page, status, follow, navigate }: {
 }
 
 function OrderAmounts({ order }: { order: OrderDetail }) {
-  const amounts = amountsWithDiscount(order.totalAmount, order.savings)!;
-  const method = order.paymentMethod === 'PAY_AT_PICKUP' ? 'Pay at pickup'
-    : order.paymentMethod === 'SEPAY_TRANSFER' ? 'SePay transfer' : '—';
-  const totals = [
-    ['Before discount', amounts.before],
-    ['Discount', amounts.discount],
-    ['Order total', amounts.toPay],
-    ['Paid', order.paidAmount],
-  ] as const;
-  return <div className="grid min-w-0 items-start gap-[18px] lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
-    <section className={panel}><h3 className="mb-2.5 text-lg font-semibold tracking-tight">Order Items</h3>
-    <ul aria-label="Recorded order items" className="divide-y divide-[#e7e2d8] border-t border-[#e7e2d8]">
-      {order.items.map(item => <li key={item.productId} className="grid gap-2 py-3 last:pb-0 xl:grid-cols-[minmax(8rem,1fr)_2fr] xl:items-center xl:gap-4">
-        <p className="wrap-anywhere font-semibold">{item.name}</p>
-        <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums sm:grid-cols-4">
-          <div><dt className="text-[#6d7974]">Quantity</dt><dd className="font-semibold">{item.quantity}</dd></div>
-          <div><dt className="text-[#6d7974]">Unit price</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.unitPrice)}</dd></div>
-          <div><dt className="text-[#6d7974]">Discount</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.discountAmount)}</dd></div>
-          <div><dt className="text-[#6d7974]">Line total</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.lineTotal)}</dd></div>
-        </dl>
-      </li>)}
-    </ul>
-    </section>
-    <section className={panel}>
-      <h3 className="text-lg font-semibold tracking-tight">Payment Summary</h3>
-      <dl className="mt-2 space-y-1 text-sm">
-        <div className="flex items-baseline justify-between gap-x-3 px-3 py-1">
-          <dt className="text-[#6d7974]">Payment method</dt>
-          <dd className="min-w-0 wrap-anywhere text-right font-semibold">{method}</dd>
-        </div>
-        {totals.map(([label, value]) => <div key={label} className={`flex items-baseline justify-between gap-x-3 px-3 ${label === 'Order total' ? 'rounded-lg bg-[#edf5f0] py-2 text-base font-semibold text-[#1e3a2f]' : 'py-1'}`}>
-          <dt className={label === 'Order total' ? undefined : 'text-[#6d7974]'}>{label}</dt>
-          <dd className="min-w-0 wrap-anywhere text-right font-semibold tabular-nums">{formatWholeVnd(value)}</dd>
-        </div>)}
-      </dl>
-    </section>
-  </div>;
+  return (
+    <div className="grid min-w-0 items-start gap-[18px] lg:grid-cols-[minmax(0,1.8fr)_minmax(0,1fr)]">
+      <OrderItems items={order.items} />
+      <OrderPaymentSummary order={order} />
+    </div>
+  );
 }
 
 function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConfirm }: {

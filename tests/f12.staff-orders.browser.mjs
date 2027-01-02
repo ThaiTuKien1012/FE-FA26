@@ -71,8 +71,10 @@ const state = {
     createdAt: '2026-12-04T13:30:00Z', expiresAt: '2026-12-04T13:45:00Z', version: 1 },
 };
 const summary = () => ({ ...state.order });
-const detail = () => ({ ...summary(), currency: 'VND', subtotal: 18000, savings: 2000, paidAmount: 18000,
-  items: [{ productId: 5, name: 'Fixture oranges', quantity: 2, unitPrice: 10000, discountAmount: 2000, lineTotal: 18000 }] });
+const productName = 'Fixture oranges — seedless navel oranges from the seasonal harvest, family pack';
+const detail = () => ({ ...summary(), currency: 'VND', subtotal: 18000, savings: 2000,
+  paidAmount: state.order.paymentStatus === 'UNPAID' ? 0 : 18000,
+  items: [{ productId: 5, name: productName, quantity: 2, unitPrice: 10000, discountAmount: 2000, lineTotal: 18000 }] });
 const orderRequests = [];
 async function fixture({ requestId, request }) {
   const url = new URL(request.url);
@@ -291,10 +293,12 @@ try {
   await has('Could not reach Store orders.');
   await click('button', 'Retry loading');
   await has('Fixture oranges');
-  await has('18.000 ₫');
+  await has('18.000 VND');
   const paymentSummary = "[...document.querySelectorAll('section')].find(section => section.querySelector('h3')?.textContent === 'Payment Summary')";
   const paymentRows = await evaluate(`${paymentSummary}.querySelector('dl').innerText.replace(/\\s+/g, ' ').trim()`);
-  assert.equal(paymentRows, 'Payment method — Before discount 20.000 ₫ Discount 2.000 ₫ Order total 18.000 ₫ Paid 18.000 ₫');
+  assert.equal(paymentRows, 'Payment method — Payment status Paid Subtotal 18.000 VND Discount (included) -2.000 VND Paid 18.000 VND Total 18.000 VND');
+  assert.deepEqual(await evaluate("Array.from(document.querySelector('.f12-items-table tbody tr').cells, cell => cell.textContent)"),
+    [productName, '2', '10.000 VND', '-2.000 VND', '18.000 VND']);
   assert.equal(await evaluate(`Boolean(${paymentSummary}.querySelector('.rounded-full'))`), false, 'summary does not show a payment status badge');
   await assertProgressStatus('Confirmed');
   assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
@@ -341,7 +345,8 @@ try {
   await navigate('/store/orders?order=320');
   await assertProgress('Order placed', 0);
   await has('Reserved until 18:34');
-  assert.match(await evaluate(`${paymentSummary}.querySelector('dl').innerText`), /Pay at pickup/);
+  assert.deepEqual(await evaluate(`Array.from(${paymentSummary}.querySelectorAll('dd'), dd => dd.textContent)`),
+    ['Pay at pickup', 'Unpaid', '18.000 VND', '-2.000 VND', '0 VND', '18.000 VND']);
   assert.equal(await evaluate(`Boolean(${el('button', 'Start preparing')})`), false);
   assert.equal(await evaluate(`Boolean(${el('button', 'Cancel order')})`), false);
   await login('STORE_ADMIN');
@@ -400,7 +405,7 @@ try {
       const customer = document.querySelector('section[aria-label="Customer Information"]');
       const [recipient, phone, email, address] = [...customer.querySelector('dl').children].map(field => field.getBoundingClientRect());
       const progress = document.querySelector('ol[aria-label="Order progress"]').getBoundingClientRect();
-      const items = document.querySelector('ul[aria-label="Recorded order items"]').getBoundingClientRect();
+      const items = document.querySelector('table[aria-label="Recorded order items"]').getBoundingClientRect();
       return recipient.top === phone.top && phone.top === email.top
         && Math.abs(recipient.width - phone.width) < 1 && Math.abs(phone.width - email.width) < 1
         && address.top > email.bottom && address.left === recipient.left && address.right === email.right
@@ -408,14 +413,17 @@ try {
         && Array.from(customer.querySelectorAll('dd')).every(value => value.textContent === '—');
     })()`), `Customer Information layout and placeholders at ${width}px`);
     assert(await evaluate(`(() => {
-      const items = document.querySelector('ul[aria-label="Recorded order items"]').closest('section');
+      const table = document.querySelector('table[aria-label="Recorded order items"]');
+      const items = table.closest('section');
       const [left, right] = [items, items.nextElementSibling].map(section => section.getBoundingClientRect());
       const amounts = [...items.nextElementSibling.querySelectorAll('dd')];
       const amountsAligned = amounts.every(amount => getComputedStyle(amount).textAlign === 'right'
         && Math.abs(amount.getBoundingClientRect().right - amounts[0].getBoundingClientRect().right) < 1);
-      const total = amounts.find(amount => amount.previousElementSibling.textContent === 'Order total');
+      const total = amounts.find(amount => amount.previousElementSibling.textContent === 'Total');
       const circles = [...document.querySelectorAll('${progress} li')].map(step => step.querySelector('.f12-progress-marker').getBoundingClientRect());
-      return amountsAligned && getComputedStyle(total.parentElement).backgroundColor === 'rgb(237, 245, 240)'
+      return amountsAligned && getComputedStyle(total).color === 'rgb(33, 76, 57)'
+        && table.scrollWidth <= items.clientWidth
+        && getComputedStyle(table.tBodies[0].rows[0]).display === (innerWidth < 768 ? 'grid' : 'table-row')
         && circles.every(circle => circle.width === 36 && circle.height === 36)
         && circles.every((circle, index) => innerWidth < 768
           ? circle.left === circles[0].left && (!index || circle.top > circles[index - 1].bottom)
@@ -423,6 +431,7 @@ try {
         && (innerWidth < 1024 ? right.top >= left.bottom : right.top === left.top && Math.abs(left.width / right.width - 1.8) < 0.01);
     })()`), `Horizontal progress and responsive order summary at ${width}px`);
     if (evidence) {
+      await evaluate("document.querySelector('.f12-items-table').closest('section').scrollIntoView(); window.scrollBy(0, -85)");
       const screenshot = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
       await writeFile(join(evidence, `staff-order-detail-fixture-${width}.png`), Buffer.from(screenshot.data, 'base64'));
     }
@@ -432,6 +441,8 @@ try {
   await has('Partially refunded');
   await navigate('/store/orders?order=320');
   await has('Payment Summary');
+  assert.deepEqual(await evaluate(`Array.from(${paymentSummary}.querySelectorAll('dd'), dd => dd.textContent)`),
+    ['Pay at pickup', 'Partially refunded', '18.000 VND', '-2.000 VND', '18.000 VND', '18.000 VND']);
   assert.equal(await evaluate("!!document.querySelector('[aria-label=\"Manual refund\"]')"), false, 'historical partial refunds do not expose manual refund');
   state.order = { ...state.order, fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID',
     paidAmount: 0, expiresAt: new Date(Date.now() + 15 * 60_000).toISOString() };

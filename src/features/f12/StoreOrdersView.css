@@ -1,3 +1,121 @@
+.f12-items-table {
+  table-layout: fixed;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.f12-items-table :is(th, td) {
+  padding: 12px 6px;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.f12-items-table th:first-child {
+  width: 31%;
+  text-align: left;
+}
+
+.f12-items-table th:nth-child(2) {
+  width: 8%;
+}
+
+.f12-items-table thead {
+  background: #f5f7f2;
+  color: #56625d;
+  font-size: 0.8125rem;
+}
+
+.f12-items-table tbody tr {
+  border-top: 1px solid #e1e2db;
+}
+
+.f12-items-table tbody th,
+.f12-items-table td:last-child {
+  font-weight: 600;
+}
+
+.f12-items-table td:last-child {
+  color: #214c39;
+}
+
+.f12-payment-summary {
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.f12-payment-summary > div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 4px;
+}
+
+.f12-payment-summary dd {
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.f12-payment-summary .f12-summary-divider {
+  margin-top: 8px;
+  padding-top: 12px;
+  border-top: 1px solid #e1e2db;
+}
+
+.f12-summary-total {
+  color: #214c39;
+  font-size: 18px;
+  font-weight: 600;
+}
+
+@media (width < 48rem) {
+  .f12-items-table,
+  .f12-items-table tbody {
+    display: block;
+  }
+
+  .f12-items-table thead {
+    position: absolute;
+    clip-path: inset(50%);
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+  }
+
+  .f12-items-table tbody tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px 12px;
+    padding: 12px;
+    border: 1px solid #e1e2db;
+    border-radius: 9px;
+  }
+
+  .f12-items-table tbody tr + tr {
+    margin-top: 10px;
+  }
+
+  .f12-items-table tbody :is(th, td) {
+    padding: 0;
+  }
+
+  .f12-items-table tbody th:first-child {
+    grid-column: 1 / -1;
+    width: auto;
+  }
+
+  .f12-items-table td::before {
+    display: block;
+    color: #626e68;
+    font-size: 0.75rem;
+    font-weight: 400;
+    content: attr(data-label);
+  }
+}
+
 .f12-progress {
   display: flex;
   padding-block: 4px;
