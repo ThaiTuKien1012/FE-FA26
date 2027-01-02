@@ -335,7 +335,10 @@ try {
   await check('store map: a pin fills the address, typed text wins over a slow answer', async () => {
     await go('/store/profile', shows('Contact information')); await until(shows('Home delivery: Off')); await shot('store-profile', 1280);
     await evaluate(`[...document.querySelectorAll('button')].find(b => /^Edit/.test(b.innerText.trim()) && b.checkVisibility()).click()`);
-    await click('Set store location and delivery'); await pinned(); await evaluate('fake.maps.at(-1).tap(21.03, 105.82)'); await filled(HN, ...far); await shot('store-profile-map', 1280, '[data-pin]'); await shot('store-profile-map', 390, '[data-pin]'); await shot('store-profile-map', 768, '[data-pin]'); await shot('store-profile-map', 320, '[data-pin]');
+    await click('Set store location and delivery'); await pinned();
+    await evaluate(`fake.geoAnswer = {parts: [{longText:'5',types:['street_number']},{longText:'Ngõ Cũ',types:['route']},{longText:'Phường An Phú',types:['administrative_area_level_3']},{longText:'Quận 2',types:['administrative_area_level_2']},{longText:'Hà Nội',types:['administrative_area_level_1']}]}; fake.maps.at(-1).tap(21.03,105.82)`);
+    await filled(HN, '', '5 Ngõ Cũ'); await until(shows('Phường An Phú, Quận 2'));
+    await evaluate(`fake.geoAnswer = null; fake.maps.at(-1).tap(21.03, 105.82)`); await filled(HN, ...far); await until(shows(t('delivery.checkWard'))); await shot('store-profile-map', 1280, '[data-pin]'); await shot('store-profile-map', 390, '[data-pin]'); await shot('store-profile-map', 768, '[data-pin]'); await shot('store-profile-map', 320, '[data-pin]');
     await fits('store profile');
     await evaluate(`fake.geo = 'hold'; fake.pins.at(-1).drag(10.78, 106.7)`); await until('fake.held.length === 1'); assert.equal(await evaluate(`[...document.querySelectorAll('button[type=submit]')].find(b => b.checkVisibility()).disabled`), true, 'no saving while the address is being found');
     await type(street, '1 Typed Street'); await evaluate('fake.releaseGeo()'); await sleep(200); await filled(HN, far[0], '1 Typed Street');

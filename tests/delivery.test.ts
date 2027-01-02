@@ -59,4 +59,5 @@ test('an old district prevents automatic ward selection and preserves both names
   const old = [{types: [], parts: [part('Phường An Phú','administrative_area_level_3'), part('Quận 2','administrative_area_level_2')]}];
   assert.deepEqual(legacyDistrict(old), {ward: 'Phường An Phú', district: 'Quận 2'});
   assert.equal(legacyDistrict([{types: [], parts: [part('Phường An Phú','administrative_area_level_3')]}]), undefined);
+  assert.deepEqual(legacyDistrict([{types: [], parts: [part('Quận 2','administrative_area_level_2')]}, {types: [], parts: [part('Phường An Phú','administrative_area_level_3')]}]), {ward: 'Phường An Phú', district: 'Quận 2'});
 });
