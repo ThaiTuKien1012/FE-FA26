@@ -234,7 +234,7 @@ try {
       for (const width of [1280, 768, 390, 320]) await shot('checkout-priced', width, '.customer-checkout-totals'); await fits('priced checkout');
       await evaluate(`(() => { const set = (n, v) => { const e = document.querySelector('[name=' + n + ']'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(e, v); e.dispatchEvent(new Event('input', { bubbles: true })); }; set('fullName', 'Demo Shopper'); set('phone', '0900000000'); set('email', 'demo@example.invalid'); })()`);
       await click(t('checkout.place')); await until(shows(t('delivery.address')), 'the order page');
-      await until(shows(value === 'vi' ? '6,1 km' : '6.1 km'), 'the order shows one decimal');
+      await until(shows(value === 'vi' ? '6,2 km' : '6.2 km'), 'the order shows one decimal');
       assert.ok(!await evaluate(shows('6.1372'))); await fits('order page'); await shot('order-placed', 1280); await shot('order-placed', 390);
     });
     await check(value + ' pin, geocoding failure and map failure texts', async () => {

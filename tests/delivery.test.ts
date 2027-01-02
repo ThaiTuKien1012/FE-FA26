@@ -39,10 +39,12 @@ test('the ward is filled only when all names lead to one ward', () => {
 });
 
 test('a distance shows one decimal in the language of the page', () => {
-  assert.equal(kilometres(6.137, 'vi'), '6,1 km');
-  assert.equal(kilometres(6.137, 'en'), '6.1 km');
+  assert.equal(kilometres(6.137, 'vi'), '6,2 km');
+  assert.equal(kilometres(6.137, 'en'), '6.2 km');
   assert.equal(kilometres(5, 'en'), '5.0 km');
-  assert.equal(kilometres(1137.42, 'vi'), '1.137,4 km');
+  assert.equal(kilometres(5.04, 'vi'), '5,1 km');
+  assert.equal(kilometres(6.1, 'en'), '6.1 km');
+  assert.equal(kilometres(1137.42, 'vi'), '1.137,5 km');
   assert.equal(kilometres(null, 'en'), '—');
 });
 

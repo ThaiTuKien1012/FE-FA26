@@ -60,5 +60,5 @@ export function destination(a: Address): Destination | undefined {
 /** For display only. The fee is calculated by the server from the exact distance. */
 export function kilometres(km: number | null | undefined, language: Language) {
   return km == null ? '—' : new Intl.NumberFormat(language === 'vi' ? 'vi-VN' : 'en-US',
-    {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(km) + ' km';
+    {minimumFractionDigits: 1, maximumFractionDigits: 1}).format(Math.ceil(Math.round(km * 1e9) / 1e8) / 10) + ' km';
 }
