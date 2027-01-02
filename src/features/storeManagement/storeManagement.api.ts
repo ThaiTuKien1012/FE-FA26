@@ -1,3 +1,4 @@
+import type {DeliverySettings} from './storeDelivery';
 import { authService } from '../../services/authService';
 
 export const industries = {
@@ -8,6 +9,7 @@ export type Industry = keyof typeof industries;
 export type StoreStatus = 'ACTIVE' | 'INACTIVE';
 export type ImageKind = 'icon' | 'banner';
 export interface StoreView {
+  delivery?: DeliverySettings;
   storeId: number;
   industry?: Industry;
   name: string;
@@ -76,7 +78,7 @@ export const storesApi = {
   status: (id: number, expectedVersion: number, status: StoreStatus) =>
     json<StoreDetail>(systemStores + '/' + id + '/status', write('PATCH', { expectedVersion, status })),
   profile: (signal?: AbortSignal) => json<StoreView>(profile, { signal }),
-  updateProfile: (data: Contact & { expectedVersion: number }) => json<StoreView>(profile, write('PUT', data)),
+  updateProfile: (data: Contact & { delivery?: DeliverySettings; expectedVersion: number }) => json<StoreView>(profile, write('PUT', data)),
   readImage: async (id: number, kind: ImageKind, signal?: AbortSignal) =>
     (await response(imagePath(id, kind), { signal })).blob(),
   upload(id: number, kind: ImageKind, file: File) {

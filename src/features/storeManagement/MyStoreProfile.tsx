@@ -12,5 +12,7 @@ export function MyStoreProfile({store,icon,banner}:{store:StoreView;icon:SavedSt
 }
 
 export function MyStoreContact({store}:{store:StoreView}) {
- return <dl className="grid gap-4 sm:grid-cols-2">{([['Address',store.address,MapPin],['Phone number',store.phone,Phone]] as const).map(([label,value,Icon])=><div key={label} className="flex min-w-0 items-start gap-3 rounded-xl border border-[#E7E2D8] bg-[#F8F7F4] p-4"><span className="rounded-lg bg-white p-2 text-[#356B54]"><Icon aria-hidden="true" className="h-5 w-5"/></span><div className="min-w-0"><dt className="text-xs font-medium text-[#6D7974]">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#1E3A2F]">{value||'Not set'}</dd></div></div>)}</dl>;
+ return <>
+  <p className="mb-3 text-sm">Home delivery: {store.delivery?.enabled ? 'On' : 'Off'}</p>
+  <dl className="grid gap-4 sm:grid-cols-2">{([['Address',store.address,MapPin],['Phone number',store.phone,Phone]] as const).map(([label,value,Icon])=><div key={label} className="flex min-w-0 items-start gap-3 rounded-xl border border-[#E7E2D8] bg-[#F8F7F4] p-4"><span className="rounded-lg bg-white p-2 text-[#356B54]"><Icon aria-hidden="true" className="h-5 w-5"/></span><div className="min-w-0"><dt className="text-xs font-medium text-[#6D7974]">{label}</dt><dd className="mt-1 whitespace-pre-wrap break-words text-sm font-medium leading-6 text-[#1E3A2F]">{value||'Not set'}</dd></div></div>)}</dl></>;
 }
