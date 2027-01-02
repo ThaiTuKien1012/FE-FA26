@@ -10,7 +10,7 @@ import { customerApi, CustomerApiError } from '../customer.api';
 import { isQuoteExpired } from '../customerCheckout';
 import { useCustomerMoney } from '../customerMoney';
 import { PickupLocationView } from './PickupLocationView';
-import { StoreImage } from './CustomerMedia';
+import { ItemPicture } from './CustomerMedia';
 import { customerOrdersPath } from '../customerRoutes';
 import type { CheckoutQuote, PaymentMethod, PickupContact } from '../customer.types';
 import { useHeld } from '../hooks/useHeld';
@@ -210,7 +210,8 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
           </div>
           <section aria-label={t('checkout.items')}><h3>{t('checkout.yourItems')} <span>{quote.items.reduce((total, item) => total + item.quantity, 0)}</span></h3>
             <ul className="customer-checkout-items">{quote.items.map(item => <li key={item.productId}>
-              <div><StoreImage src={item.imageUrl ?? null} alt="" className="float-left mr-2 size-12 object-contain" /><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
+              <ItemPicture src={item.imageUrl} />
+              <div className="flex-1"><strong>{item.name}</strong><span>{item.quantity} × {money(item.unitPrice)}</span>
                 {item.discountAmount > 0 && <span>{t('common.discount')} −{money(item.discountAmount)}</span>}</div><strong>{money(item.lineTotal)}</strong>
             </li>)}</ul></section>
         </div>
