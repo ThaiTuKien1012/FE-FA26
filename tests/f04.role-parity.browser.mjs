@@ -95,6 +95,10 @@ async function fixture({ requestId, request }) {
   if(path==='/api/transactions'||path==='/api/transactions/imports')while(state.holdReads&&!closing)await sleep(20);
   if (path === '/api/auth/login' || path === '/api/auth/refresh') body = { accessToken: 'fixture-only-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-only-csrf' };
   else if (path === '/api/auth/me') body = { userId: 12, name: 'F04 Fixture', email: 'fixture@example.invalid', roleCode: state.role, storeId: state.storeId, status: 'ACTIVE', emailVerified: true };
+  else if (path === '/api/store/profile' && request.method === 'GET') body = {
+    storeId: state.storeId, name: 'Fixture Store', slug: 'fixture-store', status: 'ACTIVE',
+    address: null, phone: null, iconUrl: null, bannerUrl: null, version: 1,
+  };
   else if (path === '/api/transactions/imports/csv/async') {
     assert.equal(request.method, 'POST');
     assert.ok(Object.entries(request.headers).some(([key, value]) => key.toLowerCase() === 'idempotency-key' && /^[\w.:-]{1,128}$/.test(value)));

@@ -59,11 +59,15 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
   const ownCart = useCustomerCart(storeCart ? '' : slug, user);
   const cart = storeCart ?? ownCart;
   const [selected, setSelected] = useState<Placement | null>(null);
+  // Keep this card's feedback stable across unrelated single-item cart writes.
+  const [result, setResult] = useState<ReturnType<typeof cart.getSnapshot>>();
   const addBundle = (placement: Placement) => {
     if (!user) { onLogin(); return; }
     if (!placement.bundleKey) return;
     setSelected(placement);
+    setResult(undefined);
     void cart.mutate({ kind: 'bundle', bundleKey: placement.bundleKey }).then(error => {
+      setResult(cart.getSnapshot());
       if (error?.code === 'BUNDLE_UNAVAILABLE') onReload();
     });
   };
@@ -74,12 +78,12 @@ function StoreBundles({ store, placements, user, onLogin, onReload, onBundle, on
   return <>{placements.map(placement => <CustomerComboCard key={placement.blockNo} storeSlug={slug}
     placement={placement} user={user} blocked={cart.blocked || loading} onAdd={addBundle}
     onOpen={(blockNo, source) => onBundle(slug, blockNo, source)} onProduct={(productId, source) => onProduct(slug, productId, source)}
-    feedback={placement.blockNo === feedbackBlock && (cart.notice || (selected && cart.pending)) ? <div role="status" className="customer-reco-feedback">
-      {cart.pending && !cart.notice ? <p>{t('combo.adding')}</p> : <>
-        <p>{cart.notice && t(cart.notice)}</p>
-        {cart.components && selected && <CustomerBundleResult components={cart.components} products={selected.products} />}
-        {cart.signInRequired && <button type="button" onClick={onLogin}>{t('common.signIn')}</button>}
-        {cart.needsReload && !cart.signInRequired && !cart.pending && <button type="button" onClick={() => void cart.load()}>{t('home.reloadCart')}</button>}
+    feedback={placement.blockNo === feedbackBlock && selected ? <div role="status" className="customer-reco-feedback">
+      {!result ? <p>{t('combo.adding')}</p> : <>
+        <p>{result.notice && t(result.notice)}</p>
+        {result.components && selected && <CustomerBundleResult components={result.components} products={selected.products} />}
+        {result.signInRequired && <button type="button" onClick={onLogin}>{t('common.signIn')}</button>}
+        {result.needsReload && !result.signInRequired && !result.pending && <button type="button" onClick={() => void cart.load()}>{t('home.reloadCart')}</button>}
       </>}
     </div> : null} />)}</>;
 }

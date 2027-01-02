@@ -148,7 +148,7 @@ try {
   const card = id => ({ product: { ...product, productId: id, name: 'Pointer ' + id }, reason: 'Fixture' });
   const six = from => Array.from({ length: 6 }, (_, index) => card(from + index));
   const moved = [];
-  for (const [width, press] of [[1440, 'click'], [390, 'tap']]) {
+  for (const [width, press] of [[1440, 'click'], [1280, 'click'], [768, 'tap'], [390, 'tap'], [320, 'tap']]) {
     for (const [buyAgain, forYou, presses] of [
       [six(1), six(7), [[repeat, 0], [repeat, 4], [direct, 0], [direct, 4]]],
       [[card(1)], [card(2)], [[repeat, 0], [direct, 0]]],
