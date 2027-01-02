@@ -25,6 +25,12 @@ export function ProductImage({ src, name, className = '' }: { src: string | null
     </span>;
 }
 
+/** A small picture beside a product name. The name is already in the text, so picture and placeholder are decorative. */
+export function ItemPicture({ src }: { src?: string | null }) {
+  return <StoreImage src={src ?? null} alt="" className="size-12 shrink-0 object-contain"
+    fallback={<span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg bg-[var(--shop-tint)] text-[var(--shop-deep)]"><IndustryIcon size={22} /></span>} />;
+}
+
 export function IndustryIcon({ industry, size }: { industry?: Industry; size: number }) {
   const current = useContext(StoreIndustry);
   const Icon = themeFor(industry ?? current).icon;

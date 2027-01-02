@@ -248,7 +248,7 @@ try {
   assert.equal(await page.evaluate("!document.querySelector('#product-fbt-title,#product-cross-sell-title')"), true, 'Hide both sections without placements');
   state.placements = true;
   await openAsGuest(productPath);
-  await has('Frequently Bought Together');
+  await has('Frequently bought together');
   await clickText('Sign in');
   await until('location.pathname==="/login"', 'login page');
   assert.equal(await where(), `/login?returnStore=${STOREFRONT_SLUG}&returnProduct=${STOREFRONT_PRODUCT_ID}`, 'Login URL remembers the Store and product');
@@ -260,7 +260,7 @@ try {
 
   const fbt = 'section[aria-labelledby="product-fbt-title"]';
   const crossSell = 'section[aria-labelledby="product-cross-sell-title"]';
-  await has('Frequently Bought Together'); await has('You May Also Like');
+  await has('Frequently bought together'); await has('You may also like');
   const productLinks = selector => page.evaluate(`[...document.querySelectorAll(${JSON.stringify(selector + ' h3 a')})].map(link => [link.textContent, link.getAttribute('href')])`);
   assert.deepEqual(await productLinks(fbt), [
     ['Mật ong nguyên chất', `/product/${RELATED_PRODUCT_ID}?store=${STOREFRONT_SLUG}`],

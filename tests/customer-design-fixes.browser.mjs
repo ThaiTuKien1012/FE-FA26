@@ -168,7 +168,7 @@ async function homeContrast() {
     check(ratio >= 4.5, `stock note on ${industry}: ${ratio}`);
   }
   const ratio = await contrast(`(() => { const link = document.querySelector('.freshora-nav-links > a').cloneNode(true); link.className = 'freshora-hot-sale-link'; document.querySelector('.freshora-nav-links').append(link); return link; })()`);
-  check(ratio >= 4.5, `Hot Deals: ${ratio}`);
+  check(ratio >= 4.5, `On sale: ${ratio}`);
 }
 
 async function comboHeading() {
@@ -218,7 +218,7 @@ async function orderPage() {
     }
   }
   const labels = await evaluate(`[...document.querySelectorAll('.customer-orders-row-status > div:first-child dd')].slice(0, 7).map(label => label.innerText.trim())`);
-  assert.deepEqual(labels, ['Awaiting pickup', 'Confirmed', 'Preparing', 'Ready', 'Completed', 'Cancelled', 'Expired'], 'the present words');
+  assert.deepEqual(labels, ['Order placed', 'Confirmed', 'Preparing', 'Ready for pickup', 'Completed', 'Cancelled', 'Expired'], 'the present words');
   const colours = [];
   for (let n = 0; n < 7; n++) {
     const label = `document.querySelectorAll('.customer-orders-row-status > div:first-child dd')[${n}]`;
@@ -252,10 +252,18 @@ async function expiredOrder() {
     } };
     await go('/orders?store=demo-a&order=40', '[...document.querySelectorAll("button")].some(b => b.innerText.trim() === "Refresh status" && !b.disabled)');
     await sleep(300);
+    if (paymentMethod === 'PAY_AT_PICKUP') {
+      const text = await evaluate('document.querySelector(".customer-orders-details").innerText');
+      assert.match(text, /The store needs to accept your order before .+\. We will tell you when it is ready\. Pay when you collect it\./);
+      assert.doesNotMatch(text, /Collect it before/);
+    }
     late = true;
     await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');
     await sleep(1800);
     const label = await evaluate('document.querySelector(".customer-orders-detail-stats [data-order-status]")?.innerText ?? ""');
+    const link = await evaluate(`document.querySelector('.customer-orders-details a[href*="customer-home"]')?.getAttribute("href")`);
+    assert.equal(link, '/customer-home?store=demo-a');
+    assert.match(await evaluate('document.querySelector(".customer-orders-details").innerText'), /The items are no longer held/);
     check(label === 'Expired', `one press on an expired ${paymentMethod} order shows: ${label}`);
   }
   detail = null;
@@ -268,12 +276,12 @@ async function olderAnswer() {
   const answer = status => ({ ...order(0), orderId: 40, version, fulfillmentStatus: status, currency: 'VND', subtotal: 42000, savings: 0, paidAmount: 0, contact: null, items: [] });
   detail = { orderId: 40, answer: async payment => payment ? { orderId: 40, paymentMethod: 'PAY_AT_PICKUP', paymentStatus: 'UNPAID', fulfillmentStatus: null, attemptStatus: null } : answer(version === 3 ? 'READY' : 'CONFIRMED') };
   const first = '[...document.querySelectorAll(".customer-orders-row")].find(row => row.innerText.includes("#40"))?.querySelector("dd").innerText';
-  await go('/orders?store=demo-a&order=40', `!!document.querySelector(".customer-orders-details") && ${first} === "Ready"`);
+  await go('/orders?store=demo-a&order=40', `!!document.querySelector(".customer-orders-details") && ${first} === "Ready for pickup"`);
   version = 2;
   await evaluate('[...document.querySelectorAll("button")].find(b => b.innerText.trim() === "Refresh status").click()');
   await until('[...document.querySelectorAll(".customer-orders-details dd")].some(dd => dd.innerText === "Confirmed")', 'the older answer arrived');
   await sleep(100);
-  check(await evaluate(first) === 'Ready', `the list after an older answer: ${await evaluate(first)}`);
+  check(await evaluate(first) === 'Ready for pickup', `the list after an older answer: ${await evaluate(first)}`);
   detail = null;
 }
 

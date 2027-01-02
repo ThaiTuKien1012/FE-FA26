@@ -22,7 +22,7 @@ const sleep = ms => new Promise(resolve => setTimeout(resolve, ms));
 const errors = [], unexpected = [], failures = new Set();
 const check = (ok, label) => { if (!ok) failures.add(label); };
 
-// ---- Fictional Stores. The numbers are [Enjoy soon, In season, Product Promotions, Featured products, combos].
+// ---- Fictional Stores. The numbers are [Enjoy soon, In season, On sale, Featured products, combos].
 const layouts = { 'shop-a': [8, 9, 24, 9, 4], 'shop-b': [9, 24, 8, 24, 5], 'shop-c': [24, 8, 9, 8, 6], 'shop-big': [3, 0, 24, 0, 2], 'shop-few': [0, 0, 0, 0, 0] };
 const totals = { 'shop-big': 1560, 'shop-few': 5 };
 const names = { 'shop-a': 'Tiệm Bánh Hương Quê', 'shop-b': 'Tạp hóa Những Ngày Nắng', 'shop-c': 'Cà phê Phố Huế', 'shop-big': 'Siêu thị Trống Đồng', 'shop-few': 'Quầy Nhỏ' };

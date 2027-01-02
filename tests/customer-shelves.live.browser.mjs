@@ -27,7 +27,11 @@ try {
     assert(expected.every(row => row.type === 'CATEGORY' && !('title' in row)));
     await page.goto(home, { waitUntil: 'networkidle' });
     assert.deepEqual(await rows.locator('h2').allTextContents(), expected.map(row => row.name));
-    assert(await rows.last().evaluate(el => el.nextElementSibling.id === 'fm-products'));
+    const order = await page.locator('[data-highlight], [data-category-shelf], #fm-products').evaluateAll(nodes =>
+      nodes.map(node => node.dataset.highlight ?? (node.id === 'fm-products' ? 'catalogue' : 'category')));
+    const highlights = (await (await page.request.get(api + '/home')).json()).highlights.map(row => row.key);
+    assert.deepEqual(order, [...highlights.filter(key => key !== 'NEW_ARRIVALS'), 'category', 'category', 'category',
+      ...highlights.filter(key => key === 'NEW_ARRIVALS'), 'catalogue']);
     const cards = first.locator('.fm-picture-button');
     assert.deepEqual(await cards.evaluateAll(nodes => nodes.map(node => node.getAttribute('aria-label'))),
       expected[0].products.map(p => 'View ' + p.name));
@@ -90,11 +94,11 @@ try {
       await route.fulfill({ json: { ...await response.json(), campaignName: 'Fixture', fallbackType: null, zones: [] } });
     });
     await page.reload({ waitUntil: 'networkidle' });
-    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You May Also Like', 'More in ' + expected[0].name]);
+    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You may also like', 'More in ' + expected[0].name]);
     assert.equal(await rows.getByRole('button', { name: 'View ' + other.name, exact: true }).count(), 1);
     await page.route('**/category-shelf*', route => route.fulfill({ status: 503, json: {} }));
     await page.reload({ waitUntil: 'networkidle' });
-    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You May Also Like']);
+    assert.deepEqual(await rows.locator('h2').allTextContents(), ['You may also like']);
     await page.unroute('**/category-shelf*');
     await page.unroute(api + '/home');
     await page.route(api + '/category-shelves', route => route.fulfill({ status: 503, json: {} }));

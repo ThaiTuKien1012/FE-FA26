@@ -1,5 +1,6 @@
 import { english, type PlainKey } from '../../i18n/translate';
 import { authService } from '../../services/authService';
+import { noteServerTime } from './offerClock';
 import type { CategoryShelf, BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, PickupContact, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
@@ -86,6 +87,7 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, p
     if (init?.signal?.aborted) throw error;
     throw new CustomerApiError(null);
   }
+  noteServerTime(response.headers?.get('date'));
   let payload: unknown;
   try {
     const body = await response.text();
@@ -211,9 +213,9 @@ export function createCustomerApi(publicRequest: Transport, cartRequest: Transpo
     cancelOrder: (slug: string, orderId: string, key: string) =>
       read<OrderDetail>(cartRequest, `${storePath(slug)}/checkout/orders/${encodeURIComponent(orderId)}/cancel`,
         { method: 'POST', headers: { 'Idempotency-Key': key } }, true),
-    async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal): Promise<OrderSummary[]> {
+    async orders(slug: string, page = 0, pageSize = 20, signal?: AbortSignal, filter = "ALL"): Promise<OrderSummary[]> {
       const rows = await read<OrderSummary[]>(cartRequest, `${storePath(slug)}/checkout/orders?${new URLSearchParams({
-        page: String(page), pageSize: String(pageSize),
+        page: String(page), pageSize: String(pageSize), ...(filter === "ALL" ? {} : { filter }),
       })}`, { signal }, true);
       if (!Array.isArray(rows)) throw new CustomerApiError(502);
       return rows;

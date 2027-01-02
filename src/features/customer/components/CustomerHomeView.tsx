@@ -318,11 +318,13 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
         </section>}
         {selectedHome && <CustomerHomeCombos key={`combos/${selectedStoreSlug}`} {...selectedHome} storeCart={cart} user={user} loading={home.refreshing} onLogin={onLogin} onReload={home.reload} onBundle={onBundle} onProduct={onProduct} />}
         {suggestionSection(t('row.buyAgain'), 'BUY_AGAIN', suggestions.data?.buyAgain)}
-        {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelves.rows}
-          className={`${containerClass} freshora-shell freshora-products`} onView={showCategory}
-          slug={selectedStore.storeSlug} items={cart.cart?.items ?? []} blocked={cart.blocked}
-          onProduct={id => onProduct(selectedStore.storeSlug, id)}
-          onAdd={p => addProduct({ ...p, storeSlug: selectedStore.storeSlug, storeName: selectedStore.name })} />}
+        <CustomerHighlights id="fm-highlights" sections={listShown ? highlights : []} card={homeCard}>
+          {selectedStore && <HomeShelves key={selectedStore.storeSlug} rows={shelves.rows}
+            className={`${containerClass} freshora-shell freshora-products`} onView={showCategory}
+            slug={selectedStore.storeSlug} items={cart.cart?.items ?? []} blocked={cart.blocked}
+            onProduct={id => onProduct(selectedStore.storeSlug, id)}
+            onAdd={p => addProduct({ ...p, storeSlug: selectedStore.storeSlug, storeName: selectedStore.name })} />}
+        </CustomerHighlights>
       </>}
       {listShown && <>
         <section id="fm-products" className={`${containerClass} freshora-shell freshora-products`} aria-labelledby="fm-products-title">
@@ -364,7 +366,6 @@ export function CustomerHomeView({ user, onLogin, onHome, onProfile, onLogout, o
             : <CustomerPagination page={home.page} total={home.totalPages} onPage={page => { home.setPage(page); showList(); }} />}
           </>}
         </section>
-        <CustomerHighlights id="fm-highlights" sections={highlights} card={homeCard} />
       </>}
       </>}
     </main>

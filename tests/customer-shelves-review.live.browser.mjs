@@ -106,7 +106,7 @@ try {
       assert(await page.locator('.customer-related-combos').isVisible());
       assert.equal(await rows.getByRole('button', { name: 'View ' + covered.name, exact: true }).count(), 0);
       assert.equal(await rows.first().getByRole('button', { name: 'View ' + visible.name, exact: true }).count(), 1);
-      assert.equal(await rows.first().locator('h2').textContent(), 'You May Also Like');
+      assert.equal(await rows.first().locator('h2').textContent(), 'You may also like');
     });
     await page.unroute(homeEndpoint);
     await page.unroute(api + '/products/*/related-products');
@@ -129,7 +129,7 @@ try {
       });
     }
     await page.unroute(api + '/cart/items');
-    for (const label of ['Home', 'More in ', 'You May Also Like']) {
+    for (const label of ['Home', 'More in ', 'You may also like']) {
       await check('successful keyboard add focus in ' + label, async () => {
         await page.route(homeEndpoint, route => route.fulfill({ json: active }));
         await page.route(api + '/products/*/related-products', route => route.fulfill({ json: [visible, shelves[1].products[0]] }));
@@ -142,7 +142,7 @@ try {
           await add.press('Enter');
           assert((await saved).ok());
           await page.waitForLoadState('networkidle');
-          const target = label === 'You May Also Like' ? row.locator('h2') : add;
+          const target = label === 'You may also like' ? row.locator('h2') : add;
           const focused = await target.evaluate(el => document.activeElement === el);
           await page.goto(cart, { waitUntil: 'networkidle' });
           const remove = page.getByRole('button', { name: 'Remove ' + name, exact: true });

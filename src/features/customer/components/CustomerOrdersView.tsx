@@ -1,7 +1,8 @@
 import { useTranslate } from '../../../i18n/LanguageProvider';
 import type { PlainKey } from '../../../i18n/translate';
-import { IndustryIcon } from './CustomerMedia';
-import { customerStyle, progressStates, progressStep } from '../customerDesign';
+import { PickupLocationView } from './PickupLocationView';
+import { IndustryIcon, ItemPicture, StoreImage } from './CustomerMedia';
+import { customerStyle, progressStates } from '../customerDesign';
 import { CustomerSurface } from './CustomerSurface';
 import { PickupDetails } from './PickupContactFields';
 import { amountsWithDiscount } from '../../../utils/money';
@@ -9,9 +10,9 @@ import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore
 import { ArrowLeft, ArrowRight, Check, Package, ShoppingBag } from 'lucide-react';
 import { formatDateTime } from '../../../utils/dateTime';
 import { customerApi, CustomerApiError, isStoreSlug } from '../customer.api';
-import { canCancelOrder, statusText, transferState } from '../customerCheckout';
+import { canCancelOrder, cancellationOf, statusText, transferState } from '../customerCheckout';
 import { useCustomerMoney } from '../customerMoney';
-import { customerOrderId, customerOrdersPath } from '../customerRoutes';
+import { customerHomePath, customerOrderId, customerOrdersPath } from '../customerRoutes';
 import { returnToListIfMissing } from '../../notifications/notificationNavigation';
 import type { OrderDetail, OrderSummary, PaymentView } from '../customer.types';
 import { useCustomerResource } from '../hooks/useCustomerResource';
@@ -19,7 +20,6 @@ import { containerClass } from './CustomerCommerce';
 import { CustomerTransferPayment } from './CustomerTransferPayment';
 import { CustomerHeader } from './CustomerHeader';
 import { useCustomerCart } from '../hooks/useCustomerCart';
-import { StoreImage } from './CustomerMedia';
 import type { CustomerNavigation } from '../customerNavigation';
 import '../customer-orders.css';
 
@@ -81,6 +81,7 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
     query.addEventListener('change', update);
     return () => query.removeEventListener('change', update);
   }, []);
+  const filter = (['IN_PROGRESS','COMPLETED','CANCELLED'] as const).find(value => query.get('filter') === value) ?? 'ALL';
   const rawPage = Number(query.get('page') ?? 0);
   const page = Number.isInteger(rawPage) && rawPage >= 0 && rawPage < Math.floor(2147483647 / pageSize) ? rawPage : 0;
   const customer = navigation.user?.role === 'End-Customer';
@@ -89,11 +90,27 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
   const showList = wide || rawId === null;
   const history = useCustomerResource(useCallback(async signal => {
     if (!customer || !store || !showList) return undefined;
-    const rows = await customerApi.orders(store, page, pageSize, signal);
-    const hasNext = rows.length === pageSize && (await customerApi.orders(store, page + 1, pageSize, signal)).length > 0;
+    const rows = await customerApi.orders(store, page, pageSize, signal, filter);
+    const hasNext = rows.length === pageSize && (await customerApi.orders(store, page + 1, pageSize, signal, filter)).length > 0;
     return { rows, hasNext };
-  }, [customer, navigation.user?.id, store, showList, page]));
+  }, [customer, navigation.user?.id, store, showList, page, filter]));
   const orderId = rawId !== null ? customerOrderId(rawId) : wide ? history.data?.rows[0]?.orderId : null;
+  const [placed, setPlaced] = useState(() => {
+    try {
+      const nav = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+      return nav?.type === 'navigate' && sessionStorage.getItem('paspm.placed') === location.pathname + location.search ? orderId : null;
+    } catch { return null; }
+  });
+  useEffect(() => {
+    try { sessionStorage.removeItem('paspm.placed'); } catch { /* No browser storage. */ }
+    const clear = () => setPlaced(null);
+    window.addEventListener('pagehide', clear);
+    window.addEventListener('popstate', clear);
+    return () => {
+      window.removeEventListener('pagehide', clear);
+      window.removeEventListener('popstate', clear);
+    };
+  }, []);
   const order = useCustomerResource(useCallback(signal => customer && store && orderId
     ? customerApi.order(store, orderId, signal) : Promise.resolve(undefined), [customer, navigation.user?.id, store, orderId]));
   useEffect(() => {
@@ -152,10 +169,19 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
     <main className={`${containerClass} customer-orders-main`}>
       {showList && <a className="customer-orders-back" href="/customer-home"><ArrowLeft size={17} aria-hidden="true" />{t('common.continueShopping')}</a>}
       {store && !showList && <div className="customer-orders-context">
-        <a href={customerOrdersPath(store, null, page)}><ArrowLeft size={17} aria-hidden="true" />{t('order.allOrders')}</a>
+        <a href={customerOrdersPath(store, null, page, filter)}><ArrowLeft size={17} aria-hidden="true" />{t('order.allOrders')}</a>
       </div>}
-      <h1 className="customer-orders-title">{t(showList ? 'order.title' : 'order.details')}</h1>
-      {selectedStore && <p className="orders-store-name">{selectedStore.name}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-x-4">
+        <div className="min-w-0">
+          <h1 className="customer-orders-title">{t(showList ? 'order.title' : 'order.details')}</h1>
+          {selectedStore && <p className="orders-store-name">{selectedStore.name}</p>}
+        </div>
+        {showList && store && customer && <nav className="mb-3 flex flex-wrap gap-1" aria-label={t('order.status')}>
+          {(['ALL','IN_PROGRESS','COMPLETED','CANCELLED'] as const).map(value =>
+            <a key={value} className={value === filter ? 'rounded-xl bg-[#06494d] p-3 text-white' : 'rounded-xl p-3 underline'}
+              aria-current={value === filter ? 'page' : undefined} href={customerOrdersPath(store, null, 0, value)}>{t(`filter.${value}`)}</a>)}
+        </nav>}
+      </div>
       {!customer ? <section className={`${panel} grid justify-items-center gap-4 py-12 text-center`}>
         <Package size={36} className="text-[#06494d]" aria-hidden="true" />
         <h2 className="text-xl font-semibold">{t('order.signIn')}</h2>
@@ -185,26 +211,34 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
               return <li className="customer-orders-row" key={row.orderId} aria-current={row.orderId === orderId ? 'true' : undefined}>
               <div className="customer-orders-row-id"><h2>{t('order.number', { id: row.orderId })}</h2>
                 <time dateTime={row.createdAt}>{when(row.createdAt)}</time></div>
+              {row.firstProductName && <div className="col-span-full row-start-4 my-1 flex min-w-0 items-center gap-3 text-sm">
+                <ItemPicture src={row.firstImageUrl} />
+                <p className="min-w-0 wrap-anywhere">
+                  {row.firstProductName} {(row.productCount ?? 0) > 1 && t('order.moreProducts', { amount: (row.productCount ?? 0) - 1 })}
+                  <span className="block">{t('order.units', { amount: row.itemCount ?? 0 })}</span>
+                </p>
+              </div>}
               <strong className="customer-orders-row-total">{money(row.totalAmount)}</strong>
               <dl className="customer-orders-row-status"><OrderStatuses order={row} /></dl>
-              <a href={customerOrdersPath(store, row.orderId, page)} onClick={event => {
+              <a href={customerOrdersPath(store, row.orderId, page, filter)} onClick={event => {
                 if (!wide || event.button !== 0 || event.metaKey || event.ctrlKey || event.altKey || event.shiftKey) return;
                 event.preventDefault();
                 if (rawId === String(row.orderId) && !mark) {
                   heading.current?.focus({ preventScroll: true });
                   return;
                 }
+                setPlaced(null);
                 openOrder(event.currentTarget.href);
               }} aria-label={t('order.viewNumber', { id: row.orderId })}>{t('order.view')} <ArrowRight size={17} aria-hidden="true" /></a>
             </li>; })}
           </ul> : <section className="customer-orders-empty"><span><ShoppingBag size={24} strokeWidth={1.6} aria-hidden="true" /></span>
             <h2>{page > 0 ? t('order.noneOnPage') : t('order.noneAt', { store: selectedStore?.name ?? t('common.thisStore') })}</h2>
-            {page > 0 ? <a href={customerOrdersPath(store, null, page - 1)}>{t('common.previousPage')}</a>
+            {page > 0 ? <a href={customerOrdersPath(store, null, page - 1, filter)}>{t('common.previousPage')}</a>
               : <a href={`/customer-home?store=${encodeURIComponent(store)}`}>{t('order.exploreStore')} <ArrowRight size={17} aria-hidden="true" /></a>}</section>}
           {history.data.rows.length > 0 && (page > 0 || history.data.hasNext) && <nav aria-label={t('order.pages')} className="mt-5 flex flex-wrap items-center gap-3">
-            {page > 0 && <a className={link} href={customerOrdersPath(store, null, page - 1)}>{t('common.previous')}</a>}
+            {page > 0 && <a className={link} href={customerOrdersPath(store, null, page - 1, filter)}>{t('common.previous')}</a>}
             <span className={muted}>{t('common.page', { page: page + 1 })}</span>
-            {history.data.hasNext && <a className={link} href={customerOrdersPath(store, null, page + 1)}>{t('common.next')}</a>}
+            {history.data.hasNext && <a className={link} href={customerOrdersPath(store, null, page + 1, filter)}>{t('common.next')}</a>}
           </nav>}
         </section>
         )}
@@ -213,14 +247,14 @@ export function CustomerOrdersView({ storeSlug, resumedOrderId, ...navigation }:
         !orderId ? <StoreMessage text="order.notFound" /> : order.loading && !order.data ? <StoreMessage text="order.loading" />
         : order.error ? <StoreMessage text={order.error.status === 404 ? 'order.notFound' : 'order.failed'}
             retry={order.error.status === 404 ? undefined : order.reload} />
-        : order.data && <OrderDetails remember={remember} heading={heading} key={`${store}:${orderId}:${mark}`} order={order.data} store={store} reload={order.reload} />
+        : order.data && <OrderDetails placed={!!placed && placed === orderId && !mark} remember={remember} heading={heading} key={`${store}:${orderId}:${mark}`} order={order.data} store={store} reload={order.reload} />
         )}
       </div>}
     </main>
   </CustomerSurface>;
 }
 
-function OrderDetails({ order, store, reload, heading, remember }: { remember: (order: OrderSummary) => void; heading: React.RefObject<HTMLHeadingElement | null>; order: OrderDetail; store: string; reload: () => void }) {
+function OrderDetails({ order, store, reload, heading, remember, placed }: { placed: boolean; remember: (order: OrderSummary) => void; heading: React.RefObject<HTMLHeadingElement | null>; order: OrderDetail; store: string; reload: () => void }) {
   const t = useTranslate();
   const money = useCustomerMoney();
   const when = (instant: string) => t('common.vietnamTime', { time: formatDateTime(instant, 'Asia/Ho_Chi_Minh') });
@@ -268,9 +302,9 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
 
   useEffect(() => {
     if (!canCancelOrder(order)) return;
-    const timer = window.setTimeout(() => setExpires(true), Math.max(0, Date.parse(order.expiresAt) - Date.now()));
+    const timer = window.setTimeout(() => { setExpires(true); reload(); }, Math.max(0, Date.parse(order.expiresAt) - Date.now()));
     return () => window.clearTimeout(timer);
-  }, [order]);
+  }, [order, reload]);
 
   async function cancel() {
     if (working.current || (!eligible && !unknown)) return;
@@ -301,15 +335,35 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
     }
   }
 
-  const step = waiting ? -1 : progressStep(visibleOrder.fulfillmentStatus);
+  const steps = ['PENDING_PAYMENT', ...(transfer ? progressStates : progressStates.slice(1))];
+  const step = steps.indexOf(visibleOrder.fulfillmentStatus);
+  const cancellation = visibleOrder.fulfillmentStatus === 'CANCELLED' ? cancellationOf(order.history) : null;
+  const label = (state: string) => state === 'PENDING_PAYMENT' && !transfer ? t('status.AWAITING_PICKUP') : statusText(t, state);
   return <div className="customer-orders-details">
     <section className={`${panel} customer-orders-detail-summary`} aria-label={t('order.summary')}>
       <h2 ref={heading} tabIndex={-1} aria-live="polite" className="break-all text-xl font-semibold">{t('order.number', { id: order.orderId })}</h2>
       <time className={muted} dateTime={order.createdAt}>{when(order.createdAt)}</time>
-      {step >= 0 && <ol className="order-progress" aria-label={t('order.progress')}>
-        {progressStates.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}
+      {placed && step === 0 && <div role="status" className="mt-3 rounded-xl bg-[#edf7f1] p-4">
+        <strong>{t('status.AWAITING_PICKUP')} · {t('order.number', { id: order.orderId })}</strong>
+        <p>{t(transfer ? 'method.SEPAY_TRANSFER' : 'method.PAY_AT_PICKUP')} · {money(order.totalAmount)}</p>
+        {transfer ? <><p>{t('order.holdUntil', { time: when(order.expiresAt) })}</p>
+          <p>{t('order.nextTransfer')}</p></> : <p>{t('order.collectBefore', { time: when(order.expiresAt) })}</p>}
+      </div>}
+      {['PREPARING','READY'].includes(visibleOrder.fulfillmentStatus) && <p className="mt-3">{t('order.cannotCancel')}</p>}
+      {visibleOrder.fulfillmentStatus === 'EXPIRED' && <div className="my-3">
+        <p>{t(transfer ? 'order.closedTransfer' : 'order.closedPickup')}</p>
+        <a className={link} href={customerHomePath(store)}>{t('order.returnStore')}</a>
+      </div>}
+      {cancellation && <div className="my-3">
+        <strong>{statusText(t, 'CANCELLED')}</strong>
+        <p>{t('order.reason', { reason: t(`reason.${cancellation.reason}`) })}</p>
+        {cancellation.note && <p className="wrap-anywhere">{cancellation.note}</p>}
+      </div>}
+      <PickupLocationView pickup={order.pickup} />
+      {step >= 0 && <ol className="order-progress" style={{ gridTemplateColumns: `repeat(${steps.length},minmax(0,1fr))` }} aria-label={t('order.progress')}>
+        {steps.map((state, index) => <li key={state} aria-current={index === step ? 'step' : undefined}
           className={index <= step ? 'reached' : undefined}>
-          {index <= step && <Check size={14} strokeWidth={3} aria-hidden="true" />}{statusText(t, state)}
+          {index <= step && <Check size={14} strokeWidth={3} aria-hidden="true" />}{label(state)}
         </li>)}
       </ol>}
       {!waiting && <dl className="customer-orders-detail-stats">
@@ -340,7 +394,7 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
       </div>}
       {waiting && <dl className="customer-orders-detail-stats">{discountRows}{totalRow}</dl>}
       {transfer && <p className="mt-3 text-sm">{t.rich('order.paidAmount', { amount: <strong>{money(order.paidAmount)}</strong> })}</p>}
-      {eligible && !transfer && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">{t('order.collectBefore', { time: when(order.expiresAt) })}</p>}
+      {eligible && !placed && !transfer && <p className="mt-4 rounded-xl bg-[#edf7f1] p-3 text-sm text-[#235748]">{t('order.collectBefore', { time: when(order.expiresAt) })}</p>}
       {eligible && <button type="button" className={`${link} mt-4`} onClick={() => dialog.current?.showModal()}>{t('order.cancel')}</button>}
       {cancelled && <p role="status" className="mt-3 text-sm text-[#06494d]">{t('order.cancelled')}</p>}
       {failure && <p role="alert" className="mt-3 text-sm text-[#9b211a]">{t(failure)}</p>}
@@ -365,11 +419,20 @@ function OrderDetails({ order, store, reload, heading, remember }: { remember: (
       <h2 className="mb-4 text-lg font-semibold">{t('common.contactInformation')}</h2>
       <PickupDetails contact={order.contact} />
     </section>
+    {order.history?.length ? <section className={panel}>
+      <h3 className="font-semibold">{t('order.timeline')}</h3>
+      <ol>{order.history.map((event, index) => <li key={index} className="my-2 wrap-anywhere">
+        <strong>{label(event.status)}</strong> · {t(`actor.${event.actor}`)} · <time dateTime={event.time}>{when(event.time)}</time>
+        {event.reason && <p>{t('order.reason', { reason: t(`reason.${event.reason}`) })}</p>}
+        {event.note?.trim() && <p>{event.note}</p>}
+      </li>)}</ol>
+    </section> : null}
     <section className={`${panel} customer-orders-detail-items`} aria-label={t('order.itemsSection')}>
       <h2 className="mb-4 text-lg font-semibold">{t('order.items')}</h2>
       <ul className="divide-y divide-[#e2ebe5]">
         {order.items.map((item, index) => <li key={`${item.productId}:${item.unitPrice}:${index}`} className="grid min-w-0 gap-2 py-3 md:grid-cols-[minmax(11rem,1fr)_2fr] md:py-4">
-          <h3 className="min-w-0 break-words font-semibold">{item.name}</h3>
+          <div className="flex min-w-0 items-center gap-3"><ItemPicture src={item.imageUrl} />
+            <h3 className="min-w-0 break-words font-semibold">{item.name}</h3></div>
           <dl className="customer-orders-item grid grid-cols-2 gap-3 sm:grid-cols-4">
             <div><dt className={muted}>{t('common.quantity')}</dt><dd>{item.quantity}</dd></div>
             <div className="customer-orders-item-price"><dt className={muted}>{t('order.unitPrice')}</dt><dd>{money(item.unitPrice)}</dd></div>

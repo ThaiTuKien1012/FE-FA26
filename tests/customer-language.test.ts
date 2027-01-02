@@ -137,3 +137,18 @@ test('each kind of suggestion has its own sentence, with and without a category'
   assert.equal(suggestionReason({ ...row, reasonType: 'BOUGHT_TOGETHER' }, translators.vi), 'Thường mua cùng Cà phê đen');
   assert.equal(suggestionReason({ ...row, reasonType: 'STORE_PICK', reasonCategory: 'Cà phê' }, translators.vi), 'Cửa hàng gợi ý dùng kèm Cà phê đen, cũng thuộc Cà phê');
 });
+
+test('customer shelf labels use sentence case and describe the offer', () => {
+  assert.deepEqual(messages['row.PUSH_PRIORITY'], ['Enjoy soon', 'Nên dùng sớm']);
+  for (const key of ['row.PROMOTION', 'home.hotDeals'] as const)
+    assert.deepEqual(messages[key], ['On sale', 'Đang giảm giá']);
+  assert.equal(messages['row.fbt'][0], 'Frequently bought together');
+  assert.equal(messages['row.alsoLike'][0], 'You may also like');
+  assert.equal(messages['row.alsoNeed'][0], 'You may also need');
+});
+
+test('pickup progress does not promise that an order is ready at creation', () => {
+  assert.deepEqual(messages['status.AWAITING_PICKUP'], ['Order placed', 'Đã đặt hàng']);
+  assert.deepEqual(messages['status.READY'], ['Ready for pickup', 'Sẵn sàng nhận hàng']);
+  assert.equal(messages['method.PAY_AT_PICKUP'][1], 'Trả tiền tại cửa hàng');
+});

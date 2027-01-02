@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { createStoreOrdersApi, isStoreOrderConflict, isStoreOrderForbidden, storeOrderError } from '../src/features/f12/storeOrders.api';
-import { canCancelOrder, nextOrderStatus, orderActions, storeOrdersLocation, storeOrdersPath, statusUpdate } from '../src/features/f12/storeOrders.model';
+import { canCancelOrder, historyText, nextOrderStatus, orderActions, storeOrdersLocation, storeOrdersPath, statusUpdate } from '../src/features/f12/storeOrders.model';
 import { ROLE_PERMISSIONS } from '../src/services/authService';
 import { getScreenFromPathname } from '../src/utils/navigationRouter';
 
@@ -120,4 +120,22 @@ test('pending SePay orders may be cancelled but cannot start preparation before 
   assert.equal(nextOrderStatus('Store Admin', 'CONFIRMED', 'PAID', 'SEPAY_TRANSFER'), 'PREPARING');
   assert.equal(nextOrderStatus('Store Admin', 'READY', 'PAID', 'SEPAY_TRANSFER'), 'COMPLETED');
   assert.deepEqual(orderActions('Merchandiser', 'CONFIRMED', 'PAID', 'SEPAY_TRANSFER'), []);
+});
+
+test('cancel retries bind the reason and note', () => {
+  const first = statusUpdate(null,'12','0','CANCELLED',() => 'a',{reason:'OTHER',note:'Demo'});
+  assert.equal(first.note, 'Demo');
+  assert.equal(statusUpdate(first,'12','0','CANCELLED',() => 'b',{reason:'OTHER',note:'Demo'}).key, 'a');
+  assert.equal(statusUpdate(first,'12','0','CANCELLED',() => 'c',{reason:'OTHER',note:'Changed'}).key, 'c');
+});
+
+test('F12 staff order history uses the page labels, never server codes', () => {
+  const time = '2027-01-02T01:00:00Z';
+  assert.deepEqual(historyText({ status: 'PENDING_PAYMENT', actor: 'CUSTOMER', time }),
+    { status: 'Order placed', actor: 'Customer', reason: null, note: null });
+  assert.deepEqual(historyText({ status: 'CANCELLED', actor: 'STORE', time, reason: 'OUT_OF_STOCK', note: ' Sold this morning ' }),
+    { status: 'Cancelled', actor: 'Store', reason: 'Out of stock', note: 'Sold this morning' });
+  assert.deepEqual(historyText({ status: 'EXPIRED', actor: 'SYSTEM', time, reason: null, note: ' ' }),
+    { status: 'Expired', actor: 'System', reason: null, note: null });
+  assert.equal(historyText({ status: 'NEW_STATE', actor: 'STORE', time }).status, 'New state');
 });

@@ -16,12 +16,12 @@ const HIGHLIGHT_TITLES = Object.fromEntries(HIGHLIGHT_ORDER.map(key => [key, eng
 describe('cold-start highlight sections of one Store', () => {
   it('uses the Vietnamese titles in the fixed order, whatever order the response has', () => {
     const result = highlightSections(fallback([section('NEW_ARRIVALS', 9), section('SEASONAL', 5), section('PUSH_PRIORITY', 1)]));
-    expect(result.map(item => item.title)).toEqual(['Priority to sell today', 'In season', 'New arrivals']);
+    expect(result.map(item => item.title)).toEqual(['Enjoy soon', 'In season', 'New arrivals']);
     expect(result.map(item => item.key)).toEqual(['PUSH_PRIORITY', 'SEASONAL', 'NEW_ARRIVALS']);
-    expect(HIGHLIGHT_TITLES.PUSH_PRIORITY).toBe('Priority to sell today');
+    expect(HIGHLIGHT_TITLES.PUSH_PRIORITY).toBe('Enjoy soon');
   });
   it('has an English title for every key (the home and the Store page are English)', () => {
-    expect(HIGHLIGHT_TITLES).toEqual({ PUSH_PRIORITY: 'Priority to sell today', SEASONAL: 'In season', NEW_ARRIVALS: 'New arrivals' });
+    expect(HIGHLIGHT_TITLES).toEqual({ PUSH_PRIORITY: 'Enjoy soon', SEASONAL: 'In season', NEW_ARRIVALS: 'New arrivals' });
   });
   it('treats a missing or malformed highlights field as no sections', () => {
     expect(highlightSections(undefined)).toEqual([]);

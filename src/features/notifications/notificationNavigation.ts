@@ -39,6 +39,7 @@ export const events = {
   ORDER_PAYMENT_SUCCEEDED: { ...customerOrder, group: 'payment' },
   ORDER_COMPLETED: customerOrder,
   ORDER_CANCELLED: customerOrder,
+  ORDER_EXPIRED: customerOrder,
 } satisfies Record<string, Rule>;
 
 export function eventRule(type: string): Rule | undefined {

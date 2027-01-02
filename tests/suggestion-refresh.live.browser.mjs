@@ -166,15 +166,25 @@ try {
           node.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
           window.scrollBy({ top: 60, behavior: 'instant' });
         });
-        const before = await page.evaluate(() => Math.round(scrollY));
+        // Where the row of the pressed card starts on the screen; the card itself leaves the row. When a message appears
+        // higher on the page, Chrome changes scrollY to keep the row in place, so scrollY says nothing about it.
+        const above = await section.evaluateHandle(node => {
+          let item = node.previousElementSibling;
+          while (item && !item.getClientRects().length) item = item.previousElementSibling;
+          return item;
+        });
+        const place = () => above.evaluate(node => Math.round(node.getBoundingClientRect().bottom));
+        const before = await place();
         const sent = writes.length;
         await button[press]();
         await page.getByLabel('Item added to cart').waitFor();
         await page.waitForLoadState('networkidle');
         assert.equal(writes.length, sent + 1, 'one press, one add');
-        const state = await page.evaluate(() => ({ y: Math.round(scrollY), focus: document.activeElement === document.body ? 'body' : document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent }));
-        if (state.y !== before || state.focus !== 'body') {
-          moved.push(`${press} ${width}px ${name}${last ? ' (last in row)' : ''}: scroll ${before} -> ${state.y}, focus ${state.focus}`);
+        const after = await place();
+        const state = await page.evaluate(() => ({ focus: document.activeElement === document.body ? 'body' : document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent }));
+        // Rounding of the layout moves it by one pixel.
+        if (Math.abs(after - before) > 1 || state.focus !== 'body') {
+          moved.push(`${press} ${width}px ${name}${last ? ' (last in row)' : ''}: on screen ${before} -> ${after}, focus ${state.focus}`);
         }
         await page.getByRole('button', { name: 'Continue shopping' }).click();
       }

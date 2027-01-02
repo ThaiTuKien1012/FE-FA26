@@ -276,7 +276,7 @@ try {
   await until(`location.pathname + location.search === "${storeHome}"`, 'picking a Store opens its home');
   await until('document.querySelector("#home-title")?.textContent === "Fixture Store"', 'Store heading');
   await clickText('Categories');
-  await until(`document.querySelector('#fm-products').innerText.includes('Fixture rice')`, 'the other category is present before filtering');
+  await until(`document.querySelector('#fm-products')?.innerText.includes('Fixture rice')`, 'the other category is present before filtering');
   await clickText('Dairy');
   await until(`document.querySelectorAll('${card}').length === 1`, 'only the Dairy product remains');
   assert.deepEqual(await page.evaluate(`[...document.querySelectorAll('${card}')].map(node => Number(node.dataset.productId))`), [STOREFRONT_PRODUCT_ID]);
@@ -441,18 +441,18 @@ try {
   state.placements = false;
   checks.push('BANNER-only featured section, reused Store home read and Store-scoped product link');
 
-  // 4d. Cold-start highlights: three sections after the catalogue, a product only in the first section it belongs to.
+  // 4d. Cold-start highlights: three sections before the catalogue, a product only in the first section it belongs to.
   state.highlights = true;
   await openHome();
   await until('!!document.querySelector("#fm-highlights")', 'cold-start highlights on the home');
   assert.equal(await page.evaluate("document.body.innerText.includes('Store picks')"), false);
-  const titles = ['Priority to sell today', 'In season', 'New arrivals'];
+  const titles = ['Enjoy soon', 'In season', 'New arrivals'];
   const section = key => `[...document.querySelectorAll('#fm-highlights [data-highlight="${key}"] h3 button')].map(a => a.textContent)`;
   assert.deepEqual(await page.evaluate("[...document.querySelectorAll('#fm-highlights h2')].map(h => h.textContent)"), titles);
   assert.deepEqual(await page.evaluate(section('PUSH_PRIORITY')), ['Bánh mì nguyên cám', 'Fixture oat milk']);
   assert.deepEqual(await page.evaluate(section('SEASONAL')), ['Mật ong nguyên chất']);
   assert.deepEqual(await page.evaluate(section('NEW_ARRIVALS')), ['Dâu tươi', 'Cà phê rang xay']);
-  assert.equal(await page.evaluate("document.querySelector('#fm-products').compareDocumentPosition(document.querySelector('#fm-highlights')) & 4"), 4, 'catalogue comes before highlights');
+  assert.equal(await page.evaluate("document.querySelector('#fm-highlights').compareDocumentPosition(document.querySelector('#fm-products')) & 4"), 4, 'highlights come before catalogue');
   assert.equal(/giảm giá|khuyến mãi|discount|%/i.test(await page.evaluate("document.querySelector('#fm-highlights').innerText")), false, 'no discount labels');
   await page.evaluate("document.querySelector('#fm-highlights').scrollIntoView()");
   await until("[...document.querySelectorAll('#fm-highlights img')].every(img => img.naturalWidth > 0)", 'highlight images decoded');
@@ -467,7 +467,7 @@ try {
   state.highlights = false;
   await openHome(); await ready();
   assert.equal(await page.evaluate('!document.querySelector("#fm-highlights,#shop-highlights")'), true, 'a home without the highlights field shows no section (missing means [])');
-  checks.push('Cold-start highlights: three sections after the catalogue, also from the old Store address, first-section deduplication, no discount labels, none when the field is missing');
+  checks.push('Cold-start highlights: three sections before the catalogue, also from the old Store address, first-section deduplication, no discount labels, none when the field is missing');
 
   // 5a. A narrow screen has no horizontal overflow.
   await openHome(390);

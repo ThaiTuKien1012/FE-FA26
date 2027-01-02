@@ -1,3 +1,4 @@
+// Start the web server with VITE_PASPM_BANK_TRANSFER=true: without it the payment operations page does not exist.
 // Run with PASPM_TEST_ORIGIN=http://127.0.0.1:<vite-port> node tests/f12.payment-operations.browser.mjs
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -120,6 +121,8 @@ try {
   await call('Fetch.enable', { patterns: [{ urlPattern: '*' }] });
   await call('Page.navigate', { url: origin + '/login' });
   await waitFor("performance.getEntriesByType('resource').some(e => new URL(e.name).pathname === '/src/services/authService.ts')", 'auth script');
+  assert(await evaluate("(async()=>(await import('/src/config/features.ts')).BANK_TRANSFER_ENABLED)()"),
+    'Payment operations are off on this web server. Start it with VITE_PASPM_BANK_TRANSFER=true and run this script again.');
   const auth = "await import(performance.getEntriesByType('resource').find(e => new URL(e.name).pathname === '/src/services/authService.ts').name)";
   const login = async role => {
     state.role = role;

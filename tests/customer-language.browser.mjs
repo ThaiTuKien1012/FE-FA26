@@ -475,8 +475,9 @@ try {
   page = await tab(await waitForDevToolsPage(profile));
   if (part('guest')) await guestPages(page);
   if (part('customer')) await customerPages(page);
-  if (part('switch')) { await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await theSwitch(page); }
-  if (part('return')) { await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await startAndReturn(page); }
+  // An earlier part breaks the session on purpose, and the app keeps its retry time in storage.
+  if (part('switch')) { await page.evaluate('localStorage.clear()'); await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await theSwitch(page); }
+  if (part('return')) { await page.evaluate('localStorage.clear()'); await page.go('/customer-home', has('.customer-header')); await page.evaluate('localStorage.clear()'); role = null; await page.call('Network.clearBrowserCookies'); await startAndReturn(page); }
   assert.deepEqual([...failures], []);
   assert.deepEqual([...new Set(unexpected)], []);
   assert.deepEqual(errors, []);

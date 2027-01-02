@@ -120,3 +120,12 @@
   .orders-workspace .customer-orders-list{--step:132px}
   .orders-workspace .customer-orders-row{grid-template-areas:"id total" "time time" "status view"}
 }
+
+/* Keep long progress labels intact when five transfer steps share a phone screen. */
+@media(max-width:540px){
+  .order-progress{display:flex;flex-direction:column;text-align:left;gap:10px}
+  .order-progress li{padding:0 0 0 30px;min-height:20px;line-height:20px}
+  .order-progress li:before{left:0}
+  .order-progress li+li:after{left:8px;top:-10px;width:4px;height:10px}
+  .order-progress .reached svg{left:3px}
+}

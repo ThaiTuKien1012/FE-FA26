@@ -356,7 +356,7 @@ async function orderDetails() {
   await page.evaluate('history.forward()');
   await until(selected(19), 'forward to third order');
   const rowStatus = index => `document.querySelectorAll('.customer-orders-row-status')[${index}].querySelector('dd').textContent`;
-  assert.equal(await page.evaluate(rowStatus(2)), 'Awaiting pickup');
+  assert.equal(await page.evaluate(rowStatus(2)), 'Order placed');
   await click(button('.customer-orders-details', 'Cancel order'));
   await click(button('dialog[open]', 'Confirm cancellation'));
   await until(rowStatus(2) + " === 'Cancelled'", 'cancellation reflected in history');
@@ -394,7 +394,7 @@ async function orderDetails() {
   orders.set('fixture-20', { ...orderById(17), orderId: 20, method: 'SEPAY_TRANSFER' });
   await go('/orders?store=demo-a&order=20');
   await until("document.body.innerText.includes('Waiting for payment')", 'transfer waits for payment');
-  assert.equal(await page.evaluate(rowStatus(3)), 'Pending payment');
+  assert.equal(await page.evaluate(rowStatus(3)), 'Waiting for payment');
   orderById(20).paid = true;
   await until("document.body.innerText.includes('Payment confirmed.')", 'transfer paid');
   await until(rowStatus(3) + " === 'Confirmed'", 'paid transfer reflected in history');
@@ -404,7 +404,7 @@ async function orderDetails() {
   // A changed status belongs to this page of this Store only: a fresh list starts from the server.
   await go('/orders?store=demo-a');
   await until("document.querySelectorAll('.customer-orders-row').length === 4", 'fresh list');
-  assert.equal(await page.evaluate(rowStatus(1)), 'Awaiting pickup');
+  assert.equal(await page.evaluate(rowStatus(1)), 'Order placed');
   for (const id of [18, 19, 20]) orders.delete('fixture-' + id);
   await signOut();
   await go('/login');

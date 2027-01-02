@@ -109,6 +109,7 @@ it.each(['true', 'false'])('payment route and permissions follow the build flag 
 const ordered = (type: string, title: string, message: string, extra: Partial<NotificationItem> = {}): NotificationItem =>
   ({ ...example, type, title, message, entityType: 'ORDER', entityId: '9007199254740993', ...extra });
 const customerNotices = [
+  ['ORDER_EXPIRED', 'Order expired', 'Đơn hàng đã hết hạn'],
   ['ORDER_CREATED', 'Order placed', 'Đã đặt hàng'], ['ORDER_PREPARING', 'Preparing your order', 'Đang chuẩn bị đơn hàng'],
   ['ORDER_READY', 'Ready for pickup', 'Sẵn sàng để nhận'], ['ORDER_COMPLETED', 'Order completed', 'Đơn hàng đã hoàn tất'],
   ['ORDER_CANCELLED', 'Order cancelled', 'Đơn hàng đã hủy'], ['PAYMENT_REQUIRED', 'Payment required', 'Cần thanh toán'],
@@ -166,4 +167,9 @@ it('the panel and the bell follow the language of a customer page; a staff page 
   const session = authService.getSnapshot();
   vi.spyOn(authService, 'getSnapshot').mockReturnValue({ ...session, status: 'authenticated', user: account('END_CUSTOMER') });
   expect(renderToStaticMarkup(createElement(provider.PageLanguage, { customer: true, children: createElement(NotificationBell) }))).toContain('aria-label="Thông báo"');
+});
+
+it('explains the release of an expired order without rounding the ID', () => {
+  const row = ordered('ORDER_EXPIRED', 'Order expired', 'Order #9007199254740993 has expired. The items are no longer held.');
+  expect(notificationText(row, translators.vi).message).toBe('Đơn hàng #9007199254740993 đã hết hạn. Cửa hàng không còn giữ hàng cho bạn.');
 });

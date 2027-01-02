@@ -83,7 +83,7 @@ export function useHomeShelves(slug: string | null) {
       if (signal.aborted || !Array.isArray(rows) || !rows.length) return;
       // Keep late rows off screen until inserting them cannot displace the catalogue being read.
       const reveal = () => {
-        const list = document.getElementById('fm-products');
+        const list = document.querySelector('[data-highlight="NEW_ARRIVALS"]') ?? document.getElementById('fm-products');
         if (scrollY > 0 && list && list.getBoundingClientRect().top < innerHeight) return;
         window.removeEventListener('scroll', reveal);
         setData({ slug, rows });

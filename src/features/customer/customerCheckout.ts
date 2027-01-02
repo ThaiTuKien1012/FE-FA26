@@ -1,5 +1,5 @@
 import { isPlainKey, type Text, type Translate } from '../../i18n/translate';
-import type { CartView, OrderSummary, PaymentMethod, PaymentView } from './customer.types';
+import type { CartView, OrderEvent, OrderSummary, PaymentMethod, PaymentView } from './customer.types';
 
 export function isQuoteExpired(expiresAt: string, now = Date.now()): boolean {
   return !(Date.parse(expiresAt) > now);
@@ -30,6 +30,12 @@ export function cartCheckoutBlocker(cart: CartView | null | undefined, needsRelo
   }
   if (cart.subtotal == null) return 'cart.blockNoPrice';
   if (cart.subtotal <= 0) return 'cart.blockNoTotal';
+}
+
+/** Why the store cancelled. Orders cancelled before reasons were kept, or by the customer, have none. */
+export function cancellationOf(history: OrderEvent[] | undefined): { reason: NonNullable<OrderEvent['reason']>; note: string | null } | null {
+  const event = history?.filter(item => item.status === 'CANCELLED').at(-1);
+  return event?.reason ? { reason: event.reason, note: event.note?.trim() || null } : null;
 }
 
 export type TransferState = 'paid' | 'review' | 'closed' | 'expired' | 'waiting' | 'unavailable';
