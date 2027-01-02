@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { ArrowLeft, Check, Clock, ClockAlert, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Check, ChevronRight, Clock, ClockAlert, RefreshCw } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
@@ -61,12 +61,21 @@ const fulfillment: Record<StoreOrderStatus, { label: string; tone: string }> = {
   CANCELLED: { label: 'Cancelled', tone: 'bg-red-100 text-red-700' },
   EXPIRED: { label: 'Expired', tone: neutralBadge },
 };
-const payment: Record<string, { label: string; tone: string }> = {
-  UNPAID: { label: 'Unpaid', tone: 'bg-amber-100 text-amber-800' },
-  PAID: { label: 'Paid', tone: 'bg-emerald-100 text-emerald-700' },
-  REVIEW_REQUIRED: { label: 'Review required', tone: 'bg-orange-100 text-orange-800' },
-  PARTIALLY_REFUNDED: { label: 'Partially refunded', tone: 'bg-blue-100 text-blue-800' },
-  REFUNDED: { label: 'Refunded', tone: neutralBadge },
+const listBadgeTone: Record<StoreOrderStatus, string> = {
+  PENDING_PAYMENT: 'bg-amber-100 text-amber-800',
+  CONFIRMED: 'bg-blue-100 text-blue-800',
+  PREPARING: 'bg-purple-100 text-purple-800',
+  READY: 'bg-teal-100 text-teal-800',
+  COMPLETED: 'bg-green-100 text-green-800',
+  CANCELLED: 'bg-red-100 text-red-800',
+  EXPIRED: neutralBadge,
+};
+const paymentLabels: Record<string, string> = {
+  UNPAID: 'Unpaid',
+  PAID: 'Paid',
+  REVIEW_REQUIRED: 'Review required',
+  PARTIALLY_REFUNDED: 'Partially refunded',
+  REFUNDED: 'Refunded',
 };
 
 function FulfillmentBadge({ status }: { status: string }) {
@@ -74,12 +83,24 @@ function FulfillmentBadge({ status }: { status: string }) {
   return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{item?.label ?? status.replaceAll('_', ' ')}</span>;
 }
 
+function ListStatusBadge({ status }: { status: string }) {
+  const label = status === 'PENDING_PAYMENT' ? 'Pending payment'
+    : fulfillment[status as StoreOrderStatus]?.label ?? status.replaceAll('_', ' ');
+  return <span className={`${badge} items-center gap-1.5 ${listBadgeTone[status as StoreOrderStatus] ?? neutralBadge}`}>
+    <span aria-hidden="true" className="size-1.5 shrink-0 rounded-full bg-current"/>
+    <span className="min-w-0 wrap-anywhere">{label}</span>
+  </span>;
+}
+
 function PaymentStatus({ order }: { order: OrderSummary }) {
-  const item = payment[order.paymentStatus];
-  const transfer = order.paymentMethod === 'SEPAY_TRANSFER';
-  const pickup = !transfer && order.paymentStatus === 'UNPAID' && ['PENDING_PAYMENT', 'PREPARING', 'READY'].includes(order.fulfillmentStatus);
-  const status = item?.label ?? order.paymentStatus.replaceAll('_', ' ');
-  return <span className={`${badge} ${item?.tone ?? neutralBadge}`}>{transfer ? `SePay · ${status}` : pickup ? 'Pay at pickup' : status}</span>;
+  const method = order.paymentMethod === 'PAY_AT_PICKUP' ? 'Pay at pickup'
+    : order.paymentMethod === 'SEPAY_TRANSFER' ? 'SePay' : '—';
+  return <>{method}<span className="f12-cell-secondary">{paymentLabels[order.paymentStatus] ?? order.paymentStatus}</span></>;
+}
+
+function DatePlaced({ value }: { value: string }) {
+  const [date, time] = localDateTime(value).split(' ');
+  return <time dateTime={value}>{date.replaceAll('/', '-')}{time && <span className="f12-cell-secondary">{time}</span>}</time>;
 }
 
 function OrderProgress({ status }: { status: string }) {
@@ -165,13 +186,14 @@ function StoreOrderList({ page, status, follow, navigate }: {
             </tr></thead>
             <tbody role="rowgroup">
               {rows.map(order => <tr role="row" key={order.orderId}>
-                <th scope="row" role="rowheader" className="wrap-anywhere font-semibold text-[#1e3a2f]">Order #{order.orderId}</th>
-                <td role="cell" data-label="Date placed" className="text-[#6d7974] tabular-nums"><time dateTime={order.createdAt}>{localDateTime(order.createdAt)}</time></td>
-                <td role="cell" data-label="Order status"><FulfillmentBadge status={order.fulfillmentStatus}/></td>
+                <th scope="row" role="rowheader" className="wrap-anywhere font-semibold text-[#1e3a2f]">#{order.orderId}</th>
+                <td role="cell" data-label="Date placed" className="tabular-nums"><DatePlaced value={order.createdAt}/></td>
+                <td role="cell" data-label="Order status"><ListStatusBadge status={order.fulfillmentStatus}/></td>
                 <td role="cell" data-label="Payment"><PaymentStatus order={order}/></td>
-                <td role="cell" data-label="Total" className="f02-numeric wrap-anywhere font-semibold">{formatWholeVnd(order.totalAmount)}</td>
+                <td role="cell" data-label="Total" className="f02-numeric wrap-anywhere font-semibold">{formatWholeVnd(order.totalAmount).replace('₫', 'VND')}</td>
                 <td role="cell" className="text-right"><a href={storeOrdersPath(page, order.orderId, status)}
-                  className="f02-product-manage" onClick={follow} aria-label={`View Details for order #${order.orderId}`}>View Details</a></td>
+                  className={`inline-flex min-h-10 items-center justify-end gap-1 rounded text-sm font-semibold text-[#356b54] hover:underline ${focus}`}
+                  onClick={follow} aria-label={`View Details for order #${order.orderId}`}>View details<ChevronRight aria-hidden="true" className="size-4 shrink-0"/></a></td>
               </tr>)}
               <F02TableEmpty columns={6} message={emptyMessage} />
             </tbody>
