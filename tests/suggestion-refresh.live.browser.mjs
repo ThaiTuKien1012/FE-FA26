@@ -166,15 +166,19 @@ try {
           node.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
           window.scrollBy({ top: 60, behavior: 'instant' });
         });
-        const before = await page.evaluate(() => Math.round(scrollY));
+        // Where the pressed button is on the screen. When a message appears above it, Chrome changes scrollY to keep it in place.
+        const place = () => button.evaluate(node => Math.round(node.getBoundingClientRect().top));
+        const before = await place();
         const sent = writes.length;
         await button[press]();
         await page.getByLabel('Item added to cart').waitFor();
         await page.waitForLoadState('networkidle');
         assert.equal(writes.length, sent + 1, 'one press, one add');
-        const state = await page.evaluate(() => ({ y: Math.round(scrollY), focus: document.activeElement === document.body ? 'body' : document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent }));
-        if (state.y !== before || state.focus !== 'body') {
-          moved.push(`${press} ${width}px ${name}${last ? ' (last in row)' : ''}: scroll ${before} -> ${state.y}, focus ${state.focus}`);
+        const after = await place();
+        const state = await page.evaluate(() => ({ focus: document.activeElement === document.body ? 'body' : document.activeElement.getAttribute('aria-label') ?? document.activeElement.textContent }));
+        // Rounding of the layout moves it by one pixel.
+        if (Math.abs(after - before) > 1 || state.focus !== 'body') {
+          moved.push(`${press} ${width}px ${name}${last ? ' (last in row)' : ''}: on screen ${before} -> ${after}, focus ${state.focus}`);
         }
         await page.getByRole('button', { name: 'Continue shopping' }).click();
       }

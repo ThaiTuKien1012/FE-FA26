@@ -52,10 +52,3 @@ export function transferState(payment: PaymentView | null,
     && payment.amount != null && Number.isSafeInteger(payment.amount) && payment.amount > 0) return 'waiting';
   return 'unavailable';
 }
-
-export function firstOfferEnd(offers: ({ endsAt: string } | null | undefined)[]) {
-  return offers.reduce((end, offer) => {
-    const value = offer && Date.parse(offer.endsAt);
-    return typeof value === 'number' && Number.isFinite(value) ? Math.min(end, value) : end;
-  }, Infinity);
-}

@@ -297,6 +297,7 @@ export const messages = {
   'combo.backTo': ['Back to {store}', 'Về {store}'],
   'combo.loading': ['Loading your combo…', 'Đang tải combo…'],
   'combo.failed': ['We could not load this combo.', 'Chưa tải được combo này.'],
+  'combo.refreshFailed': ['We could not update this combo. Its price may have changed.', 'Chưa cập nhật được combo này. Giá có thể đã thay đổi.'],
   'combo.gone': ['This combo is no longer available', 'Combo này không còn bán'],
   'combo.goneHint': ['The store may have changed its selection.', 'Có thể cửa hàng đã đổi sản phẩm trong combo.'],
   'combo.exploreStore': ['Explore store', 'Xem cửa hàng'],

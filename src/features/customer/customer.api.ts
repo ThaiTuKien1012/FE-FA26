@@ -1,5 +1,6 @@
 import { english, type PlainKey } from '../../i18n/translate';
 import { authService } from '../../services/authService';
+import { noteServerTime } from './offerClock';
 import type { CategoryShelf, BundleAddResult, BundleComponent, CartView, CheckoutQuote, InteractionRequest, OrderDetail, OrderSummary, PaymentMethod, PaymentView, PickupContact, ProductQuery, StoreHome, StoreProduct,
   StoreProductPage, StoreSummary } from './customer.types';
 
@@ -86,6 +87,7 @@ async function read<T>(transport: Transport, path: string, init?: RequestInit, p
     if (init?.signal?.aborted) throw error;
     throw new CustomerApiError(null);
   }
+  noteServerTime(response.headers?.get('date'));
   let payload: unknown;
   try {
     const body = await response.text();

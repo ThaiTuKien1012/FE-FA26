@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { CustomerApiError } from '../customer.api';
 
-type Result<T> = { data?: T; error?: CustomerApiError };
+type Result<T> = { data?: T; error?: CustomerApiError; last?: T };
 
 /**
  * Reads something for the page, and again when the customer comes back to the tab.
  * `publish` shows a part of a first answer while `loading` stays true. A refresh keeps the old answer until it is complete.
+ * `last` is the newest complete answer after a refresh that failed, for a page that keeps showing it.
  * With `refreshOnReturn` false, coming back only repeats a read that failed.
  */
 export function useCustomerResource<T>(request: (signal: AbortSignal, publish: (part: T) => void) => Promise<T>, refreshOnReturn = true) {
@@ -35,9 +36,10 @@ export function useCustomerResource<T>(request: (signal: AbortSignal, publish: (
     }, error => {
       if (abort.signal.aborted) return;
       failed.current = true;
-      setResult({ request, version, value: {
+      setResult(previous => ({ request, version, value: {
         error: error instanceof CustomerApiError ? error : new CustomerApiError(null),
-      } });
+        last: previous?.request === request && previous.version !== 'part' ? previous.value.data ?? previous.value.last : undefined,
+      } }));
     }).finally(() => {
       if (!abort.signal.aborted) pending.current = false;
     });
@@ -59,5 +61,5 @@ export function useCustomerResource<T>(request: (signal: AbortSignal, publish: (
   }, [reload, refreshOnReturn]);
   const current = result?.request === request ? result : undefined;
   const loading = current?.version !== version;
-  return { data: current?.value.data, error: loading ? undefined : current?.value.error, loading, reload };
+  return { data: current?.value.data, last: current?.value.last, error: loading ? undefined : current?.value.error, loading, reload };
 }
