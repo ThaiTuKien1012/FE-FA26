@@ -1,6 +1,7 @@
 import { PickupDetails } from '../customer/components/PickupContactFields';
+import { StoreImage } from '../customer/components/CustomerMedia';
 import { useCallback, useEffect, useId, useRef, useState, type MouseEvent } from 'react';
-import { ArrowLeft, Check, Clock, ClockAlert, RefreshCw } from 'lucide-react';
+import { ArrowLeft, Check, Clock, ClockAlert, Package, RefreshCw } from 'lucide-react';
 import { formatDateTime } from '../../utils/dateTime';
 import { amountsWithDiscount, formatWholeVnd } from '../../utils/money';
 import type { SystemRole } from '../../types/users';
@@ -8,7 +9,7 @@ import type { OrderDetail, OrderSummary } from '../customer/customer.types';
 import { F02TableEmpty } from '../store/components/F02Table';
 import { returnToListIfMissing } from '../notifications/notificationNavigation';
 import { isStoreOrderConflict, isStoreOrderForbidden, storeOrderError, storeOrdersApi } from './storeOrders.api';
-import { canCancelOrder, nextOrderStatus, statusUpdate, storeOrderPageSize, storeOrderStatuses, storeOrdersLocation, storeOrdersPath, type NextStatus, type StatusUpdate, type StoreOrderStatus } from './storeOrders.model';
+import { canCancelOrder, cancellationReasons, historyText, nextOrderStatus, statusUpdate, storeOrderLabels, storeOrderPageSize, storeOrderStatuses, storeOrdersLocation, storeOrdersPath, type NextStatus, type StatusUpdate, type StoreOrderStatus } from './storeOrders.model';
 import '../store/components/F02Table.css';
 import './StoreOrdersView.css';
 
@@ -54,13 +55,13 @@ function useOrderResource<T>(load: (signal: AbortSignal) => Promise<T>) {
 }
 
 const fulfillment: Record<StoreOrderStatus, { label: string; tone: string }> = {
-  PENDING_PAYMENT: { label: 'New order', tone: 'bg-orange-100 text-orange-800' },
-  CONFIRMED: { label: 'Confirmed', tone: 'bg-[#edf5f0] text-[#356b54]' },
-  PREPARING: { label: 'Preparing', tone: 'bg-blue-100 text-blue-800' },
-  READY: { label: 'Ready', tone: 'bg-violet-100 text-violet-800' },
-  COMPLETED: { label: 'Completed', tone: 'bg-emerald-100 text-emerald-700' },
-  CANCELLED: { label: 'Cancelled', tone: 'bg-red-100 text-red-700' },
-  EXPIRED: { label: 'Expired', tone: neutralBadge },
+  PENDING_PAYMENT: { label: storeOrderLabels.PENDING_PAYMENT, tone: 'bg-orange-100 text-orange-800' },
+  CONFIRMED: { label: storeOrderLabels.CONFIRMED, tone: 'bg-[#edf5f0] text-[#356b54]' },
+  PREPARING: { label: storeOrderLabels.PREPARING, tone: 'bg-blue-100 text-blue-800' },
+  READY: { label: storeOrderLabels.READY, tone: 'bg-violet-100 text-violet-800' },
+  COMPLETED: { label: storeOrderLabels.COMPLETED, tone: 'bg-emerald-100 text-emerald-700' },
+  CANCELLED: { label: storeOrderLabels.CANCELLED, tone: 'bg-red-100 text-red-700' },
+  EXPIRED: { label: storeOrderLabels.EXPIRED, tone: neutralBadge },
 };
 const payment: Record<string, { label: string; tone: string }> = {
   UNPAID: { label: 'Unpaid', tone: 'bg-amber-100 text-amber-800' },
@@ -203,7 +204,11 @@ function OrderAmounts({ order }: { order: OrderDetail }) {
     <section className={panel}><h3 className="mb-2.5 text-lg font-semibold tracking-tight">Order Items</h3>
     <ul aria-label="Recorded order items" className="divide-y divide-[#e7e2d8] border-t border-[#e7e2d8]">
       {order.items.map(item => <li key={item.productId} className="grid gap-2 py-3 last:pb-0 xl:grid-cols-[minmax(8rem,1fr)_2fr] xl:items-center xl:gap-4">
-        <p className="wrap-anywhere font-semibold">{item.imageUrl && <img src={item.imageUrl} className="size-12 object-contain" alt="" />}{item.name}</p>
+        <div className="flex min-w-0 items-center gap-3">
+          <StoreImage src={item.imageUrl ?? null} alt="" className="size-12 shrink-0 object-contain"
+            fallback={<span aria-hidden="true" className="grid size-12 shrink-0 place-items-center rounded-lg bg-[#F8F7F4] text-[#89988E]"><Package className="size-6"/></span>} />
+          <p className="min-w-0 wrap-anywhere font-semibold">{item.name}</p>
+        </div>
         <dl className="grid grid-cols-2 gap-x-3 gap-y-2 text-sm tabular-nums sm:grid-cols-4">
           <div><dt className="text-[#6d7974]">Quantity</dt><dd className="font-semibold">{item.quantity}</dd></div>
           <div><dt className="text-[#6d7974]">Unit price</dt><dd className="wrap-anywhere font-semibold">{formatWholeVnd(item.unitPrice)}</dd></div>
@@ -259,10 +264,7 @@ function OrderConfirmation({ order, cancelOrder, pending, error, onClose, onConf
         <label>Reason for cancellation
           <select className="block w-full rounded-lg border p-3" required value={reason} onChange={event => setReason(event.target.value)}>
             <option value="">Choose a reason</option>
-            <option value="OUT_OF_STOCK">Out of stock</option>
-            <option value="CUSTOMER_REQUEST">Customer request</option>
-            <option value="NOT_COLLECTED">Not collected</option>
-            <option value="OTHER">Other</option>
+            {Object.entries(cancellationReasons).map(([code, label]) => <option key={code} value={code}>{label}</option>)}
           </select>
         </label>
         <label>Note for the customer {reason === 'OTHER' ? '(required)' : '(optional)'}
@@ -406,10 +408,14 @@ function StoreOrderDetail({ orderId, role }: { orderId: string; role: SystemRole
           : <PickupDetails contact={order.contact} />}
       </section>
       {order.history && <section className={panel}><h3 className="font-semibold">Order history</h3>
-        <ol>{order.history.map((event, i) => <li className="wrap-anywhere py-1" key={i}>
-          {new Date(event.time).toLocaleString('en-GB', { timeZone: 'Asia/Ho_Chi_Minh' })} · {event.status} · {event.actor}
-          {event.reason && <p>{event.reason.replaceAll('_', ' ')} {event.note}</p>}
-        </li>)}</ol>
+        <ol>{order.history.map((event, i) => {
+          const line = historyText(event);
+          return <li className="wrap-anywhere py-1" key={i}>
+            <time dateTime={event.time}>{localDateTime(event.time)}</time> · <strong>{line.status}</strong> · {line.actor}
+            {line.reason && <p>Reason: {line.reason}</p>}
+            {line.note && <p>Note: {line.note}</p>}
+          </li>;
+        })}</ol>
       </section>}
       <OrderAmounts order={order} />
     </>}
