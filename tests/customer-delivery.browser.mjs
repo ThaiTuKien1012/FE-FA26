@@ -74,6 +74,7 @@ const profileOf = () => ({ storeId: 7, name: 'Fixture Store', slug: 'demo-a', in
 
 let role = 'END_CUSTOMER', googleAnswers = true, keyless = false, directoryFails = false, saved = null, order = null;
 const quotes = [], unexpected = [], errors = [], google = [];
+let staleOnce = false, movedStore = false, orderAttempts = 0, lastOrderMethod = '';
 function answer(path, method, body) {
   if (path === '/api/auth/refresh' || path === '/api/auth/login') return [200, { accessToken: 'fixture-access', expiresIn: 3600, tokenType: 'Bearer', csrfToken: 'fixture-csrf' }];
   if (path === '/api/auth/me' || path === '/api/users/me') return [200, { userId: 12, name: 'Demo Shopper', email: 'demo@example.invalid', roleCode: role, storeId: role === 'END_CUSTOMER' ? null : 7, status: 'ACTIVE', emailVerified: true }];
@@ -99,12 +100,14 @@ function answer(path, method, body) {
   if (rest === '/checkout/quotes') {
     if (body) assert.deepEqual(Object.keys(body).sort(), ['latitude', 'longitude', 'method', 'provinceCode', 'street', 'wardCode']);
     quotes.push(body ?? null);
-    const km = body ? Math.abs(body.latitude - 21.03) * 111.195 : null, fee = km > 5 ? 50000 : 0;
+    const km = body ? Math.abs(body.latitude - (movedStore ? 21.13 : 21.03)) * 111.195 : null, fee = km > 5 ? 50000 : 0;
     const name = body && wards[body.provinceCode].find(ward => ward.code === body.wardCode).name;
     return [201, { quoteId: 100 + quotes.length, cartVersion: 1, currency: 'VND', quotedAt: minutes(0), expiresAt: minutes(5), items, subtotal: 200000, savings: 0, totalAmount: 200000 + fee, pickup: { name: store.name, address: '1 Demo Street', phone: '0900000001' },
       deliveryEnabled: true, method: body ? 'DELIVERY' : 'PICKUP', deliveryAddress: body ? [body.street, name, provinces.find(unit => unit.code === body.provinceCode).name].join(', ') : null, distanceKm: km, shippingFee: fee, sent: undefined }];
   }
   if (rest === '/checkout/orders' && method === 'POST') {
+    orderAttempts++; lastOrderMethod = body.paymentMethod;
+    if (staleOnce) {staleOnce = false; movedStore = true; return [409, {code: 'CHECKOUT_QUOTE_STALE'}];}
     const last = quotes.at(-1), fee = Math.abs(last.latitude - 21.03) * 111.195 > 5 ? 50000 : 0;
     assert.equal(body.quoteId, 100 + quotes.length, 'the order uses the last quote');
     order = { orderId: 40, version: 0, paymentMethod: 'PAY_AT_PICKUP', fulfillmentStatus: 'PENDING_PAYMENT', paymentStatus: 'UNPAID', totalAmount: 200000 + fee, subtotal: 200000, savings: 0, paidAmount: 0, currency: 'VND', createdAt: minutes(0), expiresAt: minutes(15),
@@ -306,6 +309,21 @@ try {
     await open(); await deliver(); await suggestions('thu'); await evaluate(`document.querySelectorAll('[role=option]')[1].click()`); await filled(HN, ...far);
     assert.equal(await evaluate(chosen), 0); await evaluate(`document.querySelectorAll('[name=checkout-payment-method]')[1].click()`);
     await click(t('delivery.calculate')); await until(shows('6.7 km')); assert.equal(await evaluate(chosen), 1, 'bank transfer is still chosen');
+  });
+  await check('a stale delivery quote shows the new fee and keeps the payment choice', async () => {
+    movedStore = false; await open(); await deliver(); await suggestions('pho');
+    await evaluate(`document.querySelectorAll('[role=option]')[0].click()`); await filled(HN, 'Phường Ba Đình', '12 Phố Mẫu');
+    await evaluate(`document.querySelectorAll('[name=checkout-payment-method]')[1].click()`);
+    await click(t('delivery.calculate')); await until(shows('0.6 km'));
+    await evaluate(`(() => { const e=document.querySelector('[name=phone]'); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype,'value').set.call(e,'0900000000'); e.dispatchEvent(new Event('input',{bubbles:true})); })()`);
+    staleOnce=true; const attempts=orderAttempts; await click(t('checkout.place'));
+    await until(shows(t('checkout.stale'))); await until(shows('10.6 km'));
+    assert.equal(orderAttempts, attempts+1, 'a new quote is not an order');
+    assert.equal(lastOrderMethod, 'SEPAY_TRANSFER');
+    assert.equal(await evaluate(`document.querySelectorAll('[name=checkout-payment-method]')[1].checked`), true);
+    assert.ok(await evaluate(`document.querySelector('.customer-checkout-grand-total').innerText.includes('250.000')`));
+    assert.ok(await evaluate(`!!${button(t('checkout.place'))} && !${button(t('checkout.place'))}.disabled`), 'the customer must confirm again');
+    movedStore=false;
   });
   await check('after one failed load the customer tries again without a reload', async () => {
     googleAnswers = false; await open(); await deliver(); await until(shows(t('delivery.maps'))); await evaluate('window.__same = 1');
