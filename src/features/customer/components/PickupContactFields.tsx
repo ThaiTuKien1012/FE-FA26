@@ -31,14 +31,14 @@ export function contactErrors(contact: PickupContact) {
   return errors;
 }
 
-export function PickupContactFields({ value, errors, locked, change }: {
-  value: PickupContact; errors: ContactErrors; locked: boolean;
+export function PickupContactFields({ delivery, value, errors, locked, change }: {
+  delivery?: boolean; value: PickupContact; errors: ContactErrors; locked: boolean;
   change: (name: keyof PickupContact, text: string) => void;
 }) {
   const t = useTranslate();
   return <fieldset className="checkout-contact" disabled={locked}>
     <legend>{t('common.contactInformation')}</legend>
-    <p>{t('contact.intro')}</p>
+    {!delivery && <p>{t('contact.intro')}</p>}
     {fields.map(({ name, label, type, autoComplete }) => {
       const error = errors[name];
       const props = {

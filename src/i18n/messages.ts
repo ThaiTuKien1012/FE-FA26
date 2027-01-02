@@ -6,6 +6,23 @@
  * - Store data (product, category, store and combo names, descriptions, notes, bank data) never belongs here.
  */
 export const messages = {
+  'delivery.search': ['Search Google Maps','Tìm trên Google Maps'],
+  'delivery.locate': ['Use my location','Dùng vị trí của tôi'],
+  'delivery.maps': ['Map unavailable. You can still pick up at the store.','Không mở được bản đồ. Bạn vẫn có thể nhận tại cửa hàng.'],
+  'delivery.position': ['Choose a position to calculate shipping.','Chọn vị trí để tính phí giao hàng.'],
+  'delivery.pin': ['Delivery position','Vị trí giao hàng'],
+  'delivery.wardHelp': ['Please select the correct province and ward.','Vui lòng chọn đúng tỉnh và phường, xã.'],
+  'delivery.denied': ['Location unavailable. Choose a pin on the map.','Không lấy được vị trí. Hãy chọn điểm trên bản đồ.'],
+  'delivery.directory': ['Address list unavailable. Try again or choose pickup.','Không tải được danh sách địa chỉ. Thử lại hoặc chọn nhận tại cửa hàng.'],
+  'delivery.province': ['Province or city','Tỉnh, thành phố'],
+  'delivery.ward': ['Ward, commune or special zone','Phường, xã hoặc đặc khu'],
+  'delivery.street': ['Street and house number','Số nhà và tên đường'],
+  'delivery.pickup': ['Pickup at store','Nhận tại cửa hàng'],
+  'delivery.home': ['Home delivery','Giao tận nhà'],
+  'delivery.calculate': ['Check shipping fee','Tính phí giao hàng'],
+  'delivery.fee': ['Shipping fee','Phí giao hàng'],
+  'delivery.pay': ['Pay on delivery','Trả tiền khi nhận hàng'],
+  'delivery.confirm': ['Check your address and map pin before ordering.','Kiểm tra địa chỉ và vị trí trên bản đồ trước khi đặt hàng.'],
   // ---- Shared words
   'common.home': ['Home', 'Trang chủ'],
   'common.signIn': ['Sign in', 'Đăng nhập'],

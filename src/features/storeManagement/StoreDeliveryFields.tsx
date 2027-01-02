@@ -1,3 +1,4 @@
+import {LocationMap} from '../LocationMap';
 import {useAddressDirectory} from '../useAddressDirectory';
 import type {DeliveryDraft} from './storeDelivery';
 
@@ -25,6 +26,10 @@ export function StoreDeliveryFields({draft, change, field}: {
       Offer home delivery
     </label>
     <p className="sm:col-span-2">Enter both coordinates to enable delivery. They determine the shipping fee.</p>
+    <div className="sm:col-span-2"><LocationMap title="Store position"
+      unavailable="Map unavailable. Enter latitude and longitude below."
+      point={draft.latitude && draft.longitude ? {lat:Number(draft.latitude),lng:Number(draft.longitude)} : undefined}
+      onPick={p => change({...draft,latitude:p.lat.toFixed(7),longitude:p.lng.toFixed(7)})}/></div>
     {(['latitude', 'longitude'] as const).map(key => {
       const bound = key === 'latitude' ? 90 : 180;
       return <label key={key}>{key === 'latitude' ? 'Latitude' : 'Longitude'}

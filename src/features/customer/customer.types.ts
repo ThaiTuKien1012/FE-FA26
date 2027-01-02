@@ -120,6 +120,11 @@ export type CheckoutLine = {
   lineTotal: number;
 };
 export type CheckoutQuote = {
+  deliveryEnabled?: boolean;
+  method?: 'PICKUP'|'DELIVERY';
+  deliveryAddress?: string;
+  shippingFee?: number;
+  distanceKm?: number;
   pickup?: PickupLocation;
   quoteId: string;
   cartVersion: string;
