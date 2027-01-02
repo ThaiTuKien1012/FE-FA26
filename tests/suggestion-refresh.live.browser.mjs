@@ -166,8 +166,14 @@ try {
           node.scrollIntoView({ block: 'end', inline: 'nearest', behavior: 'instant' });
           window.scrollBy({ top: 60, behavior: 'instant' });
         });
-        // Where the pressed button is on the screen. When a message appears above it, Chrome changes scrollY to keep it in place.
-        const place = () => button.evaluate(node => Math.round(node.getBoundingClientRect().top));
+        // Where the row of the pressed card starts on the screen; the card itself leaves the row. When a message appears
+        // higher on the page, Chrome changes scrollY to keep the row in place, so scrollY says nothing about it.
+        const above = await section.evaluateHandle(node => {
+          let item = node.previousElementSibling;
+          while (item && !item.getClientRects().length) item = item.previousElementSibling;
+          return item;
+        });
+        const place = () => above.evaluate(node => Math.round(node.getBoundingClientRect().bottom));
         const before = await place();
         const sent = writes.length;
         await button[press]();
