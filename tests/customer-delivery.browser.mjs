@@ -153,6 +153,9 @@ async function until(expression, label = expression) {
 const size = (width, height = 900) => call('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 768 });
 const go = async (path, ready) => { await evaluate('window.__old = 1'); await call('Page.navigate', { url: origin + path }); await until(`!window.__old && document.readyState === 'complete' && (${ready})`, path); };
 
+// Google knows the district but no ward: the message names the district alone.
+const noWard = `{parts: [{longText:'5',types:['street_number']},{longText:'Ngõ Cũ',types:['route']},{longText:'Quận 2',types:['administrative_area_level_2']},{longText:'Hà Nội',types:['administrative_area_level_1']}]}`;
+const districtAlone = { en: 'Google gave an old address: Quận 2. Please choose the new ward or commune.', vi: 'Google ghi địa chỉ cũ: Quận 2. Vui lòng chọn phường, xã mới.' };
 let language = 'en';
 const t = key => messages[key][language === 'vi' ? 1 : 0];
 const shows = value => `document.body.innerText.includes(${JSON.stringify(value)})`;
@@ -239,6 +242,12 @@ try {
       await click(t('checkout.place')); await until(shows(t('delivery.address')), 'the order page');
       await until(shows(value === 'vi' ? '6,2 km' : '6.2 km'), 'the order shows one decimal');
       assert.ok(!await evaluate(shows('6.1372'))); await fits('order page'); await shot('order-placed', 1280); await shot('order-placed', 390);
+    });
+    await check(value + ' old address with a district and no ward', async () => {
+      await open(); await deliver(); await pinned();
+      await evaluate(`fake.geoAnswer = ${noWard}; fake.maps.at(-1).tap(21.03, 105.82)`);
+      await filled(HN, '', '5 Ngõ Cũ'); await until(shows(districtAlone[value]), 'only the district is named');
+      await shot('checkout-old-district', 390, '[data-pin]'); await fits('old district');
     });
     await check(value + ' pin, geocoding failure and map failure texts', async () => {
       await open(); await deliver(); await pinned();
@@ -363,6 +372,15 @@ try {
     await evaluate(`fake.geo = 'fail'; fake.pins.at(-1).drag(21.031, 105.821)`); await until(shows(t('delivery.noAddress'))); await filled(HN, far[0], '1 Typed Street');
     await evaluate(`document.querySelector('fieldset input[type=checkbox]').click()`); await evaluate(`[...document.querySelectorAll('button[type=submit]')].find(b => b.checkVisibility()).click()`); await until(shows('Home delivery: On'));
     assert.deepEqual(saved, { enabled: true, provinceCode: '01', wardCode: '00008', street: '1 Typed Street', latitude: 21.031, longitude: 105.821 });
+  });
+  // Staff pages are always English.
+  await check('store map: a district without a ward', async () => {
+    await go('/store/profile', shows('Contact information'));
+    await evaluate(`[...document.querySelectorAll('button')].find(b => /^Edit/.test(b.innerText.trim()) && b.checkVisibility()).click()`);
+    await until(`!!document.querySelector('input[autocomplete="address-line1"]') || !!${button('Set store location and delivery')}`, 'the form is open');
+    if (await evaluate(`!!${button('Set store location and delivery')}`)) await click('Set store location and delivery');
+    await pinned(); await evaluate(`fake.geoAnswer = ${noWard}; fake.maps.at(-1).tap(21.03, 105.82)`);
+    await until(shows(districtAlone.en), 'only the district is named');
   });
   await check('store map: retry after a failed load', async () => {
     googleAnswers = false; await go('/store/profile', shows('Contact information')); await evaluate(`[...document.querySelectorAll('button')].find(b => /^Edit/.test(b.innerText.trim()) && b.checkVisibility()).click()`);

@@ -3,7 +3,7 @@ import {addressesAt, addressOfPlace, type PlacePrediction} from './maps';
 import {addressOf, legacyDistrict, oneWard, type Address, type AddressResult, type Point} from './customer/delivery';
 import type {AddressUnit} from './useAddressDirectory';
 
-export type LookupMessage = {key: 'delivery.oldWard'; params: {ward: string; district: string}} | 'delivery.checkWard' | 'delivery.wardHelp' | 'delivery.noAddress' | 'delivery.searchFailed' | 'delivery.denied';
+export type LookupMessage = {key: 'delivery.oldWard'; params: {place: string}} | 'delivery.checkWard' | 'delivery.wardHelp' | 'delivery.noAddress' | 'delivery.searchFailed' | 'delivery.denied';
 
 /** Fills in the address of a position for the checkout and the Store profile. Any newer choice or edit makes an older answer void. */
 export function useAddressLookup({address, provinces, wards, locked=false, change, say}: {

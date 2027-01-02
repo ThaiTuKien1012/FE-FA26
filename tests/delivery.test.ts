@@ -57,7 +57,19 @@ test('an address that is still being looked up cannot be priced', () => {
 test('an old district prevents automatic ward selection and preserves both names', async () => {
   const {legacyDistrict} = await import('../src/features/customer/delivery');
   const old = [{types: [], parts: [part('Phường An Phú','administrative_area_level_3'), part('Quận 2','administrative_area_level_2')]}];
-  assert.deepEqual(legacyDistrict(old), {ward: 'Phường An Phú', district: 'Quận 2'});
+  assert.deepEqual(legacyDistrict(old), {place: 'Phường An Phú, Quận 2'});
   assert.equal(legacyDistrict([{types: [], parts: [part('Phường An Phú','administrative_area_level_3')]}]), undefined);
-  assert.deepEqual(legacyDistrict([{types: [], parts: [part('Quận 2','administrative_area_level_2')]}, {types: [], parts: [part('Phường An Phú','administrative_area_level_3')]}]), {ward: 'Phường An Phú', district: 'Quận 2'});
+  assert.deepEqual(legacyDistrict([{types: [], parts: [part('Quận 2','administrative_area_level_2')]}, {types: [], parts: [part('Phường An Phú','administrative_area_level_3')]}]), {place: 'Phường An Phú, Quận 2'});
+});
+
+test('the old address message shows only the parts that Google gave', async () => {
+  const {legacyDistrict} = await import('../src/features/customer/delivery');
+  const {translators} = await import('../src/i18n/translate');
+  const said = (language: 'en' | 'vi', ...parts: ReturnType<typeof part>[]) =>
+    translators[language].of({key: 'delivery.oldWard', params: legacyDistrict([{types: [], parts}])!});
+  const district = part('Quận 2','administrative_area_level_2'), ward = part('Phường An Phú','administrative_area_level_3');
+  assert.equal(said('en',district), 'Google gave an old address: Quận 2. Please choose the new ward or commune.');
+  assert.equal(said('vi',district), 'Google ghi địa chỉ cũ: Quận 2. Vui lòng chọn phường, xã mới.');
+  assert.equal(said('en',ward,district), 'Google gave an old address: Phường An Phú, Quận 2. Please choose the new ward or commune.');
+  assert.equal(said('vi',ward,district), 'Google ghi địa chỉ cũ: Phường An Phú, Quận 2. Vui lòng chọn phường, xã mới.');
 });

@@ -29,8 +29,8 @@ export function legacyDistrict(results: AddressResult[]) {
     const district = result.parts.find(part => part.types.includes('administrative_area_level_2'))?.longText;
     if (district && !/^(phuong|xa|dac khu) /.test(plain(district))) {
       const isWard = (part: AddressResult['parts'][number]) => part.types.includes('administrative_area_level_3') || part.types.includes('sublocality_level_1');
-      const ward = result.parts.find(isWard)?.longText ?? results.filter(item => !item.types.includes('plus_code')).flatMap(item => item.parts).find(isWard)?.longText ?? '';
-      return {ward, district};
+      const ward = result.parts.find(isWard)?.longText ?? results.filter(item => !item.types.includes('plus_code')).flatMap(item => item.parts).find(isWard)?.longText;
+      return {place: [ward,district].filter(Boolean).join(', ')};
     }
   }
 }
