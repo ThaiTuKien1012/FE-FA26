@@ -48,7 +48,7 @@ export function DeliveryFields({address, change, locked}:{
     void lookup.choose(prediction);
   }
   const field='mt-1 block min-h-11 w-full rounded-xl border border-gray-300 bg-white px-3 text-base';
-  return <fieldset disabled={locked} className="grid min-w-0 gap-3 text-sm">
+  return <fieldset disabled={locked} className="my-4 grid min-w-0 gap-3 text-sm">
     <label>{t('delivery.search')}
       <input className={field} role="combobox" autoComplete="off" aria-autocomplete="list"
         aria-controls={list} aria-expanded={!!results.length} aria-activedescendant={active>=0?list+'-'+active:undefined}

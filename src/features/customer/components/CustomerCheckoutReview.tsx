@@ -236,10 +236,10 @@ export function CustomerCheckoutReview({ account, store, available, busy = false
         <div className="customer-checkout-summary">
           <section className="customer-checkout-totals" aria-label={t('common.orderTotal')}>
             <CustomerAmountRows subtotal={quote.subtotal} savings={quote.savings} />
-            {delivery && priced && <div role="status" className="break-words">
-              <p>{quote.deliveryAddress}</p>
-              <p>{t('delivery.fee')} · {kilometres(quote.distanceKm,t.language)} · {money(quote.shippingFee ?? 0)}</p>
-            </div>}
+            {delivery && priced && <>
+              <p role="status" className="text-sm wrap-anywhere">{quote.deliveryAddress}</p>
+              <div><span>{t('delivery.fee')} · {kilometres(quote.distanceKm,t.language)}</span><strong className="whitespace-nowrap">{money(quote.shippingFee ?? 0)}</strong></div>
+            </>}
             {priced && <div className="customer-checkout-grand-total"><span>{t('common.orderTotal')}</span><strong>{money(quote.totalAmount)}</strong></div>}
           </section>
           <p className="customer-checkout-expiry">{t.rich('checkout.confirmBy', { time: <time dateTime={quote.expiresAt}>{t('common.vietnamTime', { time: formatDateTime(quote.expiresAt, 'Asia/Ho_Chi_Minh') })}</time> })}</p>
